@@ -4,13 +4,16 @@ extension MetadataEncoder {
     package static func callableBodyOrigins(
         ast: ASTModule?,
         sema: SemaModule,
-        emittedFunctions: Set<SymbolID>
+        emittedFunctions: Set<SymbolID>,
+        includeSyntheticStubs: Bool = true
     ) -> [SymbolID: KotlinCallableBodyOrigin] {
         var origins: [SymbolID: KotlinCallableBodyOrigin] = [:]
-        for symbol in sema.symbols.allSymbols()
-        where symbol.kind == .function && !symbol.flags.contains(.importedLibrary) {
-            if symbol.flags.contains(.synthetic) {
-                origins[symbol.id] = .noSourceBody
+        if includeSyntheticStubs {
+            for symbol in sema.symbols.allSymbols()
+            where symbol.kind == .function && !symbol.flags.contains(.importedLibrary) {
+                if symbol.flags.contains(.synthetic) {
+                    origins[symbol.id] = .noSourceBody
+                }
             }
         }
         guard let ast else { return origins }

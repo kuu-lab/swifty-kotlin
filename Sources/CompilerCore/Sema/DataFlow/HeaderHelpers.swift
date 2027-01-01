@@ -125,7 +125,10 @@ extension DataFlowSemaPhase {
                 usageID: ann.usageID
             )
         }
-        symbols.setAnnotations(records, for: symbol)
+        symbols.setDeclarationAnnotations(
+            records, for: symbol,
+            isBundled: sourceFileID.map { sourceManager?.hasBundledDeclarationAuthority(for: $0) == true } ?? false
+        )
 
         if astAnnotations.contains(where: { KnownCompilerAnnotation.ksSymbolName.matches($0.name) }) {
             if !isBundledSourceFile(sourceFileID, sourceManager: sourceManager) {
@@ -1266,9 +1269,11 @@ extension DataFlowSemaPhase {
         scope: Scope?,
         interner: StringInterner
     ) {
+        let memberFlags = symbols.symbol(ownerSymbol)?.kind == .annotationClass
+            ? flags.union(.generatedAnnotationValueMethod) : flags
         let funcSymbol = symbols.define(
             kind: .function, name: name, fqName: fqName,
-            declSite: nil, visibility: .public, flags: flags
+            declSite: nil, visibility: .public, flags: memberFlags
         )
         symbols.setParentSymbol(ownerSymbol, for: funcSymbol)
         let parameterTypes: [TypeID]
@@ -1895,17 +1900,6 @@ extension DataFlowSemaPhase {
         )
         types.anyClassSymbol = anySymbol
 
-        let annotationSymbol = ensureInterfaceSymbol(
-            named: "Annotation",
-            in: kotlinPkg,
-            symbols: symbols,
-            interner: interner
-        )
-        types.annotationInterfaceSymbol = annotationSymbol
-
-        symbols.setDirectSupertypes([anySymbol], for: annotationSymbol)
-        types.setNominalDirectSupertypes([anySymbol], for: annotationSymbol)
-
         guard let anyInfo = symbols.symbol(anySymbol) else { return }
         let anyClassType = types.make(.classType(ClassType(
             classSymbol: anySymbol, args: [], nullability: .nonNull)))
@@ -1993,12 +1987,6 @@ extension DataFlowSemaPhase {
         }
     }
 
-    /// KSP-719: The bundled `kotlin/Annotation.kt` source declares
-    /// `public interface Annotation {}` with no explicit supertype. That causes
-    /// `bindInheritanceEdges` to overwrite the synthetic `Annotation` symbol's
-    /// direct supertype list with an empty array, losing the `kotlin.Any`
-    /// supertype that `registerSyntheticAnyStub` had installed. Restore it so
-    /// `Any` member dispatch and nominal-subtype traversal stay intact.
     func patchBundledAnnotationSupertype(
         symbols: SymbolTable,
         types: TypeSystem,
@@ -2216,6 +2204,43 @@ extension DataFlowSemaPhase {
             visibility: .public,
             flags: [.synthetic]
         )
+    }
+
+    func ensureSyntheticCompanionSymbol(
+        ownerSymbol: SymbolID,
+        symbols: SymbolTable,
+        interner: StringInterner
+    ) -> [InternedString] {
+        if let existingCompanion = symbols.companionObjectSymbol(for: ownerSymbol),
+           let companionInfo = symbols.symbol(existingCompanion)
+        {
+            return companionInfo.fqName
+        }
+
+        guard let ownerInfo = symbols.symbol(ownerSymbol) else {
+            return []
+        }
+        let companionName = interner.intern("Companion")
+        let companionFQName = ownerInfo.fqName + [companionName]
+        if let importedCompanion = symbols.lookupAll(fqName: companionFQName).first(where: { symbolID in
+            guard let symbol = symbols.symbol(symbolID) else { return false }
+            return symbol.kind == .object || symbol.kind == .class || symbol.kind == .interface
+        }) {
+            symbols.setParentSymbol(ownerSymbol, for: importedCompanion)
+            symbols.setCompanionObjectSymbol(importedCompanion, for: ownerSymbol)
+            return companionFQName
+        }
+        let companionSymbol = symbols.define(
+            kind: .object,
+            name: companionName,
+            fqName: companionFQName,
+            declSite: nil,
+            visibility: .public,
+            flags: [.synthetic, .static]
+        )
+        symbols.setParentSymbol(ownerSymbol, for: companionSymbol)
+        symbols.setCompanionObjectSymbol(companionSymbol, for: ownerSymbol)
+        return companionFQName
     }
 
     func ensureEnumClassSymbol(

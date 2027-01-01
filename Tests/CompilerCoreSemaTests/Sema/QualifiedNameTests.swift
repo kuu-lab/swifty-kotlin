@@ -235,9 +235,40 @@ struct QualifiedCompanionNestedConstructorResolutionTests {
             class B(val value: String)
         }
         fun make() = A.B(true)
+        fun good(): String = A.B(5)
         """)
         try runSema(ctx)
-        #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0002" })
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let calls = memberCallExprIDs(named: "B", in: ast, interner: ctx.interner)
+        try #require(calls.count == 2)
+        let invalidCall = try #require(calls.first { call in
+            guard case let .memberCall(_, _, _, args, _) = ast.arena.expr(call),
+                  args.count == 1,
+                  case .boolLiteral(true, _) = ast.arena.expr(args[0].expr)
+            else { return false }
+            return true
+        })
+        let validCall = try #require(calls.first { call in
+            guard case let .memberCall(_, _, _, args, _) = ast.arena.expr(call),
+                  args.count == 1,
+                  case .intLiteral(5, _) = ast.arena.expr(args[0].expr)
+            else { return false }
+            return true
+        })
+        let errors = ctx.errorDiagnostics
+        try #require(errors.count == 1, "\(errors)")
+        #expect(errors[0].code == "KSWIFTK-SEMA-0473")
+        #expect(errors[0].primaryRange == ast.arena.exprRange(invalidCall))
+        #expect(sema.bindings.exprType(for: invalidCall) == sema.types.errorType)
+        #expect(sema.bindings.callBinding(for: invalidCall) == nil)
+        let binding = try #require(sema.bindings.callBinding(for: validCall))
+        let target = try #require(sema.symbols.symbol(binding.chosenCallee))
+        #expect(target.kind == .function)
+        #expect(target.fqName.map(ctx.interner.resolve) == ["A", "Companion", "B"])
+        #expect(binding.parameterMapping == [0: 0])
+        #expect(sema.bindings.exprType(for: validCall) == sema.types.stringType)
+        #expect(!sema.bindings.isTypeQualifiedConstructorCallExpr(validCall))
     }
 }
 

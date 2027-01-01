@@ -9,18 +9,14 @@ import Testing
 struct EnumEntriesSourceMigrationTests {
     private static let fixture = SemaFixture(surface: "source-backed enum entries", includeStdlib: true)
 
-    @Test func bareModeDoesNotInventWorkerEnumNominals() throws {
+    @Test func bareModeDoesNotInventWorkerNominals() throws {
         let ctx = makeContextFromSource("class Ordinary")
         try runSema(ctx)
         try #require(!ctx.diagnostics.hasError)
         let sema = try #require(ctx.sema)
         let pkg = ["kotlin", "native", "concurrent"].map(ctx.interner.intern)
-        for name in ["TransferMode", "FutureState"] {
+        for name in ["TransferMode", "FutureState", "Worker", "Future"] {
             #expect(sema.symbols.lookupNominal(fqName: pkg + [ctx.interner.intern(name)]) == nil)
-        }
-        // The existing Worker/Future handle bootstrap is independent.
-        for name in ["Worker", "Future"] {
-            #expect(sema.symbols.lookupNominal(fqName: pkg + [ctx.interner.intern(name)]) != nil)
         }
     }
 
@@ -108,12 +104,12 @@ struct DurationUnitSourceNominalTests {
         } else {
             #expect(sema.symbols.lookupNominal(fqName: unitName) == nil)
         }
-        // Other actual compiler bootstrap contracts are intentionally unchanged.
+        // Loading only DurationUnit must not fabricate its neighboring time declarations.
         for name in ["Duration", "Instant"] {
-            #expect(sema.symbols.lookupNominal(fqName: pkg + [ctx.interner.intern(name)]) != nil)
+            let owner = pkg + [ctx.interner.intern(name)]
+            #expect(sema.symbols.lookupNominal(fqName: owner) == nil)
+            #expect(sema.symbols.lookupAll(fqName: owner + [ctx.interner.intern("Companion")]).isEmpty)
         }
-        let duration = try #require(sema.symbols.lookupNominal(fqName: pkg + [ctx.interner.intern("Duration")]))
-        #expect(sema.symbols.companionObjectSymbol(for: duration) != nil)
     }
 }
 

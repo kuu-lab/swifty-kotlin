@@ -681,6 +681,17 @@ struct KClassCaptureInferenceTests {
 
 @Suite
 struct KClassConstructorBootstrapTests {
+    @Test(arguments: ["*", "in Box", "out Any"])
+    func projectedConstructorsCannotReturnNarrowerType(projection: String) throws {
+        _ = try semaContext(from: """
+        import kotlin.reflect.KClass
+        import kotlin.reflect.KFunction
+        class Box
+        fun wrong(k: KClass<\(projection)>): Collection<KFunction<Box>> = k.constructors
+        fun KClass<\(projection)>.implicit(): Collection<KFunction<Box>> = constructors
+        """, expecting: [.error("KSWIFTK-SEMA-0469", count: 2)], includeStdlib: false)
+    }
+
     @Test func bootstrapPropertyUsesOrdinaryGenericMemberLookup() throws {
         let ctx = try semaContext(from: """
         import kotlin.reflect.KCallable
@@ -753,6 +764,18 @@ struct KClassSingletonPropertyTests {
         fun invalid(): Any? = Model::class.properties()
         """, expecting: [.error(atLeast: true)], includeStdlib: false)
         #expect(ctx.errorDiagnostics.contains { $0.code == "KSWIFTK-SEMA-0024" })
+    }
+
+    @Test(arguments: ["Model::class.properties", "klass.properties", "nullable?.properties"])
+    func undeclaredReflectionPropertiesAreUnresolved(expression: String) throws {
+        let ctx = try semaContext(from: """
+        import kotlin.reflect.KClass
+        class Model
+        fun invalid(klass: KClass<*>, nullable: KClass<*>?): Any? = \(expression)
+        """, expecting: [.error(atLeast: true)], includeStdlib: false)
+        #expect(ctx.errorDiagnostics.contains {
+            $0.code == "KSWIFTK-SEMA-0024" && $0.message.contains("properties")
+        }, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test func constructorMetadataPropertyIsNotAFunction() throws {

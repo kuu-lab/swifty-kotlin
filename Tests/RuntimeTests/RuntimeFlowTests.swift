@@ -900,14 +900,6 @@ struct RuntimeFlowTests {
         #expect(snapshot.values == [1, 2, 3, 1], "distinctUntilChanged should remove consecutive duplicates.")
     }
 
-    // KSP-674: kk_flow_of / kk_flow_empty / kk_flow_as_flow removed. flowOf /
-    // emptyFlow / Iterable.asFlow are now Kotlin source; their end-to-end
-    // behavior is covered by CodegenBackend integration tests and the
-    // Tests/SharedFixtures/Kotlin/flow_builders.kt kotlinc diff case. The cold
-    // fixed-value flow primitive (RuntimeFlowHandle fixedValues / emitter) that
-    // backed them is still exercised via runtimeFlowOf(...) below and the
-    // zip/merge/combine/share_in tests.
-
     @Test func testFlowFirst() {
         let emitterPtr = unsafeBitCast(runtime_test_flow_emitter_values_1_2_3_4 as RuntimeFlowEmitterEntry, to: Int.self)
         let flowHandle = kk_flow_create(emitterPtr, 0)

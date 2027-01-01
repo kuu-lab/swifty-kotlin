@@ -1,17 +1,12 @@
-/// `properties` also remains here: unlike its `member`/`declaredMember`
-/// siblings, it is not a real kotlin-stdlib name, and diff cases rely on
-/// being able to freely shadow it with a real user-declared extension.
 extension CallLowerer {
 
     private static let kclassAnyMemberCallees: [String: String] = [
         "sealedSubclasses": "__kk_kclass_sealed_subclasses",
-        "constructors": "__kk_kclass_constructors",
         "members": "__kk_kclass_members",
         "nestedClasses": "__kk_kclass_nested_classes",
         "typeParameters": "__kk_kclass_type_parameters",
         "supertypes": "__kk_kclass_supertypes",
         "visibility": "__kk_kclass_visibility",
-        "properties": "__kk_kclass_properties",
     ]
 
     func lowerKClassReifiedTypeNameHint(
@@ -88,22 +83,6 @@ extension CallLowerer {
         if memberName == "isInstance" {
             return isSelectedKClassIsInstance(exprID, sema: sema, interner: interner)
         }
-        if memberName == "properties" {
-            // Only the unbound compatibility property uses reflection metadata.
-            return sema.bindings.callBindings[exprID] == nil
-                && sema.bindings.identifierSymbol(for: exprID) == nil
-        }
-        if memberName == "constructors" {
-            // A selected function is not KClass's construction metadata.
-            // Keep unbound property reads supported for bootstrap with no stdlib.
-            if sema.bindings.callBindings[exprID] != nil { return false }
-            if let chosen = sema.bindings.identifierSymbol(for: exprID),
-               let property = sema.symbols.symbol(chosen)
-            {
-                return property.kind == .property
-                    && property.fqName == ["kotlin", "reflect", "KClass", "constructors"].map(interner.intern)
-            }
-        }
         // Reified associated-object lookup has an ordinary extension
         // declaration. Only that selected declaration uses the runtime bridge.
         if memberName == "findAssociatedObject" {
@@ -148,19 +127,16 @@ extension CallLowerer {
             )
         } else {
             let encoded = RuntimeTypeCheckToken.encode(type: classRefTargetType, sema: sema, interner: interner)
-            tokenExpr = arena.appendExpr(.intLiteral(encoded), type: intType)
-            instructions.append(.constValue(result: tokenExpr, value: .intLiteral(encoded)))
+            tokenExpr = emitConstant(.intLiteral(encoded), type: intType, arena: arena, into: &instructions)
         }
 
         let nameHintExpr: KIRExprID
         if let name = RuntimeTypeCheckToken.qualifiedName(of: classRefTargetType, sema: sema, interner: interner)
             ?? RuntimeTypeCheckToken.simpleName(of: classRefTargetType, sema: sema, interner: interner) {
             let internedName = interner.intern(name)
-            nameHintExpr = arena.appendExpr(.stringLiteral(internedName), type: stringType)
-            instructions.append(.constValue(result: nameHintExpr, value: .stringLiteral(internedName)))
+            nameHintExpr = emitConstant(.stringLiteral(internedName), type: stringType, arena: arena, into: &instructions)
         } else {
-            nameHintExpr = arena.appendExpr(.intLiteral(0), type: intType)
-            instructions.append(.constValue(result: nameHintExpr, value: .intLiteral(0)))
+            nameHintExpr = emitConstant(.intLiteral(0), type: intType, arena: arena, into: &instructions)
         }
 
         let kClassFallback = sema.types.makeKClassType(argument: classRefTargetType)
@@ -507,9 +483,7 @@ extension CallLowerer {
             case .typeParam, .intersection:
                 return "java.lang.Object"
             case let .functionType(functionType):
-                let arity = functionType.contextReceivers.count
-                    + (functionType.receiver == nil ? 0 : 1)
-                    + functionType.params.count
+                let arity = functionType.inputCount
                 let prefix = functionType.isSuspend ? "kotlin.coroutines.SuspendFunction" : "kotlin.jvm.functions.Function"
                 return "\(prefix)\(arity)"
             case .kClassType:
@@ -712,13 +686,22 @@ extension CallLowerer {
                 return lhs.0.id.rawValue < rhs.0.id.rawValue
             }
 
+            // The declaration range belongs to this value snapshot. Only
+            // reorder its pure containment check when parent/predicate reads
+            // cannot materialize metadata or become recorded dependencies.
+            let canSkipUncontained = !sema.symbols.hasLazySymbolMaterialization
+                && !sema.symbols.isRecordingOverloadReads
             var best: (SemanticSymbol, Int)?
             for candidate in sema.symbols.allSymbols() {
+                let candidateRange = candidate.declSite
+                if canSkipUncontained, candidateRange?.contains(classRange) != true {
+                    continue
+                }
                 guard candidate.id != classSymbol,
                       sema.symbols.parentSymbol(for: candidate.id) != classSymbol,
                       predicate(candidate),
-                      let candidateRange = candidate.declSite,
-                      candidateRange.contains(classRange)
+                      let candidateRange,
+                      canSkipUncontained || candidateRange.contains(classRange)
                 else {
                     continue
                 }

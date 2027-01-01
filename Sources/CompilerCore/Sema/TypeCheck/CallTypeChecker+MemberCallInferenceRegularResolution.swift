@@ -196,16 +196,8 @@ extension CallTypeChecker {
             } else {
                 lookupReceiverType = baseLookupReceiverType
             }
-        } else if case let .kClassType(classReference) = request.sema.types.kind(of: baseLookupReceiverType),
-                  let kClassSymbol = request.sema.types.kClassInterfaceSymbol
-        {
-            // Keep the structural class-literal type for lowering and use its
-            // declared KClass<T> view for member and extension resolution.
-            lookupReceiverType = request.sema.types.make(.classType(ClassType(
-                classSymbol: kClassSymbol,
-                args: [.invariant(classReference.argument)],
-                nullability: classReference.nullability
-            )))
+        } else if let kClass = request.sema.types.nominalKClassReceiverType(baseLookupReceiverType) {
+            lookupReceiverType = kClass
         } else {
             lookupReceiverType = driver.helpers.actualImplementationType(
                 of: baseLookupReceiverType,
@@ -253,9 +245,7 @@ extension CallTypeChecker {
                calleeValueExpr: request.receiverID
            )
         {
-            let finalType = request.safeCall ? request.sema.types.makeNullable(result) : result
-            request.sema.bindings.bindExprType(request.id, type: finalType)
-            return finalType
+            return bindMemberCallType(result, for: request)
         }
         let isSyntacticRangeCollectionMember = (request.calleeName == request.knownNames.plus || request.calleeName == request.knownNames.minus)
             && ControlFlowTypeChecker.isRangeExpression(request.receiverID, ast: request.ast)

@@ -1074,8 +1074,14 @@ Unit 型の通常のパラメータ宣言／型引数／配列要素（Any? 引�
 対応範囲外の構文・型は `KSWIFTK-JVM-0001`、共有の意味解析エラーは既存の Sema 診断で拒否する。
 いずれも既存出力を書き換えない。
 
+JVM の既定は `-O0`。`--emit class` と `--emit jar` のアプリケーションを `-O2` でコンパイルすると、
+ローカル変数のロード・ストアでスロット番号 0〜3 に対する JVM の短縮命令を使う
+（例として `iload 0` は `iload_0` になる）。`long` と `double` では先頭スロットで判定する。
+スロット 4 以上は通常の形式を使い、256 以上では `wide` を維持する。
+分岐先・例外処理範囲・スタックマップの位置は短縮後の命令列から計算する。
+`--stdlib-only`、同梱ランタイムの内部ビルド、DEX、APK は `-O0` のみ対応する。
 Native ライブラリ／非ホスト target triple、カスタム entry point、incremental、
-`-O1` 以上、`-g`、feature flag も拒否する（`time-phases` と `no-incremental` は使用可能）。
+`-O1`、`-O3`、`-g`、未対応の feature flag も拒否する（`time-phases` と `no-incremental` は使用可能）。
 関数の非nullableな `Nothing` 戻り値は `java.lang.Void` のJVM descriptorとKotlin metadataで保持する。
 通常の戻り先は専用の `KotlinNothingValueException` で終端する。own-JAR は同例外の引数なし、String?、String?／Throwable?、Throwable? の4コンストラクタを提供する。
 `Nothing?` の公開戻り値、関数・コンストラクタの `Nothing`／`Nothing?` 引数とreceiver、

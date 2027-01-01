@@ -61,6 +61,69 @@ private fun dumpCollectionParameterForEach(c: Collection<Int>) {
     c.forEach { println(it) }
 }
 
+private class VisitFailureList(values: List<Int>) : List<Int> by values {
+    override fun iterator(): Iterator<Int> = object : Iterator<Int> {
+        private var position = 0
+        override fun hasNext(): Boolean = position < 2
+        override fun next(): Int {
+            if (position++ == 1) throw IllegalStateException("next")
+            return 7
+        }
+    }
+}
+
+private fun checkVisitFailure() {
+    val values: List<Int> = VisitFailureList(listOf(1, 2))
+    try {
+        values.forEach { println(it) }
+    } catch (failure: IllegalStateException) {
+        println("iterator")
+    }
+}
+
+private fun reportListVisit(value: Int) {
+    println(value + 10)
+}
+
+private fun forwardListAction(values: List<Int>, action: (Int) -> Unit) {
+    values.forEach(action)
+}
+
+private fun firstListMatch(values: List<Int>): Int {
+    values.forEach {
+        if (it > 1) return it
+    }
+    return -1
+}
+
+private fun localListVisit(values: List<Int>): String {
+    fun List<Int>.forEach(block: (Int) -> Unit): String {
+        block(8)
+        return "local"
+    }
+    return values.forEach(block = { println(it) })
+}
+
+private fun caseListForEachDeclaration() {
+    val values = listOf(1, 2, 3)
+    values.forEach(::reportListVisit)
+    var total = 0
+    forwardListAction(values) { total += it }
+    println(total)
+    println(firstListMatch(values))
+    println(firstListMatch(emptyList<Int>()))
+    println(localListVisit(values))
+    try {
+        values.forEach {
+            println(it)
+            if (it == 2) throw IllegalStateException("visit")
+        }
+    } catch (failure: IllegalStateException) {
+        println("caught")
+    }
+    checkVisitFailure()
+}
+
 private fun caseCollectionAndMapValuesForEach() {
     dumpCollectionParameterForEach(listOf(1))
     mapOf("a" to 2).values.forEach { println(it) }
@@ -1347,7 +1410,11 @@ private fun sharedCollectionOrEmptyProbe() {
 
 private class NativeJoinMarkedText(val label: String) : CharSequence {
     override val length: Int get() = label.length
-    override fun get(index: Int): Char = label[index]
+    var reads = 0
+    override fun get(index: Int): Char {
+        reads++
+        return label[index]
+    }
     override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = label.subSequence(startIndex, endIndex)
     override fun toString(): String = "converted:$label"
 }
@@ -1370,6 +1437,32 @@ private class NativeJoinObservedAppendable : Appendable {
         events.add("char:$value")
         return this
     }
+}
+
+private fun <T, A : Appendable> joinItemsInto(
+    items: Iterable<T>, destination: A, mapper: (T) -> CharSequence
+): A = items.joinTo(destination, prefix = "<", postfix = ">", limit = 2, transform = mapper)
+
+private fun localJoinResult(values: Iterable<Int>): String {
+    fun Iterable<Int>.joinToString(vararg flags: Int, transform: (Int) -> String): String {
+        return transform(flags.size)
+    }
+    return values.joinToString(7, 8, transform = { "local-$it" })
+}
+
+private fun caseJoinDeclarationOwnership() {
+    val values: Iterable<Int> = listOf(1, 2, 3)
+    val output = StringBuilder()
+    val result: StringBuilder = joinItemsInto(values, output) { n ->
+        println(n)
+        "v$n"
+    }
+    println(result === output)
+    println(output.toString())
+    println(values.joinToString())
+    println(values.joinToString(transform = { "x$it" }, separator = "|"))
+    println(values.joinToString(limit = 1, truncated = "*") { "t$it" })
+    println(localJoinResult(values))
 }
 
 private fun caseCodegenListKSP429SurfaceUsesBundledImplementations() {
@@ -2644,6 +2737,19 @@ private fun case_list_indexed_foreach_map_filter() {
     }
     println(values.mapIndexed { index, value -> index + value.length })
     println(listOf(10, 20, 30, 40).filterIndexed { index, value -> index + value > 21 })
+
+    var consumed = 0
+    val bounded = object : Iterable<Int> {
+        override fun iterator(): Iterator<Int> = object : Iterator<Int> {
+            override fun hasNext(): Boolean = consumed < 512
+            override fun next(): Int { consumed++; return 0 }
+        }
+    }
+    val empty = bounded.filterIndexedTo(mutableListOf<Int>()) { _, _ -> false }
+    println(empty.size)
+    println(consumed)
+    consumed = 0
+    println(bounded.filterIndexedTo(mutableListOf<Int>()) { index, _ -> index == 128 }.size)
 }
 
 private fun case_list_filter_is_instance() {
@@ -3742,6 +3848,8 @@ private fun case_list_ksp429_surface() {
         val events = mutableListOf<String>()
         val source = object : Iterable<Int?> {
             override fun iterator(): Iterator<Int?> {
+                events.add("iterator")
+                if (failOn == "iterator" || failOn == "<") throw IllegalStateException("iterator")
                 val values = listOf<Int?>(1, null, 3)
                 var index = 0
                 return object : Iterator<Int?> {
@@ -3790,6 +3898,18 @@ private fun case_list_ksp429_surface() {
     observeJoin(1, false, "|")
     observeJoin(0, true, "..")
     observeJoin(2, true, "transform-null")
+    observeJoin(-1, false, "iterator")
+    observeJoin(-1, true, "<")
+    val prefix = NativeJoinMarkedText("<")
+    val observed = object : Iterable<Int> {
+        override fun iterator(): Iterator<Int> {
+            println("iterator after " + prefix.reads + " prefix reads")
+            return values.iterator()
+        }
+    }
+    println(observed.joinToString("|", prefix, ">"))
+    println(observed.joinToString("|", prefix, ">") { "t:$it" })
+    println(prefix.reads)
 }
 
 private fun caseDeclaredMapCollectionDestinations() {
@@ -5247,6 +5367,12 @@ private fun caseSelectorSortResolutionAndNullableKeys() {
 private fun case_list_sorted_variants() {
     val list = listOf(3, 1, 4, 1, 5, 9, 2, 6)
 
+    val blocks = List(40) { 39 - it }
+    val key: (Int) -> Int? = { if (it % 5 == 0) null else it % 4 }
+    println(blocks.sortedBy(key))
+    println(blocks.sortedBy { key(it) })
+    println(blocks)
+
     // sortedDescending
     println(list.sortedDescending())
 
@@ -6293,6 +6419,45 @@ private fun case_stdlib_kotlin_collections_IndexedValue_IndexedValue_n() {
     println(entry == IndexedValue(7, "x"))
     println(entry.hashCode() == IndexedValue(7, "x").hashCode())
     println(entry.toString())
+}
+
+private fun indexedText(x: IndexedValue<String>) {
+    println(x.component1())
+    println(x.component2().length)
+    println(x.value[0].code)
+    println(x.value[2].code)
+    println(x.value == x.component2())
+    println(x.hashCode())
+}
+
+private fun indexedAny(x: IndexedValue<*>) {
+    println(x)
+    println(x.value is Char)
+    println(x.component2() is Int)
+}
+
+private fun caseIndexedPayloads() {
+    val text = "\uD800A\uDC00\u0000"
+    indexedText(listOf(text).withIndex().iterator().next())
+    indexedText(sequenceOf(text).withIndex().iterator().next())
+    val letter = listOf('A').withIndex().iterator().next()
+    val number = listOf(65).withIndex().iterator().next()
+    indexedAny(letter)
+    indexedAny(number)
+    println((letter as Any) == number)
+    println(letter == IndexedValue(0, 'A'))
+    println(letter.value.code)
+    println(letter.component2().code)
+    val signed = sequenceOf(-0.0).withIndex().iterator().next()
+    println(signed)
+    println(signed.hashCode())
+    println(signed == IndexedValue(0, 0.0))
+    val minimum = listOf(Long.MIN_VALUE).withIndex().iterator().next()
+    println(minimum)
+    println(minimum.hashCode())
+    val absent = listOf<String?>(null).withIndex().iterator().next()
+    println(absent)
+    println(absent.component2() == null)
 }
 
 private fun caseBundledIterableIndexedZip() {
@@ -8212,6 +8377,8 @@ private fun case_set_hof_for_each() {
     println(sum)
 }
 
+private class HashSetIdentityKey(val value: Int)
+
 private fun case_set_factory_deduplication_and_mutation() {
     val set = setOf(1, 2, 2, 3)
     println(set)
@@ -8224,6 +8391,13 @@ private fun case_set_factory_deduplication_and_mutation() {
     println(mutable.add(3))
     println(mutable.remove(1))
     println(mutable)
+    val keys = HashSet<HashSetIdentityKey>()
+    val first = HashSetIdentityKey(7)
+    println(keys.add(first))
+    println(keys.add(first))
+    println(keys.add(HashSetIdentityKey(7)))
+    println(keys.size)
+
     println(emptySet<Int>().isEmpty())
 }
 
@@ -8978,6 +9152,40 @@ private class TrackedMutableList : AbstractMutableList<Int>() {
     override fun listIterator(): MutableListIterator<Int> { calls += "l"; return backing.listIterator() }
     override fun listIterator(index: Int): MutableListIterator<Int> { calls += "L"; return backing.listIterator(index) }
     override fun subList(fromIndex: Int, toIndex: Int): MutableList<Int> { calls += "u"; return backing.subList(fromIndex, toIndex) }
+}
+
+private fun <T> exerciseListMutations(
+    list: MutableList<T>,
+    group: Collection<T>,
+    array: Array<T>,
+    sequence: Sequence<T>,
+    predicate: (T) -> Boolean
+) {
+    println(list.removeAll(elements = group))
+    println(list)
+    println(list.retainAll(array))
+    println(list)
+    println(list.removeAll(sequence))
+    println(list)
+    println(list.retainAll(predicate = predicate))
+    println(list)
+}
+
+private fun caseMutableListOverloadOwnership() {
+    val values = mutableListOf<Int?>(1, null, 2, 3, 2, 4)
+    exerciseListMutations(values, listOf(4), arrayOf(null, 2, 3), sequenceOf(3, 8)) { value ->
+        println(value)
+        value != null
+    }
+    val more = mutableListOf<Int?>(1, null, 2, 3, 2, 4)
+    println(more.retainAll(elements = listOf(1, null, 2, 4)))
+    println(more.removeAll(elements = arrayOf(1, 4)))
+    println(more.retainAll(sequenceOf(null, 2)))
+    println(more.removeAll { value ->
+        println(value)
+        value == null
+    })
+    println(more)
 }
 
 @Suppress("DEPRECATION_ERROR")
@@ -10861,6 +11069,51 @@ private fun caseExplicitIteratorArguments() {
     println(values.next())
 }
 
+private class MapValueLookupKey(val value: Int) {
+    var calls = 0
+    override fun hashCode(): Int = value
+    override fun equals(other: Any?): Boolean {
+        calls++
+        return other is MapValueLookupKey && value == other.value
+    }
+}
+
+private class MapValueLookupAbstract(private val backing: Map<Int, MapValueLookupKey>) :
+    AbstractMap<Int, MapValueLookupKey>() {
+    override val entries: Set<Map.Entry<Int, MapValueLookupKey>>
+        get() = backing.entries
+}
+
+private fun caseMapContainsValueEqualityReceiver() {
+    for (needleValue in listOf(2, 3)) {
+        for (kind in listOf("hash", "linked", "tree", "abstract", "identity")) {
+            val first = MapValueLookupKey(1)
+            val second = MapValueLookupKey(2)
+            val duplicate = MapValueLookupKey(2)
+            val needle = MapValueLookupKey(needleValue)
+            val seed = linkedMapOf(1 to first, 2 to second, 3 to duplicate)
+            fun resetCalls() {
+                first.calls = 0
+                second.calls = 0
+                duplicate.calls = 0
+                needle.calls = 0
+            }
+            // Use each concrete authored member, not a generic Map-only call.
+            val found = when (kind) {
+                "hash" -> HashMap(seed).also { resetCalls() }.containsValue(needle)
+                "linked" -> LinkedHashMap(seed).also { resetCalls() }.containsValue(needle)
+                "tree" -> java.util.TreeMap(seed).also { resetCalls() }.containsValue(needle)
+                "abstract" -> MapValueLookupAbstract(seed).also { resetCalls() }.containsValue(needle)
+                else -> java.util.IdentityHashMap(seed).also { resetCalls() }.containsValue(needle)
+            }
+            println("$kind|$needleValue|$found|${needle.calls},${first.calls},${second.calls},${duplicate.calls}")
+        }
+    }
+    val nullable = HashMap<Int, MapValueLookupKey?>()
+    nullable[1] = null
+    println(nullable.containsValue(null))
+}
+
 private fun caseMapContainsValueThroughDeclaration() {
     val seven: Number = 7
     val eight: Number = 8L
@@ -11486,6 +11739,7 @@ fun main() {
     caseCodegenListToMapKeepsLastValueForDuplicateKeys()
     println("[codegen_list_k_s_p429_surface_uses_bundled_implementations]")
     caseCodegenListKSP429SurfaceUsesBundledImplementations()
+    caseJoinDeclarationOwnership()
     println("[list_plus_set_appends_members]")
     case_list_plus_set_appends_members()
     println("[codegen_list_union_uses_runtime_set_operation]")
@@ -11630,6 +11884,7 @@ fun main() {
     case_list_indexed_ops()
     println("[collection_and_map_values_for_each]")
     caseCollectionAndMapValuesForEach()
+    caseListForEachDeclaration()
     println("[collection_compound_assignment_in_companion_and_locals]")
     caseCollectionCompoundAssignmentInCompanionAndLocals()
     println("[read_only_map_rejects_mutable_map_cast_and_frozen_mutation]")
@@ -11868,6 +12123,7 @@ fun main() {
     caseCodegenSetSortedByInsideSafeCallLet()
     println("[stdlib_kotlin_collections_IndexedValue_IndexedValue_n]")
     case_stdlib_kotlin_collections_IndexedValue_IndexedValue_n()
+    caseIndexedPayloads()
     caseBundledIterableIndexedZip()
     caseBundledIterableZipPullOrder()
     println("[stdlib_kotlin_collections_Iterable_minus]")
@@ -11958,6 +12214,8 @@ fun main() {
     case_stdlib_kotlin_collections_Map_get()
     println("[map_contains_value_declared_member]")
     caseMapContainsValueThroughDeclaration()
+    println("[map_contains_value_equality_receiver]")
+    caseMapContainsValueEqualityReceiver()
     println("[stdlib_kotlin_collections_Map_none]")
     case_stdlib_kotlin_collections_Map_none()
     caseBundledIterableFactoryLaziness()
@@ -12067,6 +12325,7 @@ fun main() {
     caseListMembersDispatchToKotlinImplementation()
     println("[mutable_list_mutation_dispatch]")
     caseMutableListMutationDispatch()
+    caseMutableListOverloadOwnership()
     println("[stdlib_kotlin_collections_n_List_interface]")
     case_stdlib_kotlin_collections_n_List_interface()
     println("[MutableCollectionEdgeCases]")

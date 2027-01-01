@@ -131,15 +131,20 @@ internal class BroadcastChannelImpl<E>(
 
     override fun close(): Boolean = close(null)
 
-    override fun close(cause: Throwable?): Boolean {
-        val targets = synchronized(lock) {
-            if (closedForSend) return false
+    private fun closeForSend(cause: Throwable?): List<Channel<E>>? = synchronized(lock) {
+        if (closedForSend) {
+            null
+        } else {
             closedForSend = true
             closeCause = cause
             val current = subscribers
             subscribers = emptyList()
             current
         }
+    }
+
+    override fun close(cause: Throwable?): Boolean {
+        val targets = closeForSend(cause) ?: return false
         for (subscriber in targets) {
             subscriber.close(cause)
         }
@@ -147,14 +152,7 @@ internal class BroadcastChannelImpl<E>(
     }
 
     override fun cancel(cause: CancellationException?) {
-        val targets = synchronized(lock) {
-            if (closedForSend) return
-            closedForSend = true
-            closeCause = cause
-            val current = subscribers
-            subscribers = emptyList()
-            current
-        }
+        val targets = closeForSend(cause) ?: return
         for (subscriber in targets) {
             subscriber.cancel(cause)
         }

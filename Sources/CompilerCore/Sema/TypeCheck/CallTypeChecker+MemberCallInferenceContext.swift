@@ -1,6 +1,12 @@
 private let legacyRegexReplaceLambdaLinkName = "__kk_regex_replace_lambda"
 
 extension CallTypeChecker {
+    func bindMemberCallType(_ type: TypeID, for request: MemberCallInferenceRequest) -> TypeID {
+        let finalType = request.safeCall ? request.sema.types.makeNullable(type) : type
+        request.sema.bindings.bindExprType(request.id, type: finalType)
+        return finalType
+    }
+
     struct MemberCallInferenceRequest {
         let id: ExprID
         let receiverID: ExprID

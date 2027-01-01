@@ -300,9 +300,9 @@ struct JVMClassReaderNestingTests {
                 + "Ljava/lang/String;"
                 + String(repeating: ">;", count: depth)
         }
-        #expect(try JVMClassReader.classSignature(signature(depth: 63)).supertypes.count == 1)
+        #expect(try LeanJVMRawClassfile.classSignature(signature(depth: 63)).supertypes.count == 1)
         #expect(throws: JVMClassfileFormatError.self) {
-            try JVMClassReader.classSignature(signature(depth: 64))
+            try LeanJVMRawClassfile.classSignature(signature(depth: 64))
         }
     }
 }
@@ -474,6 +474,42 @@ struct JVMClassReaderNestingTests {
 
 @Suite struct JVMSharedMetadataCarrierTests {
     @Test
+    func rawClassfileInventoryUsesIndependentPackageCarriers() throws {
+        #expect(ObjectIdentifier(CompilerCore.JVMClassInfo.self) == ObjectIdentifier(CompilerJVMABI.JVMClassInfo.self))
+        #expect(ObjectIdentifier(CompilerCore.JVMInnerClassInfo.self) == ObjectIdentifier(CompilerJVMABI.JVMInnerClassInfo.self))
+        #expect(ObjectIdentifier(CompilerCore.JVMForeignField.self) == ObjectIdentifier(CompilerJVMABI.JVMForeignField.self))
+        #expect(ObjectIdentifier(CompilerCore.JVMFieldConstant.self) == ObjectIdentifier(CompilerJVMABI.JVMFieldConstant.self))
+        let field: CompilerCore.JVMForeignField = CompilerJVMABI.JVMForeignField(
+            name: "count", descriptor: "I", access: 0x0019, constantValue: .int(7))
+        let nested: CompilerCore.JVMInnerClassInfo = CompilerJVMABI.JVMInnerClassInfo(
+            name: "fixture/Owner$Nested", outerName: "fixture/Owner", innerName: "Nested", access: 0x0009)
+        var info: CompilerCore.JVMClassInfo = CompilerJVMABI.JVMClassInfo(
+            name: "fixture/Owner", flags: 0x2201, superclass: "java/lang/Object",
+            interfaces: ["fixture/Contract"], methods: [], fields: [field],
+            innerClasses: [nested], hasInnerClassesAttribute: true,
+            annotations: [CompilerJVMABI.JVMAnnotation(
+                descriptor: "Ljava/lang/annotation/Repeatable;", values: [("value", .classType("Lfixture/Container;"))])])
+        #expect(info.isInterface && info.isAnnotation && info.hasInnerClassesAttribute)
+        #expect(info.repeatableAnnotationContainer == "fixture/Container")
+        #expect(info.innerClasses.first?.outerName == "fixture/Owner")
+        #expect(info.fields.first?.isStatic == true && info.fields.first?.isPublic == true)
+        #expect(info.fields.first?.isFinal == true && !info.isRuntimeStaticField(field))
+        guard case .int(7)? = info.fields.first?.constantValue else {
+            Issue.record("Expected unchanged raw field constant")
+            return
+        }
+        #expect(info.defaultArgumentMethods.isEmpty && info.kotlinMemberProperties.isEmpty)
+        #expect(info.isKotlinFileFacade == nil && info.genericSignature == nil)
+        #expect(!info.hasKotlinMetadata && !info.hasEnclosingMethod)
+        info.fields[0].constantValue = nil
+        #expect(info.isRuntimeStaticField(info.fields[0]))
+        let instance = CompilerJVMABI.JVMForeignField(name: "instance", descriptor: "I", access: 1)
+        #expect(info.isRuntimeInstanceField(instance))
+        info.kotlinHiddenProperties.insert(instance.name)
+        #expect(!info.isRuntimeInstanceField(instance))
+    }
+
+    @Test
     func coreMetadataAliasesRetainTheIndependentABITypeIdentity() throws {
         #expect(ObjectIdentifier(CompilerCore.JVMConstant.self) == ObjectIdentifier(CompilerJVMABI.JVMConstant.self))
         #expect(ObjectIdentifier(CompilerCore.JVMKotlinType.self) == ObjectIdentifier(CompilerJVMABI.JVMKotlinType.self))
@@ -514,5 +550,41 @@ struct JVMClassReaderNestingTests {
             Issue.record("Expected unchanged nested annotation constant/class payload")
             return
         }
+    }
+
+    @Test
+    func decodedKotlinClassMetadataUsesIndependentPackageRecords() {
+        #expect(ObjectIdentifier(CompilerCore.JVMKotlinClassMetadata.self) == ObjectIdentifier(CompilerJVMABI.JVMKotlinClassMetadata.self))
+        #expect(ObjectIdentifier(CompilerCore.JVMKotlinFunctionInfo.self) == ObjectIdentifier(CompilerJVMABI.JVMKotlinFunctionInfo.self))
+        #expect(ObjectIdentifier(CompilerCore.JVMKotlinParameterInfo.self) == ObjectIdentifier(CompilerJVMABI.JVMKotlinParameterInfo.self))
+        #expect(ObjectIdentifier(CompilerCore.JVMKotlinPropertyInfo.self) == ObjectIdentifier(CompilerJVMABI.JVMKotlinPropertyInfo.self))
+        #expect(ObjectIdentifier(CompilerCore.JVMKotlinTypeAliasInfo.self) == ObjectIdentifier(CompilerJVMABI.JVMKotlinTypeAliasInfo.self))
+        let unit: CompilerCore.JVMKotlinType = .named("kotlin/Unit", [], nullable: false)
+        let parameter: CompilerCore.JVMKotlinParameterInfo = CompilerJVMABI.JVMKotlinParameterInfo(
+            name: "value", type: unit, varargType: nil, hasDefault: true)
+        func function(_ name: String, physical: String, flags: Int) -> CompilerJVMABI.JVMKotlinFunctionInfo {
+            CompilerJVMABI.JVMKotlinFunctionInfo(name: name, jvmName: physical, descriptor: "(I)V", flags: flags,
+                typeParameters: [], receiver: nil, parameters: [parameter], result: unit)
+        }
+        let first = function("first", physical: "physical", flags: 6 | 256)
+        let other = function("other", physical: "other", flags: 4 | 32)
+        let last = function("last", physical: "physical", flags: 6 | 512 | 8192)
+        let property: CompilerCore.JVMKotlinPropertyInfo = CompilerJVMABI.JVMKotlinPropertyInfo(
+            flags: 32, getter: "getValue", setter: nil)
+        let alias: CompilerCore.JVMKotlinTypeAliasInfo = CompilerJVMABI.JVMKotlinTypeAliasInfo(
+            name: "Alias", typeParameters: [], underlyingType: unit, expandedType: nil,
+            isPublic: true, isProtected: false)
+        let metadata: CompilerCore.JVMKotlinClassMetadata = CompilerJVMABI.JVMKotlinClassMetadata(
+            classFlags: 6 << 6, companion: "Companion", typeParameters: [],
+            functions: [first, other, last], properties: [property], typeAliases: [alias], isPackage: false)
+        #expect(metadata.isCompanion && !metadata.isPackage)
+        #expect(metadata.functions.map(\.name) == ["first", "other", "last"])
+        #expect(metadata.functionIndicesByJVMName == ["physical": [0, 2], "other": [1]])
+        #expect(first.isPublic && first.isOperator)
+        #expect(other.isProtected && other.isAbstract)
+        #expect(last.isPublic && last.isInfix && last.isSuspend)
+        #expect(metadata.functions.first?.parameters.first?.hasDefault == true)
+        #expect(metadata.properties.first?.isAbstract == true && metadata.properties.first?.setter == nil)
+        #expect(metadata.typeAliases.first?.isPublic == true && metadata.typeAliases.first?.expandedType == nil)
     }
 }

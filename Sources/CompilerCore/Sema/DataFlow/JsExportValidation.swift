@@ -529,9 +529,9 @@ extension DataFlowSemaPhase {
             kind = 9
         case let .primitive(primitive, _):
             switch primitive {
-            case .boolean, .byte, .short, .int, .float, .double:
+            case .boolean, .byte, .short, .int, .long, .float, .double:
                 kind = 10
-            case .char, .long, .uint, .ulong, .ubyte, .ushort:
+            case .char, .uint, .ulong, .ubyte, .ushort:
                 kind = 11
             }
         case let .classType(classType):
@@ -546,16 +546,13 @@ extension DataFlowSemaPhase {
                 if joinedName == "kotlin.Array" {
                     kind = 13
                     childSpecs = argumentChildren
+                } else if isJavaScriptExportableClass(
+                    classType, symbols: symbols, externalTypes: externalTypes, interner: interner
+                ) {
+                    kind = 14
+                    childSpecs = argumentChildren
                 } else {
-                    let isExported = symbols.annotations(for: classType.classSymbol).contains {
-                        $0.annotationFQName == KnownCompilerAnnotation.jsExport.qualifiedName
-                    }
-                    if isExported || externalTypes.contains(classType.classSymbol) {
-                        kind = 14
-                        childSpecs = argumentChildren
-                    } else {
-                        kind = 15
-                    }
+                    kind = 15
                 }
             }
         case let .functionType(functionType):
@@ -656,9 +653,9 @@ extension DataFlowSemaPhase {
             return true
         case let .primitive(primitive, _):
             switch primitive {
-            case .boolean, .byte, .short, .int, .float, .double:
+            case .boolean, .byte, .short, .int, .long, .float, .double:
                 return true
-            case .char, .long, .uint, .ulong, .ubyte, .ushort:
+            case .char, .uint, .ulong, .ubyte, .ushort:
                 return false
             }
         case let .classType(classType):
@@ -672,13 +669,9 @@ extension DataFlowSemaPhase {
             if joinedName == "kotlin.Array" {
                 return allExportableArguments(classType.args)
             }
-            let isExported = symbols.annotations(for: classType.classSymbol).contains {
-                $0.annotationFQName == KnownCompilerAnnotation.jsExport.qualifiedName
-            }
-            guard isExported || externalTypes.contains(classType.classSymbol) else {
-                return false
-            }
-            return allExportableArguments(classType.args)
+            return isJavaScriptExportableClass(
+                classType, symbols: symbols, externalTypes: externalTypes, interner: interner
+            ) && allExportableArguments(classType.args)
         case let .functionType(functionType):
             let allTypes = functionType.contextReceivers
                 + (functionType.receiver.map { [$0] } ?? [])
@@ -686,6 +679,21 @@ extension DataFlowSemaPhase {
             return allTypes.allSatisfy { exportable($0, allowUnit: false) }
                 && exportable(functionType.returnType, allowUnit: true)
         }
+    }
+
+    private func isJavaScriptExportableClass(
+        _ type: ClassType,
+        symbols: SymbolTable,
+        externalTypes: Set<SymbolID>,
+        interner: StringInterner
+    ) -> Bool {
+        let isExported = symbols.annotations(for: type.classSymbol).contains {
+            $0.annotationFQName == KnownCompilerAnnotation.jsExport.qualifiedName
+        }
+        if isExported || externalTypes.contains(type.classSymbol) { return true }
+        guard type.args.count == 1, symbols.symbol(type.classSymbol)?.kind == .interface else { return false }
+        let names = KnownCompilerNames(interner: interner)
+        return symbols.lookupNominal(fqName: names.kotlinCollectionsListFQName) == type.classSymbol
     }
 
     private func exportedTypeArgument(_ argument: TypeArg) -> TypeID? {

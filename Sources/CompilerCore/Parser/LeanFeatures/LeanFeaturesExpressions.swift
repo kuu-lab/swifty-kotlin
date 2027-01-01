@@ -326,6 +326,7 @@ extension LeanParser {
         switch kind {
         case .symbol(.plusPlus): return 2001
         case .symbol(.minusMinus): return 2002
+        case .symbol(.questionQuestion): return UInt64(TokenCode.question.rawValue)
         default:
             var word = UInt64(tokenCode(kind).rawValue)
             if kind.isLabelName { word += 1024 }
@@ -937,6 +938,13 @@ extension LeanParser {
             // A source extension in package kotlin is not automatically a
             // compiler-owned flooring declaration.
             calleePath = .other
+        }
+        if operation == .toDouble, calleePath == .kotlinText, receiverType == types.charType,
+           let callee,
+           symbols.isImportedStdlibSymbol(callee)
+               || symbol?.declSite.flatMap({ sourceManager?.origin(of: $0.start.file) })?.isBundledStdlib == true
+        {
+            calleePath = .kotlin
         }
         guard let decision = constMemberFoldBinding?.call(ConstMemberFoldInput(
             operation: operation,

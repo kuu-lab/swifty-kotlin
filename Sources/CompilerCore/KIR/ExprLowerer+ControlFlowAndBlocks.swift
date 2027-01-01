@@ -271,8 +271,8 @@ extension ExprLowerer {
         instructions: inout [KIRInstruction]
     ) -> KIRExprID {
         let boundType = sema.bindings.exprTypes[exprID]
-        let intType = sema.types.make(.primitive(.int, .nonNull))
-        let boolType = sema.types.make(.primitive(.boolean, .nonNull))
+        let intType = sema.types.intType
+        let boolType = sema.types.booleanType
         guard let expr = ast.arena.expr(exprID) else {
             let temp = arena.appendTemporary(type: sema.types.errorType)
             instructions.append(.constValue(result: temp, value: .unit))
@@ -285,27 +285,27 @@ extension ExprLowerer {
             return emitConstant(.intLiteral(value), type: boundType ?? intType, arena: arena, into: &instructions)
 
         case let .longLiteral(value, _):
-            let longType = sema.types.make(.primitive(.long, .nonNull))
+            let longType = sema.types.longType
             return emitConstant(.longLiteral(value), type: boundType ?? longType, arena: arena, into: &instructions)
 
         case let .uintLiteral(value, _):
-            let uintType = sema.types.make(.primitive(.uint, .nonNull))
+            let uintType = sema.types.uintType
             return emitConstant(.uintLiteral(value), type: boundType ?? uintType, arena: arena, into: &instructions)
 
         case let .ulongLiteral(value, _):
-            let ulongType = sema.types.make(.primitive(.ulong, .nonNull))
+            let ulongType = sema.types.ulongType
             return emitConstant(.ulongLiteral(value), type: boundType ?? ulongType, arena: arena, into: &instructions)
 
         case let .floatLiteral(value, _):
-            let floatType = sema.types.make(.primitive(.float, .nonNull))
+            let floatType = sema.types.floatType
             return emitConstant(.floatLiteral(value), type: boundType ?? floatType, arena: arena, into: &instructions)
 
         case let .doubleLiteral(value, _):
-            let doubleType = sema.types.make(.primitive(.double, .nonNull))
+            let doubleType = sema.types.doubleType
             return emitConstant(.doubleLiteral(value), type: boundType ?? doubleType, arena: arena, into: &instructions)
 
         case let .charLiteral(value, _):
-            let charType = sema.types.make(.primitive(.char, .nonNull))
+            let charType = sema.types.charType
             return emitConstant(.charLiteral(value), type: boundType ?? charType, arena: arena, into: &instructions)
 
         case let .boolLiteral(value, _):
@@ -385,43 +385,26 @@ extension ExprLowerer {
                 instructions: &instructions
             )
 
-        case let .breakExpr(label, _):
+        case let .breakExpr(label, _), let .continueExpr(label, _):
             // CODE-001: Inline only finally blocks whose try scope is exited
-            // by this break.  If the loop is nested inside a try body,
-            // break stays within the try scope and should not trigger finally.
+            // by the jump. If the loop is nested inside a try body, the jump
+            // stays within the try scope and should not trigger finally.
             inlineFinallyBlocksForBreakOrContinue(
                 label: label,
                 ast: ast, sema: sema, arena: arena, interner: interner,
                 propertyConstantInitializers: propertyConstantInitializers,
                 instructions: &instructions
             )
-            let targetLabel: Int32? = if let label {
+            let targetLabel: Int32? = if case .breakExpr = expr {
                 driver.ctx.breakLabel(for: label)
             } else {
-                driver.ctx.breakLabel(for: nil)
+                driver.ctx.continueLabel(for: label)
             }
             if let targetLabel {
                 instructions.append(.jump(targetLabel))
             }
             // Keep the sema type so enclosing try/block lowering sees that
             // this jump has no normal successor to route through finally.
-            return emitConstant(.unit, type: sema.types.nothingType, arena: arena, into: &instructions)
-
-        case let .continueExpr(label, _):
-            inlineFinallyBlocksForBreakOrContinue(
-                label: label,
-                ast: ast, sema: sema, arena: arena, interner: interner,
-                propertyConstantInitializers: propertyConstantInitializers,
-                instructions: &instructions
-            )
-            let targetLabel: Int32? = if let label {
-                driver.ctx.continueLabel(for: label)
-            } else {
-                driver.ctx.continueLabel(for: nil)
-            }
-            if let targetLabel {
-                instructions.append(.jump(targetLabel))
-            }
             return emitConstant(.unit, type: sema.types.nothingType, arena: arena, into: &instructions)
 
         case let .localFunDecl(localFunName, _, localFunValueParams, _, localFunBody, _, _, _, isTailrec):

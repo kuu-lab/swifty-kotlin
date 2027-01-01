@@ -106,9 +106,7 @@ extension CallLowerer {
         "__kk_file_readText",
         "__kk_buffered_reader_useLines",
         "__kk_buffered_reader_forEachLine",
-        "__kk_buffered_writer_write",
         "__kk_buffered_writer_new_line",
-        "__kk_buffered_writer_flush",
         "__kk_writer_buffered_default",
         "__kk_writer_buffered",
         "__kk_bytearrayinputstream_new",
@@ -128,7 +126,6 @@ extension CallLowerer {
         "__kk_input_stream_available_throwing",
         "__kk_input_stream_close_throwing",
         "__kk_output_stream_close_throwing",
-        "__kk_buffered_writer_close_throwing",
         "__kk_bytearray_inputStream",
         "__kk_bytearray_inputStream_range",
         "__kk_input_stream_read",
@@ -166,7 +163,8 @@ extension CallLowerer {
         let resultNames = RuntimeABISpec.resultFunctions.lazy.filter {
             $0.isThrowing && $0.parameters.last?.isThrownResult == true
         }.map(\.name)
-        let legacyNames = legacyExplicitThrownChannelRoutes.lazy.filter { name in
+        let writerNames = RuntimeWriterVTableSlot.allCases.map(\.bridgeLinkName)
+        let legacyNames = legacyExplicitThrownChannelRoutes.union(writerNames).lazy.filter { name in
             guard let spec = RuntimeABISpec.byName[name] else { return false }
             return spec.isThrowing && spec.parameters.last?.isThrownResult == true
         }

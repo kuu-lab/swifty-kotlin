@@ -160,6 +160,8 @@ final class TypeCheckSemaPhase: CompilerPhase {
             )
         }
 
+        let skippedRangesByFile = Dictionary(grouping: sema.skippedBundledBodies.values, by: \.start.file)
+        ast.uncheckedBodyRanges = skippedRangesByFile
         for declID in lazyBoundDecls where activeDeclIDs.contains(declID) && sema.bindings.declSymbols[declID] == nil {
             let declRange: SourceRange? = if let decl = ast.arena.decl(declID) {
                 switch decl {
@@ -180,6 +182,11 @@ final class TypeCheckSemaPhase: CompilerPhase {
                 }
             } else {
                 nil
+            }
+            if let declRange,
+               skippedRangesByFile[declRange.start.file]?.contains(where: { $0.contains(declRange) }) == true
+            {
+                continue
             }
             ctx.diagnostics.error(
                 "KSWIFTK-TYPE-0003",

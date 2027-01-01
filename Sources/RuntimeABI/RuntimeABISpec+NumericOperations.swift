@@ -235,11 +235,11 @@ public extension RuntimeABISpec {
     static let opIsSpec: RuntimeABIFunctionSpec = operatorABI.nt("kk_op_is", "value typeToken")
 
     static let operatorFunctions: [RuntimeABIFunctionSpec] = [
-        operatorABI.nt("kk_type_register_super", "childTypeId superTypeId"),
-        operatorABI.nt("kk_type_register_iface", "childTypeId ifaceTypeId"),
+        operatorABI.nt("__kk_type_register_super", "childTypeId superTypeId"),
+        operatorABI.nt("__kk_type_register_iface", "childTypeId ifaceTypeId"),
         operatorABI.nt("kk_object_register_itable_iface", "objectRaw ifaceTypeId ifaceSlot"),
         operatorABI.nt("kk_object_register_itable_method", "objectRaw ifaceSlot methodSlot functionRaw"),
-        operatorABI.nt("kk_object_register_vtable_method", "objectRaw methodSlot functionRaw"),
+        operatorABI.nt("__kk_object_register_vtable_method", "objectRaw methodSlot functionRaw"),
         operatorABI.nt("kk_object_register_equals_override", "objectRaw functionRaw"),
         operatorABI.nt("kk_object_register_hashcode_override", "objectRaw functionRaw"),
         operatorABI.nt("kk_object_register_any_to_string", "objectRaw functionRaw"),
@@ -389,6 +389,26 @@ public enum RuntimeRangeFactory: String, CaseIterable, Sendable {
     case doubleOpen = "__kk_double_rangeUntil"
 }
 
+/// Selectors for the existing boxed floating-range endpoint probe.
+/// Closed boxes retain the legacy contract: zero is start; any nonzero
+/// selector is endInclusive. Open boxes accept only the two explicit
+/// open-end selectors and return the null sentinel for every other value.
+public enum RuntimeFloatingRangeEndpointSelector: Int, Sendable {
+    case closedStart = 0
+    case closedEndInclusive = 1
+    case openStart = 2
+    case openEndExclusive = 3
+
+    public static func selectsStart(_ selector: Int, endExclusive: Bool) -> Bool? {
+        if !endExclusive { return selector == closedStart.rawValue }
+        switch selector {
+        case openStart.rawValue: return true
+        case openEndExclusive.rawValue: return false
+        default: return nil
+        }
+    }
+}
+
 private let rangeABI = RuntimeABISectionBuilder("Range")
 
 public extension RuntimeABISpec {
@@ -429,6 +449,7 @@ public extension RuntimeABISpec {
         rangeABI.nt("__kk_long_range_lastOrNull", "rangeRaw"),
         rangeABI.th("__kk_range_endExclusive", "rangeRaw outThrown"),
         rangeABI.nt("__kk_range_count", "rangeRaw"),
+        rangeABI.nt("__kk_int_range_box_or_null", "rangeRaw"),
         rangeABI.nt("__kk_range_contains", "rangeRaw value"),
         rangeABI.nt("__kk_range_isEmpty", "rangeRaw"),
         rangeABI.nt("__kk_range_sum", "rangeRaw"),

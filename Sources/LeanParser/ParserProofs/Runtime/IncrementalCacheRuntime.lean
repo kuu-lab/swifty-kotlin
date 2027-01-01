@@ -2,16 +2,11 @@ import Init.Data.SInt.Basic
 import ParserProofs.IncrementalCache
 import ParserProofs.Runtime.WordReader
 import ParserProofs.CoroutineGC
+import ParserProofs.Runtime.WordPlan
 
 namespace ParserProofs.Runtime.DeclarationHashRangesFFI
 
 open ParserProofs.DeclarationHashRanges
-
-@[extern "kswiftk_lean_word_plan_read_input"]
-opaque readInput (context : USize) (index : UInt64) : UInt64
-
-@[extern "kswiftk_lean_word_plan_write_output"]
-opaque writeOutput (context : USize) (index value : UInt64) : IO Unit
 
 structure Input where
   words : Array UInt64
@@ -57,12 +52,12 @@ def run (input : Input) : Result :=
 
 @[export kswiftk_lean_declaration_hash_ranges_compute]
 def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
-  let some result := planRanges inputCount.toNat (fun index => readInput context index.toUInt64)
+  let some result := planRanges inputCount.toNat (fun index => WordPlan.readWord context index.toUInt64)
     | throw (IO.userError "Invalid declaration hash range input length")
   let mut written : UInt64 := 0
   for p in result do
     for word in encodePlan p do
-      writeOutput context written word
+      WordPlan.writeWord context written word
       written := written + 1
   return written
 

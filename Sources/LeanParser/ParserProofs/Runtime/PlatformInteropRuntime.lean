@@ -1,15 +1,10 @@
 import ParserProofs.GeneratedEnumCodes
 import ParserProofs.PlatformInterop
+import ParserProofs.Runtime.WordPlan
 
 namespace ParserProofs.Runtime.CollectionFallbackElementFFI
 
 open ParserProofs.CollectionFallbackElement
-
-@[extern "kswiftk_lean_word_plan_read_input"]
-opaque readWord (context : USize) (index : UInt64) : UInt64
-
-@[extern "kswiftk_lean_word_plan_write_output"]
-opaque writeWord (context : USize) (index value : UInt64) : IO Unit
 
 private def missing : UInt64 := 0xffffffffffffffff
 
@@ -64,15 +59,15 @@ private def selectInput (word : Nat → UInt64) (count : Nat) : Option Selection
 
 @[export kswiftk_lean_collection_fallback_element_compute]
 def compute (context : USize) (count : UInt64) : IO UInt64 := do
-  let some selected := selectInput (fun index => readWord context index.toUInt64) count.toNat
+  let some selected := selectInput (fun index => WordPlan.readWord context index.toUInt64) count.toNat
     | return missing
   match selected with
   | .element type =>
-    writeWord context 0 type
+    WordPlan.writeWord context 0 type
     return 1
   | .entry key value =>
-    writeWord context 0 key
-    writeWord context 1 value
+    WordPlan.writeWord context 0 key
+    WordPlan.writeWord context 1 value
     return 2
 
 structure Input where

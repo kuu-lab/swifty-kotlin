@@ -6,9 +6,9 @@ extension JVMFunctionBuilder {
         let semantic = program.sema.bindings.castTargetType(for: id)
         let reifiedName = semantic.flatMap { program.reifiedUse($0) }
         let collection = semantic.flatMap { mutableCollectionKind($0) }
-        let collectionSelection = collection.flatMap { LeanParser.jvmMutableCollectionSelection(kind: $0) }
+        let collectionSelection = collection.flatMap { LeanJVMTypeCheckPlanner.mutableCollectionSelection(kind: $0) }
         let referenceTargetName = type.boxedCarrier.referenceName
-        let selection = LeanParser.jvmCastSelection(JVMCastSelectionInput(
+        let selection = LeanJVMTypeCheckPlanner.cast(
             safe: safe,
             hasSemanticTarget: semantic != nil,
             runtimeTokenAvailable: semantic.map { runtimeReifiedTokenAvailable($0) } == true,
@@ -17,7 +17,7 @@ extension JVMFunctionBuilder {
             targetNullable: type.isNullable,
             objectNullable: object.type.isNullable,
             referenceTargetSupported: referenceTargetName != nil
-        ))
+        )
 
         switch selection.route {
         case .runtimeToken:
@@ -30,7 +30,7 @@ extension JVMFunctionBuilder {
                 preconditionFailure("Lean selected a missing JVM inline reified operation")
             }
             let result = try value(type)
-            instructions.append(.reifiedOperation(Int(selection.inlineOperation), reifiedName, object, result))
+            instructions.append(.reifiedOperation(selection.inlineOperation, reifiedName, object, result))
             return result
         case .mutableUnsafeNullable:
             guard let collection else {
@@ -99,9 +99,9 @@ extension JVMFunctionBuilder {
     func instanceCheckValue(_ raw: JVMValue, semantic: TypeID, negated: Bool, id: ExprID) throws -> JVMValue {
         let actual = program.specialized(semantic)
         let collection = mutableCollectionKind(actual)
-        let collectionSelection = collection.flatMap { LeanParser.jvmMutableCollectionSelection(kind: $0) }
+        let collectionSelection = collection.flatMap { LeanJVMTypeCheckPlanner.mutableCollectionSelection(kind: $0) }
         let nullableTarget = program.sema.types.nullability(of: actual) != .nonNull
-        var input = JVMInstanceCheckSelectionInput(
+        var input = LeanJVMTypeCheckPlanner.InstanceFacts(
             runtimeTokenAvailable: runtimeReifiedTokenAvailable(semantic),
             inlineReifiedAvailable: program.reifiedUse(semantic) != nil,
             mutableCollection: collectionSelection,
@@ -109,12 +109,12 @@ extension JVMFunctionBuilder {
             referenceTargetSupported: false,
             nullableTarget: nullableTarget
         )
-        var selection = LeanParser.jvmInstanceCheckSelection(input)
+        var selection = LeanJVMTypeCheckPlanner.instanceCheck(input)
         var referenceTargetName: String?
         if selection.route == .needReferenceFacts {
             let type = (try program.type(actual)).boxedCarrier
             referenceTargetName = type.referenceName
-            input = JVMInstanceCheckSelectionInput(
+            input = LeanJVMTypeCheckPlanner.InstanceFacts(
                 runtimeTokenAvailable: input.runtimeTokenAvailable,
                 inlineReifiedAvailable: input.inlineReifiedAvailable,
                 mutableCollection: input.mutableCollection,
@@ -122,7 +122,7 @@ extension JVMFunctionBuilder {
                 referenceTargetSupported: referenceTargetName != nil,
                 nullableTarget: input.nullableTarget
             )
-            selection = LeanParser.jvmInstanceCheckSelection(input)
+            selection = LeanJVMTypeCheckPlanner.instanceCheck(input)
         }
 
         switch selection.route {
