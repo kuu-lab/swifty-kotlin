@@ -462,7 +462,11 @@ public final class TypeSystem {
             return make(.typeParam(TypeParamType(symbol: tp.symbol, nullability: nullability, capture: tp.capture)))
         case let .functionType(ft):
             if ft.nullability == nullability { return type }
-            return make(.functionType(FunctionType(contextReceivers: ft.contextReceivers, receiver: ft.receiver, params: ft.params, returnType: ft.returnType, isSuspend: ft.isSuspend, isCallableReference: ft.isCallableReference, nullability: nullability)))
+            return make(.functionType(FunctionType(
+                contextReceivers: ft.contextReceivers, receiver: ft.receiver, params: ft.params, returnType: ft.returnType,
+                isSuspend: ft.isSuspend, isCallableReference: ft.isCallableReference, nullability: nullability,
+                receiverDslMarkers: ft.receiverDslMarkers
+            )))
         case let .kClassType(kc):
             if kc.nullability == nullability { return type }
             return make(.kClassType(KClassType(argument: kc.argument, nullability: nullability)))
@@ -912,6 +916,14 @@ public final class TypeSystem {
 
     public func makeKClassType(argument: TypeID, nullability: Nullability = .nonNull) -> TypeID {
         make(.kClassType(KClassType(argument: argument, nullability: nullability)))
+    }
+
+    func nominalKClassReceiverType(_ type: TypeID) -> TypeID? {
+        guard case let .kClassType(reference) = kind(of: type),
+              let symbol = kClassInterfaceSymbol else { return nil }
+        return make(.classType(ClassType(
+            classSymbol: symbol, args: [.invariant(reference.argument)], nullability: reference.nullability
+        )))
     }
 
     public func liftedNominalSupertypeArgs(

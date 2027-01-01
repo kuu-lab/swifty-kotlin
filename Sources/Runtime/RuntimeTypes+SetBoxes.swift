@@ -1,6 +1,6 @@
 import Foundation
 
-final class RuntimeSetBox {
+final class RuntimeSetBox: RuntimeSortedBox {
     enum MapViewKind {
         case entries
         case keys
@@ -12,7 +12,7 @@ final class RuntimeSetBox {
     private let backingMapViewKind: MapViewKind
     private let viewParent: RuntimeSetBox?
     private let rangeView: RuntimeSortedRange?
-    private let rangeBounds: RuntimeSortedBounds?
+    let rangeBounds: RuntimeSortedBounds?
     private let isDescendingView: Bool
     private(set) var sorted: Bool
     private(set) var comparatorRaw: Int
@@ -57,34 +57,8 @@ final class RuntimeSetBox {
         return reversed
     }
 
-    func sortedCompare(_ lhs: Int, _ rhs: Int) -> Int {
-        let (first, second) = invertCompare ? (rhs, lhs) : (lhs, rhs)
-        return runtimeInvokeComparator(comparatorRaw, first, second)
-    }
-
-    func sortedCompareChecked(_ lhs: Int, _ rhs: Int) throws -> Int {
-        var thrown = 0
-        let (first, second) = invertCompare ? (rhs, lhs) : (lhs, rhs)
-        let result = runtimeInvokeComparator(comparatorRaw, first, second, outThrown: &thrown)
-        if thrown != 0 { throw RuntimeThrownHandle(thrown) }
-        return result
-    }
-
     private func sortedSearch(for rawValue: Int) -> (found: Bool, index: Int) {
-        var low = 0
-        var high = storage.count - 1
-        while low <= high {
-            let mid = low + (high - low) / 2
-            let comparison = sortedCompare(storage[mid].legacyRawValue, rawValue)
-            if comparison < 0 {
-                low = mid + 1
-            } else if comparison > 0 {
-                high = mid - 1
-            } else {
-                return (true, mid)
-            }
-        }
-        return (false, low)
+        sortedSearch(count: storage.count, for: rawValue) { storage[$0].legacyRawValue }
     }
 
     private func readValues(
@@ -167,6 +141,14 @@ final class RuntimeSetBox {
         return value
     }
 
+    private func replaceStorage(_ values: [RuntimeValue]) {
+        storage = values
+        if sorted {
+            storage.sort { sortedCompare($0.legacyRawValue, $1.legacyRawValue) < 0 }
+        }
+        rebuildIndex()
+    }
+
     var values: [RuntimeValue] {
         get {
             readValues(
@@ -181,11 +163,7 @@ final class RuntimeSetBox {
         }
         set {
             guard viewParent == nil, backingMapRaw == nil, !isReadOnly else { return }
-            storage = newValue
-            if sorted {
-                storage.sort { sortedCompare($0.legacyRawValue, $1.legacyRawValue) < 0 }
-            }
-            rebuildIndex()
+            replaceStorage(newValue)
         }
     }
 
@@ -195,19 +173,15 @@ final class RuntimeSetBox {
         }
         set {
             guard viewParent == nil, backingMapRaw == nil, !isReadOnly else { return }
-            storage = newValue.map { RuntimeValue(raw: $0) }
-            if sorted {
-                storage.sort { sortedCompare($0.legacyRawValue, $1.legacyRawValue) < 0 }
-            }
-            rebuildIndex()
+            replaceStorage(newValue.map { RuntimeValue(raw: $0) })
         }
     }
 
-    init(elements: [Int]) {
-        self.storage = elements.map { RuntimeValue(raw: $0) }
+    private init(storage: [RuntimeValue], backingMapRaw: Int? = nil, backingMapViewKind: MapViewKind = .entries) {
+        self.storage = storage
         self.index = [:]
-        self.backingMapRaw = nil
-        self.backingMapViewKind = .entries
+        self.backingMapRaw = backingMapRaw
+        self.backingMapViewKind = backingMapViewKind
         self.viewParent = nil
         self.rangeView = nil
         self.rangeBounds = nil
@@ -215,50 +189,23 @@ final class RuntimeSetBox {
         self.sorted = false
         self.comparatorRaw = 0
         self.invertCompare = false
+    }
+
+    convenience init(elements: [Int]) {
+        self.init(values: elements.map { RuntimeValue(raw: $0) })
+    }
+
+    convenience init(values: [RuntimeValue]) {
+        self.init(storage: values)
         rebuildIndex()
     }
 
-    init(values: [RuntimeValue]) {
-        self.storage = values
-        self.index = [:]
-        self.backingMapRaw = nil
-        self.backingMapViewKind = .entries
-        self.viewParent = nil
-        self.rangeView = nil
-        self.rangeBounds = nil
-        self.isDescendingView = false
-        self.sorted = false
-        self.comparatorRaw = 0
-        self.invertCompare = false
-        rebuildIndex()
+    convenience init(mapEntriesOf mapRaw: Int) {
+        self.init(storage: [], backingMapRaw: mapRaw)
     }
 
-    init(mapEntriesOf mapRaw: Int) {
-        self.storage = []
-        self.index = [:]
-        self.backingMapRaw = mapRaw
-        self.backingMapViewKind = .entries
-        self.viewParent = nil
-        self.rangeView = nil
-        self.rangeBounds = nil
-        self.isDescendingView = false
-        self.sorted = false
-        self.comparatorRaw = 0
-        self.invertCompare = false
-    }
-
-    init(mapKeysOf mapRaw: Int) {
-        self.storage = []
-        self.index = [:]
-        self.backingMapRaw = mapRaw
-        self.backingMapViewKind = .keys
-        self.viewParent = nil
-        self.rangeView = nil
-        self.rangeBounds = nil
-        self.isDescendingView = false
-        self.sorted = false
-        self.comparatorRaw = 0
-        self.invertCompare = false
+    convenience init(mapKeysOf mapRaw: Int) {
+        self.init(storage: [], backingMapRaw: mapRaw, backingMapViewKind: .keys)
     }
 
     init(descendingViewOf parent: RuntimeSetBox) {
@@ -521,6 +468,14 @@ final class RuntimeSetBox {
         insert(value: RuntimeValue(raw: rawValue))
     }
 
+    // Borrowing the dictionary subscript keeps the duplicate check and insertion
+    // in one lookup. Hashing an element may invoke the Kotlin hashCode override.
+    private static func recordIndexIfAbsent(_ offset: Int, in slot: inout Int?) -> Bool {
+        guard slot == nil else { return false }
+        slot = offset
+        return true
+    }
+
     @discardableResult
     func insert(value: RuntimeValue) -> Bool {
         if let viewParent {
@@ -538,12 +493,8 @@ final class RuntimeSetBox {
             return true
         }
         let key = RuntimeElementKey(runtimeValue: value)
-        guard index[key] == nil else {
-            return false
-        }
-        let newIndex = storage.count
+        guard Self.recordIndexIfAbsent(storage.count, in: &index[key]) else { return false }
         storage.append(value)
-        index[key] = newIndex
         directModCount += 1
         return true
     }
@@ -622,14 +573,7 @@ final class RuntimeSetBox {
         guard !isEffectivelyReadOnly else {
             return false
         }
-        if viewParent != nil {
-            var removed = false
-            for entry in values where try shouldRemove(entry) {
-                removed = remove(rawValue: entry.legacyRawValue) || removed
-            }
-            return removed
-        }
-        if backingMapRaw != nil {
+        if viewParent != nil || backingMapRaw != nil {
             var removed = false
             for entry in values where try shouldRemove(entry) {
                 removed = remove(rawValue: entry.legacyRawValue) || removed
@@ -671,14 +615,6 @@ final class RuntimeSetBox {
         return RuntimeSetBox(rangeViewOf: self, range: range, validatedBounds: bounds)
     }
 
-    func acceptsRangeView(_ range: RuntimeSortedRange) -> Bool {
-        if let lower = range.lowerBoundRaw, let upper = range.upperBoundRaw,
-           sortedCompare(lower, upper) > 0 {
-            return false
-        }
-        return rangeBounds?.acceptsRange(range, using: sortedCompare) ?? true
-    }
-
     private func isWithinView(_ rawValue: Int) -> Bool {
         rangeView?.contains(rawValue, using: sortedCompare) ?? true
     }
@@ -695,18 +631,8 @@ final class RuntimeSetBox {
         }
     }
 
-    init(capacity: Int) {
-        self.storage = []
-        self.index = [:]
-        self.backingMapRaw = nil
-        self.backingMapViewKind = .entries
-        self.viewParent = nil
-        self.rangeView = nil
-        self.rangeBounds = nil
-        self.isDescendingView = false
-        self.sorted = false
-        self.comparatorRaw = 0
-        self.invertCompare = false
+    convenience init(capacity: Int) {
+        self.init(storage: [])
         self.storage.reserveCapacity(max(0, capacity))
         self.index.reserveCapacity(max(0, capacity))
     }

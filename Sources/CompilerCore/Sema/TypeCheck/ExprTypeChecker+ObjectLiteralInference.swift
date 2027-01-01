@@ -586,7 +586,7 @@ extension ExprTypeChecker {
         let sema = ctx.sema
         let interner = ctx.interner
         var propertySymbolsByDecl: [DeclID: SymbolID] = [:]
-        var declBySymbolCache: [SymbolID: DeclID]?
+        lazy var declBySymbol = sema.bindings.declarationsBySymbol()
         for propertyDeclID in memberProperties {
             guard let decl = ast.arena.decl(propertyDeclID),
                   case let .propertyDecl(propertyDecl) = decl
@@ -691,16 +691,10 @@ extension ExprTypeChecker {
             if let setterVisibility = propertyDecl.setter?.visibility {
                 sema.symbols.setPropertySetterVisibility(setterVisibility, for: propertySymbol)
             } else if propertyDecl.isVar, propertyDecl.modifiers.contains(.override) {
-                if declBySymbolCache == nil {
-                    declBySymbolCache = Dictionary(
-                        sema.bindings.declSymbols.map { ($0.value, $0.key) },
-                        uniquingKeysWith: { first, _ in first }
-                    )
-                }
                 if let effective = DataFlowSemaPhase().implicitOverrideSetterVisibility(
                     propertyDecl: propertyDecl,
                     ownerSymbol: ownerSymbol,
-                    declBySymbol: declBySymbolCache ?? [:],
+                    declBySymbol: declBySymbol,
                     ast: ast,
                     symbols: sema.symbols
                 ) {
@@ -712,18 +706,12 @@ extension ExprTypeChecker {
                    with: [.private, .protected, .internal, .public]
                )
             {
-                if declBySymbolCache == nil {
-                    declBySymbolCache = Dictionary(
-                        sema.bindings.declSymbols.map { ($0.value, $0.key) },
-                        uniquingKeysWith: { first, _ in first }
-                    )
-                }
                 if let effective = DataFlowSemaPhase().implicitOverrideMemberVisibility(
                     kind: .property,
                     name: propertyDecl.name,
                     ownerSymbol: ownerSymbol,
                     parameterTypes: nil,
-                    declBySymbol: declBySymbolCache ?? [:],
+                    declBySymbol: declBySymbol,
                     ast: ast,
                     symbols: sema.symbols,
                     childMember: propertySymbol,
@@ -1254,7 +1242,7 @@ extension ExprTypeChecker {
         let sema = ctx.sema
         let interner = ctx.interner
         var result: [DeclID: SymbolID] = [:]
-        var declBySymbolCache: [SymbolID: DeclID]?
+        lazy var declBySymbol = sema.bindings.declarationsBySymbol()
 
         for functionDeclID in memberFunctions {
             guard let decl = ast.arena.decl(functionDeclID),
@@ -1494,18 +1482,12 @@ extension ExprTypeChecker {
                    with: [.private, .protected, .internal, .public]
                )
             {
-                if declBySymbolCache == nil {
-                    declBySymbolCache = Dictionary(
-                        sema.bindings.declSymbols.map { ($0.value, $0.key) },
-                        uniquingKeysWith: { first, _ in first }
-                    )
-                }
                 if let effective = DataFlowSemaPhase().implicitOverrideMemberVisibility(
                     kind: .function,
                     name: functionDecl.name,
                     ownerSymbol: objectSymbol,
                     parameterTypes: values.types,
-                    declBySymbol: declBySymbolCache ?? [:],
+                    declBySymbol: declBySymbol,
                     ast: ast,
                     symbols: sema.symbols,
                     childMember: memberSymbol,

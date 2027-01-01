@@ -308,11 +308,7 @@ nonisolated(unsafe) private let runtimeGCTransientEpoch: UnsafeMutablePointer<In
     return cell
 }()
 
-private let runtimeGCTransientClearedEpochKey: pthread_key_t = {
-    var key = pthread_key_t()
-    pthread_key_create(&key, nil)
-    return key
-}()
+private let runtimeGCTransientClearedEpochKey: pthread_key_t = makePthreadKeyWithoutDestructor()
 
 @inline(__always)
 func runtimeNoteTransientGCStateLocked() {
@@ -1451,7 +1447,7 @@ public func kk_pop_frame() {
     }
 }
 
-@_cdecl("kk_gc_push_root_frame")
+@_cdecl("__kk_gc_push_root_frame")
 public func kk_gc_push_root_frame(_ rootSlots: UnsafeMutableRawPointer?, _ rootCount: Int) -> Int {
     guard let rootSlots, rootCount > 0 else { return 0 }
     runtimeGCSafepoints.enterFrame()
@@ -1492,7 +1488,7 @@ public func kk_gc_root_store(_ slot: UnsafeMutablePointer<Int>?, _ value: Int) -
     return 0
 }
 
-@_cdecl("kk_gc_frame_leave")
+@_cdecl("__kk_gc_frame_leave")
 public func kk_gc_frame_leave(_ returnValue: Int, _ hasRootFrame: Int) -> Int {
     if hasRootFrame != 0,
        runtimeGCMutatorTLSState().isActiveUnparkedMutator,
@@ -1528,7 +1524,7 @@ public func kk_gc_frame_leave(_ returnValue: Int, _ hasRootFrame: Int) -> Int {
 // These operations serialize root records, but do not stop mutators or protect
 // a freshly allocated value before it is published. A safepoint protocol is
 // required before generated code can rely on them for automatic reclamation.
-@_cdecl("kk_gc_shadow_push")
+@_cdecl("__kk_gc_shadow_push")
 @discardableResult
 public func kk_gc_shadow_push() -> Int {
     runtimeGCShadowPush(rootSlots: nil, rootCount: 0, stackTrace: nil)
@@ -1540,7 +1536,7 @@ public func kk_gc_shadow_push() -> Int {
 // stack-trace entry (none when `classNameRaw` is 0). The slots must already be
 // zeroed (and hold the reference parameters) when this runs, so the frame is
 // never visible half-initialized.
-@_cdecl("kk_gc_frame_enter_traced")
+@_cdecl("__kk_gc_frame_enter_traced")
 @discardableResult
 public func kk_gc_frame_enter_traced(
     _ rootSlots: UnsafeMutableRawPointer?,
@@ -1561,7 +1557,7 @@ public func kk_gc_frame_enter_traced(
     return 0
 }
 
-@_cdecl("kk_gc_frame_enter")
+@_cdecl("__kk_gc_frame_enter")
 @discardableResult
 public func kk_gc_frame_enter(_ rootSlots: UnsafeMutableRawPointer?, _ rootCount: Int) -> Int {
     kk_gc_frame_enter_traced(rootSlots, rootCount, 0, 0, 0, 0)
@@ -1571,7 +1567,7 @@ public func kk_gc_frame_enter(_ rootSlots: UnsafeMutableRawPointer?, _ rootCount
 // kk_gc_frame_enter, hands `result`/`thrown` off to the parent frame, and
 // leaves the mutator. Without an enrolled parent frame the returned or thrown
 // value is also kept as a pending root, as kk_gc_frame_leave did.
-@_cdecl("kk_gc_frame_exit")
+@_cdecl("__kk_gc_frame_exit")
 @discardableResult
 public func kk_gc_frame_exit(_ result: Int, _ thrown: Int) -> Int {
     runtimePopGCShadowFrame(
@@ -1616,7 +1612,7 @@ func clearTransientReturnHandoffsLocked(threadID: ObjectIdentifier, state: inout
     runtimeClearThreadPendingGCRootsLocked(threadID: threadID, state: &state)
 }
 
-@_cdecl("kk_gc_shadow_set")
+@_cdecl("__kk_gc_shadow_set")
 @discardableResult
 public func kk_gc_shadow_set(_ slot: Int, _ value: Int) -> Int {
     if runtimeGCMutatorTLSState().isActiveUnparkedMutator,
@@ -1672,7 +1668,7 @@ func runtimeClearTransientReturnHandoffs() {
     pthread_setspecific(runtimeGCTransientClearedEpochKey, UnsafeRawPointer(bitPattern: epoch))
 }
 
-@_cdecl("kk_gc_shadow_pop")
+@_cdecl("__kk_gc_shadow_pop")
 @discardableResult
 public func kk_gc_shadow_pop(_ result: Int, _ thrown: Int) -> Int {
     runtimePopGCShadowFrame(result, thrown, preservingParentHandoffs: false)
@@ -1958,8 +1954,10 @@ private func removeRuntimeObjectMetadata<Keys: Collection>(
     }
     runtimeStorage.withDelegateLock { state in
         for key in keys {
-            state.functionTypePayloadByValue.removeValue(forKey: Int(bitPattern: key))
-            state.functionDescriptionsByValue.removeValue(forKey: Int(bitPattern: key))
+            let raw = Int(bitPattern: key)
+            state.callableRefMetadataByValue.removeValue(forKey: raw)
+            state.functionTypePayloadByValue.removeValue(forKey: raw)
+            state.functionDescriptionsByValue.removeValue(forKey: raw)
         }
     }
 }
@@ -1987,9 +1985,7 @@ func kk_runtime_reset_flow() {
 func kk_runtime_reset_thread_local() {
     let boxes = runtimeStorage.withThreadLocalLock { state -> [UnsafeMutableRawPointer] in
         let boxes = state.threadLocalBoxes.compactMap(UnsafeMutableRawPointer.init(bitPattern:))
-        state.threadLocalBoxes.removeAll(keepingCapacity: false)
-        state.threadLocalValues.removeAll(keepingCapacity: false)
-        state.threadLocalReceiversByOwner.removeAll(keepingCapacity: false)
+        state = ThreadLocalState()
         return boxes
     }
     releaseRegisteredRuntimeBoxes(boxes)
@@ -2014,6 +2010,13 @@ private func releaseRegisteredRuntimeBoxes(_ pointers: [UnsafeMutableRawPointer]
             state.tracedResultGenerations.removeValue(forKey: key)
         }
     }
+    // Retire the callable tag for each released box before its address can
+    // be reused. Leave unrelated live and legacy raw callable tags intact.
+    runtimeStorage.withDelegateLock { state in
+        for pointer in pointers {
+            state.callableRefMetadataByValue.removeValue(forKey: Int(bitPattern: pointer))
+        }
+    }
     for pointer in pointers {
         let base = runtimePrimitiveBoxBasePointer(from: Int(bitPattern: pointer)) ?? pointer
         Unmanaged<AnyObject>.fromOpaque(base).release()
@@ -2022,12 +2025,7 @@ private func releaseRegisteredRuntimeBoxes(_ pointers: [UnsafeMutableRawPointer]
 
 func kk_runtime_reset_delegate() {
     runtimeStorage.withDelegateLock { state in
-        state.callableRefMetadataByValue.removeAll(keepingCapacity: false)
-        state.functionValueCallableRefIdentityByValue.removeAll(keepingCapacity: false)
-        state.callableAdapterIdentityByValue.removeAll(keepingCapacity: false)
-        state.functionTypePayloadByValue.removeAll(keepingCapacity: false)
-        state.functionDescriptionsByValue.removeAll(keepingCapacity: false)
-        state.functionEnclosingClassNamesByPointer.removeAll(keepingCapacity: false)
+        state = DelegateState()
     }
 }
 
@@ -2268,6 +2266,19 @@ private func appendRootAddress(_ address: UInt, into worklist: inout [UnsafeMuta
     return 1
 }
 
+/// Shadow handoffs contribute only non-null words tracked by the live state.
+@inline(__always)
+private func appendTrackedRootWord(
+    _ raw: Int,
+    state: borrowing GCState,
+    into worklist: inout [UnsafeMutableRawPointer]
+) -> Int64 {
+    guard raw != runtimeNullSentinelInt else { return 0 }
+    let key = UInt(bitPattern: raw)
+    guard state.heapObjects[key] != nil || state.objectPointers.contains(key) else { return 0 }
+    return appendRootAddress(key, into: &worklist)
+}
+
 func collectRootPointersLocked(state: GCState, threadLocalValues: [UInt: [ObjectIdentifier: Int]], counts: inout RuntimeGCRootSetCounts, into worklist: inout [UnsafeMutableRawPointer]) {
     for (owner, fields) in state.retainedObjectHeapFields
     where state.objectPointers.contains(owner) && !state.managedObjectPointers.contains(owner) {
@@ -2301,10 +2312,7 @@ func collectRootPointersLocked(state: GCState, threadLocalValues: [UInt: [Object
     for roots in state.tracedResultLeaseRoots.values where roots.storage != nil {
         for reference in roots.references {
             guard let key = state.liveKey(of: reference) else { continue }
-            if let pointer = UnsafeMutableRawPointer(bitPattern: key) {
-                worklist.append(pointer)
-                counts.stableReferences += 1
-            }
+            counts.stableReferences += appendRootAddress(key, into: &worklist)
         }
     }
 
@@ -2364,22 +2372,13 @@ func collectRootPointersLocked(state: GCState, threadLocalValues: [UInt: [Object
             }
             let handoffSlots = [frame.returnHandoff, frame.thrownHandoff].compactMap { $0 }
             for raw in frame.slots.values + handoffSlots {
-                guard raw != runtimeNullSentinelInt,
-                      (state.heapObjects[UInt(bitPattern: raw)] != nil || state.objectPointers.contains(UInt(bitPattern: raw)))
-                else { continue }
-                counts.stackReferences += appendRootAddress(UInt(bitPattern: raw), into: &worklist)
+                counts.stackReferences += appendTrackedRootWord(raw, state: state, into: &worklist)
             }
             for raw in frame.handoffs {
-                guard raw != runtimeNullSentinelInt,
-                      (state.heapObjects[UInt(bitPattern: raw)] != nil || state.objectPointers.contains(UInt(bitPattern: raw)))
-                else { continue }
-                counts.stackReferences += appendRootAddress(UInt(bitPattern: raw), into: &worklist)
+                counts.stackReferences += appendTrackedRootWord(raw, state: state, into: &worklist)
             }
             for raw in frame.pendingReturnHandoffs {
-                guard raw != runtimeNullSentinelInt,
-                      (state.heapObjects[UInt(bitPattern: raw)] != nil || state.objectPointers.contains(UInt(bitPattern: raw)))
-                else { continue }
-                counts.stackReferences += appendRootAddress(UInt(bitPattern: raw), into: &worklist)
+                counts.stackReferences += appendTrackedRootWord(raw, state: state, into: &worklist)
             }
         }
     }

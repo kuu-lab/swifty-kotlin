@@ -49,9 +49,9 @@ extension KIRLoweringDriver {
                 let registerResult = arena.appendTemporary(type: sema.types.intType)
                 let superKind = sema.symbols.symbol(superSymbol)?.kind
                 let registerCallee: InternedString = if superKind == .interface {
-                    interner.intern("kk_type_register_iface")
+                    interner.intern("__kk_type_register_iface")
                 } else {
-                    interner.intern("kk_type_register_super")
+                    interner.intern("__kk_type_register_super")
                 }
                 body.append(.call(callee: registerCallee, arguments: [classIDExpr, parentExpr], result: registerResult, canThrow: false))
             }

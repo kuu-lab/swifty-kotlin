@@ -269,13 +269,13 @@ struct LibraryInlineImportLabelTests {
         #expect(diags.diagnostics.contains { $0.code == "KSWIFTK-LIB-0023" })
     }
 
-    @Test
-    func testJumpTargetAtInt32MaxIsRejectedWithDiagnostic() throws {
+    @Test(arguments: [Int32.min, -1, Int32.max])
+    func testOutOfRangeJumpTargetIsRejectedWithDiagnostic(target: Int32) throws {
         let artifact = """
         version=2
         params=0
         body:
-        jump target=\(Int32.max)
+        jump target=\(target)
         returnUnit
         """
         let (function, diags) = try parseInlineArtifact(content: artifact)
@@ -352,6 +352,41 @@ struct LibraryInlineImportLabelTests {
 }
 
 extension LibraryInlineImportLabelTests {
+    @Test
+    func testInlineOperatorTagsPreserveEveryOperationAndRejectMalformedTags() throws {
+        let binary: [(String, KIRBinaryOp)] = [
+            ("add", .add), ("subtract", .subtract), ("multiply", .multiply), ("divide", .divide),
+            ("modulo", .modulo), ("equal", .equal), ("notEqual", .notEqual), ("lessThan", .lessThan),
+            ("lessOrEqual", .lessOrEqual), ("greaterThan", .greaterThan), ("greaterOrEqual", .greaterOrEqual),
+            ("logicalAnd", .logicalAnd), ("logicalOr", .logicalOr),
+        ]
+        let unary: [(String, KIRUnaryOp)] = [
+            ("not", .not), ("unaryPlus", .unaryPlus), ("unaryMinus", .unaryMinus),
+        ]
+        func expr(_ raw: Int32) -> KIRExprID { KIRExprID(rawValue: 4_000_000 + raw) }
+        let prefix = "version=2\nparams=0\nbody:\n"
+        let input = binary.map { "binary op=\($0.0) lhs=1 rhs=2 result=3" }
+            + unary.map { "unary op=\($0.0) operand=1 result=3" } + ["returnUnit"]
+        let (parsed, diagnostics) = try parseInlineArtifact(content: prefix + input.joined(separator: "\n"))
+        let function = try #require(parsed)
+        #expect(diagnostics.diagnostics.isEmpty)
+        let expected: [KIRInstruction] = binary.map { .binary(op: $0.1, lhs: expr(1), rhs: expr(2), result: expr(3)) }
+            + unary.map { .unary(op: $0.1, operand: expr(1), result: expr(3)) } + [.returnUnit]
+        #expect(function.body == expected)
+        for invalid in [
+            "binary lhs=1 rhs=2 result=3", "unary operand=1 result=3",
+            "binary op= lhs=1 rhs=2 result=3", "unary op= operand=1 result=3",
+            "binary op=not lhs=1 rhs=2 result=3", "unary op=add operand=1 result=3",
+            "binary op=ADD lhs=1 rhs=2 result=3", "unary op=Not operand=1 result=3",
+            "binary op=add: lhs=1 rhs=2 result=3", "unary op=not_ operand=1 result=3",
+            "binary op=add\u{301} lhs=1 rhs=2 result=3", "unary op=not\u{200d} operand=1 result=3",
+        ] {
+            let (function, diagnostics) = try parseInlineArtifact(content: prefix + invalid + "\nreturnUnit\n")
+            #expect(function == nil, "\(invalid)")
+            #expect(diagnostics.diagnostics.contains { $0.code == "KSWIFTK-LIB-0023" }, "\(invalid)")
+        }
+    }
+
     @Test
     func testInlineLiteralTagPayloadsPreserveValues() throws {
         let interner = StringInterner()

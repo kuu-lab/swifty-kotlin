@@ -147,8 +147,8 @@ extension JVMProgramBuilder {
         let sizeMethod = rawFunction(name, name: "size", parameters: [], result: .int, access: 0x11, locals: [own, input, size], instructions: [.getField(field, own, input), .arrayLength(input, size), .returnValue(size)])
         let index = JVMValue(slot: 1, type: .int), data = JVMValue(slot: 2, type: array), result = JVMValue(slot: 3, type: .reference("java/lang/Object", nullable: true))
         let get = rawFunction(name, name: "get", parameters: [.int], result: result.type, access: 0x11, locals: [own, index, data, result], instructions: [.getField(field, own, data), .arrayGet(data, index, result), .returnValue(result)])
-        let type = JVMClass(name: name, superclass: parent.owner, interfaces: [entries.name], access: 0x1031, functions: [ctor, sizeMethod, get], properties: [])
-        var implementation = type; implementation.emitMetadata = false; implementation.extraFields = [field]
+        let implementation = rawClass(name, superclass: parent.owner, interfaces: [entries.name], access: 0x1031,
+            functions: [ctor, sizeMethod, get], fields: [field])
         return [marker, entries].filter { candidate in
             !classes.values.contains(where: { $0.name == candidate.name }) && context.jvmImports?.classes[candidate.name] == nil
         } + [implementation]

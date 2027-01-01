@@ -117,6 +117,10 @@ func runtimeJobHandle(from handle: Int) -> RuntimeJobHandle? {
     return resolveLiveRuntimeHandle(handle, as: RuntimeJobHandle.self)
 }
 
+func runtimeCompletionJob(from handle: Int) -> RuntimeJobHandle? {
+    runtimeJobHandle(from: handle) ?? runtimeAsyncTask(from: handle)?.completionJob
+}
+
 func suspendEntryPoint(from rawValue: Int) -> KKSuspendEntryPoint? {
     guard rawValue != 0 else {
         return nil
@@ -760,9 +764,9 @@ public enum KxMiniRuntime {
     }
 
     public static func launch(workItem: DispatchWorkItem) {
-        if let scheduler = RuntimeCoroutineScope.current?.testSchedulerIfPresent() {
+        if let scope = RuntimeCoroutineScope.current, let scheduler = scope.testSchedulerIfPresent() {
             let boxedWorkItem = RuntimeWorkItemBox(workItem)
-            scheduler.schedule(after: 0) {
+            scheduler.schedule(after: 0, scope: scope) {
                 boxedWorkItem.performUnlessCancelled()
             }
             return

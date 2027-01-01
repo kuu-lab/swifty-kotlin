@@ -206,6 +206,35 @@ struct ReifiedCallableReferenceTests {
         }
     }
 
+    @Test
+    func reifiedClassLiteralCanDispatchMembersWithoutWeakeningOtherBounds() throws {
+        let valid = """
+        inline fun <reified T> same() = T::class == String::class
+        inline fun <reified T> matches(value: Any) = T::class.isInstance(value)
+        inline fun <reified T> cached(): Boolean { val k = T::class; return k.equals(String::class) }
+        fun nullable() = same<String?>()
+        """
+        let rejected = [
+            "inline fun <reified T> explicitResult(): KClass<T> = T::class",
+            "fun <R : Any> take(k: KClass<R>) {}; inline fun <reified T> argument() = take(T::class)",
+            "fun <R : Any> KClass<R>.ext() = true; inline fun <reified T> extensionCall() = T::class.ext()",
+        ]
+        let sources = ([valid] + rejected).enumerated().map { index, probe in
+            """
+            package classliteral\(index)
+            import kotlin.reflect.KClass
+            \(probe)
+            """
+        }
+        let context = try frontend(sources, fromSource: false)
+        let errors = context.errorDiagnostics
+        #expect(errors.count == rejected.count, "\(errors)")
+        for index in rejected.indices {
+            let file = try #require(context.sourceManager.fileID(forPath: "/tmp/reified-callable-reference-\(index + 1).kt"))
+            #expect(errors.contains { $0.code == "KSWIFTK-SEMA-BOUND" && $0.primaryRange?.start.file == file })
+        }
+    }
+
     private func frontend(_ sources: [String], fromSource: Bool) throws -> CompilationContext {
         let paths = sources.indices.map { "/tmp/reified-callable-reference-\($0).kt" }
         let stdlib: String?
@@ -226,14 +255,17 @@ struct ReifiedCallableReferenceTests {
 struct ReifiedEnumValuesTests {
     @Test
     func acceptsReifiedSelfBoundAndPreservesElementType() throws {
-        let fixture = SemaFixture(surface: "reified enumValues", includeStdlib: true)
-        let (sema, _) = try fixture.make(source: """
+        let ctx = makeContextFromSource("""
         enum class E { A, B }
         inline fun <reified T : Enum<T>> values(): List<T> = enumValues<T>().toList()
         inline fun <reified T> whereValues(): Array<T> where T : Enum<T> = enumValues<T>()
-        """)
+        """, includeStdlib: true)
+        try runSema(ctx)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
         let calls = sema.bindings.callBindings.filter {
-            sema.bindings.stdlibSpecialCallKind(for: $0.key) == .enumValues
+            isUserSourceExpr($0.key, in: ctx)
+                && sema.bindings.stdlibSpecialCallKind(for: $0.key) == .enumValues
                 && $0.value.substitutedTypeArguments.contains { type in
                     if case .typeParam = sema.types.kind(of: type) { return true }
                     return false

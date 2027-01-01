@@ -70,7 +70,7 @@ struct KIRLoweringEmitContext: RandomAccessCollection, MutableCollection, RangeR
                 contentsOf: repeatElement(nil, count: subrange.upperBound - instructionLocations.count)
             )
         }
-        let newLocations = Array(repeating: currentSourceRange, count: newElements.count)
+        let newLocations = repeatElement(currentSourceRange, count: newElements.count)
         instructionLocations.replaceSubrange(subrange, with: newLocations)
         if instructionLocations.count < instructions.count {
             instructionLocations.append(

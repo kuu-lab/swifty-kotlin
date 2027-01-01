@@ -1270,7 +1270,7 @@ struct WasmCodegenTests {
             println(interner.intern("__kk_println_raw"), s1),
             .constValue(result: child, value: .intLiteral(100)),
             .constValue(result: parent, value: .intLiteral(200)),
-            .call(symbol: nil, callee: interner.intern("kk_type_register_super"),
+            .call(symbol: nil, callee: interner.intern("__kk_type_register_super"),
                   arguments: [child, parent], result: nil,
                   canThrow: false, thrownResult: nil),
             .constValue(result: token, value: .intLiteral(nominalToken)),
@@ -1314,7 +1314,7 @@ struct WasmCodegenTests {
         let entryName = value(.stringLiteral(interner.intern("ONE")))
         let declaredClass = value(.intLiteral(100))
         let ancestor = value(.intLiteral(200))
-        _ = call("kk_type_register_super", [declaredClass, ancestor])
+        _ = call("__kk_type_register_super", [declaredClass, ancestor])
         let boxed = call("kk_enum_box_ordinal", [ordinal, entryName, declaredClass])
         let null = value(.null)
         let cases: [(KIRExprID, Int64)] = [
@@ -1561,12 +1561,12 @@ struct WasmCodegenTests {
         // A token record may also cache an enum entries list. Its storage
         // must not alias the cast-name slot, even if both share one token.
         let values = call("kk_array_new", [int(1)])
-        let cached = call("kk_enum_make_entries_list_cached", [values, int(1), token(localID)])
+        let cached = call("__kk_enum_make_entries_list_cached", [values, int(1), token(localID)])
         report(call("__kk_list_size", [cached]))
         // The registration may be emitted with the nullable target token.
         // It must be found both by that target and by a non-null source.
         _ = call("__kk_kclass_register_cast_name", [token(localID, nullable: true), string("sample.cast$Hidden")])
-        let cachedAgain = call("kk_enum_make_entries_list_cached", [values, int(1), token(localID)])
+        let cachedAgain = call("__kk_enum_make_entries_list_cached", [values, int(1), token(localID)])
         report(call("__kk_list_size", [cachedAgain]))
         report(call("kk_op_eq", [cached, cachedAgain]))
         let plain = call("kk_object_new", [int(2), int(plainID)])
@@ -3263,6 +3263,23 @@ struct WasmCodegenTests {
         function(7, "argumentErrorType", [], [
             .returnValue(int(WasmRuntimeHelpers.stableNominalTypeID("kotlin.IllegalArgumentException"))),
         ])
+        let second = KIRParameter(symbol: SymbolID(rawValue: 101), type: type)
+        let helpers = [
+            ("rawChar", "__kk_wasm_char_to_string", [parameter]),
+            ("length", "kk_string_length", [parameter]),
+            ("concat", "__kk_string_concat_flat", [parameter, second]),
+            ("equals", "__kk_string_equals_flat", [parameter, second]),
+            ("repeatValue", "__kk_wasm_string_repeat", [parameter, second]),
+        ]
+        for (index, (name, helper, params)) in helpers.enumerated() {
+            let args = params.map { arena.appendExpr(.symbolRef($0.symbol)) }
+            var instructions: [KIRInstruction] = zip(args, params).map {
+                .constValue(result: $0.0, value: .symbolRef($0.1.symbol))
+            }
+            let result = call(helper, args, &instructions)
+            instructions.append(.returnValue(result))
+            function(Int32(index + 8), name, params, instructions)
+        }
         let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)], arena: arena)
         let emission = try WasmEmitter().emitModule(
             module: module, interner: interner, symbols: nil, types: nil,
@@ -3300,11 +3317,38 @@ struct WasmCodegenTests {
             assert.equal(text(e,result), expected);
             ++tested;
         }
+        const e = (await WebAssembly.instantiate(module)).exports;
+        const low = e.rawChar(0xDE00n), high = e.rawChar(0xD83Dn);
+        const reversed = e.concat(low, high);
+        function bytes(p) {
+            const v = new DataView(e.memory.buffer), ptr = Number(p);
+            const data = Number(v.getBigInt64(ptr, true)), size = Number(v.getBigInt64(ptr + 16, true));
+            return Array.from(new Uint8Array(e.memory.buffer, data, size));
+        }
+        const nonempty = e.probe2(1n);
+        for (const input of [reversed, e.concat(e.concat(low, nonempty), high),
+                             e.concat(high, low), high, low, nonempty]) {
+            const original = bytes(input);
+            let expected = e.probe0(0n);
+            for (let n = 0; n <= 4; ++n) {
+                const actual = e.repeatValue(input, BigInt(n));
+                assert.equal(e.equals(actual, expected), 1n);
+                assert.equal(e.length(actual), BigInt(n) * e.length(input));
+                assert.deepEqual(bytes(actual), bytes(expected));
+                assert.deepEqual(bytes(input), original);
+                if (input === reversed && n > 0) {
+                    assert.deepEqual(bytes(actual), [0xED, 0xB8, 0x80,
+                        ...Array(n - 1).fill([0xF0, 0x9F, 0x98, 0x80]).flat(), 0xED, 0xA0, 0xBD]);
+                }
+                ++tested;
+                expected = e.concat(expected, input);
+            }
+        }
         console.log(tested + " repeat cases");
         """)
         let output = try #require(run)
         #expect(output.status == 0, Comment(rawValue: output.stderr))
-        #expect(output.stdout == "18 repeat cases\n")
+        #expect(output.stdout == "48 repeat cases\n")
     }
 
     @Test

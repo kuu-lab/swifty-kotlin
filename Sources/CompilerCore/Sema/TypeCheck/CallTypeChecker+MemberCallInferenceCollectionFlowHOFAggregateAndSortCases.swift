@@ -217,11 +217,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     didReturnNil = true
                     return nil
                 }
-                let failedType = (calleeName == knownNames.maxWithOrNull || calleeName == knownNames.minWithOrNull)
-                    ? sema.types.makeNullable(sema.types.errorType)
-                    : sema.types.errorType
-                sema.bindings.bindExprType(id, type: failedType)
-                return failedType
+                return driver.helpers.bindAndReturnErrorType(id, sema: sema)
             }
             if (calleeName == knownNames.minWith || calleeName == knownNames.minWithOrNull
                 || (isSetReceiver && receiverClassification.isMutableSetReceiver)),
@@ -294,11 +290,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     didReturnNil = true
                     return nil
                 }
-                let failedType = (calleeName == knownNames.maxOfWithOrNull || calleeName == knownNames.minOfWithOrNull)
-                    ? sema.types.makeNullable(sema.types.errorType)
-                    : sema.types.errorType
-                sema.bindings.bindExprType(id, type: failedType)
-                return failedType
+                return driver.helpers.bindAndReturnErrorType(id, sema: sema)
             }
             if (calleeName == knownNames.minOfWith || calleeName == knownNames.minOfWithOrNull
                 || (isSetReceiver && receiverClassification.isMutableSetReceiver)),

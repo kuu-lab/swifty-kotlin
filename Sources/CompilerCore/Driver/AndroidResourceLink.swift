@@ -1,18 +1,5 @@
 import Foundation
 
-package enum AndroidPackagingError: Error, CustomStringConvertible {
-    case toolchain(String)
-    case commandFailed(tool: String, detail: String)
-    case invalidInput(String)
-
-    package var description: String {
-        switch self {
-        case let .toolchain(detail), let .invalidInput(detail): detail
-        case let .commandFailed(tool, detail): "\(tool) failed: \(detail)"
-        }
-    }
-}
-
 /// Owns the output of aapt2 until APK packaging finishes. The resource
 /// classfiles and the unsigned APK come from the same link invocation.
 package final class AndroidResourceLink: AndroidPreparedResources {

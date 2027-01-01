@@ -55,7 +55,7 @@ extension NativeEmitter.FunctionEmissionContext {
         guard let value, !bindings.isAggregateStructValue(value),
               let index = bindings.constInt(int64Type, value: UInt64(bitPattern: Int64(slot)), signExtend: true),
               let callee = declareExternalFunction(
-                  named: "kk_gc_shadow_set", argumentCount: 2, appendThrownChannel: false
+                  named: "__kk_gc_shadow_set", argumentCount: 2, appendThrownChannel: false
               )
         else { return }
         _ = bindings.buildCall(builder, functionType: callee.type, callee: callee.value, arguments: [index, value], name: "gc_root_set")

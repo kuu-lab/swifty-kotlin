@@ -191,6 +191,9 @@ func runtimeJavaBinaryNameForTypeToken(_ typeToken: Int, nameHint: Int = 0) -> S
 }
 
 func runtimeJavaBinaryName(_ qualifiedName: String, metadataDisplayName: String?) -> String {
+    if let descriptor = runtimeJavaPrimitiveArrayDescriptor(qualifiedName, includeUnsignedStorage: false) {
+        return "[\(descriptor)"
+    }
     if runtimeJavaDeeplyNestedImplClassNames.contains(qualifiedName) {
         var binaryName = qualifiedName
         for _ in 0..<2 {
