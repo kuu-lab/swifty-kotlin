@@ -97,6 +97,12 @@ extension JVMClasspathIndex {
         }
     }
 
+    func isJavaQueueComparatorResult(_ method: JVMForeignMethod) -> Bool {
+        !method.isStatic && method.parameters.isEmpty && method.result.referenceName == "java/util/Comparator"
+            && method.genericSignature != nil && method.kotlinFunction == nil
+            && inheritsJavaType(method.owner, "java/util/Queue")
+    }
+
     /// Recover Java source types for simple parameterized signatures. The
     /// classfile descriptor remains the source of truth for invocation.
     func javaGenericTypes(_ method: JVMForeignMethod, forceJavaSignature: Bool = false) -> (parameters: [String], result: String, typeParameters: [String], bounds: [(name: String, type: String)], referencedClasses: Set<String>)? {
@@ -110,7 +116,8 @@ extension JVMClasspathIndex {
         let isJavaOptionalFactory = method.owner == "java/util/Optional"
             && ["empty", "of", "ofNullable"].contains(method.name)
         let isJavaOptionalOf = method.owner == "java/util/Optional" && method.name == "of"
-        let canUseGenericMembers = isJavaOptionalFactory
+        let isQueueComparator = isJavaQueueComparatorResult(method)
+        let canUseGenericMembers = isJavaOptionalFactory || isQueueComparator
             || !method.owner.hasPrefix("java/") && !method.owner.hasPrefix("javax/")
         var remaining = signature[...]
         var methodTypeParameters: [String] = []
@@ -212,6 +219,7 @@ extension JVMClasspathIndex {
                 guard depth == 0 && mappedCollections.contains(name)
                     || canUseGenericMembers && (!source.contains("<") || mappedCollections.contains(name)
                         || javaGenerics.contains(name) || hasTypeParameters && !name.hasPrefix("java/")
+                        || isQueueComparator && depth == 0
                         || isOptionalFactoryResult)
                 else { return nil }
                 source = String(source.prefix { $0 != "<" })

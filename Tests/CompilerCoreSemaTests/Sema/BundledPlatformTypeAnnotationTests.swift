@@ -58,6 +58,20 @@ struct BundledPlatformTypeAnnotationTests {
         }
         let owner = try #require(ctx.symbol("flexible.Flexible"))
         #expect(sema.types.nominalTypeParameterSymbols(for: owner) == [parameter.symbol])
+        for (name, outer, inner) in [
+            ("outer", Nullability.platformType, Nullability.nonNull),
+            ("inner", .nullable, .platformType),
+            ("both", .platformType, .platformType),
+        ] {
+            let result = try signature("flexible.Flexible." + name, in: ctx).returnType
+            guard case let .classType(nominal) = sema.types.kind(of: result) else {
+                Issue.record("Expected a parameterized return for \(name)")
+                continue
+            }
+            #expect(nominal.nullability == outer)
+            let argument = sema.types.make(.typeParam(TypeParamType(symbol: parameter.symbol, nullability: inner)))
+            #expect(nominal.args == [.in(argument)])
+        }
     }
 
     @Test
@@ -65,7 +79,11 @@ struct BundledPlatformTypeAnnotationTests {
         let ctx = try context(bundled: """
             package flexible
             import kotlin.internal.KsPlatformType as FlexibleT
+            interface Sink<T>
             abstract class Flexible<T>(initial: @FlexibleT T) {
+                abstract fun outer(): @FlexibleT Sink<in T>
+                abstract fun inner(): Sink<in @FlexibleT T>?
+                abstract fun both(): @FlexibleT Sink<in @FlexibleT T>
                 abstract fun read(): @FlexibleT T
                 abstract fun write(value: @FlexibleT T): Unit
                 abstract var value: @FlexibleT T
@@ -84,7 +102,7 @@ struct BundledPlatformTypeAnnotationTests {
         )
         let metadata = encoder.serializeCompactIndexed(records)
         let decoded = MetadataDecoder().decode(metadata)
-        for name in ["<init>", "read", "write", "value"] {
+        for name in ["<init>", "read", "write", "value", "inner", "both"] {
             let record = try #require(decoded.first { $0.fqName == "flexible.Flexible." + name })
             #expect(record.typeSignature?.contains("P<T") == true)
         }
@@ -117,13 +135,23 @@ struct BundledPlatformTypeAnnotationTests {
             """, user: """
             package client
             import kotlin.internal.KsPlatformType
+            interface Sink<T>
             fun <T> unauthorized(x: @KsPlatformType T): T = x
+            fun <T> projected(x: Sink<T>): @KsPlatformType Sink<in @KsPlatformType T> = x
             """)
         try runSema(ctx)
-        #expect(ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0007" }.count == 2)
+        #expect(ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0007" }.count == 4)
         let sema = try #require(ctx.sema)
         let sig = try signature("client.unauthorized", in: ctx)
         #expect(sig.parameterTypes.map { sema.types.nullability(of: $0) } == [.nonNull])
+        let projected = try signature("client.projected", in: ctx)
+        guard case let .classType(nominal) = sema.types.kind(of: projected.returnType),
+              case let .in(argument) = nominal.args.first else {
+            Issue.record("Expected a projected return type")
+            return
+        }
+        #expect(nominal.nullability == .nonNull)
+        #expect(sema.types.nullability(of: argument) == .nonNull)
     }
 
     @Test
@@ -168,18 +196,25 @@ struct BundledPlatformTypeAnnotationTests {
     }
 
     @Test
-    func invalidNominalOrNullableUseRemainsStrict() throws {
+    func primitiveUnparameterizedAndNullableUsesRemainStrict() throws {
         let ctx = try context(bundled: """
             package flexible
             import kotlin.internal.KsPlatformType
+            class Plain
             abstract class Bad<T> {
                 abstract fun nominal(): @KsPlatformType Int
+                abstract fun plain(): @KsPlatformType Plain
+                abstract fun nullableClass(): @KsPlatformType Bad<T>?
                 abstract fun nullable(): @KsPlatformType T?
             }
             """)
         try runSema(ctx)
-        #expect(ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-PLATFORM-TYPE-ANNOTATION" }.count == 2)
+        #expect(ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-PLATFORM-TYPE-ANNOTATION" }.count == 4)
         let sema = try #require(ctx.sema)
+        let plain = try signature("flexible.Bad.plain", in: ctx)
+        let nullableClass = try signature("flexible.Bad.nullableClass", in: ctx)
+        #expect(sema.types.nullability(of: plain.returnType) == .nonNull)
+        #expect(sema.types.nullability(of: nullableClass.returnType) == .nullable)
         let nominal = try signature("flexible.Bad.nominal", in: ctx)
         let nullable = try signature("flexible.Bad.nullable", in: ctx)
         #expect(sema.types.nullability(of: nominal.returnType) == .nonNull)

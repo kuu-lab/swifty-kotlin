@@ -136,10 +136,6 @@ extension DataFlowSemaPhase {
     }
 
     private static let javaPlatformNullReturningMembers: [[String]: Set<String>] = [
-        ["java", "util", "Queue"]: ["peek", "poll"],
-        ["java", "util", "LinkedList"]: ["peek", "peekFirst", "peekLast", "poll", "pollFirst", "pollLast"],
-        ["java", "util", "ArrayDeque"]: ["peek", "peekFirst", "peekLast", "poll", "pollFirst", "pollLast"],
-        ["java", "util", "PriorityQueue"]: ["comparator", "peek", "poll"],
         ["java", "util", "NavigableSet"]: ["ceiling", "floor", "higher", "lower", "pollFirst", "pollLast"],
         ["java", "util", "NavigableMap"]: [
             "ceilingKey", "firstEntry", "floorKey", "higherKey",
@@ -150,7 +146,6 @@ extension DataFlowSemaPhase {
         ["java", "util", "Properties"]: ["getProperty", "setProperty"],
         ["java", "util", "Objects"]: ["toString"],
         ["java", "util", "regex", "Matcher"]: ["group"],
-        ["java", "util", "concurrent", "ConcurrentLinkedQueue"]: ["peek", "poll"],
         // kotlinc sees `ConcurrentMap.putIfAbsent`/`replace(K, V)` as `V?`,
         // not `V!`: the Kotlin compiler's JDK nullability data marks the
         // conditional-update returns nullable, so `map.putIfAbsent(k, v)`

@@ -6,6 +6,35 @@ import Testing
 
 extension JVMBackendTests {
     @Test
+    func priorityQueueRetainsContravariantPlatformComparator() throws {
+        try assertJVMOutput(
+            """
+            import java.util.PriorityQueue
+            import java.util.Queue
+
+            fun projected(queue: PriorityQueue<String>): Comparator<in String?>? = queue.comparator()
+            fun required(queue: Queue<String>): String = queue.peek()
+
+            fun main() {
+                val queue = PriorityQueue<String>()
+                println(projected(queue))
+                println(queue.poll())
+                queue.offer("value")
+                println(required(queue))
+            }
+            """,
+            expected: "null\nnull\nvalue\n"
+        )
+        try assertJVMDiagnostics(
+            """
+            import java.util.PriorityQueue
+            fun invalid(queue: PriorityQueue<String>): Comparator<in Int>? = queue.comparator()
+            """,
+            code: "KSWIFTK-SEMA-0469", severity: .error
+        )
+    }
+
+    @Test
     func javaCollectionSizePropertyCustomImplementation() throws {
         try withWorkspace { root in
             let javaSource = """
