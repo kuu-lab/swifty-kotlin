@@ -375,33 +375,34 @@ extension WasmRuntimeHelpers {
         }
     }
 
-    static func emitEffectiveListReadOnly(_ code: inout WasmCode) {
+    static func emitEffectiveListReadOnly(_ code: inout WasmCode, ctx: WasmModuleContext) {
+        code.localGet(0)
+        emitHelperCall(&code, ctx: ctx, "__kk_wasm_list_effective_read_only", 1)
+    }
+
+    static func emitEffectiveListReadOnlyBody(_ code: inout WasmCode) {
+        // A view may predate a freeze of its immediate parent. Follow the
+        // actual ancestry, not only the flattened root used by epoch checks.
+        // Iteration avoids recursion for arbitrarily nested valid views.
+        code.openLoop()
         emitLoadAt(&code, baseLocal: 0, byteOffset: L.listFlagsOffset)
         code.i64Const(1)
         code.op(WasmOpcode.i64And)
         code.i64Truthy()
-        code.openIf(result: .i64)
-        code.i64Const(1)
-        code.elseBranch()
-        // Sublist boxes retain the root (also for nested sublists). Consult
-        // it at the write, since the view could predate the freeze.
+        code.returnIf(1)
         emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
         code.i64Const(L.listViewTypeID)
-        code.op(WasmOpcode.i64Eq)
-        code.openIf(result: .i64)
-        emitLoadAt(&code, baseLocal: 0, byteOffset: L.listParentOffset)
-        code.op(WasmOpcode.i32WrapI64)
-        code.i64Load(offset: UInt64(L.listFlagsOffset))
-        code.i64Const(1)
-        code.op(WasmOpcode.i64And)
-        code.elseBranch()
+        code.op(WasmOpcode.i64Ne)
+        code.returnIf(0)
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.listImmediateParentOffset)
+        code.localSet(0)
+        code.br(0)
+        code.end()
         code.i64Const(0)
-        code.end()
-        code.end()
     }
 
     private static func emitRejectReadOnlyList(_ code: inout WasmCode, ctx: WasmModuleContext) {
-        emitEffectiveListReadOnly(&code)
+        emitEffectiveListReadOnly(&code, ctx: ctx)
         code.i64Truthy()
         code.openIf()
         emitThrow(&code, ctx: ctx, ctorName: "__kk_unsupported_operation_exception_new", argumentCount: 0)
@@ -702,7 +703,7 @@ extension WasmRuntimeHelpers {
         let newArrLocal = argumentCount + 3
         let iLocal = argumentCount + 4
         if indexed {
-            emitEffectiveListReadOnly(&code)
+            emitEffectiveListReadOnly(&code, ctx: ctx)
             code.i64Truthy()
         } else {
             emitViewMutationGuard(&code, ctx: ctx)
@@ -1212,8 +1213,9 @@ extension WasmRuntimeHelpers {
         code.localGet(rootL)
         emitHelperCall(&code, ctx: ctx, "__kk_wasm_list_modcount", 1)
         code.localSet(expectedL)
-        // box = object_new(6, viewTypeID) — offsets up to 48 need 6 slots.
-        code.i64Const(6)
+        // Eight body words cover offsets 0...56, including the existing
+        // epoch word at 48 and new immediate parent at 56.
+        code.i64Const(8)
         code.i64Const(L.listViewTypeID)
         emitHelperCall(&code, ctx: ctx, "kk_object_new", 2)
         code.localSet(boxL)
@@ -1238,6 +1240,7 @@ extension WasmRuntimeHelpers {
         code.i64Store(offset: 0)
         emitStoreAt(&code, baseLocal: boxL, byteOffset: L.listParentOffset, valueLocal: rootL)
         emitStoreAt(&code, baseLocal: boxL, byteOffset: L.listExpectedModOffset, valueLocal: expectedL)
+        emitStoreAt(&code, baseLocal: boxL, byteOffset: L.listImmediateParentOffset, valueLocal: 0)
         emitIterableItableRegistration(&code, ctx: ctx, objectLocal: boxL)
         emitListItableRegistrations(&code, ctx: ctx, objectLocal: boxL)
         code.localGet(boxL)

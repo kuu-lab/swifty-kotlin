@@ -192,8 +192,8 @@ final class WasmModuleContext {
         static let listArrayOffset: Int64 = 16
         static let listCountOffset: Int64 = 24
         static let listFlagsOffset: Int64 = 32
-        /// `subList` view box: `{backing@16, size@24, flags@32, parent@40,
-        /// expectedParentMod@48}`. Backing is the root parent's array pointer
+        /// `subList` view box: `{backing@16, size@24, flags@32, root@40,
+        /// expectedRootMod@48, immediateParent@56}`. Backing is the root's array pointer
         /// pre-adjusted by `from*8`, so all element reads work unchanged.
         static let listViewTypeID: Int64 = -9_017
         /// `kotlinx.coroutines.NonCancellable`'s nominal tag — the same
@@ -203,6 +203,7 @@ final class WasmModuleContext {
         static let nonCancellableTypeID: Int64 = 8_366_687_476_779_162
         static let listParentOffset: Int64 = 40
         static let listExpectedModOffset: Int64 = 48
+        static let listImmediateParentOffset: Int64 = 56
         /// flags bit layout (list/set/view boxes): bit0 = readOnly,
         /// bit1 = view marker, bit2 = EnumEntries, bits 8+ = modCount (structural-mod epoch).
         static let listViewFlag: Int64 = 0x2
