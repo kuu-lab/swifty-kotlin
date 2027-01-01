@@ -8,6 +8,8 @@ import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.DurationUnit
 
+fun <T> genericHash(x: T): Int = x.hashCode()
+
 private fun caseDurationUnitExtensionsInt() {
     println(1.seconds.inWholeSeconds)
     println(1500.milliseconds.inWholeMilliseconds)
@@ -110,6 +112,20 @@ private fun caseDurationToComponentsOverloads() {
     }
 }
 
+private fun caseDurationHashCode() {
+    val d = 5.seconds
+    println(d.hashCode())
+    println((d as Any).hashCode())
+    println(genericHash(d))
+
+    val nullable: Duration? = d
+    println(nullable?.hashCode())
+
+    println(0.seconds.hashCode())
+    println(1.nanoseconds.hashCode())
+    println((1.nanoseconds as Any).hashCode())
+}
+
 fun main() {
     caseDurationUnitExtensionsInt()
     caseDurationUnitExtensionsLong()
@@ -118,4 +134,5 @@ fun main() {
     caseDurationParseIsoString()
     caseDurationInvalidInput()
     caseDurationToComponentsOverloads()
+    caseDurationHashCode()
 }
