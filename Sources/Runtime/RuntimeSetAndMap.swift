@@ -264,17 +264,23 @@ private func runtimeCollectionSize(_ collRaw: Int, outThrown: UnsafeMutablePoint
 
 @_cdecl("__kk_collection_isEmpty")
 public func kk_collection_isEmpty(_ collRaw: Int) -> Int {
+    kk_collection_isEmpty_checked(collRaw, nil)
+}
+
+@_cdecl("__kk_collection_isEmpty_checked")
+public func kk_collection_isEmpty_checked(_ collRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
+    outThrown?.pointee = 0
     if let list = runtimeListBox(from: collRaw) {
         return list.count == 0 ? 1 : 0
     }
     if let set = runtimeSetBox(from: collRaw) {
         return set.isEmpty ? 1 : 0
     }
-    if let sourceResult = runtimeSourceCollectionIsEmpty(collRaw) {
-        return sourceResult != 0 ? 1 : 0
+    if let sourceResult = runtimeSourceCollectionIsEmpty(collRaw, outThrown: outThrown) {
+        return (outThrown?.pointee ?? 0) == 0 && sourceResult != 0 ? 1 : 0
     }
-    if let sourceSize = runtimeSourceCollectionSize(collRaw) {
-        return sourceSize == 0 ? 1 : 0
+    if let sourceSize = runtimeSourceCollectionSize(collRaw, outThrown: outThrown) {
+        return (outThrown?.pointee ?? 0) == 0 && sourceSize == 0 ? 1 : 0
     }
     return 1
 }

@@ -1,5 +1,11 @@
 import Foundation
 
+/// A phase owns its key and value type. Distinct keys can store the same
+/// value type without sharing a slot on the compilation context.
+package protocol CompilationAttachmentKey {
+    associatedtype Value
+}
+
 /// Concurrency model:
 /// mutable context fields are written on the main pipeline thread between phases,
 /// while parallel phase workers operate on per-phase local data.
@@ -12,15 +18,21 @@ public final class CompilationContext: @unchecked Sendable {
     private let compilerPluginLock = NSLock()
     private var activeCompilerPlugins: [any CompilerPlugin]?
 
-    public internal(set) var tokens: [Token] = []
-    public internal(set) var tokensByFile: [(FileID, [Token])] = []
-    public internal(set) var syntaxTree: SyntaxArena?
-    public internal(set) var syntaxTreeRoot: NodeID = .init()
-    public internal(set) var syntaxTrees: [(FileID, SyntaxArena, NodeID)] = []
+    private var suppliedTokens: [Token]?
+    public private(set) var tokensByFile: [(FileID, [Token])] = []
+    public var tokens: [Token] {
+        suppliedTokens ?? tokensByFile.flatMap { _, tokens in
+            tokens.dropLast(tokens.last?.kind == .eof ? 1 : 0)
+        }
+    }
+
+    public private(set) var syntaxTrees: [(FileID, SyntaxArena, NodeID)] = []
+    public var syntaxTree: SyntaxArena? { syntaxTrees.first?.1 }
+    public var syntaxTreeRoot: NodeID { syntaxTrees.first?.2 ?? NodeID() }
     public internal(set) var ast: ASTModule?
     public internal(set) var sema: SemaModule?
     public internal(set) var kir: KIRModule?
-    public internal(set) var jvmProgram: JVMProgram?
+    private var attachments: [ObjectIdentifier: Any] = [:]
     var stdlibSemaSnapshot: StdlibSemaSnapshot?
     var jvmImports: (any JVMClasspathAttachment)?
     /// Injected JVM declarations eligible for the legacy text operation planner.
@@ -69,8 +81,8 @@ public final class CompilationContext: @unchecked Sendable {
             || jvmSemaImports?.needsEarlyNominalHeader(file: file) == true
     }
 
-    public internal(set) var generatedObjectPath: String?
-    public internal(set) var generatedObjectPaths: [String] = []
+    public private(set) var generatedObjectPaths: [String] = []
+    public var generatedObjectPath: String? { generatedObjectPaths.first }
     public internal(set) var generatedLLVMIRPath: String?
 
     public internal(set) var incrementalCache: IncrementalCompilationCache?
@@ -146,26 +158,27 @@ public final class CompilationContext: @unchecked Sendable {
         options.frontendJobs
     }
 
+    package subscript<Key: CompilationAttachmentKey>(attachment key: Key.Type) -> Key.Value? {
+        get { attachments[ObjectIdentifier(key)] as? Key.Value }
+        set { attachments[ObjectIdentifier(key)] = newValue }
+    }
+
     public func storeLexResults(allTokens: [Token], tokensByFile: [(FileID, [Token])]) {
-        tokens = allTokens
+        suppliedTokens = allTokens
+        self.tokensByFile = tokensByFile
+    }
+
+    func storeLexResults(tokensByFile: [(FileID, [Token])]) {
+        suppliedTokens = nil
         self.tokensByFile = tokensByFile
     }
 
     public func storeSyntaxTrees(_ syntaxTrees: [(FileID, SyntaxArena, NodeID)]) {
         self.syntaxTrees = syntaxTrees
-        if let first = syntaxTrees.first {
-            syntaxTree = first.1
-            syntaxTreeRoot = first.2
-        } else {
-            syntaxTree = nil
-            syntaxTreeRoot = .init()
-        }
     }
 
     public func storeFallbackSyntaxTree(fileID: FileID, arena: SyntaxArena, root: NodeID) {
-        syntaxTree = arena
-        syntaxTreeRoot = root
-        syntaxTrees = [(fileID, arena, root)]
+        storeSyntaxTrees([(fileID, arena, root)])
     }
 
     public func storeAST(_ ast: ASTModule) {
@@ -181,12 +194,10 @@ public final class CompilationContext: @unchecked Sendable {
     }
 
     public func storeGeneratedObjectPath(_ path: String) {
-        generatedObjectPath = path
-        generatedObjectPaths = [path]
+        storeGeneratedObjectPaths([path])
     }
 
     public func storeGeneratedObjectPaths(_ paths: [String]) {
-        generatedObjectPath = paths.first
         generatedObjectPaths = paths
     }
 

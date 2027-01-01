@@ -367,9 +367,17 @@ extension LambdaLowerer {
         excludingReceiverType: TypeID? = nil, outerReceiverType: TypeID? = nil,
         excludingLocalExtensionBodies: Bool = false
     ) -> Bool {
+        guard let expr = ast.arena.expr(exprID) else {
+            return false
+        }
+        let hasExplicitReceiver = switch expr {
+        case .memberCall, .safeMemberCall: true
+        default: false
+        }
         if let symbolID = sema.bindings.identifierSymbols[exprID],
            let symbol = sema.symbols.symbol(symbolID),
-           symbol.kind == .property || symbol.kind == .field
+           symbol.kind == .property || symbol.kind == .field,
+           !hasExplicitReceiver || symbol.flags.contains(.memberExtension)
         {
             let parentID = sema.symbols.parentSymbol(for: symbolID)
             let parent = parentID.flatMap { sema.symbols.symbol($0) }
@@ -408,9 +416,6 @@ extension LambdaLowerer {
            case .thisRef(.some, _) = ast.arena.expr(implicitInvokeReceiver)
         {
             return true
-        }
-        guard let expr = ast.arena.expr(exprID) else {
-            return false
         }
         let check = { (id: ExprID) -> Bool in
             self.containsImplicitReceiverMemberAccess(

@@ -349,4 +349,74 @@ struct FQNArgumentSnapshotTests {
         #expect(qualified.contains { $0.chosenCallee == constructorSymbol })
         #expect(!sema.symbols.isUnlinkedOrdinaryTopLevelSourceFunction(constructorSymbol, named: constructorCall.callee))
     }
+
+    @Test
+    func selectedGenericQualifiedCallsFreezeBeforeErasureAndMapping() throws {
+        let context = try kirContext(from: """
+        package fixture
+        fun <T> pick(a: T, b: T): T = a
+        fun <T> combine(a: Int, b: Int, marker: T): Int = a * 10 + b
+        fun <T> withDefault(a: Int, b: Int, marker: T, c: Int = 3): Int = a * 100 + b * 10 + c
+        inline fun <reified T> reified(a: Int, b: Int): Int = a
+        fun selected(): Int { var x = 1; return fixture.pick<Int>(x, if (true) { x = 2; x } else 0) }
+        fun ordinary(): Int { var x = 1; return pick<Int>(x, if (true) { x = 2; x } else 0) }
+        fun concrete(): Int { var x = 1; return fixture.combine<String>(x, if (true) { x = 2; x } else 0, "marker") }
+        fun named(): Int { var x = 1; return fixture.combine<String>(b = x, a = if (true) { x = 2; x } else 0, marker = "marker") }
+        fun defaulted(): Int { var x = 1; return fixture.withDefault<String>(x, if (true) { x = 2; x } else 0, "marker") }
+        fun stable(): Int { var x = 1; return fixture.pick<Int>(x, 2) }
+        """, includeStdlib: false)
+        let module = try #require(context.kir)
+        let sema = try #require(context.sema)
+        let interner = context.interner
+        func symbol(_ name: String) throws -> SymbolID {
+            try #require(sema.symbols.lookup(fqName: ["fixture", name].map(interner.intern)))
+        }
+        let pick = try symbol("pick"), combine = try symbol("combine"), withDefault = try symbol("withDefault")
+        for selected in [(pick, "pick"), (combine, "combine"), (withDefault, "withDefault")] {
+            #expect(!sema.symbols.isUnlinkedOrdinaryTopLevelSourceFunction(selected.0, named: interner.intern(selected.1)))
+        }
+        let reified = try symbol("reified")
+        #expect(!sema.symbols.isUnlinkedOrdinaryTopLevelSourceFunction(
+            reified, named: interner.intern("reified")))
+        let qualified = sema.bindings.callBindings.filter { sema.bindings.isFQNTopLevelCallExpr($0.key) }.map(\.value)
+        #expect(qualified.contains { $0.chosenCallee == pick && $0.substitutedTypeArguments == [sema.types.intType] })
+        #expect(qualified.contains { $0.chosenCallee == combine && $0.parameterMapping == [0: 1, 1: 0, 2: 2] })
+        #expect(qualified.contains { $0.chosenCallee == withDefault && $0.parameterMapping == [0: 0, 1: 1, 2: 2] })
+        for (name, target, operandIndex) in [
+            ("selected", pick, 0), ("ordinary", pick, 0), ("concrete", combine, 0),
+            ("named", combine, 1), ("defaulted", withDefault, 0)
+        ] {
+            let function = try findKIRFunction(named: name, in: module, interner: interner)
+            let body = function.body
+            let local = try #require(body.compactMap { instruction -> KIRExprID? in
+                if case let .constValue(result, .intLiteral(1)) = instruction { return result }
+                return nil
+            }.first)
+            let call = try #require(kirCalls(in: body).first {
+                name == "defaulted" ? $0.callee == interner.intern("withDefault$default") : $0.symbol == target
+            })
+            try #require(call.arguments.indices.contains(operandIndex))
+            let snapshot = call.arguments[operandIndex]
+            #expect(module.arena.exprType(snapshot) == sema.types.intType)
+            #expect(snapshot != local)
+            let read = try #require(body.firstIndex { $0 == .copy(from: local, to: snapshot) })
+            let overwrite = try #require(body.firstIndex { instruction in
+                if case let .copy(_, to) = instruction { return to == local }
+                return false
+            })
+            #expect(read < overwrite)
+            #expect(overwrite < call.index)
+            #expect(function.instructionLocations.count == body.count)
+            if name == "defaulted" {
+                #expect(call.arguments.count == 5)
+                #expect(module.arena.expr(call.arguments[4]) == .intLiteral(8))
+            }
+        }
+        let stable = try findKIRFunctionBody(named: "stable", in: module, interner: interner)
+        let local = try #require(stable.compactMap { instruction -> KIRExprID? in
+            if case let .constValue(result, .intLiteral(1)) = instruction { return result }
+            return nil
+        }.first)
+        #expect(kirCalls(to: pick, in: stable).first?.arguments.first == local)
+    }
 }

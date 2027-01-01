@@ -2967,12 +2967,11 @@ def generate(operations, out):
 
     for shard in range(DISPATCH_SHARDS):
         lean = ["import " + mod for mod in shard_imports[shard]]
+        if shard_defs[shard]:
+            lean.append("import ParserProofs.Runtime.WordPlan")
         lean += [f"namespace ParserProofs.Runtime.TypedDispatch{shard}"]
         if shard_defs[shard]:
-            lean += ['@[extern "kswiftk_lean_word_plan_read_input"]',
-                     'opaque readWord (ctx : USize) (index : UInt64) : UInt64',
-                     '@[extern "kswiftk_lean_word_plan_write_output"]',
-                     'opaque writeWord (ctx : USize) (index value : UInt64) : IO Unit']
+            lean.append("open ParserProofs.Runtime.WordPlan (readWord writeWord)")
             if shard in shards_with_bulk_output:
                 lean += ['@[extern "kswiftk_lean_word_plan_write_output_array"]',
                          'opaque writeWords (ctx : USize) (index : UInt64) (values : @& Array UInt64) : IO Unit']

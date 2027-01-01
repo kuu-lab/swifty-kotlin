@@ -187,6 +187,17 @@ extension WasmRuntimeHelpers {
         code.localGet(paL)
         code.op(WasmOpcode.i64Eq)
         code.openIf()
+        code.localGet(paL)
+        code.i64Const(stableNominalTypeID("kotlin.uuid.Uuid"))
+        code.op(WasmOpcode.i64Eq)
+        code.openIf()
+        code.localGet(0)
+        code.localGet(1)
+        emitHelperCall(&code, ctx: ctx, "__kk_wasm_uuid_compare", 2)
+        code.op(WasmOpcode.i64Eqz)
+        code.i64ExtendFromComparison()
+        code.op(WasmOpcode.return)
+        code.end()
         // Concrete mutable map entries use live value getters, not the
         // cached pair slot. Snapshot lhs then rhs before comparing keys.
         code.localGet(paL)
@@ -713,6 +724,19 @@ extension WasmRuntimeHelpers {
             &code, ctx: ctx, keyLocal: 0, slotOffset: 40,
             callArgs: [0], recL: argumentCount + 5, fnL: argumentCount + 6
         )
+        code.end()
+        code.localGet(tidL)
+        code.i64Const(stableNominalTypeID("kotlin.uuid.Uuid"))
+        code.op(WasmOpcode.i64Eq)
+        code.openIf()
+        emitRequireUuidLayout(&code, receiver: 0)
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.uuidMostSignificantBitsOffset)
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.uuidLeastSignificantBitsOffset)
+        code.op(WasmOpcode.i64Xor)
+        code.localTee(hL)
+        code.localGet(hL)
+        emitFoldedI64Hash(&code)
+        code.op(WasmOpcode.return)
         code.end()
         // Hash the same live entry snapshot with Kotlin's key/value XOR.
         code.localGet(tidL)

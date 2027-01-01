@@ -82,6 +82,7 @@ data class KTypeProjection(val variance: KVariance?, val type: KType?) {
 }
 interface KParameter: KAnnotatedElement {
     val name: String?
+    val type: KType
     val index: Int
     val isOptional: Boolean
     val isVararg: Boolean

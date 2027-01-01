@@ -148,7 +148,6 @@ extension CallLowerer {
         interner: StringInterner,
         instructions: inout C
     ) -> Bool where C.Element == KIRInstruction {
-        let bindings = sema.bindings
         let types = sema.types
         let symbols = sema.symbols
         guard !isSuperCall,
@@ -177,31 +176,11 @@ extension CallLowerer {
               ),
               case .itableDynamic = dispatch
         else { return false }
-        // A range mark on a parameter, receiver, local or returned value is
-        // semantic classification, not a native-box guarantee. Keep the
-        // direct ABI only for the immediate builtin factory expression when
-        // its actual emitted unbound call produced this very receiver.
-        if case .binary(.rangeUntil, _, _, _)? = ast?.arena.expr(receiverExpr),
-           bindings.isOpenFloatingPointRangeExpr(receiverExpr),
-           bindings.floatingPointRangeElementType(forExpr: receiverExpr) == element
-        {
-            let factory = element == types.floatType
-                ? KIRRuntimeRangeFactory.floatOpen : KIRRuntimeRangeFactory.doubleOpen
-            let factoryName = interner.intern(factory.rawValue)
-            var producerCount = 0
-            var isFactory = false
-            for instruction in instructions {
-                InlineDefinedExprIndex.forEachDefinedExpr(of: instruction) {
-                    if $0 == receiverID { producerCount += 1 }
-                }
-                if case let .call(symbol, callee, values, destination, canThrow, thrown, _, _) = instruction,
-                   symbol == nil, callee == factoryName, values.count == 2,
-                   destination == receiverID, !canThrow, thrown == nil
-                {
-                    isFactory = true
-                }
-            }
-            if producerCount == 1 && isFactory { return false }
+        if isProvenImmediateFloatingOpenRangeFactory(
+            receiverExpr: receiverExpr, receiverID: receiverID, element: element,
+            ast: ast, sema: sema, interner: interner, instructions: instructions
+        ) {
+            return false
         }
         let valueType = arguments.dropFirst().first.flatMap(arena.exprType)
         guard member != "contains" || valueType != nil else { return false }
@@ -229,7 +208,43 @@ extension CallLowerer {
         return true
     }
 
-    private func isBundledOpenRangeDeclaration(_ declaration: SemanticSymbol, sema: SemaModule) -> Bool {
+    // A range mark on a parameter, receiver, local or returned value is
+    // semantic classification, not a native-box guarantee. Check the
+    // actual unique producer of an immediate builtin open factory.
+    func isProvenImmediateFloatingOpenRangeFactory<C: Collection>(
+        receiverExpr: ExprID, receiverID: KIRExprID, element: TypeID,
+        ast: ASTModule?, sema: SemaModule, interner: StringInterner,
+        instructions: C
+    ) -> Bool where C.Element == KIRInstruction {
+        let bindings = sema.bindings
+        let types = sema.types
+        guard element == types.floatType || element == types.doubleType else { return false }
+        if case .binary(.rangeUntil, _, _, _)? = ast?.arena.expr(receiverExpr),
+           bindings.isOpenFloatingPointRangeExpr(receiverExpr),
+           bindings.floatingPointRangeElementType(forExpr: receiverExpr) == element
+        {
+            let factory = element == types.floatType
+                ? KIRRuntimeRangeFactory.floatOpen : KIRRuntimeRangeFactory.doubleOpen
+            let factoryName = interner.intern(factory.rawValue)
+            var producerCount = 0
+            var isFactory = false
+            for instruction in instructions {
+                InlineDefinedExprIndex.forEachDefinedExpr(of: instruction) {
+                    if $0 == receiverID { producerCount += 1 }
+                }
+                if case let .call(symbol, callee, values, destination, canThrow, thrown, _, _) = instruction,
+                   symbol == nil, callee == factoryName, values.count == 2,
+                   destination == receiverID, !canThrow, thrown == nil
+                {
+                    isFactory = true
+                }
+            }
+            return producerCount == 1 && isFactory
+        }
+        return false
+    }
+
+    func isBundledOpenRangeDeclaration(_ declaration: SemanticSymbol, sema: SemaModule) -> Bool {
         if declaration.flags.contains(.importedLibrary) {
             return sema.symbols.isImportedStdlibSymbol(declaration.id)
         }

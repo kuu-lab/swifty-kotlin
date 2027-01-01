@@ -3,10 +3,24 @@
 import Foundation
 import Testing
 
-@Test(arguments: [false, true])
-func nativeConcurrentHandleUsesSourceOrSyntheticNominal(hasSource: Bool) throws {
+@Test
+func nativeConcurrentHandleRequiresItsDeclaration() throws {
+    let ctx = makeContextFromSource("""
+    import kotlin.native.internal.NativePtr
+    fun keep(value: NativePtr) = value
+    """, includeStdlib: false, allowDefaultStdlibLibrary: false)
+    try runSema(ctx)
+    #expect(ctx.errorDiagnostics.contains { $0.code == "KSWIFTK-SEMA-UNRESOLVED-IMPORT" })
+    let sema = try #require(ctx.sema)
+    let path = ["kotlin", "native", "internal", "NativePtr"].map(ctx.interner.intern)
+    #expect(sema.symbols.lookupAll(fqName: path).isEmpty)
+    #expect(sema.symbols.lookup(fqName: ["kotlinx", "cinterop", "NativePtr"].map(ctx.interner.intern)) != nil)
+}
+
+@Test
+func nativeConcurrentHandleUsesItsSourceNominal() throws {
     let path = "native-handle-client.kt"
-    let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
+    let ctx = try makeCompilationContext(inputs: [path], bundledStdlibFiles: ["kotlin/native/internal/NativePtr.kt"])
     let user = """
     @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
     import kotlin.native.internal.NativePtr as ConcurrentHandle
@@ -15,14 +29,6 @@ func nativeConcurrentHandleUsesSourceOrSyntheticNominal(hasSource: Bool) throws 
     fun keepInterop(value: CInteropHandle): CInteropHandle = value
     """
     _ = ctx.sourceManager.addFile(path: path, contents: Data(user.utf8))
-    if hasSource {
-        let root = (0..<4).reduce(URL(fileURLWithPath: #filePath)) { path, _ in
-            path.deletingLastPathComponent()
-        }
-        let url = root.appendingPathComponent("Sources/CompilerCore/Stdlib/kotlin/native/internal/NativePtr.kt")
-        let source = try String(contentsOf: url, encoding: .utf8)
-        _ = ctx.sourceManager.addFile(path: "bundled-native-handle.kt", contents: Data(source.utf8), origin: .bundledStdlib)
-    }
     try runToKIR(ctx)
     #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     let sema = try #require(ctx.sema)
@@ -31,16 +37,21 @@ func nativeConcurrentHandleUsesSourceOrSyntheticNominal(hasSource: Bool) throws 
     #expect(owners.count == 1)
     let handle = try #require(owners.first.flatMap(sema.symbols.symbol))
     #expect(handle.kind == .class)
-    #expect((handle.declSite != nil) == hasSource)
-    #expect(handle.flags.contains(.synthetic) == !hasSource)
+    let file = try #require(handle.declSite?.start.file)
+    #expect(ctx.sourceManager.origin(of: file) == .bundledStdlib)
+    #expect(handle.fqName == concurrentName)
+    #expect(!handle.flags.contains(.synthetic))
     #expect(sema.types.nominalTypeParameterSymbols(for: handle.id).isEmpty)
-    #expect(sema.symbols.annotations(for: handle.id).isEmpty)
-    let pkg = try #require(sema.symbols.lookup(fqName: Array(concurrentName.dropLast())))
-    #expect(sema.symbols.parentSymbol(for: handle.id) == pkg)
+    #expect(sema.symbols.annotations(for: handle.id).allSatisfy { $0.annotationFQName == "kotlin.Metadata" })
+    let constructors = sema.symbols.lookupAll(fqName: concurrentName + [ctx.interner.intern("<init>")])
+    try #require(constructors.count == 1)
+    let constructor = try #require(constructors.first)
+    #expect(sema.symbols.symbol(constructor)?.visibility == .private)
+    #expect(sema.symbols.parentSymbol(for: constructor) == handle.id)
     let cinterop = try #require(sema.symbols.lookup(fqName: ["kotlinx", "cinterop", "NativePtr"].map(ctx.interner.intern)))
     #expect(cinterop != handle.id)
     let concurrentType = sema.types.make(.classType(ClassType(classSymbol: handle.id, nullability: .nonNull)))
-    #expect(sema.symbols.propertyType(for: handle.id) == concurrentType)
+    #expect(sema.symbols.functionSignature(for: constructor)?.returnType == concurrentType)
     let interopType = sema.types.make(.classType(ClassType(classSymbol: cinterop, nullability: .nonNull)))
     for (function, type) in [("keepConcurrent", concurrentType), ("keepInterop", interopType)] {
         let id = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern(function)]))

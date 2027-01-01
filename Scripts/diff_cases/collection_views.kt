@@ -202,6 +202,36 @@ private fun checkView(value: Any) {
     println(value is ArrayList<*>)
 }
 
+private class DequeLookupProbe(val value: Int) {
+    var calls = 0
+    override fun hashCode(): Int = value
+    override fun equals(other: Any?): Boolean {
+        calls++
+        return other is DequeLookupProbe && value == other.value
+    }
+}
+
+private fun caseKotlinDequeEqualityReceiver() {
+    for (needleValue in listOf(2, 3)) {
+        for (operation in listOf("contains", "first", "last", "remove")) {
+            val first = DequeLookupProbe(1)
+            val second = DequeLookupProbe(2)
+            val duplicate = DequeLookupProbe(2)
+            val needle = DequeLookupProbe(needleValue)
+            val items = listOf(first, second, duplicate)
+            val deque = ArrayDeque(items)
+            val result = when (operation) {
+                "contains" -> deque.contains(needle).toString()
+                "first" -> deque.indexOf(needle).toString()
+                "last" -> deque.lastIndexOf(needle).toString()
+                else -> deque.remove(needle).toString()
+            }
+            val surviving = items.map { item -> deque.any { it === item } }
+            println("kotlinDeque|$operation|$needleValue|$result|${needle.calls},${first.calls},${second.calls},${duplicate.calls}|${surviving.joinToString(",")}")
+        }
+    }
+}
+
 private fun caseListViewConformance() {
     val list = mutableListOf(1, 2, 3, 4)
     val sub = list.subList(1, 3)
@@ -338,6 +368,7 @@ fun main() {
     caseMutableListSubListPreservesSourceView()
     println("[list_view_conformance]")
     caseListViewConformance()
+    caseKotlinDequeEqualityReceiver()
     println("[MutableListSubListView]")
     caseMutableListSubListView()
     println("[generic_set_receiver_reversed_list]")

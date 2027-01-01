@@ -29,8 +29,53 @@ struct SuspensionContextTests {
         """, includeStdlib: false)
         let sema = try #require(ctx.sema)
         let fqName = ["kotlin", "coroutines", "RestrictsSuspension"].map(ctx.interner.intern)
+        #expect(sema.symbols.lookupNominal(fqName: fqName) == nil)
+        #expect(sema.symbols.lookupAll(
+            fqName: fqName + [ctx.interner.intern("<init>")]
+        ).isEmpty)
+    }
+
+    @Test
+    func restrictsSuspensionRequiresADeclarationWithoutStdlib() throws {
+        let ctx = try semaContext(from: """
+        import kotlin.coroutines.RestrictsSuspension
+        fun marker(value: RestrictsSuspension) = value
+        """, expecting: [
+            .error("KSWIFTK-SEMA-UNRESOLVED-IMPORT"),
+            .error("KSWIFTK-SEMA-0025", containing: "RestrictsSuspension"),
+        ], includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        #expect(sema.symbols.lookupNominal(fqName: ["kotlin", "coroutines", "RestrictsSuspension"].map(ctx.interner.intern)) == nil)
+    }
+
+    @Test
+    func restrictsSuspensionUsesItsBundledDeclaration() throws {
+        let ctx = try semaContext(from: """
+        import kotlin.coroutines.RestrictsSuspension
+
+        @RestrictsSuspension
+        class Restricted
+        """, bundledStdlibFiles: [
+            "kotlin/Annotation.kt",
+            "kotlin/annotation/Annotations.kt",
+            "kotlin/SinceKotlin.kt",
+            "kotlin/coroutines/RestrictsSuspension.kt",
+        ])
+        let sema = try #require(ctx.sema)
+        let fqName = ["kotlin", "coroutines", "RestrictsSuspension"].map(ctx.interner.intern)
         let annotation = try #require(sema.symbols.lookupNominal(fqName: fqName))
         #expect(sema.symbols.symbol(annotation)?.kind == .annotationClass)
+        #expect(!sema.symbols.isSyntheticStubSymbol(annotation))
+        let file = try #require(sema.symbols.sourceFileID(for: annotation))
+        #expect(ctx.sourceManager.origin(of: file) == .bundledStdlib)
+        #expect(ctx.sourceManager.path(of: file) == "__bundled_kotlin/coroutines/RestrictsSuspension.kt")
+        let records = sema.symbols.annotations(for: annotation)
+        #expect(records.contains {
+            $0.annotationFQName == "kotlin.annotation.Target" && $0.arguments == ["AnnotationTarget.CLASS"]
+        })
+        #expect(records.contains {
+            $0.annotationFQName == "kotlin.annotation.Retention" && $0.arguments == ["AnnotationRetention.BINARY"]
+        })
         let constructor = try #require(sema.symbols.lookupAll(
             fqName: fqName + [ctx.interner.intern("<init>")]
         ).first { id in

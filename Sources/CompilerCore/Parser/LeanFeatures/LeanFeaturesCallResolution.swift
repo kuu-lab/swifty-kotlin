@@ -248,15 +248,11 @@ extension LeanParser {
               byteCountWord <= UInt64(Int.max)
         else { return nil }
         let byteCount = Int(byteCountWord)
-        let packed = Array(words.dropFirst())
-        guard packed.count >= (byteCount + 7) / 8 else { return nil }
-        var bytes: [UInt8] = []
-        bytes.reserveCapacity(byteCount)
-        for index in 0 ..< byteCount {
-            let word = packed[index / 8]
-            let shift = UInt64((index % 8) * 8)
-            bytes.append(UInt8((word >> shift) & 0xff))
-        }
+        let packed = words.dropFirst()
+        let packedWordCount = (byteCount + 7) / 8
+        guard packed.count >= packedWordCount,
+              let bytes = unpackBytes(packed.prefix(packedWordCount), count: byteCount)
+        else { return nil }
         return String(decoding: bytes, as: UTF8.self)
     }
 
@@ -560,12 +556,7 @@ extension LeanParser {
               result.packedBytes.count == (byteCount + 7) / 8
         else { return nil }
 
-        var bytes: [UInt8] = []
-        bytes.reserveCapacity(byteCount)
-        for index in 0 ..< byteCount {
-            let word = result.packedBytes[index / 8]
-            bytes.append(UInt8(truncatingIfNeeded: word >> UInt64((index % 8) * 8)))
-        }
+        guard let bytes = unpackBytes(result.packedBytes[...], count: byteCount) else { return nil }
         let propertyBytes = bytes.prefix(propertyCount)
         let helperBytes = bytes.dropFirst(propertyCount)
         guard helperBytes.count == helperCount else { return nil }

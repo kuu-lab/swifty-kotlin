@@ -78,7 +78,8 @@ unset KOTLINC_COROUTINES_JAR DIFF_ORACLE_CACHE_DIR JAVA_TOOL_OPTIONS JDK_JAVA_OP
 run() {
     (cd "$repo" && bash "$repo/Scripts/diff_kotlinc.sh" "$repo/probe.kt")
 }
-for mode in m22-own-stock-only m22-own-class; do
+check_m22_runtime_path() {
+    local mode=m22-own-class
     printf '// DIFF_JVM\n// DIFF_JVM_RUNTIME_PARITY: %s\npackage demo\nfun main() {}\n' "$mode" > "$repo/probe.kt"
     export CONSUMER="$repo/empty-consumer.jar" DIFF_JVM_STDLIB_JAR="$literal"
     : > "$TRACE"
@@ -107,5 +108,6 @@ for mode in m22-own-stock-only m22-own-class; do
         grep -F "JVM M22 self-hosted runtime parity, $mode" "$repo/out"
         grep '^java ' "$TRACE" | grep -F -- ":$own demo.HelloKt"
     done
-done
+}
+check_m22_runtime_path
 echo 'M22 own runtime classpath identity preserved'

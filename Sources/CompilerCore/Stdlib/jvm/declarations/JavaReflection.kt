@@ -14,6 +14,7 @@ class Class<T> : java.lang.reflect.Type {
     external fun getDeclaredMethods(): Array<java.lang.reflect.Method>
     external fun getDeclaredFields(): Array<java.lang.reflect.Field>
     external fun getSuperclass(): Class<in T>?
+    external fun getTypeParameters(): Array<java.lang.reflect.TypeVariable<*>>
     external fun getGenericSuperclass(): java.lang.reflect.Type?
     external fun getInterfaces(): Array<Class<*>>
     external fun getGenericInterfaces(): Array<java.lang.reflect.Type>

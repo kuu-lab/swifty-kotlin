@@ -158,8 +158,11 @@ private final class RuntimeSequenceConcatIteratorCursor {
         }
         while nextSourceIndex < sources.count {
             let raw = sources[nextSourceIndex]
+            let isRightOperand = nextSourceIndex == 1
             nextSourceIndex += 1
-            guard let candidate = RuntimeSequenceSourceIterator.make(from: raw, outThrown: outThrown) else {
+            guard let candidate = RuntimeSequenceSourceIterator.make(
+                from: raw, allowIterable: isRightOperand, outThrown: outThrown
+            ) else {
                 if (outThrown?.pointee ?? 0) != 0 { return false }
                 continue
             }
@@ -471,7 +474,7 @@ fileprivate final class RuntimeSequenceCompositeSourceCursor {
             }
             if !rhsStarted {
                 rhsStarted = true
-                rhsCursor = RuntimeSequenceSourceIterator.make(from: rhsRaw, outThrown: outThrown)
+                rhsCursor = RuntimeSequenceSourceIterator.make(from: rhsRaw, allowIterable: true, outThrown: outThrown)
                 if (outThrown?.pointee ?? 0) != 0 { return nil }
             }
             return rhsCursor?.next(outThrown: outThrown)
@@ -516,7 +519,9 @@ fileprivate final class RuntimeSequenceSourceIterator {
         return nil
     }
 
-    static func make(from rawValue: Int, outThrown: UnsafeMutablePointer<Int>?) -> RuntimeSequenceSourceIterator? {
+    static func make(
+        from rawValue: Int, allowIterable: Bool = false, outThrown: UnsafeMutablePointer<Int>?
+    ) -> RuntimeSequenceSourceIterator? {
         if let seq = runtimeSequenceBox(from: rawValue) {
             let iteratorSource: RuntimeSequenceBox
             if case .delegatedSource? = seq.steps.first {
@@ -530,6 +535,14 @@ fileprivate final class RuntimeSequenceSourceIterator {
             let iterator = RuntimeSequenceIteratorBox(seq: iteratorSource, outThrown: outThrown)
             guard (outThrown?.pointee ?? 0) == 0 else { return nil }
             return RuntimeSequenceSourceIterator(source: .sequence(iterator))
+        }
+        // A List operand of Sequence.plus can be a Kotlin object. Its iterator
+        // override takes precedence over any native backing storage.
+        if allowIterable, runtimeObjectBox(from: rawValue) != nil {
+            if let iterator = runtimeSourceIterableIterator(rawValue, outThrown: outThrown) {
+                return RuntimeSequenceSourceIterator(source: .runtimeIterator(RuntimeGCRootedValue(iterator)))
+            }
+            if (outThrown?.pointee ?? 0) != 0 { return nil }
         }
         if let list = runtimeListBox(from: rawValue) {
             return RuntimeSequenceSourceIterator(source: .elements(list.elements))

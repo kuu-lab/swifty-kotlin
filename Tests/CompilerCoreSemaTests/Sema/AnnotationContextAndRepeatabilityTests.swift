@@ -35,7 +35,7 @@ final class AnnotationRepeatabilityLeanTests {
                 .error(repeated, containing: "This annotation is not repeatable.", count: 3),
                 .error(unresolved, containing: "UnknownFileMark", count: 2),
             ],
-            includeStdlib: false
+            bundledStdlibFiles: ["kotlin/Annotation.kt", "kotlin/annotation/Annotations.kt"]
         )
 
         #expect(ctx.errorDiagnostics.map(\.code) == [repeated, repeated, repeated, unresolved, unresolved])
@@ -76,7 +76,7 @@ final class AnnotationRepeatabilityLeanTests {
                 """,
             ],
             expecting: [.error(repeated, count: 2)],
-            includeStdlib: false
+            bundledStdlibFiles: ["kotlin/Annotation.kt", "kotlin/annotation/Annotations.kt"]
         )
 
         try expectRanges(in: ctx, code: repeated, lines: [14, 16], columns: [8, 6], tokens: ["Alias", "Alias"])
@@ -342,9 +342,9 @@ extension AnnotationContextDiagnosticsTests {
     }
 
     @Test
-    func moreThan4096RequiredMarkerEntriesKeepFirstOccurrenceOrder() {
+    func moreThan4096RequiredMarkerEntriesKeepFirstOccurrenceOrder() throws {
         let markerEntries = Array(repeating: "@WarningMarker @ErrorMarker", count: 2_049).joined(separator: "\n")
-        let ctx = makeContext("""
+        let ctx = try semaContext(from: """
         package kotlin
 
         @Repeatable
@@ -361,7 +361,8 @@ extension AnnotationContextDiagnosticsTests {
 
         @js.JsExport
         fun unconsented() {}
-        """)
+        """, expecting: [.warning("KSWIFTK-SEMA-OPT-IN"), .error("KSWIFTK-SEMA-OPT-IN")],
+            bundledStdlibFiles: ["kotlin/Annotation.kt", "kotlin/annotation/Annotations.kt"])
 
         let diagnostics = optInDiagnostics(in: ctx)
         #expect(diagnostics.map(\.severity) == [.warning, .error], "\(diagnostics)")
@@ -441,7 +442,7 @@ extension AnnotationContextDiagnosticsTests {
                     .error(visibility, containing: "Only public members of class companion objects", count: 5),
                     .error(constProperty, containing: "'@JsStatic' annotation is useless for const."),
                 ],
-                includeStdlib: false
+                bundledStdlibFiles: ["kotlin/Annotation.kt", "kotlin/annotation/Annotations.kt"]
             )
             let ast = try #require(ctx.ast)
             let properties = ast.arena.declarations().compactMap { declaration -> PropertyDecl? in
@@ -566,17 +567,66 @@ extension AnnotationContextDiagnosticsTests {
         }
         """
 
-        let ctx = try compile(userSource)
-        let composableErrors = ctx.diagnostics.diagnostics.filter {
-            $0.code == "KSWIFTK-SEMA-0493" || $0.code == "KSWIFTK-SEMA-0494"
+        let ctx = try semaContext(
+            from: [composeRuntimeStubs, userSource],
+            bundledStdlibFiles: ["kotlin/Suppress.kt"]
+        )
+        #expect(ctx.sema?.composePluginEnabled == true)
+    }
+
+    @Test
+    func composeSuppressionRequiresAStandardLibraryDeclaration() throws {
+        _ = try semaContext(from: [composeRuntimeStubs, """
+        package kotlin
+        import androidx.compose.runtime.Composable
+        annotation class Suppress(vararg val names: String)
+        @Composable fun Greeting() {}
+        @kotlin.Suppress("COMPOSABLE_INVOCATION") fun spoofed() { Greeting() }
+        """], expecting: [.error("KSWIFTK-SEMA-0493")])
+    }
+
+    @Test
+    func composeSuppressionUsesTheResolvedAnnotationAndEnclosingFunction() throws {
+        let foreign = """
+        package foreign
+        annotation class Suppress(vararg val names: String)
+        """
+        let userSource = """
+        package sample
+        import androidx.compose.runtime.Composable
+        import foreign.Suppress
+        import foreign.Suppress as Foreign
+        import kotlin.Suppress as Quiet
+        @Composable fun Greeting() {}
+        @Quiet("COMPOSABLE_INVOCATION") fun allowedAlias() { Greeting() }
+        @kotlin.Suppress("UNUSED_PARAMETER", "COMPOSABLE_INVOCATION") fun allowedQualified() { Greeting() }
+        @Suppress("COMPOSABLE_INVOCATION") fun fakeImport() { Greeting() }
+        @Foreign("COMPOSABLE_INVOCATION") fun fakeAlias() { Greeting() }
+        @foreign.Suppress("COMPOSABLE_INVOCATION") fun fakeQualified() { Greeting() }
+        @Quiet("UNUSED_PARAMETER") fun unrelated() { Greeting() }
+        """
+        let ctx = try semaContext(
+            from: [composeRuntimeStubs, foreign, userSource],
+            expecting: [.error("KSWIFTK-SEMA-0493", count: 4)],
+            bundledStdlibFiles: ["kotlin/Suppress.kt"]
+        )
+        let sema = try #require(ctx.sema)
+        #expect(sema.composePluginEnabled)
+        for function in ["fakeImport", "fakeAlias", "fakeQualified", "unrelated"] {
+            let body = try #require(userSource.range(of: "fun \(function)() { "))
+            let offset = userSource[..<body.upperBound].utf8.count
+            let diagnostic = ctx.diagnostics.diagnostics.first { $0.primaryRange?.start.offset == offset }
+            try assertGreetingRange(diagnostic, offset: offset, ctx: ctx)
         }
-        #expect(composableErrors.isEmpty, "\(ctx.diagnostics.diagnostics)")
     }
 
     private func compile(_ userSource: String) throws -> CompilationContext {
         var compiled: CompilationContext?
         try withTemporaryFiles(contents: [composeRuntimeStubs, userSource]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
+            let ctx = try makeCompilationContext(
+                inputs: paths,
+                bundledStdlibFiles: ["kotlin/Annotation.kt", "kotlin/annotation/Annotations.kt", "kotlin/Suppress.kt"]
+            )
             try runSema(ctx)
             compiled = ctx
         }

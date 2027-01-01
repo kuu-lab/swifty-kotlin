@@ -41,7 +41,7 @@ extension JVMFunctionBuilder {
             if case .classType = program.sema.types.kind(of: $0) { return true }
             return false
         } ?? false
-        let plan = requireLeanResult(LeanParser.glanceActivityActionCallPlan(
+        let plan = requireLeanResult(LeanJVMGlanceActivityCallPlanner.plan(
             hasTypeArgument: type != nil,
             isConcreteClass: isConcreteClass,
             hasParametersArgument: args.first != nil
@@ -51,7 +51,7 @@ extension JVMFunctionBuilder {
         }
         let activity = try javaClass(program.classTokenType(type))
 
-        func slotValue(_ slot: JVMGlanceActivityArgumentSlot) throws -> JVMValue {
+        func slotValue(_ slot: LeanJVMGlanceActivityCallPlanner.Slot) throws -> JVMValue {
             switch slot {
             case .activity:
                 return activity

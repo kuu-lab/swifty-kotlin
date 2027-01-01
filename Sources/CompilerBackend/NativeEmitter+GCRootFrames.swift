@@ -147,7 +147,7 @@ extension NativeEmitter.FunctionEmissionContext {
     func emitGCFrameEnter() throws {
         guard let pointerType = typeLowering?.dataPointerType,
               let enterFunction = declareExternalFunction(
-                  named: "kk_gc_frame_enter_traced",
+                  named: "__kk_gc_frame_enter_traced",
                   parameterTypes: [pointerType, int64Type, int64Type, int64Type, int64Type, int64Type],
                   returnType: int64Type
               ),
@@ -221,7 +221,7 @@ extension NativeEmitter.FunctionEmissionContext {
         thrown: LLVMCAPIBindings.LLVMValueRef?
     ) {
         guard let exitFunction = declareExternalFunction(
-            named: "kk_gc_frame_exit",
+            named: "__kk_gc_frame_exit",
             parameterTypes: [int64Type, int64Type],
             returnType: int64Type
         ) else { return }
