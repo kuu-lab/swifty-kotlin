@@ -77,11 +77,7 @@ package final class AndroidXMLElement {
     }
 
     private static func appendUInt64LE(_ value: UInt64, to bytes: inout [UInt8]) {
-        var remaining = value
-        for _ in 0..<8 {
-            bytes.append(UInt8(remaining & 0xff))
-            remaining >>= 8
-        }
+        withUnsafeBytes(of: value.littleEndian) { bytes.append(contentsOf: $0) }
     }
 
     private static func appendLengthPrefixedUTF8(_ text: String, to bytes: inout [UInt8]) {
@@ -231,9 +227,7 @@ package final class AndroidXMLElement {
                 index = next
                 var body = ""
                 let bodyEnd = min(scalars.count, max(start + 1, next - 1))
-                for scalar in scalars[(start + 1) ..< bodyEnd] {
-                    body.unicodeScalars.append(scalar)
-                }
+                body.unicodeScalars.append(contentsOf: scalars[(start + 1) ..< bodyEnd])
                 throw fail("unknown entity &\(body);")
             case .notEntity:
                 throw fail("expected '&'")

@@ -96,66 +96,6 @@ extension LeanParser {
     }
 }
 
-extension LeanParser {
-    enum JVMBitIntrinsic: UInt8 {
-        case floatToRawIntBits = 1
-        case floatToIntBits = 2
-        case doubleToRawLongBits = 3
-        case doubleToLongBits = 4
-        case intBitsToFloat = 5
-        case longBitsToDouble = 6
-
-        var takesArgument: Bool {
-            self == .intBitsToFloat || self == .longBitsToDouble
-        }
-
-        var method: (owner: String, name: String, parameter: JVMValueType, result: JVMValueType) {
-            switch self {
-            case .floatToRawIntBits: ("java/lang/Float", "floatToRawIntBits", .float, .int)
-            case .floatToIntBits: ("java/lang/Float", "floatToIntBits", .float, .int)
-            case .doubleToRawLongBits: ("java/lang/Double", "doubleToRawLongBits", .double, .long)
-            case .doubleToLongBits: ("java/lang/Double", "doubleToLongBits", .double, .long)
-            case .intBitsToFloat: ("java/lang/Float", "intBitsToFloat", .int, .float)
-            case .longBitsToDouble: ("java/lang/Double", "longBitsToDouble", .long, .double)
-            }
-        }
-    }
-
-    enum JVMBitIntrinsicOrigin: UInt8 {
-        case synthetic = 0, bundledStdlib, residualStdlib, user, classpath
-    }
-
-    enum JVMBitIntrinsicReceiver: UInt8 {
-        case other = 0, float, double
-    }
-
-    static func jvmBitIntrinsic(
-        callee: [String], origin: JVMBitIntrinsicOrigin, receiver: JVMBitIntrinsicReceiver,
-        companion: [String], argumentCount: Int, spread: Bool
-    ) throws -> JVMBitIntrinsic? {
-        let unavailable = JVMFrontendError(message: "The Lean JVM bit intrinsic planner is unavailable.")
-        let calleeName = callee.joined(separator: ".")
-        let companionName = companion.joined(separator: ".")
-        var bytes = Array(calleeName.utf8)
-        let calleeByteCount = UInt64(bytes.count)
-        bytes.append(contentsOf: companionName.utf8)
-        guard let result = runScan(JVMBitIntrinsicsInput(
-            bytes: bytes,
-            calleeByteCount: calleeByteCount,
-            calleeParts: UInt64(callee.count),
-            origin: origin.rawValue,
-            receiver: receiver.rawValue,
-            companionParts: UInt64(companion.count),
-            argumentCount: UInt64(truncatingIfNeeded: argumentCount),
-            spread: spread
-        )) else { throw unavailable }
-        let tag = result.tag
-        if tag == 0 { return nil }
-        guard let intrinsic = JVMBitIntrinsic(rawValue: tag) else { throw unavailable }
-        return intrinsic
-    }
-}
-
 typealias JVMCollectionAggregateOperation = LeanBindings.JVMCollectionAggregatePlan.Operation
 
 extension JVMCollectionAggregateOperation {
@@ -857,17 +797,6 @@ extension LeanParser {
 
     static func jvmRangeStepPlan(_ input: JVMRangeStepPlanInput) -> JVMRangeStepPlanResult? {
         jvmRangeStepPlanScalarBinding?.call(input)
-    }
-}
-
-extension LeanParser {
-    typealias JVMReifiedTypeShape = LeanBindings.JVMReifiedType.Shape
-    typealias JVMReifiedTypeStep = LeanBindings.JVMReifiedType.Step
-
-    private static let jvmReifiedTypeBinding = JVMReifiedTypeScalar(resolve: resolveFeatureSymbol)
-
-    static func jvmReifiedTypeStep(for shape: JVMReifiedTypeShape) -> JVMReifiedTypeStep {
-        requireLeanResult(jvmReifiedTypeBinding?.call(JVMReifiedTypeInput(shape: shape))?.step)
     }
 }
 

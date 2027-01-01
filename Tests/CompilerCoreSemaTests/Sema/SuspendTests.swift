@@ -57,7 +57,7 @@ struct SuspendConversionTests {
             suspend fun collect(action: suspend (T) -> Unit)
             suspend fun collect(action: FlowCollector<T>)
         }
-        fun forward(source: Flow<Int>, action: (Int) -> Unit) {
+        suspend fun forward(source: Flow<Int>, action: (Int) -> Unit) {
             source.collect(action)
         }
         """

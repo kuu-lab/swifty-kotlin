@@ -42,24 +42,183 @@ struct TypeSystemTests {
     }
 
     @Test
+    func importedStarSubtypeUsesExactOwnerSlotNotSharedBinder() {
+        let types = TypeSystem()
+        let symbols = SymbolTable()
+        let interner = StringInterner()
+        types.symbolTable = symbols
+        let binder = SymbolID(rawValue: -1002883)
+        func owner(_ name: String, _ bounds: [[TypeID]]?) -> SymbolID {
+            let id = interner.intern(name)
+            let symbol = symbols.define(kind: .class, name: id, fqName: [id],
+                                        declSite: nil, visibility: .public, flags: [.importedLibrary])
+            types.setNominalTypeParameterSymbols([binder], for: symbol)
+            types.setNominalTypeParameterVariances([.invariant], for: symbol)
+            if let bounds { types.setNominalTypeParameterUpperBounds(bounds, for: symbol) }
+            return symbol
+        }
+        let left = owner("Left", [[types.booleanType]])
+        let right = owner("Right", [[types.byteType]])
+        let empty = owner("Empty", [[]])
+        let missing = owner("Missing", nil)
+        func applied(_ owner: SymbolID, _ argument: TypeArg) -> TypeID {
+            types.make(.classType(ClassType(classSymbol: owner, args: [argument])))
+        }
+        // Deliberately pollute the shared producer-local symbol with another bound.
+        symbols.setTypeParameterUpperBounds([types.longType], for: binder)
+        for (o, upper, wrong) in [(left, types.booleanType, types.byteType),
+                                 (right, types.byteType, types.booleanType)] {
+            let star = applied(o, .star)
+            #expect(types.isSubtype(star, applied(o, .out(upper))))
+            #expect(!types.isSubtype(star, applied(o, .out(wrong))))
+            #expect(!types.isSubtype(star, applied(o, .out(types.longType))))
+            #expect(!types.isSubtype(star, applied(o, .invariant(upper))))
+            #expect(!types.isSubtype(star, applied(o, .out(types.nothingType))))
+        }
+        for o in [empty, missing] {
+            let star = applied(o, .star)
+            #expect(types.isSubtype(star, applied(o, .out(types.nullableAnyType))))
+            #expect(!types.isSubtype(star, applied(o, .out(types.longType))))
+        }
+        #expect(symbols.typeParameterUpperBounds(for: binder) == [types.longType])
+    }
+
+    @Test
     func testStarProjectionWithNullableAnyUpperBoundUsesNullableAny() {
         let types = TypeSystem()
         let symbols = SymbolTable()
         types.symbolTable = symbols
-        let name = StringInterner().intern("T")
+        let interner = StringInterner()
+        let ownerName = interner.intern("Owner")
+        let owner = symbols.define(kind: .class, name: ownerName, fqName: [ownerName],
+                                   declSite: nil, visibility: .private)
+        let name = interner.intern("T")
         let parameter = symbols.define(
             kind: .typeParameter,
             name: name,
-            fqName: [name],
+            fqName: [ownerName, name],
             declSite: nil,
             visibility: .private
         )
+        types.setNominalTypeParameterSymbols([parameter], for: owner)
         symbols.setTypeParameterUpperBounds([types.nullableAnyType], for: parameter)
 
         #expect(types.capturedTypeForStarProjection(
             parameter: parameter,
-            ownerTypeParameters: [parameter]
+            ownerTypeParameters: [parameter],
+            owner: owner, argumentIndex: 0
         ) == types.nullableAnyType)
+    }
+
+    @Test
+    func importedStarCapturePrefersItsOwnerMetadataOverSharedBinderBounds() {
+        let types = TypeSystem()
+        let symbols = SymbolTable()
+        let interner = StringInterner()
+        types.symbolTable = symbols
+        let shared = SymbolID(rawValue: -1002883)
+        func importedOwner(_ name: String) -> SymbolID {
+            let interned = interner.intern(name)
+            let owner = symbols.define(kind: .class, name: interned, fqName: [interned],
+                                       declSite: nil, visibility: .public, flags: [.importedLibrary])
+            types.setNominalTypeParameterSymbols([shared], for: owner)
+            return owner
+        }
+        let left = importedOwner("Left")
+        let right = importedOwner("Right")
+        let empty = importedOwner("Empty")
+        let missing = importedOwner("Missing")
+        types.setNominalTypeParameterUpperBounds([[types.booleanType]], for: left)
+        types.setNominalTypeParameterUpperBounds([[types.byteType]], for: right)
+        types.setNominalTypeParameterUpperBounds([[]], for: empty)
+        // Callable/accessor metadata can write symbol bounds using a
+        // producer-local T index shared with these independently read owners.
+        symbols.setTypeParameterUpperBounds([types.longType], for: shared)
+        for (owner, expected) in [(left, types.booleanType), (right, types.byteType)] {
+            let type = types.capturedTypeForStarProjection(
+                parameter: shared, ownerTypeParameters: [shared],
+                owner: owner, argumentIndex: 0
+            )
+            guard case let .typeParam(parameter) = types.kind(of: type) else {
+                Issue.record("Expected bound capture")
+                continue
+            }
+            #expect(parameter.capture?.lower == types.nothingType)
+            #expect(parameter.capture?.upper == expected)
+        }
+        for owner in [empty, missing] {
+            #expect(types.capturedTypeForStarProjection(
+                parameter: shared, ownerTypeParameters: [shared],
+                owner: owner, argumentIndex: 0
+            ) == types.nullableAnyType)
+        }
+        #expect(symbols.typeParameterUpperBounds(for: shared) == [types.longType])
+
+        // A real imported parameter symbol with the exact declaration parent
+        // retains its bound when nominal metadata is absent (e.g. classpath).
+        let declaredOwner = importedOwner("Declared")
+        let name = interner.intern("T")
+        let parameter = symbols.define(kind: .typeParameter, name: name,
+            fqName: [interner.intern("Declared"), name], declSite: nil, visibility: .public)
+        symbols.setParentSymbol(declaredOwner, for: parameter)
+        types.setNominalTypeParameterSymbols([parameter], for: declaredOwner)
+        symbols.setTypeParameterUpperBounds([types.stringType], for: parameter)
+        let type = types.capturedTypeForStarProjection(
+            parameter: parameter, ownerTypeParameters: [parameter],
+            owner: declaredOwner, argumentIndex: 0
+        )
+        guard case let .typeParam(captured) = types.kind(of: type) else {
+            Issue.record("Expected real declaration bound")
+            return
+        }
+        #expect(captured.capture?.upper == types.stringType)
+    }
+
+    @Test
+    func callbackCaptureOriginRolePreservesRemappingAndOrdinarySerialization() throws {
+        let types = TypeSystem()
+        let receiver = SymbolID(rawValue: 301)
+        let parameter = SymbolID(rawValue: 101)
+        let ordinary = CapturedTypeOrigin(receiverType: types.anyType, receiverDeclaration: receiver,
+            parameter: parameter, argumentIndex: 0)
+        let callback = CapturedTypeOrigin(receiverType: types.anyType, receiverDeclaration: receiver,
+            parameter: parameter, argumentIndex: 0, role: .openedCallbackReceiver)
+        let encoder = JSONEncoder()
+        let decoder = JSONDecoder()
+        let ordinaryData = try encoder.encode(ordinary)
+        let ordinaryObject = try #require(JSONSerialization.jsonObject(with: ordinaryData) as? [String: Any])
+        #expect(Set(ordinaryObject.keys) == ["receiverType", "receiverDeclaration", "parameter", "argumentIndex"])
+        #expect(try decoder.decode(CapturedTypeOrigin.self, from: ordinaryData) == ordinary)
+        #expect(try decoder.decode(CapturedTypeOrigin.self, from: encoder.encode(callback)) == callback)
+
+        let bounds = CapturedTypeBounds(identity: 5, lower: types.nothingType, upper: types.nullableAnyType,
+            writeForbidden: true, origin: callback)
+        let original = TypeKind.typeParam(TypeParamType(symbol: parameter, nullability: .nullable,
+            capture: bounds, isMarkedNullableCapture: true))
+        let remapped = original.mapTypes(symbols: { SymbolID(rawValue: $0.rawValue + 1) },
+            captures: { $0 + 2 }, { $0 })
+        guard case let .typeParam(mapped) = remapped else { Issue.record("Missing remapped capture"); return }
+        #expect(mapped.capture?.origin?.role == .openedCallbackReceiver)
+        #expect(mapped.capture?.origin?.receiverDeclaration == SymbolID(rawValue: 302))
+        #expect(mapped.capture?.origin?.parameter == SymbolID(rawValue: 102))
+        #expect(mapped.capture?.identity == 7)
+        #expect(mapped.isMarkedNullableCapture)
+        let ordinaryCapture = types.makeCapturedType(parameter: parameter, lower: types.nothingType,
+            upper: types.nullableAnyType, writeForbidden: true, origin: ordinary)
+        let callbackCapture = types.makeCapturedType(parameter: parameter, lower: types.nothingType,
+            upper: types.nullableAnyType, writeForbidden: true, origin: callback)
+        func marked(_ type: TypeID) -> TypeID {
+            guard case let .typeParam(param) = types.kind(of: type) else { return type }
+            return types.make(.typeParam(TypeParamType(symbol: param.symbol, nullability: .nullable,
+                capture: param.capture, isMarkedNullableCapture: true)))
+        }
+        #expect(!types.isSubtype(types.nullableNothingType, ordinaryCapture))
+        #expect(types.isSubtype(types.nullableNothingType, marked(ordinaryCapture)))
+        #expect(!types.isSubtype(types.nullableNothingType, callbackCapture))
+        #expect(!types.isSubtype(types.nullableNothingType, marked(callbackCapture)))
+        #expect(types.capturedWritableLowerBound(of: marked(callbackCapture)) == types.nothingType)
+        #expect(types.isSubtype(callbackCapture, types.nullableAnyType))
+        #expect(types.isSubtype(types.make(.intersection([callbackCapture, types.anyType])), callbackCapture))
     }
 
     @Test

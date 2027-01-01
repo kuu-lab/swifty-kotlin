@@ -383,9 +383,6 @@ extension BuildASTPhase {
         if seenModifiers.contains("abstract") {
             astArena.markLocalAbstractFunction(declaration)
         }
-        if isTailrec {
-            astArena.markLocalTailrecFunction(declaration)
-        }
         if seenModifiers.contains("inline") {
             astArena.markLocalInlineFunction(declaration)
         }
@@ -444,7 +441,7 @@ extension BuildASTPhase {
             index += 1
         }
         if !bodyTokens.isEmpty {
-            let stmtGroups = splitTokensIntoStatements(bodyTokens)
+            let stmtGroups = splitTokensIntoStatements(bodyTokens, loops: astArena.parsedLoops)
             var blockExprs: [ExprID] = []
             for rawStmtTokens in stmtGroups {
                 // Only strip top-level semicolons here (matching the CST-driven

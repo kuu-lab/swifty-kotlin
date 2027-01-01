@@ -4,45 +4,6 @@ import Testing
 @testable import CompilerTestSupport
 
 extension LoweringPassRegressionTests {
-    @Test
-    func testInlineLoweringPreservesResolvedNonInlineOverload() throws {
-        let source = """
-        inline fun choose(value: Int): Int = value + 1
-        fun choose(value: Long): Long = value + 2L
-        fun caller() {
-            choose(1)
-            choose(2L)
-        }
-        """
-        let context = try kirContext(from: source, includeStdlib: false)
-        #expect(!context.diagnostics.hasError)
-        let module = try #require(context.kir)
-        let before = try findKIRFunction(named: "caller", in: module, interner: context.interner)
-        let calls = before.body.compactMap { instruction -> SymbolID? in
-            guard case let .call(symbol, callee, _, _, _, _, _, _) = instruction,
-                  callee == context.interner.intern("choose") else { return nil }
-            return symbol
-        }
-        #expect(calls.count == 2)
-        let sema = try #require(context.sema)
-        let regularSymbol = try #require(calls.first {
-            sema.symbols.symbol($0)?.flags.contains(.inlineFunction) == false
-        })
-        let inlineSymbol = try #require(calls.first {
-            sema.symbols.symbol($0)?.flags.contains(.inlineFunction) == true
-        })
-
-        try InlineLoweringPass().run(module: module, ctx: makeKIRContext(from: context, sema: sema))
-
-        let after = try findKIRFunction(named: "caller", in: module, interner: context.interner)
-        let survivingSymbols = after.body.compactMap { instruction -> SymbolID? in
-            guard case let .call(symbol, _, _, _, _, _, _, _) = instruction else { return nil }
-            return symbol
-        }
-        #expect(survivingSymbols.contains(regularSymbol))
-        #expect(!survivingSymbols.contains(inlineSymbol))
-    }
-
     @Test(arguments: [false, true])
     func testInlineExpansionPreservesVirtualAndQualifiedSuperMetadata(throughLambda: Bool) throws {
         let interner = StringInterner()

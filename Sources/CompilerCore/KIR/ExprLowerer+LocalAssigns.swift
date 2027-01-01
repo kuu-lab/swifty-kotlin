@@ -244,14 +244,12 @@ extension ExprLowerer {
                     instructions.append(.storeGlobal(value: storedValueID, symbol: symbol))
                 } else {
                     let propType = sema.symbols.propertyType(for: symbol) ?? sema.types.anyType
-                    let globalRef = arena.appendExpr(.symbolRef(symbol), type: propType)
-                    instructions.append(.constValue(result: globalRef, value: .symbolRef(symbol)))
+                    let globalRef = emitConstant(.symbolRef(symbol), type: propType, arena: arena, into: &instructions)
                     instructions.append(.copy(from: valueID, to: globalRef))
                 }
             } else if let slotSymbol = driver.ctx.enumEntryStorageSlots[symbol] {
                 let propType = sema.symbols.propertyType(for: symbol) ?? sema.types.anyType
-                let slotRef = arena.appendExpr(.symbolRef(slotSymbol), type: propType)
-                instructions.append(.constValue(result: slotRef, value: .symbolRef(slotSymbol)))
+                let slotRef = emitConstant(.symbolRef(slotSymbol), type: propType, arena: arena, into: &instructions)
                 instructions.append(.copy(from: valueID, to: slotRef))
             } else if sema.symbols.symbol(symbol)?.kind == .property,
                       !driver.callLowerer.memberPropertyUsesSetterAccessor(symbol, ast: ast, sema: sema),

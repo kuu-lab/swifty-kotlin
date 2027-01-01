@@ -2,99 +2,6 @@ import Foundation
 
 extension CallTypeChecker {
 
-    func tryBindSyntheticStringMemberFallback(
-        _ id: ExprID,
-        calleeName: InternedString,
-        receiverType: TypeID,
-        args: [CallArgument],
-        argTypes: [TypeID],
-        range: SourceRange,
-        ctx: TypeInferenceContext,
-        expectedType: TypeID?,
-        explicitTypeArgs: [TypeID],
-        safeCall: Bool
-    ) -> TypeID? {
-        let sema = ctx.sema
-        let interner = ctx.interner
-        let candidates = ctx.cachedScopeLookup(calleeName).filter { candidate in
-            guard isSyntheticStringMemberCandidate(
-                candidate,
-                named: calleeName,
-                receiverType: receiverType,
-                sema: sema,
-                interner: interner
-            ), let symbol = ctx.cachedSymbol(candidate) else { return false }
-            // Do not resurrect a declaration rejected by ordinary visibility.
-            return ctx.visibilityChecker.isAccessible(
-                symbol, fromFile: ctx.currentFileID, enclosingClass: ctx.enclosingClassSymbol
-            )
-        }
-        guard !candidates.isEmpty else {
-            return nil
-        }
-
-        let resolvedArgs = zip(args, argTypes).map { argument, type in
-            CallArg.source(argument, type: type, callRange: range, ast: ctx.ast)
-        }
-        let resolved = ctx.resolver.resolveCall(
-            candidates: candidates,
-            call: CallExpr(
-                range: range,
-                calleeName: calleeName,
-                args: resolvedArgs,
-                explicitTypeArgs: explicitTypeArgs
-            ),
-            expectedType: expectedType,
-            implicitReceiverType: receiverType,
-            ctx: ctx.sema
-        )
-        if let diagnostic = resolved.diagnostic {
-            ctx.sema.diagnostics.emit(diagnostic)
-            sema.bindings.bindExprType(id, type: sema.types.errorType)
-            return sema.types.errorType
-        }
-        guard let chosen = resolved.chosenCallee else {
-            return nil
-        }
-
-        let returnType = bindCallAndResolveReturnType(id, chosen: chosen, resolved: resolved, sema: sema)
-        let finalType = safeCall ? sema.types.makeNullable(returnType) : returnType
-        sema.bindings.bindExprType(id, type: finalType)
-        return finalType
-    }
-
-    func isSyntheticStringMemberCandidate(
-        _ symbolID: SymbolID,
-        named calleeName: InternedString,
-        receiverType actualReceiverType: TypeID? = nil,
-        sema: SemaModule,
-        interner: StringInterner
-    ) -> Bool {
-        guard let symbol = sema.symbols.symbol(symbolID),
-              symbol.fqName == [
-                  interner.intern("kotlin"),
-                  interner.intern("text"),
-                  calleeName,
-              ],
-              let signature = sema.symbols.functionSignature(for: symbolID)
-        else {
-            return false
-        }
-        guard let candidateReceiverType = signature.receiverType else {
-            return false
-        }
-        guard isSyntheticStringLikeType(candidateReceiverType, sema: sema) else {
-            return false
-        }
-        if let actualReceiverType {
-            return sema.types.isSubtype(
-                sema.types.makeNonNullable(actualReceiverType),
-                sema.types.makeNonNullable(candidateReceiverType)
-            )
-        }
-        return true
-    }
-
     func syntheticCharSequenceType(sema: SemaModule) -> TypeID? {
         guard let charSequenceSymbol = sema.types.charSequenceInterfaceSymbol else {
             return nil
@@ -489,7 +396,8 @@ extension CallTypeChecker {
         let sema = ctx.sema
         let interner = ctx.interner
 
-        guard let comparatorElementType = resolvedComparatorElementType(
+        guard args.count == 1,
+              let comparatorElementType = resolvedComparatorElementType(
                   of: receiverType,
                   sema: sema,
                   interner: interner
@@ -504,8 +412,7 @@ extension CallTypeChecker {
         // Keep compatibility when that declaration evidence is absent.
         let isSelectorComposition = calleeName == knownNames.thenBy || calleeName == knownNames.thenByDescending
         let isComparisonComposition = calleeName == knownNames.thenComparator || calleeName == knownNames.thenDescending
-        if (isSelectorComposition && (1 ... 2).contains(args.count))
-            || (isComparisonComposition && args.count == 1),
+        if isSelectorComposition || isComparisonComposition,
            ctx.filterByVisibility(ctx.cachedScopeLookupMergingChain(calleeName)).visible.contains(where: { candidate in
                guard sema.symbols.isSourceBackedSymbol(candidate),
                      !sema.symbols.isSyntheticStubSymbol(candidate),
@@ -514,7 +421,7 @@ extension CallTypeChecker {
                      ],
                      let signature = sema.symbols.functionSignature(for: candidate),
                      signature.hasStableParameterNames,
-                     signature.parameterTypes.count == args.count,
+                     signature.parameterTypes.count == 1,
                      let receiver = signature.receiverType
                else { return false }
                return resolvedComparatorElementType(of: receiver, sema: sema, interner: interner) != nil
@@ -566,47 +473,10 @@ extension CallTypeChecker {
         // Comparator-valued operands and stored function values belong to
         // ordinary overload resolution. Only the established syntactic
         // lambda/callable-reference thenDescending path remains here.
-        if args.count == 1,
-           calleeName == knownNames.thenDescending,
+        if calleeName == knownNames.thenDescending,
            let argumentExpr = ctx.ast.arena.expr(args[0].expr),
            !argumentExpr.isLambdaOrCallableRef
         {
-            return nil
-        }
-
-        if args.count == 2, [knownNames.thenBy, knownNames.thenByDescending].contains(calleeName) {
-            let keyComparatorType = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals)
-            guard let keyType = resolvedComparatorElementType(
-                of: keyComparatorType,
-                sema: sema,
-                interner: interner
-            ) else {
-                return nil
-            }
-            let expectedLambdaType = sema.types.make(.functionType(FunctionType(
-                params: [comparatorElementType],
-                returnType: keyType,
-                isSuspend: false,
-                nullability: .nonNull
-            )))
-            _ = driver.inferExpr(
-                args[1].expr,
-                ctx: ctx,
-                locals: &locals,
-                expectedType: expectedLambdaType
-            )
-
-            guard let chosen = comparisonsExtension(parameterCount: 2) else {
-                return nil
-            }
-
-            return bindComparatorResult(
-                chosen: chosen, substitutedTypeArguments: [comparatorElementType, keyType],
-                parameterMapping: [0: 0, 1: 1]
-            )
-        }
-
-        guard args.count == 1 else {
             return nil
         }
 

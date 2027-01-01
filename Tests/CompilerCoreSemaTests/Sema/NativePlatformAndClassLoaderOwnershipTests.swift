@@ -5,38 +5,59 @@ import Foundation
 
 @Suite
 struct NativePlatformOwnershipTests {
-    @Test
-    func nativePlatformFallbackDoesNotClaimBundledNominalWithoutOldMarker() throws {
-        let interner = StringInterner()
-        let platform = ["kotlin", "native", "Platform"].map(interner.intern)
-        let marker = BundledMemberKey(ownerFQName: platform, name: interner.intern("canAccessUnaligned"), arity: 0)
-        let cases: [(BundledDeclarationIndex, Bool)] = [
-            (.init(nominalFQNames: [platform]), false),
-            (.init(keys: [marker]), false),
-            (.empty, true),
-        ]
+    private let names = ["Platform", "OsFamily", "CpuArchitecture", "MemoryModel"]
 
-        for (index, expectsFallback) in cases {
-            let symbols = SymbolTable()
-            let types = TypeSystem()
-            types.symbolTable = symbols
-            DataFlowSemaPhase().registerSyntheticNativePlatformStubs(
-                symbols: symbols, types: types, interner: interner, bundledIndex: index
-            )
-            let object = symbols.lookup(fqName: platform)
-            #expect((object != nil) == expectsFallback)
-            let processors = symbols.lookup(
-                fqName: platform + [interner.intern("getAvailableProcessors")]
-            )
-            #expect((processors != nil) == expectsFallback)
-            if expectsFallback {
-                let callable = try #require(processors)
-                #expect(symbols.parentSymbol(for: callable) == object)
-                #expect(symbols.functionSignature(for: callable)?.parameterTypes.isEmpty == true)
-                #expect(symbols.functionSignature(for: callable)?.returnType == types.intType)
-                #expect(symbols.externalLinkName(for: callable) == "kk_platform_getAvailableProcessors")
+    @Test
+    func nativePlatformTypesRequireStdlib() throws {
+        let ctx = try NativeStdlibOwnershipMode.none.context(for: "class Ordinary")
+        let sema = try #require(ctx.sema)
+        for name in names {
+            let fqName = ["kotlin", "native", name].map(ctx.interner.intern)
+            #expect(sema.symbols.lookupAll(fqName: fqName).isEmpty)
+        }
+    }
+
+    @Test(arguments: NativeStdlibOwnershipMode.sourceBackedCases)
+    func nativePlatformAndEnumMembersComeFromDeclarations(mode: NativeStdlibOwnershipMode) throws {
+        let ctx = try mode.context(for: """
+        @file:OptIn(kotlin.experimental.ExperimentalNativeApi::class)
+        @file:Suppress("DEPRECATION")
+        import kotlin.native.*
+
+        fun processors(): Int = Platform.getAvailableProcessors()
+        fun family(): OsFamily = Platform.osFamily
+        fun architecture(): CpuArchitecture = Platform.cpuArchitecture
+        fun model(): MemoryModel = Platform.memoryModel
+        fun models(): Array<MemoryModel> = MemoryModel.values()
+        fun strict(): MemoryModel = MemoryModel.valueOf("STRICT")
+        fun entries() = MemoryModel.entries
+        """)
+        let sema = try #require(ctx.sema)
+        let symbols = sema.symbols
+        let native = ["kotlin", "native"].map(ctx.interner.intern)
+        for name in names {
+            let fqName = native + [ctx.interner.intern(name)]
+            let symbol = try #require(symbols.lookupNominal(fqName: fqName))
+            let declaration = try #require(symbols.symbol(symbol))
+            #expect(declaration.kind == (name == "Platform" ? .object : .enumClass))
+            #expect(symbols.isSourceBackedSymbol(symbol))
+            #expect(symbols.isImportedStdlibSymbol(symbol) == (mode == .artifact))
+            let annotations = symbols.annotations(for: symbol)
+            #expect(annotations.contains { $0.annotationFQName == "kotlin.experimental.ExperimentalNativeApi" })
+            if name == "MemoryModel" {
+                #expect(annotations.contains {
+                    $0.annotationFQName == "kotlin.Deprecated" && $0.arguments.contains {
+                        $0.contains("MemoryModel.EXPERIMENTAL")
+                    }
+                })
             }
         }
+        let processors = native + ["Platform", "getAvailableProcessors"].map(ctx.interner.intern)
+        let member = try #require(symbols.lookup(fqName: processors))
+        #expect(mode.matchesOrigin(of: member, in: ctx))
+        let signature = try #require(symbols.functionSignature(for: member))
+        #expect(signature.parameterTypes.isEmpty)
+        #expect(signature.returnType == sema.types.intType)
     }
 }
 
@@ -56,14 +77,16 @@ struct NativeClassLoaderSourceOwnershipTests {
         #expect(ctx.jvmJDKPlatformDeclarationFiles.contains(file))
     }
 
-    @Test
-    func userClassLoaderAndFactoryOwnTheirNames() throws {
-        let ctx = makeContextFromSource("""
+    @Test(arguments: [false, true])
+    func userClassLoaderAndFactoryOwnTheirNames(wasm: Bool) throws {
+        let path = "UserClassLoader.kt"
+        let ctx = makeCompilationContext(inputs: [path], target: wasm ? .wasmWASI : .hostDefault())
+        _ = ctx.sourceManager.addFile(path: path, contents: Data("""
         package java.lang
         class ClassLoader { fun getResource(name: String): Int = name.length }
         fun getSystemClassLoader(): ClassLoader = ClassLoader()
         fun read(): Int = getSystemClassLoader().getResource("abc")
-        """, includeStdlib: false)
+        """.utf8))
         try runToKIR(ctx)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
@@ -86,6 +109,27 @@ struct NativeClassLoaderSourceOwnershipTests {
         }
         #expect(calls.contains(factory))
         #expect(calls.contains(member))
+    }
+
+    @Test(arguments: StdlibProfile.allCases)
+    func classLoaderDependentsKeepNativeBytesAndOmitUnavailableWasmDeclarations(profile: StdlibProfile) throws {
+        let native = try BundledStdlib.collectBundledStdlibSources(profile: profile)
+        let wasm = try BundledStdlib.collectBundledStdlibSources(profile: profile, forWasmTarget: true)
+        for (path, nativeHash, commonMember) in [
+            ("__bundled_java/lang/Class.kt", "bfd459451a13959b", "public val canonicalName: String?"),
+            ("__bundled_java/lang/Thread.kt", "9e673b315092719d", "priority = parent.priority"),
+            ("__bundled_kotlin/concurrent/Thread.kt", "7f480beca69f173d", "if (start) result.start()"),
+        ] {
+            let nativeFile = try #require(native.first { $0.path == path })
+            var hash = StableFNV1a64.Hasher()
+            hash.update(bytes: nativeFile.contents)
+            #expect(hash.hexString() == nativeHash)
+            let wasmFile = try #require(wasm.first { $0.path == path })
+            let source = String(decoding: wasmFile.contents, as: UTF8.self)
+            #expect(source.contains(commonMember))
+            #expect(!source.contains("ClassLoader"))
+            #expect(!source.contains("classLoader"))
+        }
     }
 
     @Test(arguments: StdlibProfile.allCases)
@@ -122,9 +166,14 @@ struct NativeClassLoaderSourceOwnershipTests {
                 outputPath: "unused.kir", emit: .kirDump, target: target, includeStdlib: false,
                 allowDefaultStdlibLibrary: false, stdlibProfile: profile
             ), sourceManager: manager, diagnostics: DiagnosticEngine(), interner: StringInterner())
-            if !bundled && !target.isWasm {
+            if !bundled {
                 try runSema(ctx)
-                #expect(ctx.diagnostics.hasError)
+                #expect(ctx.errorDiagnostics.contains {
+                    $0.code == "KSWIFTK-SEMA-0025" && $0.message.contains("'ClassLoader'")
+                })
+                #expect(ctx.errorDiagnostics.contains {
+                    $0.code == "KSWIFTK-SEMA-0023" && $0.message.contains("'getSystemClassLoader'")
+                })
                 let sema = try #require(ctx.sema)
                 let owner = ["java", "lang", "ClassLoader"].map(ctx.interner.intern)
                 #expect(sema.symbols.lookupNominal(fqName: owner) == nil)

@@ -28,14 +28,36 @@ enum ExtensionFunctionTypeSupport {
     static func normalizeAnnotatedType(
         baseType: TypeID,
         annotations: [AnnotationNode],
+        file: ASTFile?,
+        sourceManager: SourceManager?,
+        lexicalOwners: [[InternedString]] = [],
         symbols: SymbolTable,
         types: TypeSystem,
         interner: StringInterner,
         diagnostics: DiagnosticEngine?,
         range: SourceRange? = nil
     ) -> TypeID {
-        let hasExtensionFunctionType = annotations.contains(where: isExtensionFunctionTypeAnnotation)
-        let contextAnnotation = annotations.last(where: isContextFunctionTypeParamsAnnotation)
+        guard let file else { return baseType }
+        var hasExtensionFunctionType = false
+        var contextAnnotation: AnnotationNode?
+        for annotation in annotations {
+            guard let id = resolveAnnotationSymbol(
+                named: annotation.name, in: file, symbols: symbols, interner: interner,
+                types: types, lexicalEnclosingFQNames: lexicalOwners, allowGlobalShortNameFallback: false
+            ), let declaration = symbols.symbol(id) else { continue }
+            let ownerFile = symbols.sourceFileID(for: id) ?? declaration.declSite?.start.file
+            guard symbols.isImportedStdlibSymbol(id)
+                || ownerFile.flatMap({ sourceManager?.origin(of: $0)?.isBundledStdlib }) == true
+            else { continue }
+            switch declaration.fqName.map(interner.resolve) {
+            case ["kotlin", "ExtensionFunctionType"]:
+                hasExtensionFunctionType = true
+            case ["kotlin", KnownCompilerAnnotation.contextFunctionTypeParams.simpleName]:
+                contextAnnotation = annotation
+            default:
+                continue
+            }
+        }
         guard hasExtensionFunctionType || contextAnnotation != nil else {
             return baseType
         }
@@ -120,15 +142,6 @@ enum ExtensionFunctionTypeSupport {
         let code = plan.isContextDiagnostic ? "KSWIFTK-SEMA-CONTEXT-FN-TYPE" : "KSWIFTK-SEMA-EXTFN-TYPE"
         diagnostics?.error(code, message, range: range)
         return types.errorType
-    }
-
-    static func isExtensionFunctionTypeAnnotation(_ annotation: AnnotationNode) -> Bool {
-        annotation.name == "ExtensionFunctionType"
-            || annotation.name == "kotlin.ExtensionFunctionType"
-    }
-
-    static func isContextFunctionTypeParamsAnnotation(_ annotation: AnnotationNode) -> Bool {
-        KnownCompilerAnnotation.contextFunctionTypeParams.matches(annotation.name)
     }
 
     private static func contextArgument(_ annotation: AnnotationNode?) -> (ContextArgumentKind, UInt64) {

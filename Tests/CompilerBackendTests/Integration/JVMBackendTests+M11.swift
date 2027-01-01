@@ -523,5 +523,125 @@ extension JVMBackendTests {
         }
     }
 
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    func bufferedInputStreamUsesPhysicalConstructorsAndVirtualLifecycle(mode: EmitMode) throws {
+        let consumer = #"""
+            package bufferedprobe
+            import java.io.InputStream
+            import java.io.BufferedInputStream as Buffer
+            import java.io.FilterInputStream
+            fun defaultBuffer(input: InputStream): Buffer = Buffer(input)
+            fun sizedBuffer(input: InputStream, size: Int): Buffer = Buffer(input, size)
+            fun readOne(input: Buffer): Int = input.read()
+            fun readRange(input: Buffer, bytes: ByteArray, offset: Int, length: Int): Int = input.read(bytes, offset, length)
+            fun skip(input: Buffer, count: Long): Long = input.skip(count)
+            fun available(input: Buffer): Int = input.available()
+            fun mark(input: Buffer, count: Int) { input.mark(count) }
+            fun reset(input: Buffer) { input.reset() }
+            fun markSupported(input: Buffer): Boolean = input.markSupported()
+            fun close(input: Buffer) { input.close() }
+            fun asFilter(input: Buffer): FilterInputStream = input
+            """#
+        let driver = #"""
+            package bufferedprobe;
+            import java.io.*;
+            public final class Probe {
+              public static void main(String[] args) throws Exception {
+                BufferedInputStream a=BufferedProbeKt.defaultBuffer(new ByteArrayInputStream(new byte[]{65,66,67}));
+                BufferedInputStream b=BufferedProbeKt.sizedBuffer(new ByteArrayInputStream(new byte[]{10,20,30,40}),2);
+                System.out.println(BufferedProbeKt.asFilter(a)==a);
+                System.out.println(BufferedProbeKt.markSupported(b));
+                BufferedProbeKt.mark(b,2);
+                System.out.println(BufferedProbeKt.readOne(b));
+                System.out.println(BufferedProbeKt.readOne(b));
+                BufferedProbeKt.reset(b);
+                System.out.println(BufferedProbeKt.readOne(b));
+                System.out.println(BufferedProbeKt.skip(b,1L));
+                byte[] buf=new byte[]{-1,-1,-1};
+                System.out.println(BufferedProbeKt.readRange(b,buf,1,2)+":"+buf[0]+":"+buf[1]+":"+buf[2]);
+                System.out.println(BufferedProbeKt.readOne(b)+":"+BufferedProbeKt.available(b));
+                System.out.println(BufferedProbeKt.readOne(a));
+                BufferedProbeKt.close(b);
+                try { BufferedProbeKt.readOne(b); throw new AssertionError(); }
+                catch (Exception expected) { if (!(expected instanceof IOException)) throw expected; System.out.println("closed"); }
+                try { BufferedProbeKt.sizedBuffer(new ByteArrayInputStream(new byte[0]),0); throw new AssertionError(); }
+                catch (IllegalArgumentException expected) { System.out.println("capacity"); }
+              }
+            }
+            """#
+        let authored = #"""
+            package bufferedprobe
+            import java.io.BufferedInputStream
+            import java.io.InputStream
+            class LocalBuffer(input: InputStream) : BufferedInputStream(input, 2) {
+                override fun read(): Int = 91
+                override fun close() {}
+            }
+            fun authored(input: InputStream): BufferedInputStream = LocalBuffer(input)
+            fun bufferedRead(input: BufferedInputStream): Int = input.read()
+            fun baseRead(input: InputStream): Int = input.read()
+            """#
+        let authoredDriver = #"""
+            package bufferedprobe;
+            import java.io.*;
+            public final class AuthoredProbe {
+              public static void main(String[] args) throws Exception {
+                BufferedInputStream b=AuthoredKt.authored(new ByteArrayInputStream(new byte[]{1}));
+                System.out.println(AuthoredKt.bufferedRead(b)+":"+AuthoredKt.baseRead(b));
+              }
+            }
+            """#
+        let fixtures = [
+            ("BufferedProbe", consumer, "Probe", driver,
+             "true\ntrue\n10\n20\n10\n1\n2:-1:30:40\n-1:0\n65\nclosed\ncapacity\n"),
+            ("Authored", authored, "AuthoredProbe", authoredDriver, "91:91\n"),
+        ]
+        for (name, source, javaName, javaSource, expected) in fixtures {
+            try withWorkspace { root in
+                let runtime = try m11Runtime().components(separatedBy: ":")
+                let sourceName = name + ".kt"
+                try source.write(to: root.appendingPathComponent(sourceName), atomically: true, encoding: .utf8)
+                let reference = root.appendingPathComponent("reference.jar")
+                let referenceBuild = try jvmTool("kotlinc", [sourceName, "-d", reference.path], root: root)
+                try #require(referenceBuild.exitCode == 0, "\(referenceBuild.stderr)")
+                let driverFile = root.appendingPathComponent(javaName + ".java")
+                try javaSource.write(to: driverFile, atomically: true, encoding: .utf8)
+                let javaOutput = root.appendingPathComponent("java")
+                try FileManager.default.createDirectory(at: javaOutput, withIntermediateDirectories: true)
+                let javaBuild = try javac(["-cp", ([reference.path] + runtime).joined(separator: ":"),
+                                          "-d", javaOutput.path, driverFile.path])
+                try #require(javaBuild.exitCode == 0, "\(javaBuild.stderr)")
+                let referenceRun = try java(["-cp", ([reference.path, javaOutput.path] + runtime).joined(separator: ":"),
+                                             "bufferedprobe." + javaName])
+                #expect(referenceRun.stdout == expected)
+                let (artifact, exit, diagnostics) = try m22Build(root: root, sources: [(sourceName, source)],
+                    name: mode == .jvmJar ? "buffered.jar" : "buffered-classes", mode: mode, classpath: runtime)
+                try #require(exit == 0, "\(diagnostics.map(\.message))")
+                #expect(!diagnostics.contains { $0.code == "KSWIFTK-SEMA-0102" })
+                let run = try java(["-cp", ([artifact.path, javaOutput.path] + runtime).joined(separator: ":"),
+                                    "bufferedprobe." + javaName])
+                #expect(run.stdout == referenceRun.stdout)
+                #expect(run.stderr.isEmpty)
+                let listing = try javap(["-p", "-c", "-classpath", artifact.path, "bufferedprobe." + name + "Kt"])
+                try #require(listing.exitCode == 0, "\(listing.stderr)")
+                if name == "BufferedProbe" {
+                    for descriptor in ["BufferedInputStream.\"<init>\":(Ljava/io/InputStream;)V",
+                                       "BufferedInputStream.\"<init>\":(Ljava/io/InputStream;I)V",
+                                       "BufferedInputStream.read:()I", "BufferedInputStream.read:([BII)I",
+                                       "BufferedInputStream.skip:(J)J", "BufferedInputStream.available:()I",
+                                       "BufferedInputStream.mark:(I)V", "BufferedInputStream.reset:()V",
+                                       "BufferedInputStream.markSupported:()Z", "BufferedInputStream.close:()V"] {
+                        #expect(listing.stdout.contains("java/io/" + descriptor))
+                    }
+                } else {
+                    let subclassListing = try javap(["-p", "-c", "-classpath", artifact.path, "bufferedprobe.LocalBuffer"])
+                    #expect(subclassListing.stdout.contains("extends java.io.BufferedInputStream"))
+                    #expect(subclassListing.stdout.contains("java/io/BufferedInputStream.\"<init>\":(Ljava/io/InputStream;I)V"))
+                    #expect(subclassListing.stdout.contains("public int read()"))
+                }
+            }
+        }
+    }
+
 }
 #endif

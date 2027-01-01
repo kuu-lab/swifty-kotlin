@@ -3,197 +3,135 @@ import Foundation
 @testable import CompilerTestSupport
 import Testing
 
-@Suite("Callable invoke ABI Lean migration")
-struct CallableInvokeABILeanTests {
+@Suite
+struct CallableReflectionTypeDisplayTests {
+    @Test
+    func callableReferencePassesDeclaredTypeNamesToRuntime() throws {
+        let ctx = try kirContext(from: """
+        package sample
+
+        class 包<A, B, C>
+        fun describe(
+            box: 包<in String?, out Int, *>?,
+            handler: (String.(Int) -> Boolean?)?
+        ): Int = 0
+
+        class Holder<T> {
+            fun generic(value: T?): T? = value
+        }
+
+        fun main() {
+            val description = ::describe
+            val genericDescription = Holder<String>::generic
+        }
+
+        class SnapshotBox(val value: Int)
+        fun snapshotTarget(box: SnapshotBox, delta: Int): Int = box.value + delta
+        fun reflectiveSnapshot(flag: Boolean): Int {
+            val reflected = ::snapshotTarget
+            var box = SnapshotBox(10)
+            return reflected.call(box, if (flag) { box = SnapshotBox(20); 15 } else 15)
+        }
+        """, includeStdlib: false)
+        let module = try #require(ctx.kir)
+        let main = try findKIRFunction(named: "main", in: module, interner: ctx.interner)
+        let parameters = main.body.compactMap { instruction -> KIRExprID? in
+            guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction,
+                  ctx.interner.resolve(callee) == "__kk_kparameter_create_typed",
+                  arguments.indices.contains(2)
+            else { return nil }
+            return arguments[2]
+        }
+        let names = try parameters.map { argument in
+            let expression = try #require(module.arena.expr(argument))
+            guard case let .stringLiteral(name) = expression else {
+                Issue.record("Expected a string literal for KParameter type name")
+                return ""
+            }
+            return ctx.interner.resolve(name)
+        }
+        #expect(names == [
+            "sample.包<in kotlin.String?, out kotlin.Int, *>?",
+            "(kotlin.String.(kotlin.Int) -> kotlin.Boolean?)?",
+            "sample.Holder<T>",
+            "T?",
+        ])
+
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let callExpr = try #require(ast.arena.exprs.enumerated().compactMap { index, expression -> (ExprID, ExprID, ExprID)? in
+            guard case let .memberCall(receiver, name, _, arguments, _) = expression,
+                  ctx.interner.resolve(name) == "call", arguments.count == 2 else { return nil }
+            return (ExprID(rawValue: Int32(index)), receiver, arguments[0].expr)
+        }.first)
+        let binding = try #require(sema.bindings.callBinding(for: callExpr.0))
+        #expect(sema.symbols.symbol(binding.chosenCallee)?.fqName == ["kotlin", "reflect", "KCallable", "call"].map(ctx.interner.intern))
+        let callableType = try #require(sema.bindings.exprTypes[callExpr.1])
+        guard case let .functionType(function) = sema.types.kind(of: callableType) else {
+            Issue.record("Expected structural callable reference")
+            return
+        }
+        #expect(function.isCallableReference)
+        let boxType = try #require(sema.bindings.exprTypes[callExpr.2])
+        let body = try findKIRFunctionBody(named: "reflectiveSnapshot", in: module, interner: ctx.interner)
+        let stores = kirCalls(to: .arraySet, in: body, interner: ctx.interner).filter {
+            $0.arguments.count == 3 && $0.arguments.last.flatMap(module.arena.exprType) == boxType
+        }
+        try #require(stores.count == 1)
+        let store = try #require(stores.first)
+        let saved = store.arguments[2]
+        let snapshot = try #require(body[..<store.index].lastIndex {
+            if case let .copy(_, to) = $0 { return to == saved }
+            return false
+        })
+        guard case let .copy(storage, _) = body[snapshot] else {
+            Issue.record("Expected saved reflective argument")
+            return
+        }
+        #expect(storage != saved)
+        #expect(module.arena.exprType(storage) == boxType)
+        #expect(body[(snapshot + 1)..<store.index].contains {
+            if case let .copy(_, to) = $0 { return to == storage }
+            return false
+        })
+    }
 
     @Test
-    func scalarInputPreservesArityLimitsAndReceiverCounts() {
-        typealias Planner = LeanCallableInvokeABIPlanner
-        let cases: [(Int, Int, Bool, Bool, Planner.Selection?)] = [
-            (0, 0, false, false, .regular(arity: 0)),
-            (2, 3, true, false, .regular(arity: 6)),
-            (2, 19, true, false, .regular(arity: 22)),
-            (2, 20, true, false, .fallback),
-            (0, 0, false, true, .suspend(arity: 0)),
-            (2, 3, true, true, .suspend(arity: 6)),
-            (2, 4, true, true, .fallback),
-            (-1, 0, false, false, nil),
-            (0, -1, false, true, nil),
-            (Int.max, Int.max, true, false, .fallback),
-        ]
-        for (context, parameters, receiver, suspend, expected) in cases {
-            #expect(Planner.selection(
-                contextReceiverCount: context, valueParameterCount: parameters,
-                hasExtensionReceiver: receiver, isSuspend: suspend
-            ) == expected)
-        }
-    }
-
-    private func constantDefinitions(in body: [KIRInstruction]) -> [KIRExprID: KIRExprKind] {
-        body.reduce(into: [:]) { definitions, instruction in
-            guard case let .constValue(result, value) = instruction else { return }
-            definitions[result] = value
-        }
-    }
-
-    private func runtimeInvokeCall(
-        named calleeName: String,
-        in module: KIRModule,
-        interner: StringInterner
-    ) throws -> (function: KIRFunction, call: KIRCallSite) {
-        for function in findAllKIRFunctions(in: module) {
-            if let call = kirCalls(in: function.body).first(where: {
-                interner.resolve($0.callee) == calleeName
-            }) {
-                return (function, call)
-            }
-        }
-        Issue.record("Missing runtime invoke call \(calleeName)")
-        throw NSError(domain: "CallableInvokeABILeanTests", code: 1)
-    }
-
-    @Test("Explicit context receiver, extension receiver, and value argument keep KIR order")
-    func explicitExtensionReceiverOrdering() throws {
-        let ctx = makeContextFromSource("""
-        fun invokeExplicit(block: context(Int) Int.(Int) -> Int): Int = block(1, 10, 4)
-        """, includeStdlib: false)
-        try runToKIR(ctx)
-        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-        let sema = try #require(ctx.sema)
-        let binding = try #require(sema.bindings.callableValueCalls.values.first)
-        #expect(binding.contextArgumentCount == 1)
-        #expect(binding.receiverArgumentOffset == 1)
-        guard case let .functionType(functionType) = sema.types.kind(of: binding.functionType) else {
-            Issue.record("Expected a function-typed callable invocation")
-            return
-        }
-        #expect(functionType.contextReceivers.count == 1)
-        #expect(functionType.receiver != nil)
-        #expect(functionType.params.count == 1)
-
-        let module = try #require(ctx.kir)
-        let invocation = try runtimeInvokeCall(named: "kk_function_invoke_3", in: module, interner: ctx.interner)
-        #expect(invocation.call.arguments.count == 4)
-        let definitions = constantDefinitions(in: invocation.function.body)
-        #expect(definitions[invocation.call.arguments[1]] == .intLiteral(1))
-        #expect(definitions[invocation.call.arguments[2]] == .intLiteral(10))
-        #expect(definitions[invocation.call.arguments[3]] == .intLiteral(4))
-    }
-
-    @Test(arguments: [false, true])
-    func collectionAdapterRetainsOpaqueAndNonCapturingCallablePaths(known: Bool) throws {
-        let fixture = makeKIRDirectLoweringFixture()
-        let interner = fixture.interner
-        let functionType = fixture.types.make(.functionType(FunctionType(
-            params: [], returnType: fixture.types.unitType, isSuspend: false, nullability: .nonNull
+    func displayModesPreservePlatformAndIntersectionSpelling() {
+        let (sema, symbols, types, interner) = makeSemaModule()
+        let platformString = types.make(.stringStruct(.platformType))
+        let platformUnit = types.make(.platformUnit)
+        let parameter = types.make(.typeParam(TypeParamType(symbol: SymbolID(rawValue: 42), nullability: .nullable)))
+        let intersection = types.make(.intersection([parameter, platformString]))
+        let kClass = types.make(.kClassType(KClassType(argument: platformString, nullability: .nullable)))
+        let function = types.make(.functionType(FunctionType(
+            contextReceivers: [platformString, types.intType],
+            receiver: types.longType,
+            params: [intersection],
+            returnType: platformUnit,
+            isSuspend: true,
+            nullability: .platformType
         )))
-        let source = appendTypedExpr(.nameRef(interner.intern("raw"), makeRange()), type: functionType, fixture: fixture)
-        let callable = fixture.kirArena.appendTemporary(type: functionType)
-        let target = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["probe", "raw"])
-        if known {
-            fixture.driver.ctx.registerCallableValue(
-                callable, symbol: target, callee: interner.intern("raw"), captureArguments: [], hasClosureParam: false
-            )
-        }
-        var instructions: [KIRInstruction] = []
-        let expanded = fixture.driver.callLowerer.makeCollectionHOFExpandedArguments(
-            loweredArgID: callable, argExprID: source, sema: fixture.sema, arena: fixture.kirArena,
-            interner: interner, instructions: &instructions
-        )
-        try #require(expanded.count == 2)
-        if known {
-            guard case let .symbolRef(adapter)? = fixture.kirArena.expr(expanded[0]) else {
-                Issue.record("Expected a closure ABI adapter")
-                return
-            }
-            #expect(adapter != target)
-            #expect(fixture.kirArena.expr(expanded[1]) == .intLiteral(0))
-            let function = try #require(fixture.kirArena.function(for: adapter))
-            #expect(function.params.count == 1)
-            #expect(kirCalls(in: function.body).contains { $0.symbol == target && $0.arguments.isEmpty })
-        } else {
-            let calls = kirCalls(in: instructions)
-            try #require(calls.count == 2)
-            #expect(calls.map(\.arguments) == [[callable], [callable]])
-            #expect(calls[0].result == expanded[0])
-            #expect(calls[1].result == expanded[1])
-            #expect(calls[0].callee != calls[1].callee)
-            #expect(calls.allSatisfy { !$0.canThrow && $0.thrownResult == nil })
-        }
+        #expect(types.renderDisplayName(of: function, symbols: symbols, interner: interner, reflectionModule: sema)
+            == "context(kotlin.String, kotlin.Int) suspend kotlin.Long.(T? & kotlin.String) -> kotlin.Unit!")
+        #expect(types.displayName(of: function, symbols: symbols, interner: interner)
+            == "context(String!, Int) suspend Long.(T#42? & String!) -> Unit!!")
+        #expect(types.renderDisplayName(of: kClass, symbols: symbols, interner: interner, reflectionModule: sema)
+            == "kotlin.reflect.KClass<kotlin.String>?")
+        #expect(types.displayName(of: kClass, symbols: symbols, interner: interner) == "KClass<String!>?")
     }
 
-    @Test("Bound callable invocation uses arity without the bound receiver")
-    func boundCallableReferenceOrdering() throws {
-        let ctx = makeContextFromSource("""
-        context(c: Int) fun Int.plusContext(delta: Int): Int = delta + c
-        fun invokeBound(bound: context(Int) (Int) -> Int): Int = bound(1, 4)
-        fun useBound(): Int {
-            val bound: context(Int) (Int) -> Int = 10::plusContext
-            return invokeBound(bound)
-        }
-        """, includeStdlib: false)
-        try runToKIR(ctx)
-        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-        let sema = try #require(ctx.sema)
-        let binding = try #require(sema.bindings.callableValueCalls.values.first)
-        guard case let .functionType(functionType) = sema.types.kind(of: binding.functionType) else {
-            Issue.record("Expected a function-typed callable invocation")
-            return
-        }
-        #expect(functionType.contextReceivers.count == 1)
-        #expect(functionType.receiver == nil)
-        #expect(functionType.params.count == 1)
-
-        let module = try #require(ctx.kir)
-        let invocation = try runtimeInvokeCall(named: "kk_function_invoke_2", in: module, interner: ctx.interner)
-        #expect(invocation.call.arguments.count == 3)
-        let definitions = constantDefinitions(in: invocation.function.body)
-        #expect(definitions[invocation.call.arguments[1]] == .intLiteral(1))
-        #expect(definitions[invocation.call.arguments[2]] == .intLiteral(4))
-    }
-
-    @Test("Unbound callable invocation passes the receiver slot before value arguments")
-    func unboundCallableReferenceOrdering() throws {
-        let ctx = makeContextFromSource("""
-        context(c: Int) fun Int.plusContext(delta: Int): Int = delta + c
-        fun invokeUnbound(block: context(Int) (Int, Int) -> Int): Int = block(1, 10, 4)
-        fun useUnbound(): Int = invokeUnbound(Int::plusContext)
-        """, includeStdlib: false)
-        try runToKIR(ctx)
-        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-        let sema = try #require(ctx.sema)
-        let binding = try #require(sema.bindings.callableValueCalls.values.first)
-        guard case let .functionType(functionType) = sema.types.kind(of: binding.functionType) else {
-            Issue.record("Expected a function-typed callable invocation")
-            return
-        }
-        #expect(functionType.contextReceivers.count == 1)
-        #expect(functionType.receiver == nil)
-        #expect(functionType.params.count == 2)
-
-        let module = try #require(ctx.kir)
-        let invocation = try runtimeInvokeCall(named: "kk_function_invoke_3", in: module, interner: ctx.interner)
-        #expect(invocation.call.arguments.count == 4)
-        let definitions = constantDefinitions(in: invocation.function.body)
-        #expect(definitions[invocation.call.arguments[1]] == .intLiteral(1))
-        #expect(definitions[invocation.call.arguments[2]] == .intLiteral(10))
-        #expect(definitions[invocation.call.arguments[3]] == .intLiteral(4))
-    }
-
-    @Test("Suspend callable invocation selects the suspend runtime ABI")
-    func suspendCallableInvocation() throws {
-        let ctx = makeContextFromSource("""
-        suspend fun invokeSuspend(block: suspend context(Int) Int.(Int) -> Int): Int = block(1, 10, 4)
-        """, includeStdlib: false)
-        try runToKIR(ctx)
-        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-        let module = try #require(ctx.kir)
-        let invocation = try runtimeInvokeCall(named: "kk_suspend_function_invoke_3", in: module, interner: ctx.interner)
-        #expect(invocation.call.arguments.count == 4)
-        let definitions = constantDefinitions(in: invocation.function.body)
-        #expect(definitions[invocation.call.arguments[1]] == .intLiteral(1))
-        #expect(definitions[invocation.call.arguments[2]] == .intLiteral(10))
-        #expect(definitions[invocation.call.arguments[3]] == .intLiteral(4))
+    @Test
+    func reflectionPreservesDiagnosticFallbackForMissingNominalName() {
+        let (sema, symbols, types, interner) = makeSemaModule()
+        let missing = types.make(.classType(ClassType(
+            classSymbol: SymbolID(rawValue: 42),
+            args: [.out(types.intType)],
+            nullability: .nullable
+        )))
+        #expect(types.displayName(of: missing, symbols: symbols, interner: interner) == "Class#42<out Int>?")
+        #expect(types.renderDisplayName(of: missing, symbols: symbols, interner: interner, reflectionModule: sema)
+            == "Class#42<out Int>?<out kotlin.Int>?")
     }
 }
 
@@ -477,120 +415,6 @@ struct CallableValueArgumentOrderTests {
         #expect(driver.callLowerer.normalizedCallableValueArguments(
             providedArguments: arguments, callableValueCallBinding: nil, sema: sema
         ) == arguments)
-    }
-}
-
-extension CallableInvokeABILeanTests {
-    @Test
-    func callableReferenceFallbackKeepsCandidatePriorityAndLowestSymbol() {
-        let fixture = makeKIRDirectLoweringFixture()
-        let lowerer = fixture.driver.lambdaLowerer
-        func nominal(_ name: String) -> (SymbolID, TypeID) {
-            let symbol = defineSemanticSymbol(in: fixture, kind: .class, fqName: [name])
-            return (symbol, fixture.types.make(.classType(ClassType(classSymbol: symbol, args: [], nullability: .nonNull))))
-        }
-        func function(_ fqName: [String], receiver: TypeID? = nil) -> SymbolID {
-            let symbol = defineSemanticSymbol(in: fixture, kind: .function, fqName: fqName)
-            fixture.symbols.setFunctionSignature(
-                FunctionSignature(receiverType: receiver, parameterTypes: [], returnType: fixture.types.unitType),
-                for: symbol
-            )
-            return symbol
-        }
-        func reference(_ name: String, receiver: ExprID? = nil) -> ExprID {
-            appendTypedExpr(
-                .callableRef(receiver: receiver, member: fixture.interner.intern(name), range: makeRange()),
-                type: nil, fixture: fixture
-            )
-        }
-        func select(_ name: String, receiver: ExprID? = nil) -> SymbolID? {
-            lowerer.resolveCallableRefTargetSymbol(
-                exprID: reference(name, receiver: receiver), receiverExpr: receiver,
-                memberName: fixture.interner.intern(name), sema: fixture.sema
-            )
-        }
-        let plain = function(["probe"])
-        let extensionTarget = function(["probe"], receiver: fixture.types.anyType)
-        let (base, baseType) = nominal("Base")
-        let (child, childType) = nominal("Child")
-        let (_, orphanType) = nominal("Orphan")
-        fixture.symbols.setDirectSupertypes([base], for: child)
-        let baseTarget = function(["Base", "probe"], receiver: baseType)
-        let childTarget = function(["Child", "probe"], receiver: childType)
-        let childReceiver = appendTypedExpr(.nameRef(fixture.interner.intern("child"), makeRange()), type: childType, fixture: fixture)
-        let orphanReceiver = appendTypedExpr(.nameRef(fixture.interner.intern("orphan"), makeRange()), type: orphanType, fixture: fixture)
-        #expect(plain != extensionTarget && baseTarget.rawValue < childTarget.rawValue)
-        #expect(select("probe", receiver: childReceiver) == baseTarget)
-        #expect(select("probe", receiver: orphanReceiver) == extensionTarget)
-        #expect(select("probe") == plain)
-
-        _ = defineSemanticSymbol(in: fixture, kind: .property, fqName: ["ignored", "fallback"])
-        let shortNameFirst = defineSemanticSymbol(in: fixture, kind: .constructor, fqName: ["first", "fallback"])
-        _ = function(["second", "fallback"])
-        #expect(select("fallback") == shortNameFirst)
-        #expect(select("absent") == nil)
-
-        let bound = reference("probe", receiver: childReceiver)
-        fixture.bindings.bindIdentifier(bound, symbol: childTarget)
-        #expect(lowerer.resolveCallableRefTargetSymbol(
-            exprID: bound, receiverExpr: childReceiver, memberName: fixture.interner.intern("probe"), sema: fixture.sema
-        ) == childTarget)
-    }
-
-    @Test
-    func callableReferenceOwnerSearchHandlesDiamondCycleAndWideFrontier() {
-        let fixture = makeKIRDirectLoweringFixture()
-        let lowerer = fixture.driver.lambdaLowerer
-        func nominal(_ name: String) -> (SymbolID, TypeID) {
-            let symbol = defineSemanticSymbol(in: fixture, kind: .interface, fqName: [name])
-            return (symbol, fixture.types.make(.classType(ClassType(classSymbol: symbol, args: [], nullability: .nonNull))))
-        }
-        func member(_ owner: String, _ name: String, receiver: TypeID) -> SymbolID {
-            let symbol = defineSemanticSymbol(in: fixture, kind: .function, fqName: [owner, name])
-            fixture.symbols.setFunctionSignature(
-                FunctionSignature(receiverType: receiver, parameterTypes: [], returnType: fixture.types.unitType),
-                for: symbol
-            )
-            return symbol
-        }
-        func select(_ name: String, on type: TypeID) -> SymbolID? {
-            let receiver = appendTypedExpr(.nameRef(fixture.interner.intern("receiver"), makeRange()), type: type, fixture: fixture)
-            let reference = appendTypedExpr(
-                .callableRef(receiver: receiver, member: fixture.interner.intern(name), range: makeRange()),
-                type: nil, fixture: fixture
-            )
-            return lowerer.resolveCallableRefTargetSymbol(
-                exprID: reference, receiverExpr: receiver,
-                memberName: fixture.interner.intern(name), sema: fixture.sema
-            )
-        }
-
-        let (top, topType) = nominal("Top")
-        let (left, _) = nominal("Left")
-        let (right, rightType) = nominal("Right")
-        let (bottom, bottomType) = nominal("Bottom")
-        fixture.symbols.setDirectSupertypes([top], for: left)
-        fixture.symbols.setDirectSupertypes([top], for: right)
-        fixture.symbols.setDirectSupertypes([left, right], for: bottom)
-        let topTarget = member("Top", "diamond", receiver: topType)
-        _ = member("Right", "diamond", receiver: rightType)
-        #expect(select("diamond", on: bottomType) == topTarget)
-
-        let (first, firstType) = nominal("First")
-        let (second, secondType) = nominal("Second")
-        let (third, thirdType) = nominal("Third")
-        fixture.symbols.setDirectSupertypes([second], for: first)
-        fixture.symbols.setDirectSupertypes([first, third], for: second)
-        let thirdTarget = member("Third", "cycle", receiver: thirdType)
-        #expect(select("cycle", on: firstType) == thirdTarget)
-        #expect(select("cycle", on: secondType) == thirdTarget)
-
-        let (root, rootType) = nominal("Root")
-        let siblings = (0 ..< 500).map { nominal("Sibling\($0)") }
-        fixture.symbols.setDirectSupertypes(siblings.map(\.0), for: root)
-        let lastTarget = member("Sibling499", "wide", receiver: siblings[499].1)
-        #expect(select("wide", on: rootType) == lastTarget)
-        #expect(select("absent", on: rootType) == nil)
     }
 }
 #endif

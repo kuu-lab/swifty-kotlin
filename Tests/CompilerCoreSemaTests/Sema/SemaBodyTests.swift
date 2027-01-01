@@ -25,8 +25,7 @@ struct SemaIndependentBodyTests {
             options: options, sourceManager: ctx.sourceManager,
             diagnostics: ctx.diagnostics, interner: ctx.interner
         )
-        semaContext.tokens = ctx.tokens
-        semaContext.tokensByFile = ctx.tokensByFile
+        semaContext.storeLexResults(tokensByFile: ctx.tokensByFile)
         semaContext.storeSyntaxTrees(ctx.syntaxTrees)
         semaContext.ast = ctx.ast
         try SemaPhase().run(semaContext)

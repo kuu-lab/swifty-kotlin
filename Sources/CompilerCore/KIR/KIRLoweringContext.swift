@@ -567,6 +567,10 @@ final class KIRLoweringContext {
         pendingGeneratedCallableDeclIDs.append(declID)
     }
 
+    func appendGeneratedCallableDecls(_ declIDs: [KIRDeclID]) {
+        pendingGeneratedCallableDeclIDs.append(contentsOf: declIDs)
+    }
+
     func registerCallableValue(
         _ exprID: KIRExprID,
         symbol: SymbolID,
