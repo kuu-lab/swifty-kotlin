@@ -28,7 +28,7 @@ public struct KIRParameter: Sendable {
     }
 }
 
-public enum KIRBinaryOp: Equatable, Sendable {
+public enum KIRBinaryOp: String, Equatable, Sendable {
     case add
     case subtract
     case multiply
@@ -44,7 +44,7 @@ public enum KIRBinaryOp: Equatable, Sendable {
     case logicalOr
 }
 
-public enum KIRUnaryOp: Equatable, Sendable {
+public enum KIRUnaryOp: String, Equatable, Sendable {
     case not
     case unaryPlus
     case unaryMinus
@@ -834,9 +834,9 @@ public final class KIRModule {
         case let .constValue(result, value):
             out += "const r\(result.rawValue)=\(valueDescription(value, names: names))"
         case let .binary(op, lhs, rhs, result):
-            out += "binary \(op.dumpName) r\(lhs.rawValue), r\(rhs.rawValue) -> r\(result.rawValue)"
+            out += "binary \(op.rawValue) r\(lhs.rawValue), r\(rhs.rawValue) -> r\(result.rawValue)"
         case let .unary(op, operand, result):
-            out += "unary \(op.dumpName) r\(operand.rawValue) -> r\(result.rawValue)"
+            out += "unary \(op.rawValue) r\(operand.rawValue) -> r\(result.rawValue)"
         case let .nullAssert(operand, result):
             out += "nullAssert r\(operand.rawValue) -> r\(result.rawValue)"
         case let .call(symbol, callee, arguments, result, canThrow, thrownResult, isSuperCall, qualifiedSuperType):
@@ -1047,36 +1047,6 @@ private extension KIRReturnTarget {
             "function(\(symbol.dumpDescription))"
         case let .importedFunction(name):
             "importedFunction(\"\(names.resolve(name))\")"
-        }
-    }
-}
-
-private extension KIRBinaryOp {
-    var dumpName: String {
-        switch self {
-        case .add: "add"
-        case .subtract: "subtract"
-        case .multiply: "multiply"
-        case .divide: "divide"
-        case .modulo: "modulo"
-        case .equal: "equal"
-        case .notEqual: "notEqual"
-        case .lessThan: "lessThan"
-        case .lessOrEqual: "lessOrEqual"
-        case .greaterThan: "greaterThan"
-        case .greaterOrEqual: "greaterOrEqual"
-        case .logicalAnd: "logicalAnd"
-        case .logicalOr: "logicalOr"
-        }
-    }
-}
-
-private extension KIRUnaryOp {
-    var dumpName: String {
-        switch self {
-        case .not: "not"
-        case .unaryPlus: "unaryPlus"
-        case .unaryMinus: "unaryMinus"
         }
     }
 }

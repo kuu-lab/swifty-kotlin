@@ -21,6 +21,10 @@ import Foundation
 /// a pure function of the template bytes, so identical input gives identical
 /// output (the stdlib manifest hash and declaration order depend on that).
 internal enum BundledStdlibTemplate {
+    enum Platform {
+        case native, wasm, jvm
+    }
+
     static let fileSuffix = ".kt.tmpl"
     private static let placeholder = "{{T}}"
     private static let directiveNames = ["file", "header", "body", "only", "except", "else", "end", "note"]
@@ -38,7 +42,8 @@ internal enum BundledStdlibTemplate {
     /// per-line roles and condition snapshots. Stamping uses the plan.
     private static func leanExpand(
         sourceLines: [String],
-        path: String
+        path: String,
+        platform: Platform
     ) throws -> [(relativePath: String, contents: Data)] {
         // Intern type names to bit positions as they first appear.
         var typePositions: [String: Int] = [:]
@@ -165,8 +170,23 @@ internal enum BundledStdlibTemplate {
         }
         let directory = (path as NSString).deletingLastPathComponent
         let headerText = header.map { $0 + "\n" }.joined()
-        let result = outputs.map { output -> (relativePath: String, contents: Data) in
-            let bodies = output.types.map { type -> String in
+        let result = try outputs.map { output -> (relativePath: String, contents: Data) in
+            var selected = output.types
+            if output.types.contains(where: { $0.name.hasPrefix("@") }) {
+                let selectors = Set(output.types.map(\.name))
+                let target: String
+                if output.types.count == 2, selectors == ["@native", "@wasm"], platform != .jvm {
+                    target = platform == .wasm ? "@wasm" : "@native"
+                } else if output.types.count == 2, selectors == ["@bundled", "@jvm"] {
+                    target = platform == .jvm ? "@jvm" : "@bundled"
+                } else {
+                    throw BundledStdlib.LoadError.templateExpansionFailed(
+                        path: path, reason: "expected a matching @native / @wasm or @bundled / @jvm selector pair"
+                    )
+                }
+                selected = output.types.filter { $0.name == target }
+            }
+            let bodies = selected.map { type -> String in
                 let typePos = type.position
                 var lines = bodyLines.compactMap { entry -> String? in
                     if entry.mask != 0 {
@@ -190,13 +210,22 @@ internal enum BundledStdlibTemplate {
 
     static func expand(
         _ template: Data,
-        at path: String
+        at path: String,
+        forWasmTarget: Bool = false
+    ) throws -> [(relativePath: String, contents: Data)] {
+        try expand(template, at: path, platform: forWasmTarget ? .wasm : .native)
+    }
+
+    static func expand(
+        _ template: Data,
+        at path: String,
+        platform: Platform
     ) throws -> [(relativePath: String, contents: Data)] {
         guard let text = String(data: template, encoding: .utf8) else {
             throw BundledStdlib.LoadError.templateExpansionFailed(path: path, reason: "not valid UTF-8")
         }
         var sourceLines = text.components(separatedBy: "\n")
         if sourceLines.last == "" { sourceLines.removeLast() }
-        return try leanExpand(sourceLines: sourceLines, path: path)
+        return try leanExpand(sourceLines: sourceLines, path: path, platform: platform)
     }
 }

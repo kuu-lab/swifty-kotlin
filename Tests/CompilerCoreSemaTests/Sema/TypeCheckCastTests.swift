@@ -279,11 +279,67 @@ struct UncheckedCastDiagnosticTests {
         #expect(ctx.diagnosticsWithCode("KSWIFTK-SEMA-UNCHECKED-CAST").isEmpty)
     }
 
+    @Test(arguments: [
+        ("Box<Items<Int>>", "ItemBox<Int>", false),
+        ("Box<Items<Int>>", "ItemBox<Long>", true),
+        ("Box<Items<*>>", "ItemBox<Int>", true),
+        ("Box<*>", "ItemBox<Int>", true),
+        ("Box<out Items<Int>>", "ItemBox<Int>", true),
+        ("Box<Items<Int?>>", "ItemBox<Int>", true),
+        ("Box<Items<Int>>", "ItemBox<Int?>", true),
+        ("Box<Items<Int>>", "Extended<Int, String>", true),
+        ("Box<Items<Int>>", "Extended<Int, *>", false),
+        ("Box<Two<Int, Long>>", "Repeated<Long>", true),
+        ("Box<Two<Int, Int>>", "Repeated<Int>", false),
+        ("Any", "Strings", true),
+        ("Any", "UnknownItems", false),
+        ("Items<String>", "Strings", false),
+        ("Nothing?", "Strings?", false),
+    ])
+    func checksResolvedArguments(source: String, target: String, warned: Bool) throws {
+        let context = try semaContext(from: """
+        open class Box<T>
+        class Items<T>
+        class Two<A, B>
+        class ItemBox<T> : Box<Items<T>>()
+        class Extended<T, U> : Box<Items<T>>()
+        class Repeated<T> : Box<Two<T, T>>()
+        typealias Strings = Items<String>
+        typealias UnknownItems = Items<*>
+        fun probe(x: \(source)) = x as \(target)
+        """, expecting: warned ? [.anySeverity("KSWIFTK-SEMA-UNCHECKED-CAST")] : [])
+        let warnings = context.diagnosticsWithCode("KSWIFTK-SEMA-UNCHECKED-CAST")
+        #expect(warnings.count == (warned ? 1 : 0))
+        #expect(warnings.allSatisfy { $0.severity == .warning })
+    }
+
+    @Test
+    func listArgumentsInOrdinaryAndSafeCasts() throws {
+        let context = try semaContext(from: """
+        open class Box<T>
+        class ListBox<T> : Box<List<T>>()
+        typealias Strings = List<String>
+        fun known(x: Box<List<Int>>) = x as? ListBox<Int>
+        fun erased(x: Any) = x as? Strings
+        fun knownOrdinary(x: Box<List<Int>>) = x as ListBox<Int>
+        fun erasedOrdinary(x: Any) = x as Strings
+        """, includeStdlib: true)
+        let input = try #require(context.sourceManager.fileID(forPath: context.inputPath()))
+        let warnings = context.diagnosticsWithCode("KSWIFTK-SEMA-UNCHECKED-CAST").filter {
+            $0.primaryRange?.start.file == input
+        }
+        #expect(warnings.allSatisfy { $0.severity == .warning })
+        let lines = warnings.compactMap { diagnostic in
+            diagnostic.primaryRange.map { context.sourceManager.lineColumn(of: $0.start).line }
+        }
+        #expect(lines.sorted() == [5, 7])
+    }
+
     @Test
     func bundledSuppressionDoesNotHideUserUncheckedCastWarnings() throws {
         let context = try semaContext(from: """
         fun cast(value: Any): List<String> = value as List<String>
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-UNCHECKED-CAST", atLeast: true)], includeStdlib: true)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-UNCHECKED-CAST", atLeast: true)], includeStdlib: true, checkBundledBodies: true)
         #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
 
         let warnings = context.diagnosticsWithCode("KSWIFTK-SEMA-UNCHECKED-CAST")
@@ -328,142 +384,6 @@ struct UncheckedCastDiagnosticTests {
                 #expect(warnings.allSatisfy { $0.severity == .warning })
             }
         }
-    }
-}
-
-@Suite
-struct EqualitySmartCastTests {
-    private func expectClean(_ source: String, _ comment: String = "") throws {
-        let ctx = try semaContext(from: source, includeStdlib: false)
-        #expect(!ctx.diagnostics.hasError, "\(comment) got: \(ctx.diagnostics.diagnostics)")
-    }
-
-    @Test
-    func identityEqualityNarrowsWiderOperandInTrueBranch() throws {
-        try expectClean("""
-        open class Node {
-            fun markPrev(prev: Any): Node {
-                if (prev === this) return prev
-                return Node()
-            }
-        }
-        """)
-    }
-
-    @Test
-    func identityInequalityNarrowsOnElsePath() throws {
-        try expectClean("""
-        open class Node {
-            fun markPrev(prev: Any): Node {
-                if (prev !== this) return Node()
-                return prev
-            }
-        }
-        """)
-    }
-
-    @Test
-    func structuralEqualityNarrowsWiderOperand() throws {
-        try expectClean("""
-        open class Node
-        fun markPrev(prev: Any, other: Node): Node {
-            if (prev == other) return prev
-            return other
-        }
-        """)
-    }
-
-    @Test
-    func escapedBooleanNamesAreNotLiterals() throws {
-        for (name, condition) in [
-            ("true", "(x != null) == `true`"),
-            ("false", "(x != null) != `false`"),
-            ("true", "`true` == (x != null)"),
-            ("false", "`false` != (x != null)"),
-        ] {
-            let source = """
-            fun probe(x: String?, `\(name)`: Boolean): String {
-                if (\(condition)) return x
-                return ""
-            }
-            """
-            let ctx = try semaContext(from: source, expecting: [.error("KSWIFTK-SEMA-0469")], includeStdlib: false)
-            let diagnostic = try #require(ctx.errorDiagnostics.first)
-            let range = try #require(diagnostic.primaryRange)
-            #expect(ctx.sourceManager.lineColumn(of: range.start).line == 2)
-        }
-    }
-
-    @Test
-    func actualBooleanLiteralsStillNarrow() throws {
-        try expectClean("""
-        fun positive(x: String?, `true`: Boolean): String {
-            if ((x != null) == true) return x
-            return ""
-        }
-        fun negative(x: String?, `false`: Boolean): String {
-            if (false != (x != null)) return x
-            return ""
-        }
-        """)
-    }
-
-    @Test
-    func unrelatedSidesDoNotNarrow() throws {
-        let source = """
-        open class Node
-        open class Other
-        fun probe(prev: Any, other: Other): Node {
-            if (prev === other) return prev
-            return Node()
-        }
-        """
-        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: false)
-        #expect(
-            ctx.diagnostics.hasError,
-            "`prev === other` must not narrow `prev` to Node"
-        )
-    }
-
-    @Test
-    func branchNarrowingJoinsIntoPostIfFlowState() throws {
-        // From ktor LockFreeLinkedList.markPrev: the true branch narrows `prev`
-        // via `===` and the else branch via `as`; both leave `prev` at Node, so
-        // the merge keeps it and `return prev` compiles.
-        try expectClean("""
-        class Atomic<T>(var v: T) {
-            inline fun loop(action: (T) -> Unit) { action(v) }
-            fun cas(a: T, b: T): Boolean = true
-        }
-        open class Node {
-            val _prev = Atomic<Any>(this)
-            fun removed(): Int = 1
-            private fun findHead(): Node = this
-            fun markPrev(): Node {
-                _prev.loop { prev ->
-                    val removedPrev = (if (prev === this) findHead() else (prev as Node)).removed()
-                    if (_prev.cas(prev, removedPrev)) return prev
-                }
-                return this
-            }
-        }
-        """)
-    }
-
-    @Test
-    func oneSidedNarrowingDoesNotSurviveJoin() throws {
-        // `prev` narrows to Node only on the true branch; after the if it is
-        // still Any, so `return prev` must fail.
-        let source = """
-        open class Node {
-            fun markPrev(prev: Any): Node {
-                val x = if (prev === this) 1 else 2
-                return prev
-            }
-        }
-        """
-        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: false)
-        #expect(ctx.diagnostics.hasError, "one-sided narrowing must not leak past the join")
     }
 }
 

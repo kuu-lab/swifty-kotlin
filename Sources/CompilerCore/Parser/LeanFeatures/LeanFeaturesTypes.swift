@@ -14,22 +14,13 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private typealias TypeDisplay = @convention(c) (
-        UnsafePointer<UInt64>?, Int, UnsafePointer<UInt8>?, Int, UnsafeMutablePointer<Int>
-    ) -> UnsafeMutablePointer<UInt8>?
-
-    private static let typeDisplayEntry = featureSymbol("kswiftk_lean_type_display", as: TypeDisplay.self)
-
     static func renderTypeDisplay(nodes: [UInt64], names: [UInt8]) -> String {
-        let render = requireLeanResult(typeDisplayEntry)
-        return nodes.withUnsafeBufferPointer { nodes in
-            names.withUnsafeBufferPointer { names in
-                var size = 0
-                let output = requireLeanResult(render(nodes.baseAddress, nodes.count, names.baseAddress, names.count, &size))
-                defer { free(output) }
-                return String(decoding: UnsafeBufferPointer(start: output, count: size), as: UTF8.self)
-            }
-        }
+        let result = requireLeanResult(runScan(TypeDisplayPlanInput(names: names, nodes: nodes)))
+        guard result.valid, let count = Int(exactly: result.byteCount),
+              let bytes = unpackBytes(result.packedBytes[...], count: count),
+              let text = String(validating: bytes, as: UTF8.self)
+        else { preconditionFailure("The bundled Lean library rejected the type display request.") }
+        return text
     }
 }
 
@@ -81,11 +72,8 @@ extension LeanParser {
         guard let result = runScan(TypeSignatureEncodeInput(words: input), capacityBoost: input.count),
               result.valid,
               let count = Int(exactly: result.byteCount),
-              result.packedBytes.count == count / 8 + (count % 8 == 0 ? 0 : 1)
+              let bytes = unpackBytes(result.packedBytes[...], count: count)
         else { return nil }
-        let bytes = (0 ..< count).map { index in
-            UInt8(truncatingIfNeeded: result.packedBytes[index / 8] >> (8 * (index % 8)))
-        }
         return String(decoding: bytes, as: UTF8.self)
     }
 }
@@ -324,14 +312,8 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private typealias TypeAnnotationScopeQuery = @convention(c) (UnsafeMutableRawPointer, UInt8, UInt64) -> UInt64
-    private typealias TypeAnnotationScopeEmit = @convention(c) (UnsafeMutableRawPointer, UInt32, UInt32) -> Void
-    private typealias TypeAnnotationScopeEntry = @convention(c) (
-        UnsafeMutableRawPointer, TypeAnnotationScopeQuery, TypeAnnotationScopeEmit, UInt32
-    ) -> UInt64
-
-    private static let typeAnnotationScopeEntry = featureSymbol(
-        "kswiftk_lean_parser_type_annotation_parameter_scope", as: TypeAnnotationScopeEntry.self
+    private static let typeAnnotationScopeEntry = TypeAnnotationScopeBorrowedMultiQueryScan(
+        resolve: resolveFeatureSymbol
     )
 
     private enum TypeAnnotationScopeOperation: UInt8 {
@@ -390,7 +372,7 @@ extension LeanParser {
         guard let entry = typeAnnotationScopeEntry else { return nil }
         let lookup = TypeAnnotationScopeLookup(symbols: symbols, types: types)
         let status = withExtendedLifetime(lookup) {
-            entry(
+            entry.call(
                 Unmanaged.passUnretained(lookup).toOpaque(),
                 { state, operation, index in
                     guard let operation = TypeAnnotationScopeOperation(rawValue: operation) else { return .max }
@@ -1063,16 +1045,7 @@ extension LeanParser {
               let byteCountWord = result.words.first,
               byteCountWord <= UInt64(Int.max)
         else { return nil }
-        let byteCount = Int(byteCountWord)
-        let packedWordCount = byteCount / 8 + (byteCount % 8 == 0 ? 0 : 1)
-        guard result.words.count == 1 + packedWordCount else { return nil }
-        var output: [UInt8] = []
-        output.reserveCapacity(byteCount)
-        for index in 0 ..< byteCount {
-            let word = result.words[1 + index / 8]
-            output.append(UInt8(truncatingIfNeeded: word >> UInt64((index % 8) * 8)))
-        }
-        return output
+        return unpackBytes(result.words.dropFirst(), count: Int(byteCountWord))
     }
 }
 

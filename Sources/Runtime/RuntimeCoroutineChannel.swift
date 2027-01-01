@@ -566,17 +566,10 @@ final class RuntimeChannelHandle: @unchecked Sendable {
         return awaitCloseSignal != nil
     }
 
-    @discardableResult
-    func close(cause: Int = 0) -> Bool {
-        lock.lock()
-        if closed {
-            lock.unlock()
-            return false
-        }
-        closed = true
-        // A Kotlin `null` cause arrives as the null sentinel; store 0 so
-        // `closeCauseSnapshot` keeps its "no cause" contract.
-        closeCause = cause == runtimeNullSentinelInt ? 0 : cause
+    /// Caller has set the terminal state and holds the channel lock. Drain
+    /// under that lock, then release it exactly once before any notification.
+    @inline(__always)
+    private func finishTerminalAndUnlock(status: ChannelOperationStatus) {
         let pendingSenders = senderQueue.drain()
         let pendingReceivers = receiverQueue.drain()
         let closeSignal = awaitCloseSignal
@@ -590,22 +583,38 @@ final class RuntimeChannelHandle: @unchecked Sendable {
         for entry in pendingSenders {
             switch entry {
             case .suspended(let sender):
+                if status == .cancelled { sender.cancelledWakeup = true }
                 resumeSender(sender)
             case .select(let waiter):
-                claimSelectWaiter(waiter, status: .closed, cause: closeCause)
+                claimSelectWaiter(waiter, status: status, cause: closeCause)
             }
         }
         for entry in pendingReceivers {
             switch entry {
             case .suspended(let receiver):
+                if status == .cancelled { receiver.cancelledWakeup = true }
                 resumeReceiver(receiver)
             case .select(let waiter):
-                claimSelectWaiter(waiter, status: .closed, cause: closeCause)
+                claimSelectWaiter(waiter, status: status, cause: closeCause)
             }
         }
         for handler in pendingCloseHandlers {
             handler.invoke(cause: closeCause)
         }
+    }
+
+    @discardableResult
+    func close(cause: Int = 0) -> Bool {
+        lock.lock()
+        if closed {
+            lock.unlock()
+            return false
+        }
+        closed = true
+        // A Kotlin `null` cause arrives as the null sentinel; store 0 so
+        // `closeCauseSnapshot` keeps its "no cause" contract.
+        closeCause = cause == runtimeNullSentinelInt ? 0 : cause
+        finishTerminalAndUnlock(status: .closed)
         return true
     }
 
@@ -627,37 +636,7 @@ final class RuntimeChannelHandle: @unchecked Sendable {
             cancelCauseRaw = effectiveCause
         }
         buffer.drain()
-        let pendingSenders = senderQueue.drain()
-        let pendingReceivers = receiverQueue.drain()
-        let closeSignal = awaitCloseSignal
-        awaitCloseSignal = nil
-        let pendingCloseHandlers = closeHandlers
-        closeHandlers.removeAll()
-        lock.unlock()
-
-        closeSignal?.signal()
-
-        for entry in pendingSenders {
-            switch entry {
-            case .suspended(let sender):
-                sender.cancelledWakeup = true
-                resumeSender(sender)
-            case .select(let waiter):
-                claimSelectWaiter(waiter, status: .cancelled, cause: closeCause)
-            }
-        }
-        for entry in pendingReceivers {
-            switch entry {
-            case .suspended(let receiver):
-                receiver.cancelledWakeup = true
-                resumeReceiver(receiver)
-            case .select(let waiter):
-                claimSelectWaiter(waiter, status: .cancelled, cause: closeCause)
-            }
-        }
-        for handler in pendingCloseHandlers {
-            handler.invoke(cause: closeCause)
-        }
+        finishTerminalAndUnlock(status: .cancelled)
         return true
     }
 
@@ -1421,20 +1400,30 @@ private func channelResultReceiveCause(channel: RuntimeChannelHandle, status: Ch
     return channel.closeCauseSnapshot()
 }
 
-@_cdecl("__kk_channel_try_receive")
-public func __kk_channel_try_receive(_ handle: Int) -> Int {
+private func runtimeChannelReceiveResult(
+    _ handle: Int,
+    caller: StaticString,
+    receive: (RuntimeChannelHandle, UnsafeMutablePointer<Int>) -> ChannelOperationStatus
+) -> Int {
     guard let ptr = UnsafeMutableRawPointer(bitPattern: handle) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_channel_try_receive received invalid channel handle")
+        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: \(caller) received invalid channel handle")
     }
     kk_gc_shadow_push()
     var result = 0
     defer { runtimePopNativeGCShadowFrame(result, 0) }
     let channel = Unmanaged<RuntimeChannelHandle>.fromOpaque(ptr).takeUnretainedValue()
     var value = 0
-    let status = channel.tryReceive(outValue: &value)
+    let status = receive(channel, &value)
     let cause = channelResultReceiveCause(channel: channel, status: status)
     result = runtimeChannelResultBox(status: status, value: value, cause: cause)
     return result
+}
+
+@_cdecl("__kk_channel_try_receive")
+public func __kk_channel_try_receive(_ handle: Int) -> Int {
+    runtimeChannelReceiveResult(handle, caller: "__kk_channel_try_receive") { channel, value in
+        channel.tryReceive(outValue: value)
+    }
 }
 
 @_cdecl("__kk_channel_try_send")
@@ -1453,18 +1442,9 @@ public func __kk_channel_send_blocking(_ handle: Int, _ value: Int) -> Int {
 
 @_cdecl("__kk_channel_receive_catching")
 public func __kk_channel_receive_catching(_ handle: Int, _ continuation: Int) -> Int {
-    guard let ptr = UnsafeMutableRawPointer(bitPattern: handle) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_channel_receive_catching received invalid channel handle")
+    runtimeChannelReceiveResult(handle, caller: "__kk_channel_receive_catching") { channel, value in
+        channel.receive(continuation: continuation, outValue: value)
     }
-    kk_gc_shadow_push()
-    var result = 0
-    defer { runtimePopNativeGCShadowFrame(result, 0) }
-    let channel = Unmanaged<RuntimeChannelHandle>.fromOpaque(ptr).takeUnretainedValue()
-    var value = 0
-    let status = channel.receive(continuation: continuation, outValue: &value)
-    let cause = channelResultReceiveCause(channel: channel, status: status)
-    result = runtimeChannelResultBox(status: status, value: value, cause: cause)
-    return result
 }
 
 @_cdecl("__kk_channel_result_status")

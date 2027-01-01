@@ -120,11 +120,12 @@ public fun <T> Flow<T>.sample(periodMillis: Long): Flow<T> {
 @OptIn(FlowPreview::class)
 public fun <T> Flow<T>.sample(period: Duration): Flow<T> {
     require(period > 0L.toDuration(DurationUnit.MILLISECONDS)) { "Sample period should be positive" }
-    val millis = period.inWholeMilliseconds
-    val rounded = if (millis == Long.MAX_VALUE) millis
-        else if (period > millis.toDuration(DurationUnit.MILLISECONDS)) millis + 1L
-        else millis
-    return sample(rounded)
+    return sample(period.inWholeMillisecondsRoundedUp())
+}
+
+private fun Duration.inWholeMillisecondsRoundedUp(): Long {
+    val millis = inWholeMilliseconds
+    return if (millis != Long.MAX_VALUE && this > millis.toDuration(DurationUnit.MILLISECONDS)) millis + 1L else millis
 }
 
 public fun <T> Flow<T>.timeout(timeout: Duration): Flow<T> {
@@ -133,10 +134,7 @@ public fun <T> Flow<T>.timeout(timeout: Duration): Flow<T> {
         if (timeout <= Duration.ZERO) {
             throw TimeoutCancellationException("Timed out immediately")
         }
-        val wholeMillis = timeout.inWholeMilliseconds
-        val timeoutMillis = if (wholeMillis == Long.MAX_VALUE) wholeMillis
-            else if (timeout > wholeMillis.toDuration(DurationUnit.MILLISECONDS)) wholeMillis + 1L
-            else wholeMillis
+        val timeoutMillis = timeout.inWholeMillisecondsRoundedUp()
 
         coroutineScope {
             val values = Channel<T>(Channel.BUFFERED)

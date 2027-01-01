@@ -70,21 +70,17 @@ extension CallTypeChecker {
         }
 
         if let externalLinkName = sema.symbols.externalLinkName(for: chosen) {
-            if externalLinkName == "__kk_uint_rangeTo"
-                || externalLinkName == "__kk_uint_progression_fromClosedRange"
-                || (externalLinkName == "__kk_op_rangeUntil" && returnType == sema.types.uintType)
-            {
+            switch externalLinkName {
+            case "__kk_uint_rangeTo", "__kk_uint_progression_fromClosedRange":
                 sema.bindings.markUIntRangeExpr(id)
-            }
-            if externalLinkName == "__kk_char_rangeTo" {
+            case "__kk_op_rangeUntil" where returnType == sema.types.uintType:
+                sema.bindings.markUIntRangeExpr(id)
+            case "__kk_char_rangeTo":
                 sema.bindings.markCharRangeExpr(id)
-            }
-            if externalLinkName == "__kk_ulong_rangeTo"
-                || externalLinkName == "__kk_ulong_progression_fromClosedRange"
-                || externalLinkName == "__kk_op_ulong_rangeUntil"
-                || externalLinkName == "__kk_ulong_rangeTo"
-            {
+            case "__kk_ulong_rangeTo", "__kk_ulong_progression_fromClosedRange", "__kk_op_ulong_rangeUntil":
                 sema.bindings.markULongRangeExpr(id)
+            default:
+                break
             }
         }
     }
@@ -138,7 +134,28 @@ extension CallTypeChecker {
            !validateReifiedTypeArguments(
                for: chosen, substitutedTypeArguments: resolved.substitutedTypeArguments,
                range: range, sema: sema
-           ) || !validateWasmEnumTypeArgument(chosen, resolved: resolved, range: range, sema: sema)
+           )
+        {
+            // Keep the receiver shape for later member lookup without binding the invalid call.
+            if let signature = sema.symbols.functionSignature(for: chosen),
+               case .classType = sema.types.kind(of: signature.returnType),
+               resolved.substitutedTypeArguments.values.contains(where: {
+                   if case .intersection = sema.types.kind(of: $0) { return true }
+                   return false
+               })
+            {
+                let recovery = sema.types.substituteTypeParameters(
+                    in: signature.returnType,
+                    substitution: resolved.substitutedTypeArguments,
+                    typeVarBySymbol: sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
+                )
+                sema.bindings.bindExprType(id, type: recovery)
+                return recovery
+            }
+            return driver.helpers.bindAndReturnErrorType(id, sema: sema)
+        }
+        if let range = driver.ast.arena.exprRange(id),
+           !validateWasmEnumTypeArgument(chosen, resolved: resolved, range: range, sema: sema)
         {
             return driver.helpers.bindAndReturnErrorType(id, sema: sema)
         }

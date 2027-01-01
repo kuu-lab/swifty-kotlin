@@ -15,9 +15,14 @@ extension CallTypeChecker {
     func preferCollectionToListCandidates(
         _ candidates: [SymbolID],
         receiverType: TypeID,
+        argumentCount: Int,
         sema: SemaModule,
         interner: StringInterner
     ) -> [SymbolID] {
+        // The retained collection conversion preference describes the
+        // zero-argument compatibility call. Authored parameterized
+        // overloads must keep the ordinary candidate applicability set.
+        guard argumentCount == 0 else { return candidates }
         func candidateReceiverNominal(_ candidate: SymbolID) -> SymbolID? {
             guard let receiver = sema.symbols.functionSignature(for: candidate)?.receiverType else {
                 return nil
@@ -204,8 +209,7 @@ extension CallTypeChecker {
                     }
                     if isDispatchMemberFunction(candidate, sema: sema),
                        isDispatchMemberFunction(other, sema: sema),
-                       !omitsDefaultArguments(candSig, argumentCount: argumentTypes.count),
-                       omitsDefaultArguments(otherSig, argumentCount: argumentTypes.count)
+                       canWinMemberTie(candSig, against: otherSig, argumentCount: argumentTypes.count)
                     {
                         return false
                     }
@@ -350,6 +354,22 @@ extension CallTypeChecker {
         default:
             return false
         }
+    }
+
+    // Preserve inherited overloads that could win a tie against a more
+    // derived member. The resolver still checks applicability and specificity.
+    private func canWinMemberTie(
+        _ candidate: FunctionSignature, against other: FunctionSignature, argumentCount: Int
+    ) -> Bool {
+        if candidate.typeParameterSymbols.count == candidate.classTypeParameterCount,
+           other.typeParameterSymbols.count > other.classTypeParameterCount {
+            return true
+        }
+        if !candidate.valueParameterIsVararg.contains(true), other.valueParameterIsVararg.contains(true) {
+            return true
+        }
+        return !omitsDefaultArguments(candidate, argumentCount: argumentCount)
+            && omitsDefaultArguments(other, argumentCount: argumentCount)
     }
 
     private func omitsDefaultArguments(_ signature: FunctionSignature, argumentCount: Int) -> Bool {
@@ -574,15 +594,8 @@ extension CallTypeChecker {
         }
         if case let .classType(declaredCt) = sema.types.kind(of: declared),
            case let .classType(actualCt) = sema.types.kind(of: actual),
-           actualCt.classSymbol != declaredCt.classSymbol,
-           sema.types.isNominalSubtypeSymbol(actualCt.classSymbol, of: declaredCt.classSymbol),
-           hasTypeParameterArgument(declaredCt.args)
-        {
-            return true
-        }
-        if case let .classType(declaredCt) = sema.types.kind(of: declared),
-           case let .classType(actualCt) = sema.types.kind(of: actual),
-           actualCt.classSymbol == declaredCt.classSymbol,
+           (actualCt.classSymbol == declaredCt.classSymbol
+               || sema.types.isNominalSubtypeSymbol(actualCt.classSymbol, of: declaredCt.classSymbol)),
            hasTypeParameterArgument(declaredCt.args)
         {
             return true

@@ -13,9 +13,9 @@ expr e@2:5 localDecl doubleRaw mutable=0 type=_ init=e@2:21#1 type=Unit ref=__lo
 expr e@3:27 double(1.0) type=Double
 expr e@3:27#1 memberCall recv=e@3:27 callee=toBits args=[] type=Long call=kotlin.toBits[kind=fun;recv=Double;params=;ret=Long]
 expr e@3:5 localDecl doubleCanonical mutable=0 type=_ init=e@3:27#1 type=Unit ref=__local_1.doubleCanonical[kind=local;type=Long;origin=fixture]
-expr e@4:23 name(Double) type=Unit
+expr e@4:23 name(Double) type=kotlin.Double.Companion ref=kotlin.Double[kind=class]
 expr e@4:39 name(doubleRaw) type=Long ref=__local_0.doubleRaw[kind=local;type=Long;origin=fixture]
-expr e@4:23#1 memberCall recv=e@4:23 callee=fromBits args=[_:e@4:39] type=Double ref=kotlin.fromBits[kind=fun;params=Long;ret=Double;names=[bits]] call=kotlin.fromBits[kind=fun;params=Long;ret=Double;names=[bits]]
+expr e@4:23#1 memberCall recv=e@4:23 callee=fromBits args=[_:e@4:39] type=Double call=kotlin.fromBits[kind=fun;recv=kotlin.Double.Companion;params=Long;ret=Double;names=[bits]]
 expr e@4:5 localDecl doubleValue mutable=0 type=_ init=e@4:23#1 type=Unit ref=__local_2.doubleValue[kind=local;type=Double;origin=fixture]
 expr e@5:20 float(1.0) type=Float
 expr e@5:20#1 memberCall recv=e@5:20 callee=toRawBits args=[] type=Int call=kotlin.toRawBits[kind=fun;recv=Float;params=;ret=Int]
@@ -23,9 +23,9 @@ expr e@5:5 localDecl floatRaw mutable=0 type=_ init=e@5:20#1 type=Unit ref=__loc
 expr e@6:26 float(1.0) type=Float
 expr e@6:26#1 memberCall recv=e@6:26 callee=toBits args=[] type=Int call=kotlin.toBits[kind=fun;recv=Float;params=;ret=Int]
 expr e@6:5 localDecl floatCanonical mutable=0 type=_ init=e@6:26#1 type=Unit ref=__local_4.floatCanonical[kind=local;type=Int;origin=fixture]
-expr e@7:22 name(Float) type=Unit
+expr e@7:22 name(Float) type=kotlin.Float.Companion ref=kotlin.Float[kind=class]
 expr e@7:37 name(floatRaw) type=Int ref=__local_3.floatRaw[kind=local;type=Int;origin=fixture]
-expr e@7:22#1 memberCall recv=e@7:22 callee=fromBits args=[_:e@7:37] type=Float ref=kotlin.fromBits[kind=fun;params=Int;ret=Float;names=[bits]] call=kotlin.fromBits[kind=fun;params=Int;ret=Float;names=[bits]]
+expr e@7:22#1 memberCall recv=e@7:22 callee=fromBits args=[_:e@7:37] type=Float call=kotlin.fromBits[kind=fun;recv=kotlin.Float.Companion;params=Int;ret=Float;names=[bits]]
 expr e@7:5 localDecl floatValue mutable=0 type=_ init=e@7:22#1 type=Unit ref=__local_5.floatValue[kind=local;type=Float;origin=fixture]
 expr e@8:13 name(doubleValue) type=Double ref=__local_2.doubleValue[kind=local;type=Double;origin=fixture]
 expr e@8:28 double(1.0) type=Double

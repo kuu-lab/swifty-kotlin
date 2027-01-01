@@ -6,8 +6,14 @@ private let numericConversionABI = RuntimeABISectionBuilder("NumericConversion")
 private let operatorABI = RuntimeABISectionBuilder("Operator")
 private let systemABI = RuntimeABISectionBuilder("System")
 private let nativeABI = RuntimeABISectionBuilder("Native")
+
 private let coroutineABI = RuntimeABISectionBuilder("Coroutine")
 private let delegateABI = RuntimeABISectionBuilder("Delegate")
+
+private func nativeByteArrayAtFunctions(_ stems: [String]) -> [RuntimeABIFunctionSpec] {
+    stems.map { nativeABI.nt("kk_native_byteArray_get\($0)At", "arrayRaw index") }
+        + stems.map { nativeABI.nt("kk_native_byteArray_set\($0)At", "arrayRaw index value") }
+}
 
 private let collectionBridgeBase: [RuntimeABIFunctionSpec] = [
     collectionABI.th("kk_iterable_iterator", "iterableRaw outThrown"),
@@ -85,8 +91,8 @@ public extension RuntimeABISpec {
         operatorABI.nt("kk_op_fne", "lhs rhs"),
         operatorABI.nt("kk_op_fsub", "lhs rhs"),
         operatorABI.nt("kk_structural_ne", "lhs rhs"),
-        operatorABI.nt("kk_op_dfloor_mod", "lhs rhs"),
-        operatorABI.nt("kk_op_ffloor_mod", "lhs rhs"),
+        operatorABI.nt("__kk_op_dfloor_mod", "lhs rhs"),
+        operatorABI.nt("__kk_op_ffloor_mod", "lhs rhs"),
         operatorABI.th("kk_op_notnull", "value outThrown"),
         operatorABI.th("kk_op_notnull_msg", "value messageRaw outThrown"),
         operatorABI.nt("kk_nullable_primitive_eq", "nullableRaw peerRaw peerIsNullable"),
@@ -119,28 +125,9 @@ public extension RuntimeABISpec {
         nativeABI.nt("kk_native_setUnhandledExceptionHook", "hookRaw"),
         nativeABI.th("kk_native_processUnhandledException", "throwableRaw outThrown"),
         nativeABI.nt("kk_native_terminateWithUnhandledException", "throwableRaw", ret: .noreturn),
-        nativeABI.nt("kk_native_byteArray_getByteAt", "arrayRaw index"),
-        nativeABI.nt("kk_native_byteArray_getShortAt", "arrayRaw index"),
-        nativeABI.nt("kk_native_byteArray_getIntAt", "arrayRaw index"),
-        nativeABI.nt("kk_native_byteArray_getLongAt", "arrayRaw index"),
-        nativeABI.nt("kk_native_byteArray_setByteAt", "arrayRaw index value"),
-        nativeABI.nt("kk_native_byteArray_setShortAt", "arrayRaw index value"),
-        nativeABI.nt("kk_native_byteArray_setIntAt", "arrayRaw index value"),
-        nativeABI.nt("kk_native_byteArray_setLongAt", "arrayRaw index value"),
-        nativeABI.nt("kk_native_byteArray_getUByteAt", "arrayRaw index"),
-        nativeABI.nt("kk_native_byteArray_getUShortAt", "arrayRaw index"),
-        nativeABI.nt("kk_native_byteArray_getUIntAt", "arrayRaw index"),
-        nativeABI.nt("kk_native_byteArray_getULongAt", "arrayRaw index"),
-        nativeABI.nt("kk_native_byteArray_setUByteAt", "arrayRaw index value"),
-        nativeABI.nt("kk_native_byteArray_setUShortAt", "arrayRaw index value"),
-        nativeABI.nt("kk_native_byteArray_setUIntAt", "arrayRaw index value"),
-        nativeABI.nt("kk_native_byteArray_setULongAt", "arrayRaw index value"),
-        nativeABI.nt("kk_native_byteArray_getCharAt", "arrayRaw index"),
-        nativeABI.nt("kk_native_byteArray_getFloatAt", "arrayRaw index"),
-        nativeABI.nt("kk_native_byteArray_getDoubleAt", "arrayRaw index"),
-        nativeABI.nt("kk_native_byteArray_setCharAt", "arrayRaw index value"),
-        nativeABI.nt("kk_native_byteArray_setFloatAt", "arrayRaw index value"),
-        nativeABI.nt("kk_native_byteArray_setDoubleAt", "arrayRaw index value"),
+    ] + nativeByteArrayAtFunctions(["Byte", "Short", "Int", "Long"])
+        + nativeByteArrayAtFunctions(["UByte", "UShort", "UInt", "ULong"])
+        + nativeByteArrayAtFunctions(["Char", "Float", "Double"]) + [
         nativeABI.nt("__kk_immutable_blob_as_cpointer", "blobRaw offset"),
         systemABI.nt("__kk_platform_isDebugBinary", "platformRaw"),
         coroutineABI.th("kk_with_timeout", "timeoutMillis entryPointRaw continuation outThrown"),
@@ -149,12 +136,12 @@ public extension RuntimeABISpec {
     ]
 
     static let dispatchBridgeFunctions: [RuntimeABIFunctionSpec] = [
-        delegateABI.nt("kk_itable_lookup", "receiver ifaceSlot methodSlot"),
-        delegateABI.nt("kk_itable_lookup_dynamic", "receiver interfaceTypeID methodSlot"),
-        delegateABI.nt("kk_vtable_lookup", "receiver slot"),
+        delegateABI.nt("__kk_itable_lookup", "receiver ifaceSlot methodSlot"),
+        delegateABI.nt("__kk_itable_lookup_dynamic", "receiver interfaceTypeID methodSlot"),
+        delegateABI.nt("__kk_vtable_lookup", "receiver slot"),
         // KUU-3910: guarded vtable lookup for `CoroutineDispatcher.isDispatchNeeded`
         // — native dispatcher objects have no Kotlin vtable, so they resolve the
         // source default while Kotlin dispatchers keep their vtable entry.
-        delegateABI.nt("kk_vtable_lookup_or_default", "receiver slot defaultMethod"),
+        delegateABI.nt("__kk_vtable_lookup_or_default", "receiver slot defaultMethod"),
     ]
 }

@@ -15,6 +15,7 @@ struct RuntimeReaderTextEncodingTests {
         }
 
         func read() -> Int { -1 }
+        func readForCopy(into _: RuntimeArrayBox, raw _: Int) -> Int { -1 }
         func readLine() -> String? { nil }
         func readText() throws -> String { text }
         func ready() -> Bool { true }
@@ -206,6 +207,7 @@ struct RuntimeStringSurrogateEncodingTests {
                 self.lines = lines.map(runtimeKotlinStringFromUTF16CodeUnits)
             }
             func read() -> Int { -1 }
+            func readForCopy(into _: RuntimeArrayBox, raw _: Int) -> Int { -1 }
             func readLine() -> String? { lines.isEmpty ? nil : lines.removeFirst() }
             func readText() throws -> String { "" }
             func ready() -> Bool { !lines.isEmpty }

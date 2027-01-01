@@ -1043,8 +1043,7 @@ extension KIRLoweringDriver {
                     at: index, signature: signature, sema: sema, interner: interner
                 )
                 let defaultValue = defaultKIRStorageValueKind(for: type, sema: sema)
-                value = arena.appendExpr(defaultValue, type: type)
-                body.append(.constValue(result: value, value: defaultValue))
+                value = emitConstant(defaultValue, type: type, arena: arena, into: &body)
             }
             argumentValues[index] = value
             if signature.valueParameterSymbols.indices.contains(index) {

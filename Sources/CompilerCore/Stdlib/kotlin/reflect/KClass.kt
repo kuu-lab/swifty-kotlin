@@ -25,6 +25,7 @@ private external fun __kk_kclass_isInstance(kclass: KClass<*>, value: Any?): Boo
 public interface KClass<T : Any> : KAnnotatedElement, KClassifier, KDeclarationContainer {
     public val objectInstance: T?
     public val sealedSubclasses: List<KClass<out T>>
+    @KsSymbolName("__kk_kclass_constructors")
     public val constructors: Collection<KFunction<T>>
 
     public val simpleName: String?

@@ -158,18 +158,9 @@ package enum LeanJVMClassfileAccess {
         descriptor: String
     ) -> Decision? {
         var payload: [UInt8] = []
-        func appendUInt64LE(_ value: UInt64) {
-            for shift in stride(from: 0, through: 56, by: 8) {
-                payload.append(UInt8(truncatingIfNeeded: value >> UInt64(shift)))
-            }
-        }
-        func appendString(_ value: String) {
-            appendUInt64LE(UInt64(value.utf8.count))
-            payload.append(contentsOf: value.utf8)
-        }
-        appendString(owner)
-        appendString(name)
-        appendString(descriptor)
+        LeanParser.appendFramed(owner.utf8, to: &payload)
+        LeanParser.appendFramed(name.utf8, to: &payload)
+        LeanParser.appendFramed(descriptor.utf8, to: &payload)
         let flags = (hasKotlinMetadata ? 1 : 0) | (hasMetroAnnotation ? 2 : 0)
         guard let result = LeanParser.runScan(
             JVMClassfileAccessInput(bytes: payload, access: UInt64(access), flags: UInt64(flags)),
@@ -344,6 +335,27 @@ package func jvmMetadataContractEffects<Kind>(
 // MARK: - LeanJVMMetadataFlags
 
 package enum LeanJVMMetadataFlags {
+    package enum MemberSignatureEligibility: Equatable {
+        case hidden
+        case explicitOnly
+        case explicitOrInferred
+    }
+
+    private static let memberSignatureBinding = JVMMetadataMemberSignatureScalar(resolve: LeanParser.resolveFeatureSymbol)
+
+    package static func memberSignatureEligibility(
+        flags: UInt32, hasReceiver: Bool
+    ) -> MemberSignatureEligibility? {
+        guard let result = memberSignatureBinding?.call(JVMMetadataMemberSignatureInput(
+            flags: flags, hasReceiver: hasReceiver
+        )) else { return nil }
+        return switch result.eligibility {
+        case .hidden: .hidden
+        case .explicitOnly: .explicitOnly
+        case .explicitOrInferred: .explicitOrInferred
+        }
+    }
+
     private static let methodBinding = JVMMetadataMethodFlagsScalar(resolve: LeanParser.resolveFeatureSymbol)
     private static let propertyBinding = JVMMetadataPropertyFlagsScalar(resolve: LeanParser.resolveFeatureSymbol)
     private static let classBinding = JVMMetadataClassFlagsScalar(resolve: LeanParser.resolveFeatureSymbol)

@@ -21,15 +21,6 @@ final class NativeEmitter {
     static let dwarfLangC99: UInt32 = 11
     static let dwarfATESigned: UInt32 = 5
 
-    static let functionValueInvokeCallees: Set<String> = Set([
-        "kk_function_invoke", "kk_function_invoke_0",
-        "kk_function_invoke_2", "kk_function_invoke_3", "kk_function_invoke_4",
-        "kk_function_invoke_5", "kk_function_invoke_6",
-        "kk_suspend_function_invoke", "kk_suspend_function_invoke_0", "kk_suspend_function_invoke_2",
-        "kk_suspend_function_invoke_3", "kk_suspend_function_invoke_4", "kk_suspend_function_invoke_5",
-        "kk_suspend_function_invoke_6",
-    ] + (7...22).map { "kk_function_invoke_\($0)" })
-
     static let runtimeABIFunctionByName: [String: RuntimeABIFunctionSpec] = {
         Dictionary(uniqueKeysWithValues: RuntimeABISpec.allFunctions.map { ($0.name, $0) })
     }()
@@ -298,7 +289,16 @@ final class NativeEmitter {
             // root that can contribute a callback. Forward edges and cycles
             // still see the same complete body as the eager graph.
             var cachedAliasSources: [KIRExprID: [KIRExprID]]?
-            func collectSymbolRefs(reaching root: KIRExprID, where isIncluded: (SymbolID) -> Bool) {
+            // Each fixed inclusion predicate needs the union of reachable
+            // symbols, not a fresh traversal of the same alias nodes per root.
+            var visitedThunks: Set<KIRExprID> = []
+            var visitedLambdas: Set<KIRExprID> = []
+            var visitedCallbacks: Set<KIRExprID> = []
+            func collectSymbolRefs(
+                reaching root: KIRExprID,
+                visited: inout Set<KIRExprID>,
+                where isIncluded: (SymbolID) -> Bool
+            ) {
                 let aliasSources: [KIRExprID: [KIRExprID]]
                 if let cachedAliasSources {
                     aliasSources = cachedAliasSources
@@ -310,7 +310,6 @@ final class NativeEmitter {
                     )
                     cachedAliasSources = aliasSources
                 }
-                var visited: Set<KIRExprID> = []
                 var pending = [root]
                 while let exprID = pending.popLast() {
                     guard visited.insert(exprID).inserted else { continue }
@@ -329,30 +328,30 @@ final class NativeEmitter {
                        case let .symbolRef(globalSymbol)? = module.arena.expr(to),
                        globalSymbols.contains(globalSymbol)
                     {
-                        collectSymbolRefs(reaching: from, where: topLevelStringCallableRefThunkSymbols.contains)
+                        collectSymbolRefs(reaching: from, visited: &visitedThunks, where: topLevelStringCallableRefThunkSymbols.contains)
                     }
 
                 case let .storeGlobal(value, globalSymbol):
                     if !topLevelStringCallableRefThunkSymbols.isEmpty,
                        globalSymbols.contains(globalSymbol) {
-                        collectSymbolRefs(reaching: value, where: topLevelStringCallableRefThunkSymbols.contains)
+                        collectSymbolRefs(reaching: value, visited: &visitedThunks, where: topLevelStringCallableRefThunkSymbols.contains)
                     }
 
                 case let .call(_, callee, arguments, _, _, _, _, _):
                     if !lambdaSymbols.isEmpty,
                        packedValueCallees.contains(callee), arguments.count == 3 {
-                        collectSymbolRefs(reaching: arguments[2], where: lambdaSymbols.contains)
+                        collectSymbolRefs(reaching: arguments[2], visited: &visitedLambdas, where: lambdaSymbols.contains)
                     }
                     guard let callbackPositions = callbackArgumentPositionsByCallee[callee] else {
                         continue
                     }
                     for position in callbackPositions where arguments.indices.contains(position) {
-                        collectSymbolRefs(reaching: arguments[position], where: { _ in true })
+                        collectSymbolRefs(reaching: arguments[position], visited: &visitedCallbacks, where: { _ in true })
                     }
 
                 case let .returnValue(value):
                     if !lambdaSymbols.isEmpty {
-                        collectSymbolRefs(reaching: value, where: lambdaSymbols.contains)
+                        collectSymbolRefs(reaching: value, visited: &visitedLambdas, where: lambdaSymbols.contains)
                     }
 
                 default:
@@ -506,7 +505,7 @@ final class NativeEmitter {
         var rows: [(name: String, positions: [Int])] = []
         for spec in RuntimeABISpec.allFunctions {
             if spec.name == "kk_object_register_itable_method"
-                || spec.name == "kk_object_register_vtable_method"
+                || spec.name == "__kk_object_register_vtable_method"
                 || spec.name == "kk_object_register_any_to_string"
                 || spec.name.hasPrefix("__kk_kfunction_create")
                 || spec.name == "__kk_kconstructor_create" {

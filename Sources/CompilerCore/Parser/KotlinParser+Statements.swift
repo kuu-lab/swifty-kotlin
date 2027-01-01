@@ -1,4 +1,10 @@
 extension KotlinParser {
+    private func continuesNullableReference(_ token: Token, offset: Int = 0) -> Bool {
+        guard token.kind == .symbol(.doubleColon) else { return false }
+        let position = stream.index + offset
+        return TypeRefParserCore.endsWithNullableReceiver(stream.tokens[..<position])
+    }
+
     func parseBlock(isClassBody: Bool = false) -> NodeID {
         guard enterNesting() else {
             return recoverFromNestingLimit(inBlock: true, kind: .block)
@@ -101,7 +107,7 @@ extension KotlinParser {
                depth.paren == 0,
                depth.bracket == 0,
                depth.template == 0,
-               hasLeadingNewline(token),
+               hasLeadingNewline(token), !continuesNullableReference(token),
                LeanParser.shouldSplitStatementOnNewline(token, diagnostics: diagnostics)
             {
                 let checksContinuation = switch token.kind {
@@ -138,6 +144,9 @@ extension KotlinParser {
             if depth.template == 0,
                shouldStopStatementBefore(token, inBlock: inBlock), !closesTopLevelExpressionBrace {
                 break
+            }
+            if token.kind == .keyword(.do) {
+                Self.validateEmptyDoWhile(bodyStart: stream.peek(1), afterCondition: nil, diagnostics: diagnostics)
             }
             if case .symbol(.lBrace) = token.kind, inBlock {
                 let blockID = LeanParser.consumedTokensEndWithWhenSubject(self, children: children)
@@ -462,7 +471,9 @@ extension KotlinParser {
                     word |= 256
                 }
                 if leadingNewline && count > 0 {
-                    if inBlock {
+                    if continuesNullableReference(token, offset: count) {
+                        if !inBlock { word |= 2048 }
+                    } else if inBlock {
                         if LeanParser.shouldSplitStatementOnNewline(token, diagnostics: diagnostics) {
                             word |= 1024
                         }
@@ -559,7 +570,7 @@ extension KotlinParser {
             if inBlock,
                children.count > startChildCount,
                atBodyBoundary,
-               hasLeadingNewline(token),
+               hasLeadingNewline(token), !continuesNullableReference(token),
                LeanParser.shouldSplitStatementOnNewline(token, diagnostics: diagnostics),
                !(consumedTokensEndWithContextClause(children) && isAnonymousFunctionExpressionStart())
             {
@@ -590,7 +601,7 @@ extension KotlinParser {
                 // statement, which consumes it itself.
                 let next = stream.peek()
                 if case .symbol = next.kind,
-                   LeanParser.continuesExpressionBeforeNewline(next, diagnostics: diagnostics)
+                   continuesNullableReference(next) || LeanParser.continuesExpressionBeforeNewline(next, diagnostics: diagnostics)
                 {
                     continue
                 }
@@ -820,6 +831,24 @@ extension KotlinParser {
         return kind
     }
 
+    static func validateEmptyDoWhile(bodyStart: Token, afterCondition: Token?, diagnostics: DiagnosticEngine?) {
+        if bodyStart.kind == .symbol(.semicolon) {
+            diagnostics?.error(
+                "KSWIFTK-PARSE-0004",
+                "Expected 'while' immediately after 'do' for an empty loop body.",
+                range: bodyStart.range
+            )
+        } else if bodyStart.kind == .keyword(.while), let next = afterCondition,
+                  next.kind == .keyword(.while), !next.leadingTrivia.contains(.newline)
+        {
+            diagnostics?.error(
+                "KSWIFTK-PARSE-0004",
+                "Separate the following 'while' statement with a semicolon or newline.",
+                range: next.range
+            )
+        }
+    }
+
     func parseLoopStatement(inBlock: Bool) -> NodeID {
         guard enterNesting() else {
             return recoverFromNestingLimit(inBlock: inBlock)
@@ -845,20 +874,34 @@ extension KotlinParser {
                         )
                     }
                 }
-                let header = parseBalancedGroup(opening: .lParen, closing: .rParen)
+                let (header, complete) = parseBalancedGroupWithCompletion(opening: .lParen, closing: .rParen)
                 children.append(.node(header))
                 range.append(arena.node(header).range)
+                if complete, loopToken.kind == .keyword(.while) {
+                    arena.loops.whileHeaderEnds.insert(arena.node(header).range.end)
+                }
             }
             appendLoopBody(into: &children, range: &range)
 
         case .keyword(.do):
+            // An unbraced nested control statement can own the first while
+            // returned by the flat body scan. Leave that pair unresolved.
+            let ownsCondition: Bool = switch stream.peek().kind {
+            case .keyword(.do), .keyword(.if), .keyword(.for), .symbol(.at): false
+            default: !(stream.peek().kind.isLabelName && stream.peek(1).kind == .symbol(.at))
+            }
+            let bodyStart = stream.peek()
             appendDoWhileBody(into: &children, range: &range)
             if case .keyword(.while) = stream.peek().kind {
-                _ = consumeToken(into: &children, range: &range)
+                let keyword = consumeToken(into: &children, range: &range)
                 if case .symbol(.lParen) = stream.peek().kind {
-                    let condition = parseBalancedGroup(opening: .lParen, closing: .rParen)
+                    let (condition, complete) = parseBalancedGroupWithCompletion(opening: .lParen, closing: .rParen)
+                    if complete, ownsCondition {
+                        arena.loops.conditionByDo[loopToken.range.start] = keyword.range.start
+                    }
                     children.append(.node(condition))
                     range.append(arena.node(condition).range)
+                    Self.validateEmptyDoWhile(bodyStart: bodyStart, afterCondition: stream.peek(), diagnostics: diagnostics)
                 }
             }
 
@@ -1266,7 +1309,7 @@ extension KotlinParser {
                 } else {
                     let beforeNext = LeanParser.continuesExpressionBeforeNewline(
                         stream.peek(), diagnostics: diagnostics
-                    )
+                    ) || continuesNullableReference(stream.peek())
                     tailScanSetBit(10, when: beforeNext, into: &postOracle)
                     var nextContinues = beforeNext
                         || (allowsDeclarationAssignment && !sawAssignment && stream.peek().kind == .symbol(.assign))

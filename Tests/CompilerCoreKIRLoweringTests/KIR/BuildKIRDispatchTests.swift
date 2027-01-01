@@ -76,7 +76,7 @@ extension BuildKIRRegressionTests {
         }
         let registered = Set(body.compactMap { instruction -> Int? in
             guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction,
-                  context.interner.resolve(callee) == "kk_object_register_vtable_method",
+                  context.interner.resolve(callee) == "__kk_object_register_vtable_method",
                   arguments.count == 3 else { return nil }
             if let slot = constants[arguments[1]] {
                 #expect(module.arena.expr(arguments[1]) == .intLiteral(Int64(slot)))

@@ -224,7 +224,7 @@ func memberCallExprIDs(
     in ast: ASTModule,
     interner: StringInterner
 ) -> [ExprID] {
-    ast.arena.exprs.indices.compactMap { index in
+    let matches: [ExprID] = ast.arena.exprs.indices.compactMap { index in
         let exprID = ExprID(rawValue: Int32(index))
         guard let expr = ast.arena.expr(exprID),
               case let .memberCall(_, callee, _, _, _) = expr,
@@ -234,4 +234,6 @@ func memberCallExprIDs(
         }
         return exprID
     }
+    reportUncheckedMatches(matches, in: ast)
+    return matches
 }

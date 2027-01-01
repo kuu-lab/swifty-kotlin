@@ -26,7 +26,7 @@ struct AnnotatedLambdaReturnApplicabilityTests {
                 "import kotlin.OverloadResolutionByLambdaReturnType\n" + source,
             ],
             expecting: expecting,
-            includeStdlib: false,
+            bundledStdlibFiles: ["kotlin/Annotation.kt"],
             sourceLocation: sourceLocation
         )
     }

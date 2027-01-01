@@ -2,6 +2,7 @@
 /// bridges. The bundled declaration layout tests check these ABI constants.
 public enum RuntimeSynchronizationInterfaceSlots {
     public enum Mutex {
+        public static let lockOwner = 1
         public static let unlockOwner = 3
     }
 

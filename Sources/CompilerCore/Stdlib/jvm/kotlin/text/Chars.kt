@@ -58,6 +58,12 @@ public fun Char.titlecase(): String {
 
 public fun Char.isWhitespace(): Boolean = __jvmWhitespace(this) || __jvmSpaceChar(this)
 
+public val Char.category: CharCategory
+    get() {
+        val type = java.lang.Character.getType(this)
+        return CharCategory.values()[if (type > 16) type - 1 else type]
+    }
+
 public val Char.directionality: CharDirectionality
     get() {
         val directionality = __jvmDirectionality(this)

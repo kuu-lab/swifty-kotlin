@@ -1,4 +1,51 @@
 
+protocol RuntimeSortedBox: AnyObject {
+    var comparatorRaw: Int { get }
+    var invertCompare: Bool { get }
+    var rangeBounds: RuntimeSortedBounds? { get }
+}
+
+extension RuntimeSortedBox {
+    func sortedCompare(_ lhs: Int, _ rhs: Int) -> Int {
+        let (first, second) = invertCompare ? (rhs, lhs) : (lhs, rhs)
+        return runtimeInvokeComparator(comparatorRaw, first, second)
+    }
+
+    func sortedCompareChecked(_ lhs: Int, _ rhs: Int) throws -> Int {
+        var thrown = 0
+        let (first, second) = invertCompare ? (rhs, lhs) : (lhs, rhs)
+        let result = runtimeInvokeComparator(comparatorRaw, first, second, outThrown: &thrown)
+        if thrown != 0 { throw RuntimeThrownHandle(thrown) }
+        return result
+    }
+
+    /// Read each indexed value from the live owner after preceding callbacks.
+    func sortedSearch(count: Int, for rawValue: Int, valueAt: (Int) -> Int) -> (found: Bool, index: Int) {
+        var low = 0
+        var high = count - 1
+        while low <= high {
+            let mid = low + (high - low) / 2
+            let comparison = sortedCompare(valueAt(mid), rawValue)
+            if comparison < 0 {
+                low = mid + 1
+            } else if comparison > 0 {
+                high = mid - 1
+            } else {
+                return (true, mid)
+            }
+        }
+        return (false, low)
+    }
+
+    func acceptsRangeView(_ range: RuntimeSortedRange) -> Bool {
+        if let lower = range.lowerBoundRaw, let upper = range.upperBoundRaw,
+           sortedCompare(lower, upper) > 0 {
+            return false
+        }
+        return rangeBounds?.acceptsRange(range, using: sortedCompare) ?? true
+    }
+}
+
 struct RuntimeSortedRange {
     let lowerBoundRaw: Int?
     let upperBoundRaw: Int?
