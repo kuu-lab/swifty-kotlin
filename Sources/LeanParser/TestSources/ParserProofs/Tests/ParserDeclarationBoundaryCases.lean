@@ -43,6 +43,23 @@ namespace TypeArguments.FFI
 private def declarationTokens (tokens : List LexToken) : Input :=
   { count := tokens.length, read := fun index => tokens[index]?.getD {} }
 
+private def nestedParameter := declarationTokens [
+  { kind := .identifier, identifierLike := true }, { kind := .colon },
+  { kind := .identifier }, { kind := .openAngle }, { kind := .identifier },
+  { kind := .comma }, { kind := .identifier }, { kind := .closeAngle },
+  { kind := .assign }, { kind := .identifier }, { kind := .openParen },
+  { kind := .identifier }, { kind := .comma }, { kind := .identifier },
+  { kind := .closeParen }, { kind := .comma }
+]
+
+#guard FunctionParameterBoundaries.nextBoundary nestedParameter 0 nestedParameter.count ==
+  some ⟨15, 2, true⟩
+
+#guard FunctionParameterBoundaries.defaultValueSeparator (declarationTokens
+    [{ kind := .at }, { kind := .identifier }, { kind := .openParen }, { kind := .identifier },
+      { kind := .assign }, { kind := .identifier }, { kind := .closeParen },
+      { kind := .identifier }, { kind := .assign }, { kind := .identifier }]) 0 10 == some 8
+
 example : (genuineDeclarationAt (declarationTokens
     [{ kind := .modifier, valueModifier := true }, { kind := .classKeyword },
       { kind := .identifier }]) 0 4).verdict = .declaration := rfl
