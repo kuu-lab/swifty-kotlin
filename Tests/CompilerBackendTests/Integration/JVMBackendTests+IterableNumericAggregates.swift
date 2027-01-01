@@ -92,18 +92,58 @@ extension JVMBackendTests {
         )
     }
 
+    @Test
+    func iterableUnsignedSumsKeepTheUnsignedFacadeAndWraparound() throws {
+        let source = """
+        fun bytes(xs: Iterable<UByte>): UInt = xs.sum()
+        fun shorts(xs: Iterable<UShort>): UInt = xs.sum()
+        fun ints(xs: Iterable<UInt>): UInt = xs.sum()
+        fun longs(xs: Iterable<ULong>): ULong = xs.sum()
+
+        fun main() {
+            println(bytes(emptyList<UByte>()))
+            println(shorts(emptyList<UShort>()))
+            println(ints(emptyList<UInt>()))
+            println(longs(emptyList<ULong>()))
+            println(bytes(listOf<UByte>(255u, 255u)))
+            println(shorts(listOf<UShort>(65535u, 2u)))
+            println(ints(listOf(4294967295u, 3u)))
+            println(longs(listOf(4294967297uL, 4294967298uL)))
+            println(longs(listOf(18446744073709551615uL, 2uL)))
+        }
+        """
+        let javaSource = """
+        import java.util.Collections;
+        import kotlin.collections.UCollectionsKt;
+        public class NumericClient {
+            public static void main(String[] args) {
+                System.out.println(UCollectionsKt.sumOfUByte(Collections.<kotlin.UByte>emptyList()));
+                System.out.println(UCollectionsKt.sumOfUShort(Collections.<kotlin.UShort>emptyList()));
+                System.out.println(UCollectionsKt.sumOfUInt(Collections.<kotlin.UInt>emptyList()));
+                System.out.println(UCollectionsKt.sumOfULong(Collections.<kotlin.ULong>emptyList()));
+            }
+        }
+        """
+        try verifyIterableNumericClients(
+            source, javaSource: javaSource, prefix: "sumOf",
+            methods: [("UByte", "int"), ("UShort", "int"), ("UInt", "int"), ("ULong", "long")],
+            expected: "0\n0\n0\n0\n", extra: "510\n65537\n2\n8589934595\n1\n", facade: "UCollectionsKt"
+        )
+    }
+
     private func verifyIterableNumericClients(
         _ source: String, javaSource: String, prefix: String, methods: [(String, String)],
-        expected: String, extra: String
+        expected: String, extra: String, facade: String = "CollectionsKt"
     ) throws {
         let own = try ownStdlibLibrary()
         try withWorkspace { root in
             try source.write(to: root.appendingPathComponent("Main.kt"), atomically: true, encoding: .utf8)
-            let api = try javap(["-s", "-classpath", own.path, "kotlin.collections.CollectionsKt"])
+            let api = try javap(["-s", "-classpath", own.path, "kotlin.collections.\(facade)"])
             try #require(api.exitCode == 0, "\(api.stderr)")
             for (type, result) in methods {
                 let boxed = type == "Int" ? "Integer" : type
-                #expect(api.stdout.contains("\(result) \(prefix)\(type)(java.lang.Iterable<java.lang.\(boxed)>);"))
+                let element = type.hasPrefix("U") ? "kotlin.\(type)" : "java.lang.\(boxed)"
+                #expect(api.stdout.contains("\(result) \(prefix)\(type)(java.lang.Iterable<\(element)>);"))
             }
             for (name, flags) in [
                 ("official", [String]()),
@@ -155,6 +195,25 @@ extension JVMBackendTests {
             fun nullable(values: Iterable<Int>?): Int = values.sum()
             """,
             expectedDiagnostics: [.error("KSWIFTK-SEMA-0024"), .error("KSWIFTK-SEMA-0002")],
+            forbidICE: true,
+            outputShouldBeAbsent: true
+        )
+    }
+
+    @Test
+    func iterableUnsignedSumsRejectNullableAndUnrelatedTypes() throws {
+        try assertJVMDiagnostics(
+            """
+            class Other
+            fun nullableReceiver(values: Iterable<UInt>?): UInt = values.sum()
+            fun nullableElements(values: Iterable<UInt?>): UInt = values.sum()
+            fun otherElements(values: Iterable<Other>): UInt = values.sum()
+            fun unrelated(value: Other): UInt = value.sum()
+            """,
+            expectedDiagnostics: [
+                .error("KSWIFTK-SEMA-0002"),
+                .error("KSWIFTK-SEMA-0024", containing: "'sum'", count: 3),
+            ],
             forbidICE: true,
             outputShouldBeAbsent: true
         )
