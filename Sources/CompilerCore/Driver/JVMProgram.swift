@@ -107,6 +107,17 @@ public struct JVMFunction {
     public var parameterVarargTypes: [JVMKotlinType?] = []
 }
 
+private enum JVMProgramAttachment: CompilationAttachmentKey {
+    typealias Value = JVMProgram
+}
+
+extension CompilationContext {
+    public internal(set) var jvmProgram: JVMProgram? {
+        get { self[attachment: JVMProgramAttachment.self] }
+        set { self[attachment: JVMProgramAttachment.self] = newValue }
+    }
+}
+
 public struct JVMProgram {
     public static let launcherDescriptor = "([Ljava/lang/String;)V"
 

@@ -1,43 +1,71 @@
+//@ file UByteArrayValue Byte
+//@ file UShortArrayValue Short
+//@ file UIntArrayValue Int
+//@ file ULongArrayValue Long
+//@ header
 package kotlin.jvm.internal
+//@ body
 @kotlin.jvm.JvmInline
-value class UShortArrayValue(val storage: ShortArray): Collection<UShortValue>, Iterable<UShortValue>, kotlin.jvm.internal.markers.KMappedMarker {
-    constructor(size: Int): this(ShortArray(size))
+value class U{{T}}ArrayValue(val storage: {{T}}Array): Collection<U{{T}}Value>, Iterable<U{{T}}Value>, kotlin.jvm.internal.markers.KMappedMarker {
+    constructor(size: Int): this({{T}}Array(size))
     fun getSize(): Int = storage.size
     override val size: Int get() = storage.size
     override fun isEmpty(): Boolean = storage.size == 0
-    override fun contains(element: UShortValue): Boolean {
+    override fun contains(element: U{{T}}Value): Boolean {
         var index = 0
         while (index < storage.size) { if (storage[index] == element.data) return true; index++ }
         return false
     }
+//@ only Byte
+    @kotlin.jvm.JvmName("get-w2LRezQ")
+//@ end
+//@ only Short
     @kotlin.jvm.JvmName("get-Mh2AYeg")
-    operator fun get(index: Int): UShortValue = UShortValue(storage[index])
+//@ end
+//@ only Int
+    @kotlin.jvm.JvmName("get-pVg5ArA")
+//@ end
+//@ only Long
+    @kotlin.jvm.JvmName("get-s-VKNKU")
+//@ end
+    operator fun get(index: Int): U{{T}}Value = U{{T}}Value(storage[index])
+//@ only Byte
+    @kotlin.jvm.JvmName("set-VurrAj0")
+//@ end
+//@ only Short
     @kotlin.jvm.JvmName("set-01HTLdE")
-    operator fun set(index: Int, value: UShortValue) { storage[index] = value.data }
-    override fun iterator(): Iterator<UShortValue> = object: Iterator<UShortValue> {
+//@ end
+//@ only Int
+    @kotlin.jvm.JvmName("set-VXSXFK8")
+//@ end
+//@ only Long
+    @kotlin.jvm.JvmName("set-k8EXiF4")
+//@ end
+    operator fun set(index: Int, value: U{{T}}Value) { storage[index] = value.data }
+    override fun iterator(): Iterator<U{{T}}Value> = object: Iterator<U{{T}}Value> {
         private var index = 0
         override fun hasNext(): Boolean = index < storage.size
-        override fun next(): UShortValue {
+        override fun next(): U{{T}}Value {
             if (!hasNext()) throw NoSuchElementException()
-            return UShortValue(storage[index++])
+            return U{{T}}Value(storage[index++])
         }
     }
-    override fun containsAll(elements: Collection<UShortValue>): Boolean {
+    override fun containsAll(elements: Collection<U{{T}}Value>): Boolean {
         for (element in elements as Collection<*>) {
-            if (!(element is UShortValue) || !contains(element)) return false
+            if (!(element is U{{T}}Value) || !contains(element)) return false
         }
         return true
     }
     fun toArray(): Array<Any?> {
         val result = arrayOfNulls<Any?>(storage.size)
         var index = 0
-        while (index < storage.size) { result[index] = UShortValue(storage[index]); index++ }
+        while (index < storage.size) { result[index] = U{{T}}Value(storage[index]); index++ }
         return result
     }
     fun <T> toArray(array: Array<T>): Array<T> {
         val result = if (array.size < storage.size) __jvmCopyArray(array, storage.size) else array
         var index = 0
-        while (index < storage.size) { result[index] = UShortValue(storage[index]) as T; index++ }
+        while (index < storage.size) { result[index] = U{{T}}Value(storage[index]) as T; index++ }
         if (result.size > storage.size) result[storage.size] = null as T
         return result
     }

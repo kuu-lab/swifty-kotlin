@@ -988,7 +988,7 @@ final class RuntimeCoroutineResultStorage: @unchecked Sendable {
 }
 
 final class RuntimeAsyncTask: @unchecked Sendable {
-    let completionJob = RuntimeJobHandle()
+    let completionJob: RuntimeJobHandle
     private let atomicStart: Bool
     private let lock = NSLock()
     private let gcRootStorage = RuntimeCoroutineRootStorage()
@@ -1004,7 +1004,12 @@ final class RuntimeAsyncTask: @unchecked Sendable {
 
     var isDeferredResult = false
 
-    init(atomicStart: Bool = false, debugName: String? = nil) {
+    init(
+        atomicStart: Bool = false,
+        debugName: String? = nil,
+        context: RuntimeCoroutineContext? = RuntimeCoroutineScope.current?.context
+    ) {
+        completionJob = RuntimeJobHandle(completionContext: context ?? RuntimeCoroutineContext())
         self.atomicStart = atomicStart
         completionJob.debugName = debugName
         if atomicStart {

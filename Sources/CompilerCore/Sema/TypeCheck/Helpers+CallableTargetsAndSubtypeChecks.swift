@@ -24,6 +24,14 @@ extension TypeCheckHelpers {
         of base: SymbolID,
         symbols: SymbolTable
     ) -> Bool {
+        Self.isNominalSubtype(candidate, of: base, symbols: symbols)
+    }
+
+    static func isNominalSubtype(
+        _ candidate: SymbolID,
+        of base: SymbolID,
+        symbols: SymbolTable
+    ) -> Bool {
         if candidate == base {
             return true
         }
@@ -253,7 +261,8 @@ extension TypeCheckHelpers {
                     {
                         let projectedCapture = types.capturedTypeForStarProjection(
                             parameter: classTypeParameters[index],
-                            ownerTypeParameters: classTypeParameters
+                            ownerTypeParameters: classTypeParameters,
+                            owner: expectedClass.classSymbol, argumentIndex: index
                         )
                         let upperBound = types.capturedReadableUpperBound(of: projectedCapture)
                         let capture = types.makeCapturedType(

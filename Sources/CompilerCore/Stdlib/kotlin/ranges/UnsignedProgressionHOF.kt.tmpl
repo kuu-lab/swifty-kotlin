@@ -1,13 +1,19 @@
+//@ file UIntProgressionHOF UInt
+//@ file ULongProgressionHOF ULong
+//@ header
 @file:OptIn(kotlin.experimental.ExperimentalNativeApi::class)
 
 package kotlin.ranges
 
 import kotlin.collections.throwCountOverflow
+//@ body
+//@ only UInt
 import kotlin.internal.KsSymbolName
+//@ end
 import kotlin.native.NoInline
 import kotlin.random.Random
 
-private fun uintProgressionDescription(progression: UIntProgression): String {
+private fun describe{{T}}Progression(progression: {{T}}Progression): String {
     val step = progression.step
     return if (step > 0) {
         "${progression.first}..${progression.last} step $step"
@@ -17,51 +23,51 @@ private fun uintProgressionDescription(progression: UIntProgression): String {
 }
 
 @SinceKotlin("1.7")
-public fun UIntProgression.first(): UInt {
+public fun {{T}}Progression.first(): {{T}} {
     if (isEmpty())
-        throw NoSuchElementException("Progression ${uintProgressionDescription(this)} is empty.")
+        throw NoSuchElementException("Progression ${describe{{T}}Progression(this)} is empty.")
     return this.first
 }
 
 @SinceKotlin("1.7")
-public fun UIntProgression.firstOrNull(): UInt? = if (isEmpty()) null else this.first
+public fun {{T}}Progression.firstOrNull(): {{T}}? = if (isEmpty()) null else this.first
 
 @SinceKotlin("1.7")
-public fun UIntProgression.last(): UInt {
+public fun {{T}}Progression.last(): {{T}} {
     if (isEmpty())
-        throw NoSuchElementException("Progression ${uintProgressionDescription(this)} is empty.")
+        throw NoSuchElementException("Progression ${describe{{T}}Progression(this)} is empty.")
     return this.last
 }
 
 @SinceKotlin("1.7")
-public fun UIntProgression.lastOrNull(): UInt? = if (isEmpty()) null else this.last
+public fun {{T}}Progression.lastOrNull(): {{T}}? = if (isEmpty()) null else this.last
 
-public inline fun UIntProgression.forEach(action: (UInt) -> Unit) {
+public inline fun {{T}}Progression.forEach(action: ({{T}}) -> Unit) {
     for (element in this) { action(element) }
 }
 
-public inline fun <R> UIntProgression.map(transform: (UInt) -> R): List<R> {
+public inline fun <R> {{T}}Progression.map(transform: ({{T}}) -> R): List<R> {
     val result = mutableListOf<R>()
     for (element in this) { result.add(transform(element)) }
     return result
 }
 
-public fun UIntProgression.filter(predicate: (UInt) -> Boolean): List<UInt> {
-    val result = mutableListOf<UInt>()
+public fun {{T}}Progression.filter(predicate: ({{T}}) -> Boolean): List<{{T}}> {
+    val result = mutableListOf<{{T}}>()
     for (element in this) { if (predicate(element)) result.add(element) }
     return result
 }
 
-public fun UIntProgression.filterNot(predicate: (UInt) -> Boolean): List<UInt> {
-    val result = mutableListOf<UInt>()
+public fun {{T}}Progression.filterNot(predicate: ({{T}}) -> Boolean): List<{{T}}> {
+    val result = mutableListOf<{{T}}>()
     for (element in this) { if (!predicate(element)) result.add(element) }
     return result
 }
 
-public fun UIntProgression.take(n: Int): List<UInt> {
+public fun {{T}}Progression.take(n: Int): List<{{T}}> {
     require(n >= 0) { "Requested element count $n is less than zero." }
     if (n == 0) return emptyList()
-    val result = mutableListOf<UInt>()
+    val result = mutableListOf<{{T}}>()
     var count = 0
     for (element in this) {
         result.add(element)
@@ -71,9 +77,10 @@ public fun UIntProgression.take(n: Int): List<UInt> {
     return result
 }
 
-public fun UIntProgression.drop(n: Int): List<UInt> {
+public fun {{T}}Progression.drop(n: Int): List<{{T}}> {
     require(n >= 0) { "Requested element count $n is less than zero." }
-    val result = mutableListOf<UInt>()
+    val result = mutableListOf<{{T}}>()
+//@ only UInt
     val stride = step.toLong()
     if (stride == 0L) return result
     var current = first.toLong() + n.toLong() * stride
@@ -91,30 +98,37 @@ public fun UIntProgression.drop(n: Int): List<UInt> {
             current += stride
         }
     }
+//@ else
+    var count = 0
+    for (element in this) {
+        if (count < n) { count++; continue }
+        result.add(element)
+    }
+//@ end
     return result
 }
 
-public fun UIntProgression.chunked(size: Int): List<List<UInt>> {
+public fun {{T}}Progression.chunked(size: Int): List<List<{{T}}>> {
     require(size > 0) { "size $size must be greater than zero." }
-    val result = mutableListOf<List<UInt>>()
-    var current = mutableListOf<UInt>()
+    val result = mutableListOf<List<{{T}}>>()
+    var current = mutableListOf<{{T}}>()
     for (element in this) {
         current.add(element)
         if (current.size == size) {
             result.add(current)
-            current = mutableListOf<UInt>()
+            current = mutableListOf<{{T}}>()
         }
     }
     if (current.isNotEmpty()) result.add(current)
     return result
 }
 
-public fun UIntProgression.windowed(size: Int, step: Int = 1, partialWindows: Boolean = false): List<List<UInt>> {
+public fun {{T}}Progression.windowed(size: Int, step: Int = 1, partialWindows: Boolean = false): List<List<{{T}}>> {
     require(size > 0 && step > 0) {
         if (size != step) "Both size $size and step $step must be greater than zero."
         else "size $size must be greater than zero."
     }
-    val result = mutableListOf<List<UInt>>()
+    val result = mutableListOf<List<{{T}}>>()
     val values = toList()
     var i = 0
     while (i < values.size) {
@@ -122,7 +136,7 @@ public fun UIntProgression.windowed(size: Int, step: Int = 1, partialWindows: Bo
         val windowSize = size.coerceAtMost(remaining)
         if (windowSize < size && !partialWindows) break
         val end = i + windowSize
-        val window = mutableListOf<UInt>()
+        val window = mutableListOf<{{T}}>()
         var j = i
         while (j < values.size && j < end) {
             window.add(values[j])
@@ -135,8 +149,8 @@ public fun UIntProgression.windowed(size: Int, step: Int = 1, partialWindows: Bo
     return result
 }
 
-public fun UIntProgression.filterIndexed(predicate: (Int, UInt) -> Boolean): List<UInt> {
-    val result = mutableListOf<UInt>()
+public fun {{T}}Progression.filterIndexed(predicate: (Int, {{T}}) -> Boolean): List<{{T}}> {
+    val result = mutableListOf<{{T}}>()
     var index = 0
     for (element in this) {
         if (predicate(index, element)) result.add(element)
@@ -145,7 +159,7 @@ public fun UIntProgression.filterIndexed(predicate: (Int, UInt) -> Boolean): Lis
     return result
 }
 
-public fun <R> UIntProgression.mapIndexed(transform: (Int, UInt) -> R): List<R> {
+public fun <R> {{T}}Progression.mapIndexed(transform: (Int, {{T}}) -> R): List<R> {
     val result = mutableListOf<R>()
     var index = 0
     for (element in this) {
@@ -155,7 +169,7 @@ public fun <R> UIntProgression.mapIndexed(transform: (Int, UInt) -> R): List<R> 
     return result
 }
 
-public fun <R : Any> UIntProgression.mapNotNull(transform: (UInt) -> R?): List<R> {
+public fun <R : Any> {{T}}Progression.mapNotNull(transform: ({{T}}) -> R?): List<R> {
     val result = mutableListOf<R>()
     for (element in this) {
         val value = transform(element)
@@ -164,8 +178,8 @@ public fun <R : Any> UIntProgression.mapNotNull(transform: (UInt) -> R?): List<R
     return result
 }
 
-public fun UIntProgression.toList(): List<UInt> {
-    val result = mutableListOf<UInt>()
+public fun {{T}}Progression.toList(): List<{{T}}> {
+    val result = mutableListOf<{{T}}>()
     val stride = step
     if (stride > 0) {
         var current = first
@@ -173,7 +187,7 @@ public fun UIntProgression.toList(): List<UInt> {
         while (current <= end) {
             result.add(current)
             if (current == end) break
-            current += stride.toUInt()
+            current += stride.to{{T}}()
         }
     } else if (stride < 0) {
         var current = first
@@ -181,13 +195,13 @@ public fun UIntProgression.toList(): List<UInt> {
         while (current >= end) {
             result.add(current)
             if (current == end) break
-            current += stride.toUInt()
+            current += stride.to{{T}}()
         }
     }
     return result
 }
 
-public fun UIntProgression.count(): Int {
+public fun {{T}}Progression.count(): Int {
     if (step > 0) {
         if (first > last) return 0
     } else if (step < 0) {
@@ -196,23 +210,32 @@ public fun UIntProgression.count(): Int {
         return 0
     }
     val lastIndex = if (step > 0) {
-        (last - first) / step.toUInt()
+        (last - first) / step.to{{T}}()
     } else {
-        (first - last) / (-step).toUInt()
+        (first - last) / (-step).to{{T}}()
     }
-    if (lastIndex >= Int.MAX_VALUE.toUInt()) throwCountOverflow()
+    if (lastIndex >= Int.MAX_VALUE.to{{T}}()) throwCountOverflow()
     return lastIndex.toInt() + 1
 }
 
+//@ only UInt
 @KsSymbolName("__kk_range_sum")
-public fun UIntProgression.sum(): UInt {
+//@ end
+public fun {{T}}Progression.sum(): {{T}} {
+//@ only UInt
     var sum = 0u
+//@ else
+    var sum = 0uL
+//@ end
     for (element in this) {
         sum += element
     }
     return sum
 }
 
+//@ only UInt
 @KsSymbolName("__kk_range_reversed")
 public external fun UIntProgression.reversed(): UIntProgression
-
+//@ else
+public fun ULongProgression.reversed(): ULongProgression = ULongProgression.fromClosedRange(last, first, -step)
+//@ end

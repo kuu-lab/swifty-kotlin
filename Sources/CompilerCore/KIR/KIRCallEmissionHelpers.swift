@@ -539,20 +539,18 @@ func normalizeEnumEqualityOperands<C: RangeReplaceableCollection>(
         )
         return (ordinalLhs, ordinalRhs)
     }
-    var effectiveLhsID = lhsID
-    var effectiveRhsID = rhsID
-    if lhsEnumSymbol != nil {
-        effectiveLhsID = boxEnumOperandForEquality(
+    let effectiveLhsID = lhsEnumSymbol != nil
+        ? boxEnumOperandForEquality(
             lhsID, staticType: lhsType, sema: sema, arena: arena,
             interner: interner, into: &instructions
         )
-    }
-    if rhsEnumSymbol != nil {
-        effectiveRhsID = boxEnumOperandForEquality(
+        : lhsID
+    let effectiveRhsID = rhsEnumSymbol != nil
+        ? boxEnumOperandForEquality(
             rhsID, staticType: rhsType, sema: sema, arena: arena,
             interner: interner, into: &instructions
         )
-    }
+        : rhsID
     return (effectiveLhsID, effectiveRhsID)
 }
 

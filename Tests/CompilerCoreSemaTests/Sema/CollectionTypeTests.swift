@@ -824,7 +824,7 @@ struct HashSetInternalMetadataTests {
 
     @Test(arguments: [false, true])
     func getElementIsErrorDeprecatedForUserCode(useArtifact: Bool) throws {
-        let ctx = try context("fun probe(set: HashSet<String>, element: String): String? = set.getElement(element)", useArtifact: useArtifact)
+        let ctx = try context("fun probe(set: HashSet<String>, element: String): String? = set.getElement(element)", useArtifact: useArtifact, expecting: [.error("KSWIFTK-SEMA-DEPRECATED")])
         let errors = ctx.errorDiagnostics
         #expect(errors.count == 1, "\(ctx.diagnostics.diagnostics)")
         let error = try #require(errors.first)
@@ -835,7 +835,7 @@ struct HashSetInternalMetadataTests {
 
     @Test(arguments: [false, true])
     func publishedBuildRemainsInaccessibleToUserCode(useArtifact: Bool) throws {
-        let ctx = try context("fun probe(set: HashSet<String>): Set<String> = set.build()", useArtifact: useArtifact)
+        let ctx = try context("fun probe(set: HashSet<String>): Set<String> = set.build()", useArtifact: useArtifact, expecting: [.error("KSWIFTK-SEMA-0044")])
         let errors = ctx.errorDiagnostics
         #expect(errors.count == 1, "\(ctx.diagnostics.diagnostics)")
         let error = try #require(errors.first)
@@ -869,9 +869,11 @@ struct HashSetInternalMetadataTests {
         }
     }
 
-    private func context(_ source: String, useArtifact: Bool) throws -> CompilationContext {
+    private func context(
+        _ source: String, useArtifact: Bool, expecting expected: [ExpectedDiagnostic] = []
+    ) throws -> CompilationContext {
         if useArtifact { TestStdlibCache.shared.prepare() }
-        let ctx = try semaContext(from: source, emit: useArtifact ? .executable : .kirDump, includeStdlib: true, allowDefaultStdlibLibrary: useArtifact)
+        let ctx = try semaContext(from: source, expecting: expected, emit: useArtifact ? .executable : .kirDump, includeStdlib: true, allowDefaultStdlibLibrary: useArtifact)
         return ctx
     }
 }

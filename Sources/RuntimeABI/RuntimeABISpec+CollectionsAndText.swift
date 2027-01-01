@@ -649,6 +649,10 @@ public extension RuntimeABISpec {
         stringABI.th("__kk_string_toFloat_flat", flatStringABIInputParameters + " outThrown"),
         stringABI.nt("__kk_string_toFloatOrNull_flat", flatStringABIInputParameters),
         stringABI.th("__kk_string_get_flat", "data:nullableConstUInt8Pointer length byteCount hash indexRaw outThrown"),
+        stringABI.nt(
+            "__kk_string_search_flat",
+            "data:nullableConstUInt8Pointer length byteCount hash needleData:nullableConstUInt8Pointer needleLength needleByteCount needleHash startIndex backwardsRaw"
+        ),
         exceptionABI.th("kk_enum_valueOf_throw", "nameRaw outThrown"),
         enumABI.nt("__kk_enum_make_values_array", "valuesRaw count classID"),
         enumABI.nt("__kk_enum_register_values", "typeToken valuesRaw count"),
