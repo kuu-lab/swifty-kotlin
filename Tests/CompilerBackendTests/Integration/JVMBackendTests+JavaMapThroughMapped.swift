@@ -1,9 +1,61 @@
 #if canImport(Testing)
 @testable import CompilerCore
+@testable import CompilerTestSupport
 import Foundation
 import Testing
 
 extension JVMBackendTests {
+    @Test
+    func mutableMapConditionalRemoveSupportsInheritedCallsAndOptionalOverride() throws {
+        try withWorkspace { root in
+            let result = try compile("""
+            interface InheritedMap : MutableMap<String, Int>
+            fun conditional(values: InheritedMap): Boolean = values.remove("key", 2)
+            interface OwnMap : MutableMap<String, Int> {
+                fun remove(key: String, value: Int): Boolean
+            }
+            interface OverriddenMap : MutableMap<String, Int> {
+                override fun remove(key: String, value: Int): Boolean
+                override fun remove(key: String): Int?
+            }
+            """, root: root)
+            #expect(result.0 == 0, "\(result.1.map(\.message))")
+        }
+    }
+
+    @Test
+    func mutableMapOrdinaryRemoveStillRequiresOverride() throws {
+        try assertJVMDiagnostics(
+            """
+            interface MutableMap {
+                fun remove(key: String, value: Int): Boolean
+            }
+            interface Custom : MutableMap {
+                fun remove(key: String, value: Int): Boolean
+            }
+            interface Parent : kotlin.collections.MutableMap<String, Int> {
+                fun remove(key: String, value: String): Boolean
+            }
+            interface Child : Parent {
+                fun remove(key: String, value: String): Boolean
+                fun remove(key: String): Int?
+            }
+            interface Wrong : kotlin.collections.MutableMap<String, Int> {
+                override fun remove(key: String, value: String): Boolean
+            }
+            fun named(map: kotlin.collections.MutableMap<String, Int>) {
+                map.remove(key = "a", value = 1)
+            }
+            """,
+            expectedDiagnostics: [
+                .error("KSWIFTK-SEMA-OVERRIDE", containing: "'MutableMap'", count: 2),
+                .error("KSWIFTK-SEMA-OVERRIDE", containing: "'Parent'"),
+                .error("KSWIFTK-SEMA-OVERRIDE-NOTHING", containing: "remove"),
+            ],
+            forbidICE: true
+        )
+    }
+
     @Test
     func javaMapFieldAcceptsReadOnlyAssignmentAndKeepsMutableReads() throws {
         let own = try ownStdlibLibrary()

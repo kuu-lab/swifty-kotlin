@@ -381,6 +381,154 @@ struct SemaCacheContextTests {
         #expect(cache.lookupInScope(name, scope: file) == [late, extra])
     }
 
+    @Test func packageMemoRevalidatesPreciseNamesAndAncestorVisibility() {
+        let setup = makeSemaModule()
+        let symbols = setup.symbols
+        let interner = setup.interner
+        let ownerName = interner.intern("Owner")
+        let name = interner.intern("member")
+        let owner = symbols.define(kind: .class, name: ownerName, fqName: [ownerName],
+                                   declSite: nil, visibility: .public)
+        let member = symbols.define(kind: .function, name: name, fqName: [ownerName, name],
+                                    declSite: nil, visibility: .public)
+        symbols.setParentSymbol(owner, for: member)
+        var reads = 0
+        let paths = (0..<8).map { [interner.intern("package\($0)")] }
+        var packages: [(path: [InternedString], include: (SymbolID) -> Bool)] =
+            paths.map { ($0, { _ in true }) }
+        packages.append(([ownerName], { id in
+            symbols.symbol(id)?.visibility == .public && symbols.symbol(owner)?.visibility == .public
+        }))
+        let scope = PackageMembersScope(parent: nil, symbols: symbols, packages: packages) { _ in
+            reads += 1
+            return []
+        }
+        #expect(scope.lookup(name) == [member])
+        #expect(reads == 1)
+        for _ in 0..<6 { #expect(scope.lookup(name) == [member]) }
+        #expect(reads == 1)
+        let unrelated = interner.intern("unrelated")
+        _ = symbols.define(kind: .function, name: unrelated, fqName: [unrelated],
+                           declSite: nil, visibility: .public)
+        for _ in 0..<6 { #expect(scope.lookup(name) == [member]) }
+        #expect(reads == 1, "Unrelated mutations must not invalidate this vector")
+        symbols.setVisibility(.private, for: owner)
+        #expect(scope.lookup(name).isEmpty)
+        #expect(reads == 2, "An ancestor mutation invalidates its descendant binding")
+        symbols.setVisibility(.public, for: owner)
+        #expect(scope.lookup(name) == [member])
+        #expect(reads == 3)
+        let imported = symbols.define(kind: .function, name: name, fqName: paths[0] + [name],
+                                      declSite: nil, visibility: .public)
+        #expect(scope.lookup(name) == [imported, member])
+        #expect(reads == 4)
+        symbols.setVisibility(.private, for: member)
+        #expect(scope.lookup(name) == [imported])
+        #expect(reads == 5)
+    }
+
+    @Test func packageMemoDoesNotStampBindingThatChangedDuringItsWalk() {
+        let setup = makeSemaModule()
+        let symbols = setup.symbols
+        let interner = setup.interner
+        let a = interner.intern("a")
+        let b = interner.intern("b")
+        let name = interner.intern("member")
+        let early = symbols.define(kind: .function, name: name, fqName: [a, name],
+                                   declSite: nil, visibility: .public)
+        let late = symbols.define(kind: .function, name: name, fqName: [b, name],
+                                  declSite: nil, visibility: .public)
+        var didMutate = false
+        var reads = 0
+        let scope = PackageMembersScope(parent: nil, symbols: symbols, packages: [
+            ([a], { symbols.symbol($0)?.visibility == .public }),
+            ([b], { _ in
+                if !didMutate {
+                    didMutate = true
+                    symbols.setVisibility(.private, for: early)
+                }
+                return true
+            }),
+        ]) { _ in reads += 1; return [] }
+        #expect(scope.lookup(name) == [early, late])
+        #expect(scope.lookup(name) == [late])
+        #expect(scope.lookup(name) == [late])
+        #expect(reads == 2)
+    }
+
+    @Test func packageMemoFirstReadFollowsSourceCandidatesAndWorkerChanges() {
+        let setup = makeSemaModule()
+        let symbols = setup.symbols
+        let interner = setup.interner
+        let package = interner.intern("pkg")
+        let name = interner.intern("member")
+        let other = interner.intern("other")
+        let extra = symbols.define(kind: .function, name: other, fqName: [other],
+                                   declSite: nil, visibility: .public)
+        var inserted: SymbolID?
+        var sourceReads = 0
+        let scope = PackageMembersScope(
+            parent: nil, symbols: symbols, packages: [([package], { _ in true })]
+        ) { _ in
+            sourceReads += 1
+            if let inserted { return [inserted, extra] }
+            let new = symbols.define(kind: .function, name: name, fqName: [package, name],
+                                     declSite: nil, visibility: .public)
+            inserted = new
+            return [new, extra]
+        }
+        let first = scope.lookup(name)
+        #expect(first.count == 2)
+        #expect(first.last == extra)
+        #expect(scope.lookup(name) == first)
+        #expect(sourceReads == 1)
+        // The worker owns its own symbol table and local mutation version.
+        let worker = symbols.makeSemaWorkerSymbols()
+        let workerScope = PackageMembersScope(
+            parent: nil, symbols: worker, packages: [([package], { _ in true })]
+        )
+        #expect(workerScope.lookup(name) == Array(first.prefix(1)))
+        let originalOnly = symbols.define(kind: .function, name: name, fqName: [package, name],
+                                             declSite: nil, visibility: .public)
+        #expect(scope.lookup(name) == first + [originalOnly])
+        #expect(workerScope.lookup(name) == Array(first.prefix(1)))
+        let workerOnly = worker.define(kind: .function, name: name, fqName: [package, name],
+                                       declSite: nil, visibility: .public)
+        #expect(workerScope.lookup(name) == Array(first.prefix(1)) + [workerOnly])
+        #expect(scope.lookup(name) == first + [originalOnly])
+        #expect(sourceReads == 2)
+    }
+
+    @Test func packageMemoUnrelatedMutationDuringWalkKeepsPreciselyValidResult() {
+        let setup = makeSemaModule()
+        let symbols = setup.symbols
+        let interner = setup.interner
+        let a = interner.intern("a")
+        let b = interner.intern("b")
+        let name = interner.intern("member")
+        let unrelated = interner.intern("unrelated")
+        let early = symbols.define(kind: .function, name: name, fqName: [a, name],
+                                   declSite: nil, visibility: .public)
+        let late = symbols.define(kind: .function, name: name, fqName: [b, name],
+                                  declSite: nil, visibility: .public)
+        var didMutate = false
+        var sourceReads = 0
+        let scope = PackageMembersScope(parent: nil, symbols: symbols, packages: [
+            ([a], { _ in true }),
+            ([b], { _ in
+                if !didMutate {
+                    didMutate = true
+                    _ = symbols.define(kind: .function, name: unrelated, fqName: [unrelated],
+                                       declSite: nil, visibility: .public)
+                }
+                return true
+            }),
+        ]) { _ in sourceReads += 1; return [] }
+        #expect(scope.lookup(name) == [early, late])
+        #expect(scope.lookup(name) == [early, late])
+        #expect(sourceReads == 1)
+    }
+
     // MARK: - Symbol Lookup Cache
 
     @Test func testSymbolLookupCacheReturnsSameResultAsUncached() {

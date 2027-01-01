@@ -16,4 +16,4 @@ expr e@4:20 name(__destructured_0) type=kotlin.collections.Map.Entry<String, Int
 expr e@4:20#1 destructuringDecl names=[key,value] mutable=0 init=e@4:20 type=Unit
 expr e@4:20#2 blockExpr stmts=[e@4:20#1] trailing=e@5:9#1 type=Unit
 expr e@4:20#3 lambda params=[__destructured_0] body=e@4:20#2 label=forEach type=(kotlin.collections.Map.Entry<String, Int>) -> Unit
-expr e@4:5#1 memberCall recv=e@4:5 callee=forEach args=[_:e@4:20#3] type=Unit call=kotlin.collections.forEach[kind=fun;recv=kotlin.collections.Map<T0,T1>;params=fn{p=kotlin.collections.Map.Entry<T0,T1>;ret=Unit};ret=Unit;gen=2;names=[action]] targs=[String,Int]
+expr e@4:5#1 memberCall recv=e@4:5 callee=forEach args=[_:e@4:20#3] type=Unit call=kotlin.collections.forEach[kind=fun;recv=kotlin.collections.Map<out T0,T1>;params=fn{p=kotlin.collections.Map.Entry<T0,T1>;ret=Unit};ret=Unit;gen=2;names=[action]] targs=[String,Int]

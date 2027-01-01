@@ -92,6 +92,10 @@ extension LeanParser {
     /// missing symbol disables only this feature.
     private static let sequenceRepresentationDecisionScalarBinding: SequenceRepresentationDecisionScalar? = SequenceRepresentationDecisionScalar(resolve: resolveFeatureSymbol)
 
+    static var isSequenceProvenanceResolutionAvailable: Bool {
+        sequenceProvenanceResolutionScalarBinding != nil
+    }
+
     /// Clear a contradictory `RuntimeSequenceBox` / source-object provenance
     /// pair from a raw `ClassificationFacts` mask, mirroring
     /// `ParserProofs.SequenceProvenanceFacts.resolveProvenance`. Masks without

@@ -43,7 +43,18 @@ if os.environ.get("BENCHMARK_FAKE_FAIL") == "1":
     sys.exit(7)
 if "--stdlib-only" in args:
     output.mkdir()
-    (output / "manifest.json").write_text("{}")
+    manifest = {}
+    if "codegen-serial-partitions" in args:
+        mode = os.environ.get("BENCHMARK_FAKE_PARTITION", "observed")
+        manifest["target"] = "arm64-apple-macosx"
+        if mode == "manifest-mismatch":
+            manifest["target"] = "x86_64-apple-macosx"
+        elif mode == "manifest-missing":
+            manifest.pop("target")
+        # Explicit target controls are literal fixtures, not an alternate parser.
+        elif mode == "explicit-linux":
+            manifest["target"] = "x86_64-unknown-linux"
+    (output / "manifest.json").write_text(json.dumps(manifest))
 elif not symlink_target:
     output.write_text("KIR")
 if "time-phases" in args and os.environ.get("BENCHMARK_FAKE_OMIT_PHASE") != "1":
@@ -54,6 +65,36 @@ if "time-phases" in args and os.environ.get("BENCHMARK_FAKE_OMIT_PHASE") != "1":
             print(f"{phase}   {millis}   11.1%", file=sys.stderr)
         total = "9" * 310 + ".00" if os.environ.get("BENCHMARK_FAKE_NONFINITE") == "1" else "900.00"
         print(f"TOTAL   {total}   100.0%", file=sys.stderr)
+if "codegen-serial-partitions" in args:
+    assert "report-native-partition-plan" in args and "codegen-parallel" not in args
+    assert args[args.index("codegen-serial-partitions") - 1] == "-Xfrontend"
+    assert args[args.index("report-native-partition-plan") - 1] == "-Xfrontend"
+    mode = os.environ.get("BENCHMARK_FAKE_PARTITION", "observed")
+    row = ("kswiftk-native-partition-plan\tmode=partitioned\ttarget=arm64-apple-macosx\topt=0"
+           "\tschedule=serial\tbodyWorkers=1\tfunctions=3\tprimaryObjects=1"
+           "\tbodyPartitions=2\tstartupPartitions=0\toptimizedPartitions=2"
+           "\tinstructionBudget=100\ttotalCost=30\tmaxFunctionCost=20"
+           "\tminBucketCost=10\tmaxBucketCost=20\toverBudgetBuckets=0")
+    if mode == "explicit-version":
+        row = row.replace("target=arm64-apple-macosx", "target=arm64-apple-macosx14.0")
+    elif mode == "explicit-linux":
+        row = row.replace("target=arm64-apple-macosx", "target=x86_64-unknown-linuxgnu")
+    elif mode == "wrong-report-target":
+        row = row.replace("target=arm64-apple-macosx", "target=x86_64-apple-macosx")
+    if mode == "duplicate":
+        print(row, file=sys.stderr)
+    elif mode == "parallel":
+        row = row.replace("schedule=serial", "schedule=parallel")
+    elif mode == "fallback":
+        row = "kswiftk-native-partition-plan\tmode=unpartitioned\ttarget=arm64-apple-macosx\topt=0\treason=partition-eligibility"
+    elif mode == "malformed":
+        row += "\tbodyWorkers=1"
+    elif mode == "wrong-opt":
+        row = row.replace("opt=0", "opt=2")
+    elif mode == "bad-count":
+        row = row.replace("optimizedPartitions=2", "optimizedPartitions=1")
+    if mode != "missing":
+        print(row, file=sys.stderr)
 print("fixture compiler stdout")
 PY
 chmod +x "$scratch/compiler with spaces"
@@ -61,6 +102,74 @@ common=(--compiler "$scratch/compiler with spaces"
         --compiler-revision 1234567890123456789012345678901234567890 --compiler-build debug
         --stdlib-root "$scratch/resources" --lean-library "$scratch/lean.dylib"
         --package-root "$scratch" --jobs 8)
+# Explicit serial partition configuration requires actual selected-plan evidence.
+python3 "$script_dir/benchmark_native_stdlib.py" "${common[@]}" --output-dir "$scratch/partition-ok" --codegen-serial-partitions
+for mode in missing duplicate parallel fallback malformed wrong-opt bad-count manifest-mismatch manifest-missing wrong-report-target; do
+    if BENCHMARK_FAKE_PARTITION="$mode" python3 "$script_dir/benchmark_native_stdlib.py" "${common[@]}" \
+            --output-dir "$scratch/partition-$mode" --codegen-serial-partitions; then
+        echo "unverified partition mode $mode accepted" >&2
+        exit 1
+    fi
+done
+BENCHMARK_FAKE_PARTITION=explicit-version python3 "$script_dir/benchmark_native_stdlib.py" "${common[@]}" \
+    --output-dir "$scratch/partition-explicit-version" --codegen-serial-partitions --target arm64-apple-macosx-14.0
+BENCHMARK_FAKE_PARTITION=explicit-linux python3 "$script_dir/benchmark_native_stdlib.py" "${common[@]}" \
+    --output-dir "$scratch/partition-explicit-linux" --codegen-serial-partitions --target x86_64-unknown-linux-gnu
+if BENCHMARK_FAKE_PARTITION=explicit-version python3 "$script_dir/benchmark_native_stdlib.py" "${common[@]}" \
+    --output-dir "$scratch/partition-wrong-version" --codegen-serial-partitions --target arm64-apple-macosx-15.0; then exit 1; fi
+if python3 "$script_dir/benchmark_native_stdlib.py" "${common[@]}" --output-dir "$scratch/partition-wrong-request" \
+    --codegen-serial-partitions --target x86_64-apple-macosx; then exit 1; fi
+if python3 "$script_dir/benchmark_native_stdlib.py" "${common[@]}" --output-dir "$scratch/partition-ambiguous-target" \
+    --codegen-serial-partitions --target arm64-apple-macosx-14.0-ignored; then exit 1; fi
+test ! -e "$scratch/partition-ambiguous-target"
+for option in --codegen-parallel --codegen-jobs; do
+    invalid=("$option")
+    if [[ "$option" == --codegen-jobs ]]; then invalid+=(2); fi
+    if python3 "$script_dir/benchmark_native_stdlib.py" "${common[@]}" --output-dir "$scratch/invalid-$option" \
+            --codegen-serial-partitions "${invalid[@]}"; then exit 1; fi
+    test ! -e "$scratch/invalid-$option"
+done
+if python3 "$script_dir/benchmark_native_stdlib.py" "${common[@]}" --output-dir "$scratch/partition-fixture" \
+        --codegen-serial-partitions --fixture "$scratch/fixture.kt"; then exit 1; fi
+test ! -e "$scratch/partition-fixture"
+if python3 "$script_dir/benchmark_native_stdlib.py" "${common[@]:0:${#common[@]}-2}" --cli-default \
+        --output-dir "$scratch/partition-default" --codegen-serial-partitions; then exit 1; fi
+test ! -e "$scratch/partition-default"
+status=0
+BENCHMARK_FAKE_FAIL=1 python3 "$script_dir/benchmark_native_stdlib.py" "${common[@]}" \
+        --output-dir "$scratch/partition-child-failure" --codegen-serial-partitions || status=$?
+test "$status" -eq 7
+python3 - "$scratch" <<'PYPARTITION'
+import json
+import pathlib
+import sys
+root = pathlib.Path(sys.argv[1])
+r = json.loads((root / "partition-ok" / "receipt.json").read_text())
+assert r["success"] and r["codegen_serial_partitions"] and not r["codegen_parallel"]
+assert r["native_partition_plan"]["schedule"] == "serial"
+assert r["native_partition_target_validation"] == {
+    "manifest_target": "arm64-apple-macosx", "observed_target": "arm64-apple-macosx",
+    "basis": "manifest-and-compiler-report"}
+for case, manifest, observed in (
+        ("explicit-version", "arm64-apple-macosx", "arm64-apple-macosx14.0"),
+        ("explicit-linux", "x86_64-unknown-linux", "x86_64-unknown-linuxgnu")):
+    r = json.loads((root / ("partition-" + case) / "receipt.json").read_text())
+    assert r["success"] and r["native_partition_target_validation"] == {
+        "manifest_target": manifest, "observed_target": observed,
+        "basis": "manifest-and-explicit-request"}
+for case in ("wrong-version", "wrong-request"):
+    r = json.loads((root / ("partition-" + case) / "receipt.json").read_text())
+    assert r["exit_code"] == 0 and not r["success"] and "native_partition_plan_error" in r
+
+r = json.loads((root / "partition-child-failure" / "receipt.json").read_text())
+assert r["exit_code"] == 7 and not r["success"] and "native_partition_plan" not in r
+for mode in "missing duplicate parallel fallback malformed wrong-opt bad-count manifest-mismatch manifest-missing wrong-report-target".split():
+    r = json.loads((root / ("partition-" + mode) / "receipt.json").read_text())
+    assert r["exit_code"] == 0 and not r["success"]
+    assert "native_partition_plan_error" in r and "native_partition_plan" not in r
+    assert r["artifact_tree_identity"] and r["timing_valid"]
+PYPARTITION
+
 # Fake CLI validates tool mechanics without performing a real stdlib build.
 export BENCHMARK_DO_NOT_RECORD_THIS_SECRET="secret-sentinel"
 python3 "$script_dir/benchmark_native_stdlib.py" "${common[@]}" --output-dir "$scratch/smoke" --fixture "$scratch/fixture.kt" --codegen-parallel

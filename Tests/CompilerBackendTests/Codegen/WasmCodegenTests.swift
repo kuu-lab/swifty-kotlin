@@ -1462,7 +1462,7 @@ struct WasmCodegenTests {
                   canThrow: false, thrownResult: nil),
             .constValue(result: slot, value: .intLiteral(0)),
             .constValue(result: fref, value: .symbolRef(targetSymbol)),
-            .call(symbol: nil, callee: interner.intern("kk_object_register_vtable_method"),
+            .call(symbol: nil, callee: interner.intern("__kk_object_register_vtable_method"),
                   arguments: [obj, slot, fref], result: nil,
                   canThrow: false, thrownResult: nil),
             .virtualCall(symbol: nil, callee: interner.intern("target"),
@@ -3808,7 +3808,7 @@ struct WasmCodegenTests {
             let symRef = e()
             body.append(.constValue(result: symRef,
                                     value: .symbolRef(SymbolID(rawValue: 999_999))))
-            _ = call("kk_object_register_vtable_method", [clobbered, int(slot), symRef])
+            _ = call("__kk_object_register_vtable_method", [clobbered, int(slot), symRef])
         }
         printStr(call("kk_any_member_to_string", [clobbered]))
         printInt(call("kk_any_member_hashCode", [clobbered]))
@@ -3926,6 +3926,13 @@ struct WasmCodegenTests {
         let replaced = call("__kk_wasm_string_replace_first_char", replaceArgs, &replaceBody)
         replaceBody.append(.returnValue(replaced))
         function(11, "replaceFirstChar", replaceParams, replaceBody)
+        let stringReplaceArgs = replaceParams.map { arena.appendExpr(.symbolRef($0.symbol)) }
+        var stringReplaceBody: [KIRInstruction] = zip(stringReplaceArgs, replaceParams).map {
+            .constValue(result: $0.0, value: .symbolRef($0.1.symbol))
+        }
+        let stringReplacement = call("__kk_wasm_string_replace_first", stringReplaceArgs, &stringReplaceBody)
+        stringReplaceBody.append(.returnValue(stringReplacement))
+        function(13, "replaceFirstString", replaceParams, stringReplaceBody)
         let equalArgs = params.map { arena.appendExpr(.symbolRef($0.symbol)) }
         var equalBody: [KIRInstruction] = zip(equalArgs, params).map {
             .constValue(result: $0.0, value: .symbolRef($0.1.symbol))
@@ -4000,6 +4007,57 @@ struct WasmCodegenTests {
             assert.equal(e.equals(result,make(e,expected)),1n, "canonical WTF-8 bytes");
             if (noMatch) assert.equal(result,input);
             assert.deepEqual(read(e,input),source);
+        }
+        // Official Kotlin 2.4.20 String.replaceFirst, folded cases and
+        // unchanged ordinary case-sensitive controls, in UTF-16 code units.
+        for (const [source, oldValue, newValue, ignoreCase, expected] of [
+            [[233,201,233],[201],[88],0,[233,88,233]],
+            [[233,201,233],[201],[88],1,[88,201,233]],
+            [[120,931,962,963],[963],[937],0,[120,931,962,937]],
+            [[120,931,962,963],[963],[937],1,[120,937,962,963]],
+            [[305,304,105],[73],[88],0,[305,304,105]],
+            [[305,304,105],[73],[88],1,[88,304,105]],
+            [[120,8490,75,107],[107],[81],0,[120,8490,75,81]],
+            [[120,8490,75,107],[107],[81],1,[120,81,75,107]],
+            [[120,55297,56320,55297,56360],[55297,56360],[65],0,[120,55297,56320,65]],
+            [[120,55297,56320,55297,56360],[55297,56360],[65],1,[120,65,55297,56360]],
+            [[120,55297,56496,55297,56536],[55297,56536],[66],0,[120,55297,56496,66]],
+            [[120,55297,56496,55297,56536],[55297,56536],[66],1,[120,66,55297,56536]],
+            [[97,201,233],[233],[55357,56832],0,[97,201,55357,56832]],
+            [[97,201,233],[233],[55357,56832],1,[97,55357,56832,233]],
+            [[97,65],[65],[66],0,[97,66]],
+            [[97,65],[65],[66],1,[66,65]],
+            [[223],[83,83],[88],0,[223]],
+            [[223],[83,83],[88],1,[223]],
+            [[120],[233],[81],0,[120]],
+            [[120],[233],[81],1,[120]],
+            [[],[201],[88],0,[]],
+            [[],[201],[88],1,[]],
+            [[55357,56832],[],[42],0,[42,55357,56832]],
+            [[55357,56832],[],[42],1,[42,55357,56832]],
+            [[55357,56832],[56832],[65],1,[55357,65]],
+            [[55357,56832],[55357],[65],1,[65,56832]],
+            [[55357,65],[97],[56832],1,[55357,56832]],
+            [[65,56832],[97],[55357],1,[55357,56832]],
+            [[120,55297,56320,55297],[55297,56360],[90],1,[120,90,55297]],
+            [[120,55297,56320,56320],[55297,56360],[90],1,[120,90,56320]],
+            [[120,0,201],[233],[0],0,[120,0,201]],
+            [[120,0,201],[233],[0],1,[120,0,0]],
+        ]) {
+            const e = (await WebAssembly.instantiate(module)).exports;
+            const input = make(e, source);
+            const old = make(e, oldValue), replacement = make(e, newValue);
+            const result = e.replaceFirstString(input, old, replacement, BigInt(ignoreCase));
+            assert.deepEqual(read(e,result),expected);
+            assert.equal(e.equals(result,make(e,expected)),1n, "canonical WTF-8 bytes");
+            // Every replacement in this corpus differs from the searched value;
+            // unchanged nonempty-needle results therefore indicate no match.
+            if (oldValue.length > 0 && expected.length === source.length && expected.every((unit,i) => unit === source[i])) {
+                assert.equal(result,input);
+            }
+            assert.deepEqual(read(e,input),source);
+            assert.deepEqual(read(e,old),oldValue);
+            assert.deepEqual(read(e,replacement),newValue);
         }
         """)
         let output = try #require(run)
