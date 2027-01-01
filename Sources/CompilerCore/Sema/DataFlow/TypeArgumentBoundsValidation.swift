@@ -172,7 +172,7 @@ final class TypeArgumentBoundsValidator {
                 }
             }
         case let .functionType(function):
-            for input in function.contextReceivers + (function.receiver.map { [$0] } ?? []) + function.params {
+            for input in function.inputTypes {
                 visit(input, substitutions: substitutions, depth: depth + 1, range: range, allowsTypeParameterArguments: allowsTypeParameterArguments)
             }
             visit(function.returnType, substitutions: substitutions, depth: depth + 1, range: range, allowsTypeParameterArguments: allowsTypeParameterArguments)

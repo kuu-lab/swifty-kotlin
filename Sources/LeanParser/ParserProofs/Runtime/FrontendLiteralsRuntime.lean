@@ -4,6 +4,7 @@ import ParserProofs.Runtime.FrontendLexerRuntime
 import ParserProofs.Runtime.TokenInput
 import ParserProofs.Runtime.TypeArgumentScans
 import Std.Data.HashSet.Basic
+import ParserProofs.Runtime.WordPlan
 
 set_option warningAsError true
 
@@ -145,6 +146,7 @@ def parseBracketElementAt (context : USize) (input : Input) (index : Nat) : IO B
 
 /-- Scan a bracket literal starting at `start` (the token after `[`).
 Encodes `(endIndex - start) * 2 + accepted`. -/
+-- @describe borrowedQueryScan TypeArguments.FFI.scanBracketLiteralFrom TypeArguments.FFI.parseBracketElement
 @[export kswiftk_lean_scan_bracket_literal]
 def scanBracketLiteralFrom (context count start : USize) : IO UInt64 := do
   let input := callbackInput context count
@@ -300,12 +302,6 @@ open ParserProofs.CollectionLiteralOf
 def invalidSite (isCompanionMember : UInt8) : UInt8 :=
   if invalidDeclarationSite (isCompanionMember != 0) then 1 else 0
 
-@[extern "kswiftk_lean_word_plan_read_input"]
-opaque readInput (context : USize) (index : UInt64) : UInt64
-
-@[extern "kswiftk_lean_word_plan_write_output"]
-opaque writeOutput (context : USize) (index value : UInt64) : IO Unit
-
 private def decodeMember (flags : UInt64) : Member :=
   ⟨flags &&& 1 != 0, flags &&& 2 != 0, flags &&& 4 != 0⟩
 
@@ -322,10 +318,10 @@ def run (input : Input) : Result :=
 @[export kswiftk_lean_collection_literal_of_targets]
 def targets (context : USize) (inputCount : UInt64) : IO UInt64 := do
   let members : List Member := (List.range inputCount.toNat).map fun index =>
-    decodeMember (readInput context (UInt64.ofNat index))
+    decodeMember (WordPlan.readWord context (UInt64.ofNat index))
   let indices := diagnosticTargets members
   for (target, offset) in indices.zipIdx do
-    writeOutput context (UInt64.ofNat offset) (UInt64.ofNat target)
+    WordPlan.writeWord context (UInt64.ofNat offset) (UInt64.ofNat target)
   return UInt64.ofNat indices.length
 
 end ParserProofs.Runtime.CollectionLiteralOfFFI
@@ -355,15 +351,6 @@ namespace ParserProofs.Runtime.ComparableCharCompareTo
 
 open ParserProofs.ComparableCharCompareTo
 
-structure CompareToScalarInput where
-  singleArgument : Bool
-  compareToName : Bool
-  knownComparableCallee : Bool
-  receiverShape : ReceiverShape
-  receiverNonEscaping : Bool
-  safeCall : Bool
-  receiverNullable : Bool
-
 structure CompareToScalarResult where
   route : RewriteRoute
   unwrapReceiver : Bool
@@ -371,16 +358,7 @@ structure CompareToScalarResult where
   deferArgument : Bool
 
 -- @describe scalar ParserProofs.Runtime.ComparableCharCompareTo.run
-def run (input : CompareToScalarInput) : CompareToScalarResult :=
-  let facts : Facts := {
-    singleArgument := input.singleArgument
-    compareToName := input.compareToName
-    knownComparableCallee := input.knownComparableCallee
-    receiverShape := input.receiverShape
-    receiverNonEscaping := input.receiverNonEscaping
-    safeCall := input.safeCall
-    receiverNullable := input.receiverNullable
-  }
+def run (facts : Facts) : CompareToScalarResult :=
   {
     route := route facts
     unwrapReceiver := unwrapReceiver facts
@@ -464,18 +442,13 @@ def run (input : ScanInput) : ScanResult := Id.run do
       parents := pNext
       badRoots := badRoots.insert root
 
-  let mut selected : Array Nat := #[]
+  let mut words : Array UInt64 := #[0]
   for i in [0:count] do
     let (root, pNext) := findRootCompressed parents i
     parents := pNext
     if !badRoots.contains root then
-      selected := selected.push i
-
-  let mut words : Array UInt64 := Array.mkEmpty (selected.size + 1)
-  words := words.push (UInt64.ofNat selected.size)
-  for idx in selected do
-    words := words.push (UInt64.ofNat idx)
-  return ⟨words⟩
+      words := words.push (UInt64.ofNat i)
+  return ⟨words.set! 0 (UInt64.ofNat (words.size - 1))⟩
 
 end ParserProofs.Runtime.ComparableCharComponents
 

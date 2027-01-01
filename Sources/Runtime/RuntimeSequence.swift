@@ -158,8 +158,11 @@ private final class RuntimeSequenceConcatIteratorCursor {
         }
         while nextSourceIndex < sources.count {
             let raw = sources[nextSourceIndex]
+            let isRightOperand = nextSourceIndex == 1
             nextSourceIndex += 1
-            guard let candidate = RuntimeSequenceSourceIterator.make(from: raw, outThrown: outThrown) else {
+            guard let candidate = RuntimeSequenceSourceIterator.make(
+                from: raw, allowIterable: isRightOperand, outThrown: outThrown
+            ) else {
                 if (outThrown?.pointee ?? 0) != 0 { return false }
                 continue
             }
@@ -471,7 +474,7 @@ fileprivate final class RuntimeSequenceCompositeSourceCursor {
             }
             if !rhsStarted {
                 rhsStarted = true
-                rhsCursor = RuntimeSequenceSourceIterator.make(from: rhsRaw, outThrown: outThrown)
+                rhsCursor = RuntimeSequenceSourceIterator.make(from: rhsRaw, allowIterable: true, outThrown: outThrown)
                 if (outThrown?.pointee ?? 0) != 0 { return nil }
             }
             return rhsCursor?.next(outThrown: outThrown)
@@ -516,7 +519,9 @@ fileprivate final class RuntimeSequenceSourceIterator {
         return nil
     }
 
-    static func make(from rawValue: Int, outThrown: UnsafeMutablePointer<Int>?) -> RuntimeSequenceSourceIterator? {
+    static func make(
+        from rawValue: Int, allowIterable: Bool = false, outThrown: UnsafeMutablePointer<Int>?
+    ) -> RuntimeSequenceSourceIterator? {
         if let seq = runtimeSequenceBox(from: rawValue) {
             let iteratorSource: RuntimeSequenceBox
             if case .delegatedSource? = seq.steps.first {
@@ -530,6 +535,14 @@ fileprivate final class RuntimeSequenceSourceIterator {
             let iterator = RuntimeSequenceIteratorBox(seq: iteratorSource, outThrown: outThrown)
             guard (outThrown?.pointee ?? 0) == 0 else { return nil }
             return RuntimeSequenceSourceIterator(source: .sequence(iterator))
+        }
+        // A List operand of Sequence.plus can be a Kotlin object. Its iterator
+        // override takes precedence over any native backing storage.
+        if allowIterable, runtimeObjectBox(from: rawValue) != nil {
+            if let iterator = runtimeSourceIterableIterator(rawValue, outThrown: outThrown) {
+                return RuntimeSequenceSourceIterator(source: .runtimeIterator(RuntimeGCRootedValue(iterator)))
+            }
+            if (outThrown?.pointee ?? 0) != 0 { return nil }
         }
         if let list = runtimeListBox(from: rawValue) {
             return RuntimeSequenceSourceIterator(source: .elements(list.elements))
@@ -657,10 +670,15 @@ func runtimeHasSourceSequenceIterator(_ rawValue: Int) -> Bool {
         && kk_itable_lookup_dynamic(rawValue, Int(runtimeSequenceInterfaceTypeID), 0) != 0
 }
 
+enum RuntimeSourceSequenceListShape {
+    case empty, singleton, arrayList
+}
+
 func runtimeTraverseSourceSequenceObject(
     _ rawValue: Int,
     outThrown: UnsafeMutablePointer<Int>?,
     iterator: ((Int) -> Void)? = nil,
+    publicListShape: ((RuntimeSourceSequenceListShape) -> Void)? = nil,
     yield: (Int) -> Bool
 ) -> Bool {
     let iteratorFnPtr = kk_itable_lookup_dynamic(rawValue, Int(runtimeSequenceInterfaceTypeID), 0)
@@ -686,6 +704,9 @@ func runtimeTraverseSourceSequenceObject(
         }
         return true
     }
+    publicListShape?(.empty)
+    var needsFirstValue = publicListShape != nil
+    var selectingListShape = false
     while true {
         var hasNextThrown: Int = 0
         let hasNext = runtimeIteratorMethodCall(iterRaw, methodSlot: 0, outThrown: &hasNextThrown)
@@ -696,6 +717,15 @@ func runtimeTraverseSourceSequenceObject(
                 fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: source Sequence Iterator.hasNext() threw an exception")
             }
             return true
+        }
+        // Public Sequence.toList probes once to select its singleton or
+        // ArrayList branch, then probes again at the multi-element loop head.
+        // Even a false second probe must keep the selected ArrayList shape.
+        if selectingListShape {
+            publicListShape?(hasNext == 0 ? .singleton : .arrayList)
+            if hasNext == 0 { break }
+            selectingListShape = false
+            continue
         }
         if hasNext == 0 { break }
         var nextThrown: Int = 0
@@ -709,6 +739,10 @@ func runtimeTraverseSourceSequenceObject(
             return true
         }
         if !yield(element) { break }
+        if needsFirstValue {
+            needsFirstValue = false
+            selectingListShape = true
+        }
     }
     return true
 }
@@ -830,7 +864,8 @@ func runtimeSequenceSourceValuesOrThrow(
     from rawValue: Int,
     caller: StaticString,
     outThrown: UnsafeMutablePointer<Int>?,
-    retainSourceValue: ((RuntimeValue) -> Void)? = nil
+    retainSourceValue: ((RuntimeValue) -> Void)? = nil,
+    publicListShape: ((RuntimeSourceSequenceListShape) -> Void)? = nil
 ) -> [RuntimeValue]? {
     if let seq = runtimeSequenceBox(from: rawValue) {
         let values = evaluateSequenceValues(seq, outThrown: outThrown)
@@ -855,6 +890,7 @@ func runtimeSequenceSourceValuesOrThrow(
             rawValue,
             outThrown: outThrown,
             iterator: { iteratorRaw = $0 },
+            publicListShape: publicListShape,
             yield: { elem in
                 let value = runtimeSourceIteratorValue(elem, iteratorRaw: iteratorRaw)
                 retainSourceValue?(value)
@@ -1009,6 +1045,24 @@ private func runtimeSequenceTransformElement(
         return checked(result, thrown: thrown)
     }
 
+    func forwardNestedResult(_ subRaw: Int, caller: StaticString) {
+        if runtimeSequenceTransformNestedSource(
+            subRaw, steps: steps, stepIndex: stepIndex, state: state, outThrown: outThrown, yield: yield
+        ) {
+            return
+        }
+        guard let subElements = runtimeSequenceSourceElementsOrThrow(from: subRaw, caller: caller, outThrown: outThrown),
+              !subElements.isEmpty || (outThrown?.pointee ?? 0) == 0
+        else {
+            state.stop = true
+            return
+        }
+        for subElem in subElements {
+            forward(subElem)
+            if state.stop { return }
+        }
+    }
+
     switch steps[stepIndex] {
     case let .mapStep(fnPtr, closureRaw):
         guard let mapped = call(fnPtr, closureRaw) else { return }
@@ -1137,41 +1191,13 @@ private func runtimeSequenceTransformElement(
         forward(runtimeIndexedValueNew(index: index, value: element))
     case let .flatMapStep(fnPtr, closureRaw):
         guard let subRaw = call(fnPtr, closureRaw) else { return }
-        if runtimeSequenceTransformNestedSource(
-            subRaw, steps: steps, stepIndex: stepIndex, state: state, outThrown: outThrown, yield: yield
-        ) {
-            return
-        }
-        guard let subElements = runtimeSequenceSourceElementsOrThrow(from: subRaw, caller: #function, outThrown: outThrown),
-              !subElements.isEmpty || (outThrown?.pointee ?? 0) == 0
-        else {
-            state.stop = true
-            return
-        }
-        for subElem in subElements {
-            forward(subElem)
-            if state.stop { return }
-        }
+        forwardNestedResult(subRaw, caller: #function)
     case let .flatMapIndexedStep(fnPtr, closureRaw):
         guard let subRaw = callIndexed(fnPtr, closureRaw) else { return }
-        if runtimeSequenceTransformNestedSource(
-            subRaw, steps: steps, stepIndex: stepIndex, state: state, outThrown: outThrown, yield: yield
-        ) {
-            return
-        }
-        guard let subElements = runtimeSequenceSourceElementsOrThrow(from: subRaw, caller: #function, outThrown: outThrown),
-              !subElements.isEmpty || (outThrown?.pointee ?? 0) == 0
-        else {
-            state.stop = true
-            return
-        }
-        for subElem in subElements {
-            forward(subElem)
-            if state.stop { return }
-        }
+        forwardNestedResult(subRaw, caller: #function)
     case .shuffledStep:
         return
-    case .source, .valueSource, .stringSource, .builder, .generator, .nullableGenerator, .lazyBuilder, .pullSource:
+    case .source, .valueSource, .stringSource, .generator, .nullableGenerator, .lazyBuilder, .pullSource:
         forward(element)
     case .delegatedSource, .concatSource, .minusSource:
         forward(element)
@@ -1301,7 +1327,7 @@ func runtimeTraverseSequenceWithState(
 
     for step in seq.steps {
         switch step {
-        case let .source(sourceElements), let .builder(sourceElements):
+        case let .source(sourceElements):
             for element in sourceElements {
                 emit(element)
                 if state.stop { break }
@@ -1513,8 +1539,6 @@ private func extractSourceElements(from step: SequenceStepKind, outThrown: Unsaf
         return sourceElements
     case let .valueSource(sourceValues):
         return sourceValues.map(\.legacyRawValue)
-    case let .builder(builderElements):
-        return builderElements
     case let .lazyBuilder(coroutine):
         let iterator = coroutine.freshIterator()
         var elements: [Int] = []

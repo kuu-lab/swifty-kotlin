@@ -16,26 +16,18 @@ extension CallLowerer {
         guard let expr = ast.arena.expr(exprID),
               case let .indexedCompoundAssign(op, _, _, _, _) = expr
         else {
-            let unit = arena.appendExpr(.unit, type: sema.types.unitType)
-            instructions.append(.constValue(result: unit, value: .unit))
-            return unit
+            return emitConstant(.unit, type: sema.types.unitType, arena: arena, into: &instructions)
         }
 
-        let rawReceiverID = driver.lowerExpr(
-            receiverExpr,
-            ast: ast,
-            sema: sema,
-            arena: arena,
-            interner: interner,
-            propertyConstantInitializers: propertyConstantInitializers,
-            instructions: &instructions
-        )
         // The receiver is evaluated once, before the indices and RHS. A
         // reassignment of its local slot must not redirect either get or set.
-        let receiverID = needsEvaluationOrderFreeze(receiverExpr, ast: ast, sema: sema)
-            && anyExpressionMayMutateState(indices + [valueExpr], ast: ast)
-            ? freezeEvaluationOrderOperand(rawReceiverID, arena: arena, instructions: &instructions)
-            : rawReceiverID
+        let receiverID = lowerIndexedOperand(
+            receiverExpr, ast: ast, sema: sema, arena: arena, interner: interner,
+            propertyConstantInitializers: propertyConstantInitializers, instructions: &instructions
+        ) {
+            needsEvaluationOrderFreeze(receiverExpr, ast: ast, sema: sema)
+                && anyExpressionMayMutateState(indices + [valueExpr], ast: ast)
+        }
 
         // KSWIFTK-BUG: when Sema resolved a custom (or source-backed member,
         // e.g. MutableList) get()/set() pair for this compound assign, both
@@ -156,8 +148,7 @@ extension CallLowerer {
         }
         if let one, let receiverElementType {
             valueType = receiverElementType
-            valueID = arena.appendExpr(one, type: receiverElementType)
-            instructions.append(.constValue(result: valueID, value: one))
+            valueID = emitConstant(one, type: receiverElementType, arena: arena, into: &instructions)
         } else {
             valueID = driver.lowerExpr(
                 valueExpr,
@@ -184,9 +175,7 @@ extension CallLowerer {
                 propertyConstantInitializers: propertyConstantInitializers,
                 instructions: &instructions
             ) else {
-                let unit = arena.appendExpr(.unit, type: sema.types.unitType)
-                instructions.append(.constValue(result: unit, value: .unit))
-                return unit
+                return emitConstant(.unit, type: sema.types.unitType, arena: arena, into: &instructions)
             }
             newElement = operatorResult
         } else {
@@ -229,9 +218,7 @@ extension CallLowerer {
                 canThrow: false
             ))
         }
-        let unit = arena.appendExpr(.unit, type: sema.types.unitType)
-        instructions.append(.constValue(result: unit, value: .unit))
-        return unit
+        return emitConstant(.unit, type: sema.types.unitType, arena: arena, into: &instructions)
     }
 
     private func lowerIndexedCompoundAssignExprViaCustomOperator(
@@ -258,9 +245,7 @@ extension CallLowerer {
 
         let isSuperCall = sema.bindings.isSuperCallExpr(exprID)
         guard let elementType = operatorBinding?.elementType ?? elementOperator?.elementType else {
-            let unit = arena.appendExpr(.unit, type: sema.types.unitType)
-            instructions.append(.constValue(result: unit, value: .unit))
-            return unit
+            return emitConstant(.unit, type: sema.types.unitType, arena: arena, into: &instructions)
         }
 
         let preservesErasedGenericResult = kirShouldCheckErasedGenericCallResult(
@@ -333,9 +318,7 @@ extension CallLowerer {
                 propertyConstantInitializers: propertyConstantInitializers,
                 instructions: &instructions
             ) else {
-                let unit = arena.appendExpr(.unit, type: sema.types.unitType)
-                instructions.append(.constValue(result: unit, value: .unit))
-                return unit
+                return emitConstant(.unit, type: sema.types.unitType, arena: arena, into: &instructions)
             }
             newElement = operatorResult
         } else {
@@ -347,9 +330,7 @@ extension CallLowerer {
         }
 
         guard let operatorBinding else {
-            let unit = arena.appendExpr(.unit, type: sema.types.unitType)
-            instructions.append(.constValue(result: unit, value: .unit))
-            return unit
+            return emitConstant(.unit, type: sema.types.unitType, arena: arena, into: &instructions)
         }
         emitIndexedCompoundSetter(
             operatorBinding.setCall, receiverExpr: receiverExpr, receiverID: receiverID,
@@ -358,9 +339,7 @@ extension CallLowerer {
             propertyConstantInitializers: propertyConstantInitializers, instructions: &instructions
         )
 
-        let unit = arena.appendExpr(.unit, type: sema.types.unitType)
-        instructions.append(.constValue(result: unit, value: .unit))
-        return unit
+        return emitConstant(.unit, type: sema.types.unitType, arena: arena, into: &instructions)
     }
 
     private func emitIndexedCompoundSetter(
@@ -520,10 +499,7 @@ extension CallLowerer {
             propertyConstantInitializers: propertyConstantInitializers,
             instructions: &instructions
         )
-        arguments.append(contentsOf: normalized.arguments)
-        if let signature = sema.symbols.functionSignature(for: callee),
-           !signature.contextParameterTypes.isEmpty
-        {
+        if let signature = sema.symbols.functionSignature(for: callee) {
             let contextArguments = contextArgumentValues(
                 for: signature,
                 callExprID: callExprID,
@@ -531,8 +507,9 @@ extension CallLowerer {
                 sema: sema,
                 arena: arena
             )
-            arguments.insert(contentsOf: contextArguments, at: min(1, arguments.count))
+            arguments.append(contentsOf: contextArguments)
         }
+        arguments.append(contentsOf: normalized.arguments)
         let loweredCalleeName: InternedString = if let externalLinkName = sema.symbols.externalLinkName(for: callee),
                                                    !externalLinkName.isEmpty
         {
@@ -547,14 +524,10 @@ extension CallLowerer {
 
     func genericArrayElementType(of receiverType: TypeID?, sema: SemaModule) -> TypeID? {
         guard let receiverType,
-              case let .classType(classType) = sema.types.kind(of: receiverType),
-              let firstArg = classType.args.first
+              case let .classType(classType) = sema.types.kind(of: receiverType)
         else {
             return nil
         }
-        switch firstArg {
-        case let .invariant(t), let .out(t), let .in(t): return t
-        case .star: return nil
-        }
+        return classType.args.first?.projectionComponents.type
     }
 }

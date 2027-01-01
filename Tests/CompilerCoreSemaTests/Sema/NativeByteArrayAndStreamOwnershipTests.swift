@@ -5,7 +5,15 @@ import Foundation
 
 @Suite
 struct NativeByteArrayDeclarationTests {
-    @Test(arguments: NativeStdlibOwnershipMode.allCases)
+    @Test(arguments: [
+        "fun get(array: ByteArray) = array.getIntAt(0)",
+        "fun set(array: ByteArray) { array.setDoubleAt(0, 1.0) }",
+    ])
+    func byteArrayAccessorsRequireStdlib(_ source: String) throws {
+        try NativeStdlibOwnershipMode.expectUnresolvedWithoutStdlib(source: source)
+    }
+
+    @Test(arguments: NativeStdlibOwnershipMode.sourceBackedCases)
     func byteArrayAccessorsKeepTheirDeclarationAndABI(mode: NativeStdlibOwnershipMode) throws {
         let names = ["Byte", "Short", "Int", "Long", "UByte", "UShort", "UInt", "ULong", "Char", "Float", "Double"]
         let body = names.map {
@@ -45,11 +53,9 @@ struct NativeByteArrayDeclarationTests {
                 #expect(signature.parameterTypes == (setter ? [sema.types.intType, valueType] : [sema.types.intType]))
                 #expect(signature.returnType == (setter ? sema.types.unitType : valueType))
                 #expect(!signature.canThrow)
-                if mode != .none {
-                    #expect(symbols.annotations(for: callee).contains {
-                        $0.annotationFQName == "kotlin.internal.KsSymbolName"
-                    })
-                }
+                #expect(symbols.annotations(for: callee).contains {
+                    $0.annotationFQName == "kotlin.internal.KsSymbolName"
+                })
             }
         }
     }
@@ -592,6 +598,9 @@ struct NativeOutputStreamDeclarationTests {
                 let record = try #require(decoded.first { $0.fqName == "java.io.OutputStream" })
                 #expect(record.vtableSlots == wire)
             }
+            let driver = KIRLoweringDriver(ctx: KIRLoweringContext())
+            let lowerer = CallLowerer(driver: driver)
+            defer { withExtendedLifetime(driver) {} }
             for (symbol, slot) in own {
                 let member = try #require(symbols.symbol(symbol))
                 let signature = try #require(symbols.functionSignature(for: symbol))
@@ -601,6 +610,8 @@ struct NativeOutputStreamDeclarationTests {
                     == (bundled && !missing.contains(slot) ? source.path : nil))
                 #expect(member.flags.contains(.openType) == ((1...6).contains(slot) || (slot == 0 && bundled)))
                 #expect(signature.parameterTypes.count == [0, 1, 1, 1, 3, 0, 0, 0, 1][slot])
+                #expect(lowerer.isJavaIOStreamVirtualBridge(symbol, sema: sema, interner: ctx.interner)
+                    == ((1...6).contains(slot) || (slot == 0 && bundled)))
                 if slot == 2 {
                     guard case let .classType(list) = sema.types.kind(of: signature.parameterTypes[0]) else {
                         Issue.record("Expected legacy List<out Int> overload")
@@ -630,6 +641,45 @@ struct NativeOutputStreamDeclarationTests {
                 }
             }
             #expect(usedSlots == Array(1...6))
+
+            // These are the actual typed rows from the completed KIR fixture,
+            // not fabricated source declarations. The raw link alone cannot
+            // distinguish their two different nominal slots.
+            let listMember = try #require(own.first { $0.value == 2 }?.key)
+            let bytesMember = try #require(own.first { $0.value == 3 }?.key)
+            let listSignature = try #require(symbols.functionSignature(for: listMember))
+            let bytesSignature = try #require(symbols.functionSignature(for: bytesMember))
+            symbols.setFunctionSignature(bytesSignature, for: listMember)
+            symbols.setFunctionSignature(listSignature, for: bytesMember)
+            #expect(!lowerer.isJavaIOStreamVirtualBridge(listMember, sema: sema, interner: ctx.interner))
+            #expect(!lowerer.isJavaIOStreamVirtualBridge(bytesMember, sema: sema, interner: ctx.interner))
+            symbols.setFunctionSignature(listSignature, for: listMember)
+            symbols.setFunctionSignature(bytesSignature, for: bytesMember)
+
+            var wrongSlots = layout.vtableSlots
+            wrongSlots[listMember] = 3
+            wrongSlots.removeValue(forKey: bytesMember)
+            symbols.setNominalLayout(NominalLayout(
+                objectHeaderWords: layout.objectHeaderWords,
+                instanceFieldCount: layout.instanceFieldCount,
+                instanceSizeWords: layout.instanceSizeWords,
+                fieldOffsets: layout.fieldOffsets,
+                vtableSlots: wrongSlots,
+                itableSlots: layout.itableSlots,
+                vtableSize: layout.vtableSize,
+                itableSize: layout.itableSize,
+                superClass: layout.superClass,
+                pendingRuntimeExternalSlots: layout.pendingRuntimeExternalSlots
+            ), for: owner)
+            #expect(!lowerer.isJavaIOStreamVirtualBridge(listMember, sema: sema, interner: ctx.interner))
+            #expect(!lowerer.isJavaIOStreamVirtualBridge(bytesMember, sema: sema, interner: ctx.interner))
+            symbols.setNominalLayout(layout, for: owner)
+
+            symbols.setExternalLinkName("__kk_output_stream_not_a_virtual_member", for: listMember)
+            #expect(!lowerer.isJavaIOStreamVirtualBridge(listMember, sema: sema, interner: ctx.interner))
+            symbols.setExternalLinkName(links[2], for: listMember)
+            #expect(lowerer.isJavaIOStreamVirtualBridge(listMember, sema: sema, interner: ctx.interner))
+            #expect(lowerer.isJavaIOStreamVirtualBridge(bytesMember, sema: sema, interner: ctx.interner))
         }
     }
 }

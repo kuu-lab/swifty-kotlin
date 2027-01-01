@@ -4,8 +4,8 @@ package java.util.concurrent
 
 import java.lang.Runnable
 import kotlinx.atomicfu.locks.ParkingHandle
-import kotlinx.atomicfu.locks.ParkingSupport
 import kotlinx.atomicfu.locks.SynchronizedObject
+import kotlinx.atomicfu.locks.synchronized
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.concurrent.Volatile
 
@@ -36,32 +36,23 @@ public open class FutureTask<V> : RunnableFuture<V> {
     }
 
     override fun run() {
-        guard.lock()
-        try {
+        synchronized(guard) {
             if (state != 0) return
-        } finally {
-            guard.unlock()
         }
         try {
             val value = callable.call()
-            guard.lock()
-            try {
+            synchronized(guard) {
                 if (state == 0) {
                     result = value
                     state = 1
                 }
-            } finally {
-                guard.unlock()
             }
         } catch (thrown: Throwable) {
-            guard.lock()
-            try {
+            synchronized(guard) {
                 if (state == 0) {
                     failure = thrown
                     state = 2
                 }
-            } finally {
-                guard.unlock()
             }
         }
         releaseWaiters()
@@ -72,12 +63,9 @@ public open class FutureTask<V> : RunnableFuture<V> {
     override val isCancelled: Boolean get() = state == 3
 
     override fun cancel(mayInterruptIfRunning: Boolean): Boolean {
-        guard.lock()
-        try {
+        synchronized(guard) {
             if (state != 0) return false
             state = 3
-        } finally {
-            guard.unlock()
         }
         releaseWaiters()
         return true
@@ -101,43 +89,11 @@ public open class FutureTask<V> : RunnableFuture<V> {
     @Suppress("UNCHECKED_CAST")
     private fun unwrapResult(): V = result as V
 
-    private fun waitDone(nanos: Long): Boolean {
-        if (state != 0) return true
-        val handle = ParkingSupport.currentThreadHandle()
-        guard.lock()
-        try {
-            if (state != 0) return true
-            waiters.add(handle)
-        } finally {
-            guard.unlock()
-        }
-        val deadline = jucDeadlineNanos(nanos)
-        try {
-            while (true) {
-                if (state != 0) return true
-                val left = jucNanosLeft(deadline)
-                if (left <= 0L) return false
-                jucPark(if (deadline < 0L) -1L else left)
-            }
-        } finally {
-            guard.lock()
-            try {
-                waiters.remove(handle)
-            } finally {
-                guard.unlock()
-            }
-        }
-    }
+    private fun waitDone(nanos: Long): Boolean =
+        state != 0 || jucAwait(guard, waiters, nanos) { state != 0 }
 
     private fun releaseWaiters() {
-        val release: List<ParkingHandle>
-        guard.lock()
-        try {
-            release = ArrayList(waiters)
-            waiters.clear()
-        } finally {
-            guard.unlock()
-        }
+        val release = synchronized(guard) { jucDrainWaiters(waiters) }
         jucUnparkAll(release)
     }
 

@@ -16,6 +16,10 @@ internal annotation class InlineOnly
 @kotlin.annotation.Retention(kotlin.annotation.AnnotationRetention.BINARY)
 internal annotation class NonStableParameterNames
 
+@kotlin.annotation.Target(kotlin.annotation.AnnotationTarget.FUNCTION)
+@kotlin.annotation.Retention(kotlin.annotation.AnnotationRetention.BINARY)
+internal annotation class KsJdkEnhancedMember
+
 // Enables the compiler's constant evaluation of annotated primitive APIs.
 @kotlin.annotation.Target(kotlin.annotation.AnnotationTarget.CONSTRUCTOR, kotlin.annotation.AnnotationTarget.FUNCTION, kotlin.annotation.AnnotationTarget.PROPERTY)
 @kotlin.annotation.Retention(kotlin.annotation.AnnotationRetention.BINARY)

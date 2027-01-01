@@ -1,5 +1,6 @@
 package java.util
 
+import kotlin.internal.KsPlatformType
 import kotlin.internal.__objectValuesEqual
 import java.util.function.Supplier
 
@@ -13,9 +14,9 @@ public object Objects {
 
     public fun hash(vararg values: Any?): Int = values.contentHashCode<Any?>()
 
-    public fun toString(value: Any?): String = value?.toString() ?: "null"
+    public fun toString(value: Any?): @KsPlatformType String = value?.toString() ?: "null"
 
-    public fun toString(value: Any?, nullDefault: String?): String? = value?.toString() ?: nullDefault
+    public fun toString(value: Any?, nullDefault: String?): @KsPlatformType String = value?.toString() ?: nullDefault
 
     public fun <T : Any> requireNonNull(value: T?): T {
         if (value == null) throw NullPointerException()

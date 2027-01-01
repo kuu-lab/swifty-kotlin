@@ -266,7 +266,7 @@ extension DataFlowSemaPhase {
         // not establish a virtual dispatch edge and keep their existing
         // backend behavior.
         let registerVtableMethod = materializeInitBodiesForWasm
-            ? interner.intern("kk_object_register_vtable_method") : nil
+            ? interner.intern("__kk_object_register_vtable_method") : nil
         let registerItableMethod = materializeInitBodiesForWasm
             ? interner.intern("kk_object_register_itable_method") : nil
         let functionValueFactories = materializeInitBodiesForWasm

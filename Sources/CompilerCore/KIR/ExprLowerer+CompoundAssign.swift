@@ -505,8 +505,7 @@ extension ExprLowerer {
                     && (parentKind == nil || parentKind == .package)
                 let globalRef: KIRExprID?
                 if setterSymbol == nil && writeBackingFieldSymbol == nil && !directPackageStore {
-                    let ref = arena.appendExpr(.symbolRef(symbol), type: propType)
-                    instructions.append(.constValue(result: ref, value: .symbolRef(symbol)))
+                    let ref = emitConstant(.symbolRef(symbol), type: propType, arena: arena, into: &instructions)
                     globalRef = ref
                 } else {
                     globalRef = nil
@@ -671,8 +670,7 @@ extension ExprLowerer {
                     instructions: &instructions
                 ) ?? receiverID
                 let propType = sema.symbols.propertyType(for: symbol) ?? sema.types.anyType
-                let offsetExpr = arena.appendExpr(.intLiteral(Int64(fieldOffset)), type: sema.types.intType)
-                instructions.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(fieldOffset))))
+                let offsetExpr = emitConstant(.intLiteral(Int64(fieldOffset)), type: sema.types.intType, arena: arena, into: &instructions)
                 let loadedValue = arena.appendTemporary(type: propType)
                 instructions.append(.call(
                     callee: interner.intern("kk_array_get_inbounds"),
@@ -736,8 +734,7 @@ extension ExprLowerer {
                 // (used for real locals/params), never the field itself, so the write
                 // was silently dropped.
                 let fieldType = sema.symbols.propertyType(for: symbol) ?? sema.types.anyType
-                let offsetExpr = arena.appendExpr(.intLiteral(Int64(fieldOffset)), type: sema.types.intType)
-                instructions.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(fieldOffset))))
+                let offsetExpr = emitConstant(.intLiteral(Int64(fieldOffset)), type: sema.types.intType, arena: arena, into: &instructions)
                 let rawLoadedValue = arena.appendTemporary(type: fieldType)
                 instructions.append(.call(
                     callee: interner.intern("kk_array_get_inbounds"),
@@ -841,8 +838,7 @@ extension ExprLowerer {
                 } else {
                     let symbolType = driver.ctx.localDeclaredType(for: symbol)
                         ?? driver.lambdaLowerer.typeForSymbolReference(symbol, sema: sema)
-                    let lhsID = arena.appendExpr(.symbolRef(symbol), type: symbolType)
-                    instructions.append(.constValue(result: lhsID, value: .symbolRef(symbol)))
+                    let lhsID = emitConstant(.symbolRef(symbol), type: symbolType, arena: arena, into: &instructions)
                     let rhsID = lowerRHS()
                     applyCompoundStore(lhs: lhsID, lhsType: symbolType, rhs: rhsID) { resultID in
                         driver.ctx.setLocalValue(resultID, for: symbol)
@@ -853,8 +849,6 @@ extension ExprLowerer {
         if let incrementDecrementResult {
             return incrementDecrementResult
         }
-        let unit = arena.appendExpr(.unit, type: sema.types.unitType)
-        instructions.append(.constValue(result: unit, value: .unit))
-        return unit
+        return emitConstant(.unit, type: sema.types.unitType, arena: arena, into: &instructions)
     }
 }

@@ -78,34 +78,7 @@ func runtimeUntilRange(first: Int, exclusiveEnd: Int, kind: RuntimeRangeKind, en
 }
 
 func runtimeRangeIsEmpty(_ range: RuntimeRangeBox) -> Bool {
-    if range.kind.usesUnsignedValues {
-        let first = UInt(bitPattern: range.first)
-        let last = UInt(bitPattern: range.last)
-        if range.step > 0 {
-            return first > last
-        }
-        if range.step < 0 {
-            return first < last
-        }
-        return true
-    }
-
-    if range.step > 0 {
-        return range.first > range.last
-    }
-    if range.step < 0 {
-        return range.first < range.last
-    }
-    return true
-}
-
-private func runtimeRangeIntHash(_ value: Int) -> Int32 {
-    Int32(truncatingIfNeeded: value)
-}
-
-private func runtimeRangeLongHash(_ value: Int) -> Int32 {
-    let bits = UInt64(bitPattern: Int64(value))
-    return Int32(truncatingIfNeeded: bits ^ (bits >> 32))
+    range.kind.usesUnsignedValues ? runtimeUnsignedRangeIsEmpty(range) : runtimeSignedRangeIsEmpty(range)
 }
 
 func runtimeRangeHashCode(_ range: RuntimeRangeBox) -> Int {
@@ -113,24 +86,15 @@ func runtimeRangeHashCode(_ range: RuntimeRangeBox) -> Int {
         return -1
     }
 
-    let hash: Int32
-    switch range.kind {
-    case .intRange, .charRange, .uintRange:
-        hash = 31 &* runtimeRangeIntHash(range.first)
-            &+ runtimeRangeIntHash(range.last)
-    case .longRange, .ulongRange:
-        hash = 31 &* runtimeRangeLongHash(range.first)
-            &+ runtimeRangeLongHash(range.last)
-    case .intProgression, .charProgression, .uintProgression:
-        hash = 31 &* (31 &* runtimeRangeIntHash(range.first)
-            &+ runtimeRangeIntHash(range.last))
-            &+ runtimeRangeIntHash(range.step)
-    case .longProgression, .ulongProgression:
-        hash = 31 &* (31 &* runtimeRangeLongHash(range.first)
-            &+ runtimeRangeLongHash(range.last))
-            &+ runtimeRangeLongHash(range.step)
+    let isWide = switch range.kind {
+    case .longRange, .longProgression, .ulongRange, .ulongProgression: true
+    default: false
     }
-    return Int(hash)
+    func part(_ value: Int) -> Int32 {
+        Int32(truncatingIfNeeded: isWide ? runtimeXorFoldHashCode(Int64(value)) : value)
+    }
+    let hash = 31 &* part(range.first) &+ part(range.last)
+    return Int(range.kind.isProgression ? 31 &* hash &+ part(range.step) : hash)
 }
 
 func runtimeRangeToString(_ range: RuntimeRangeBox) -> String {

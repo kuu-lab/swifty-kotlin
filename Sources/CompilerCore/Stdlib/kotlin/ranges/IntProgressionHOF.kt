@@ -178,22 +178,6 @@ public fun IntProgression.reduceIndexed(operation: (Int, Int, Int) -> Int): Int 
     return accumulator
 }
 
-public fun <R> IntProgression.fold(initial: R, operation: (R, Int) -> R): R {
-    var accumulator = initial
-    for (element in this) accumulator = operation(accumulator, element)
-    return accumulator
-}
-
-public fun <R> IntProgression.foldIndexed(initial: R, operation: (Int, R, Int) -> R): R {
-    var accumulator = initial
-    var index = 0
-    for (element in this) {
-        accumulator = operation(index, accumulator, element)
-        index++
-    }
-    return accumulator
-}
-
 public fun IntProgression.find(predicate: (Int) -> Boolean): Int? = firstOrNull(predicate)
 public fun IntProgression.findLast(predicate: (Int) -> Boolean): Int? = lastOrNull(predicate)
 

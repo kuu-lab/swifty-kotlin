@@ -1,4 +1,5 @@
 import ParserProofs.SemaReceiverExtension
+import ParserProofs.Runtime.WordPlan
 
 set_option warningAsError true
 
@@ -484,18 +485,12 @@ set_option warningAsError true
 
 namespace ParserProofs.Runtime.SourceBackedFlatMapOverloadFFI
 
-@[extern "kswiftk_lean_word_plan_read_input"]
-opaque readInput (context : USize) (index : UInt64) : UInt64
-
-@[extern "kswiftk_lean_word_plan_write_output"]
-opaque writeOutput (context : USize) (index value : UInt64) : IO Unit
-
 def failure : UInt64 := 18446744073709551615
 
 def readValues (context : USize) (count : Nat) : IO (List UInt64) := do
   let mut values := []
   for index in List.range count do
-    values := readInput context (UInt64.ofNat index) :: values
+    values := WordPlan.readWord context (UInt64.ofNat index) :: values
   return values.reverse
 
 def inputAt (values : List UInt64) (index : Nat) : UInt64 :=
@@ -533,7 +528,7 @@ def run (context : USize) (inputCount : UInt64) : IO UInt64 := do
   if inputCount < 3 then return failure
   let values ← readValues context inputCount.toNat
   let some selected := selectEncoded values | return failure
-  writeOutput context 0 selected
+  WordPlan.writeWord context 0 selected
   return 1
 
 @[export kswiftk_lean_source_backed_flat_map_overload_compute]

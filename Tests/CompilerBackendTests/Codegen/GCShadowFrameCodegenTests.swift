@@ -104,20 +104,20 @@ struct GCShadowFrameCodegenTests {
         try backend.emitLLVMIR(module: module, outputIRPath: irPath, interner: interner,
                                typeSystem: withoutTypeInformation ? nil : types)
         let ir = try String(contentsOfFile: irPath, encoding: .utf8)
-        let push = try #require(ir.range(of: "call i64 @kk_gc_frame_enter_traced("))
+        let push = try #require(ir.range(of: "call i64 @__kk_gc_frame_enter_traced("))
         let beforePush = ir[..<push.lowerBound]
         #expect(containsStore(beforePush, value: "%0", pointer: "%gc_param_root_0")
             || containsStore(beforePush, value: "%0", pointer: "%gc_root_slots"))
         #expect(containsStore(beforePush, value: "%1", pointer: "%gc_param_root_1"))
         let pushDeclaration = try #require(ir.split(separator: "\n").first {
-            $0.hasPrefix("declare i64 @kk_gc_frame_enter_traced(")
+            $0.hasPrefix("declare i64 @__kk_gc_frame_enter_traced(")
         })
         #expect(pushDeclaration.contains("(i8*, i64, i64, i64, i64, i64)")
             || pushDeclaration.contains("(ptr, i64, i64, i64, i64, i64)"))
         #expect(!ir.contains("call i64 @kk_gc_root_store("))
         let overflowCheck = try #require(ir.range(of: "call i64 @kk_stack_overflow_check("))
         #expect(push.lowerBound < overflowCheck.lowerBound)
-        #expect(!beforePush.contains("call i64 @kk_gc_frame_exit("))
+        #expect(!beforePush.contains("call i64 @__kk_gc_frame_exit("))
     }
 
     @Test(arguments: [0, 2])
@@ -166,7 +166,7 @@ struct GCShadowFrameCodegenTests {
         defer { try? FileManager.default.removeItem(atPath: irPath) }
         try backend.emitLLVMIR(module: module, outputIRPath: irPath, interner: interner, typeSystem: types, symbols: symbols)
         let ir = try String(contentsOfFile: irPath, encoding: .utf8)
-        let push = try #require(ir.range(of: "call i64 @kk_gc_frame_enter_traced("))
+        let push = try #require(ir.range(of: "call i64 @__kk_gc_frame_enter_traced("))
         let conversion = try #require(
             ir.range(of: "call ptr @kk_string_to_flat(")
                 ?? ir.range(of: "call i8* @kk_string_to_flat(")
@@ -210,7 +210,7 @@ struct GCShadowFrameCodegenTests {
         // Precise root slots make the weak result visible to the collector at
         // the next safepoint without a locked shadow-frame commit.
         #expect(ir[read.upperBound...].contains("gc_expr_root"))
-        #expect(!ir[read.upperBound...].contains("call i64 @kk_gc_shadow_set("))
+        #expect(!ir[read.upperBound...].contains("call i64 @__kk_gc_shadow_set("))
         #expect(!ir.contains("call i64 @kk_weak_ref_get("))
     }
 
@@ -367,27 +367,28 @@ struct GCShadowFrameCodegenTests {
             #expect(lines.contains { $0.hasPrefix("notnull_thrown_") })
             #expect(!nullAssertIR.contains("notnull_call_cont_"))
             #expect(lines.contains {
-                $0.contains("call i64 @kk_gc_frame_exit(i64 0, i64 %notnull_thrown_val_")
+                $0.contains("call i64 @__kk_gc_frame_exit(i64 0, i64 %notnull_thrown_val_")
             })
             #expect(lines.contains { $0.trimmingCharacters(in: .whitespaces) == "ret i64 0" })
         }
-        #expect(originalIR.components(separatedBy: "call i64 @kk_gc_frame_enter_traced(").count - 1 == 2)
+        #expect(originalIR.components(separatedBy: "call i64 @__kk_gc_frame_enter_traced(").count - 1 == 2)
         if optimization == 0 {
-            #expect(originalIR.components(separatedBy: "call i64 @kk_gc_frame_exit(").count - 1 == 4)
-            #expect(originalIR.components(separatedBy: "call i64 @kk_gc_frame_exit(i64 0, i64 %soe_handle)").count - 1 == 2)
+            #expect(originalIR.components(separatedBy: "call i64 @__kk_gc_frame_exit(").count - 1 == 4)
+            #expect(originalIR.components(separatedBy: "call i64 @__kk_gc_frame_exit(i64 0, i64 %soe_handle)").count - 1 == 2)
             let valueExits = originalIR.split(separator: "\n").filter {
-                $0.contains("call i64 @kk_gc_frame_exit(i64 %") && $0.contains(", i64 0)")
+                $0.contains("call i64 @__kk_gc_frame_exit(i64 %") && $0.contains(", i64 0)")
             }
             let thrownExits = originalIR.split(separator: "\n").filter {
-                $0.contains("call i64 @kk_gc_frame_exit(i64 0, i64 %") && !$0.contains("%soe_handle")
+                $0.contains("call i64 @__kk_gc_frame_exit(i64 0, i64 %") && !$0.contains("%soe_handle")
             }
             #expect(valueExits.count == 1)
             #expect(thrownExits.count == 1)
         } else {
-            #expect(originalIR.components(separatedBy: "call i64 @kk_gc_frame_exit(").count - 1 >= 2)
+            #expect(originalIR.components(separatedBy: "call i64 @__kk_gc_frame_exit(").count - 1 >= 2)
         }
-        #expect(!originalIR.contains("call i64 @kk_gc_shadow_set("))
+        #expect(!originalIR.contains("call i64 @__kk_gc_shadow_set("))
         for legacy in ["kk_gc_push_root_frame", "kk_gc_frame_leave", "kk_gc_shadow_push", "kk_gc_shadow_pop",
+                       "__kk_gc_push_root_frame", "__kk_gc_frame_leave", "__kk_gc_shadow_push", "__kk_gc_shadow_pop",
                        "__kk_gc_mutator_enter", "__kk_gc_mutator_leave"] {
             #expect(!ir.contains("@\(legacy)("))
         }
@@ -399,12 +400,12 @@ struct GCShadowFrameCodegenTests {
             return nil
         }
         let exitSections = originalSections.filter {
-            $0.contains("call i64 @kk_gc_frame_exit(")
+            $0.contains("call i64 @__kk_gc_frame_exit(")
         }
         #expect(exitSections.count == 2)
         for section in exitSections {
             let lines = section.split(separator: "\n")
-            guard let frameExit = indexOfLine(lines, containing: "call i64 @kk_gc_frame_exit(", from: 0) else {
+            guard let frameExit = indexOfLine(lines, containing: "call i64 @__kk_gc_frame_exit(", from: 0) else {
                 Issue.record("GC frame exit is missing")
                 continue
             }
@@ -417,7 +418,7 @@ struct GCShadowFrameCodegenTests {
         #expect(!ir.contains("@kk_runtime_stack_trace_enter("))
         #expect(!ir.contains("@kk_runtime_stack_trace_exit("))
         #expect(!originalIR.contains("call i64 @kk_gc_root_store("))
-        #expect(ir.contains("declare i64 @kk_gc_frame_exit(i64, i64)"))
+        #expect(ir.contains("declare i64 @__kk_gc_frame_exit(i64, i64)"))
     }
 
     @Test(arguments: [0, 2])
@@ -455,11 +456,11 @@ struct GCShadowFrameCodegenTests {
         defer { try? FileManager.default.removeItem(atPath: irPath) }
         try backend.emitLLVMIR(module: module, outputIRPath: irPath, interner: interner, typeSystem: types)
         let ir = try String(contentsOfFile: irPath, encoding: .utf8)
-        #expect(ir.contains("call i64 @kk_gc_frame_enter_traced("))
+        #expect(ir.contains("call i64 @__kk_gc_frame_enter_traced("))
         #expect(ir.contains("call void @__kk_gc_safepoint()"))
         // Clearing the precise root slot is a direct native-stack store; only
         // transient return handoffs still use kk_gc_shadow_set.
-        #expect(!ir.contains("call i64 @kk_gc_shadow_set(i64 0, i64 0)"))
+        #expect(!ir.contains("call i64 @__kk_gc_shadow_set(i64 0, i64 0)"))
     }
     @Test
     func rootlessReturnExitsItsFrameBeforeReturning() throws {
@@ -483,9 +484,9 @@ struct GCShadowFrameCodegenTests {
         defer { try? FileManager.default.removeItem(atPath: irPath) }
         try backend.emitLLVMIR(module: module, outputIRPath: irPath, interner: interner, typeSystem: types)
         let lines = try String(contentsOfFile: irPath, encoding: .utf8).split(separator: "\n")
-        #expect(lines.contains { $0.contains("call i64 @kk_gc_frame_enter_traced(ptr null, i64 0, i64 ") || $0.contains("call i64 @kk_gc_frame_enter_traced(i8* null, i64 0, i64 ") })
-        #expect(lines.contains { $0.contains("call i64 @kk_gc_frame_exit(i64 0, i64 0)") })
-        guard let frameExit = lines.firstIndex(where: { $0.contains("call i64 @kk_gc_frame_exit(") }),
+        #expect(lines.contains { $0.contains("call i64 @__kk_gc_frame_enter_traced(ptr null, i64 0, i64 ") || $0.contains("call i64 @__kk_gc_frame_enter_traced(i8* null, i64 0, i64 ") })
+        #expect(lines.contains { $0.contains("call i64 @__kk_gc_frame_exit(i64 0, i64 0)") })
+        guard let frameExit = lines.firstIndex(where: { $0.contains("call i64 @__kk_gc_frame_exit(") }),
               lines[frameExit...].contains(where: { $0.trimmingCharacters(in: .whitespaces).hasPrefix("ret ") })
         else {
             Issue.record("rootless GC frame exit events are out of order")

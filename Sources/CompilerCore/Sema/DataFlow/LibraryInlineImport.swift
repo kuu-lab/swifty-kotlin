@@ -112,7 +112,7 @@ extension DataFlowSemaPhase {
                     return nil
                 }
             case "suspend":
-                isSuspend = value == "1" || value == "true"
+                isSuspend = parseInlineBool(value)
             default:
                 continue
             }
@@ -263,7 +263,6 @@ extension DataFlowSemaPhase {
         }
 
         guard let instruction = parseImportedInlineInstruction(
-            line: line,
             pairs: pairs,
             opcode: opcode,
             parameterSymbolMapping: parameterSymbolMapping,
@@ -277,6 +276,10 @@ extension DataFlowSemaPhase {
 
     private static func parseImportedExprID(_ raw: String?) -> KIRExprID? {
         raw.flatMap { Int32($0) }.map(KIRExprID.init(rawValue:))
+    }
+
+    private static func parseInlineBool(_ raw: String?) -> Bool {
+        raw == "1" || raw == "true"
     }
 
     private static func parseImportedArgumentIDs(_ raw: String?) -> [KIRExprID]? {
@@ -298,7 +301,6 @@ extension DataFlowSemaPhase {
     }
 
     private static func parseImportedInlineInstruction(
-        line _: String,
         pairs: [String: String],
         opcode: Substring,
         parameterSymbolMapping: [Int32: SymbolID],
@@ -352,7 +354,7 @@ extension DataFlowSemaPhase {
             }
             return .constValue(result: result, value: value)
         case "binary":
-            guard let opRaw = pairs["op"], let op = parseBinaryOp(opRaw),
+            guard let opRaw = pairs["op"], let op = KIRBinaryOp(rawValue: opRaw),
                   let lhs = parseImportedExprID(pairs["lhs"]),
                   let rhs = parseImportedExprID(pairs["rhs"]),
                   let result = parseImportedExprID(pairs["result"])
@@ -366,7 +368,7 @@ extension DataFlowSemaPhase {
                 result: result
             )
         case "unary":
-            guard let opRaw = pairs["op"], let op = parseUnaryOp(opRaw),
+            guard let opRaw = pairs["op"], let op = KIRUnaryOp(rawValue: opRaw),
                   let operand = parseImportedExprID(pairs["operand"]),
                   let result = parseImportedExprID(pairs["result"])
             else {
@@ -488,20 +490,10 @@ extension DataFlowSemaPhase {
                 return nil
             }
             guard let args = parseImportedArgumentIDs(pairs["args"]) else { return nil }
-            let result: KIRExprID? = if let resultRaw = pairs["result"], resultRaw != "_" {
-                Int32(resultRaw).map(KIRExprID.init(rawValue:))
-            } else {
-                nil
-            }
-            let thrownResult: KIRExprID? = if let raw = pairs["thrownResult"], raw != "_" {
-                Int32(raw).map(KIRExprID.init(rawValue:))
-            } else {
-                nil
-            }
-            let canThrowRaw = pairs["canThrow"] ?? "0"
-            let canThrow = canThrowRaw == "1" || canThrowRaw == "true"
-            let isSuperCallRaw = pairs["isSuperCall"] ?? "0"
-            let isSuperCall = isSuperCallRaw == "1" || isSuperCallRaw == "true"
+            let result = parseImportedExprID(pairs["result"])
+            let thrownResult = parseImportedExprID(pairs["thrownResult"])
+            let canThrow = parseInlineBool(pairs["canThrow"])
+            let isSuperCall = parseInlineBool(pairs["isSuperCall"])
             var callSymbol: SymbolID? = nil
             var resolvedCalleeName = calleeName
             if let rawSymbol = pairs["symbol"].flatMap(Int32.init),
@@ -548,18 +540,9 @@ extension DataFlowSemaPhase {
                 return nil
             }
             guard let args = parseImportedArgumentIDs(pairs["args"]) else { return nil }
-            let result: KIRExprID? = if let resultRaw = pairs["result"], resultRaw != "_" {
-                Int32(resultRaw).map(KIRExprID.init(rawValue:))
-            } else {
-                nil
-            }
-            let thrownResult: KIRExprID? = if let thrownResultRaw = pairs["thrownResult"], thrownResultRaw != "_" {
-                Int32(thrownResultRaw).map(KIRExprID.init(rawValue:))
-            } else {
-                nil
-            }
-            let canThrowRaw = pairs["canThrow"] ?? "0"
-            let canThrow = canThrowRaw == "1" || canThrowRaw == "true"
+            let result = parseImportedExprID(pairs["result"])
+            let thrownResult = parseImportedExprID(pairs["thrownResult"])
+            let canThrow = parseInlineBool(pairs["canThrow"])
             var callSymbol: SymbolID? = nil
             if let linkEncoded = pairs["linkB64"],
                let linkName = decodeBase64String(linkEncoded),
@@ -646,7 +629,7 @@ extension DataFlowSemaPhase {
             return UInt32(String(payload)).map(KIRExprKind.charLiteral)
         case "bool":
             let value = String(payload)
-            return .boolLiteral(value == "1" || value == "true")
+            return .boolLiteral(parseInlineBool(value))
         case "stringB64":
             let encoded = String(payload)
             guard let decoded = decodeBase64String(encoded) else {
@@ -701,52 +684,6 @@ extension DataFlowSemaPhase {
             return nil
         }
         return SymbolID(rawValue: value)
-    }
-
-    private static func parseBinaryOp(_ raw: String) -> KIRBinaryOp? {
-        switch raw {
-        case "add":
-            .add
-        case "subtract":
-            .subtract
-        case "multiply":
-            .multiply
-        case "divide":
-            .divide
-        case "modulo":
-            .modulo
-        case "equal":
-            .equal
-        case "notEqual":
-            .notEqual
-        case "lessThan":
-            .lessThan
-        case "lessOrEqual":
-            .lessOrEqual
-        case "greaterThan":
-            .greaterThan
-        case "greaterOrEqual":
-            .greaterOrEqual
-        case "logicalAnd":
-            .logicalAnd
-        case "logicalOr":
-            .logicalOr
-        default:
-            nil
-        }
-    }
-
-    private static func parseUnaryOp(_ raw: String) -> KIRUnaryOp? {
-        switch raw {
-        case "not":
-            .not
-        case "unaryPlus":
-            .unaryPlus
-        case "unaryMinus":
-            .unaryMinus
-        default:
-            nil
-        }
     }
 
     private static func parseInlineKeyValuePairs(_ tokens: ArraySlice<Substring>) -> [String: String] {

@@ -25,30 +25,11 @@ extension CoroutineLoweringPass {
             return nil
         }
 
-        let producer: (original: SymbolID, lowered: LoweredSuspendFunction, entryPoint: SymbolID)?
+        // The callable owns the captures, evaluation order and continuation ID.
+        // A single distinct inner target can still be invoked more than once.
         if replacementCallee == rewrite.sequenceBuilderBuildCoroCallee,
-           let innerProducer = sequenceBuilderInnerProducer(
-               from: loweredTarget.symbol,
-               symbolByExprRaw: symbolByExprRaw,
-               using: rewrite
-           ),
-           let builderThunk = rewrite.sequenceBuilderThunkByOriginalSymbol[innerProducer.original]
+           let producerFunction = rewrite.module.arena.function(for: loweredTarget.symbol)
         {
-            producer = (
-                original: innerProducer.original,
-                lowered: innerProducer.lowered,
-                entryPoint: builderThunk.symbol
-            )
-        } else {
-            producer = nil
-        }
-        let producerOriginalSymbol = producer?.original ?? referencedSymbol
-        let producerLoweredTarget = producer?.lowered ?? loweredTarget
-        let producerFunction = replacementCallee == rewrite.sequenceBuilderBuildCoroCallee
-            ? rewrite.module.arena.function(for: producerLoweredTarget.symbol)
-            : nil
-
-        if let producerFunction {
             if loweredFunctionContainsCallee(
                 producerFunction,
                 callee: rewrite.ctx.interner.intern("kk_coroutine_continuation_new")
@@ -86,7 +67,7 @@ extension CoroutineLoweringPass {
             ),
                !loweredFunctionContainsYieldAllOfSequence(
                    producerFunction,
-                       using: rewrite
+                   using: rewrite
                )
             {
                 return nil
@@ -95,14 +76,13 @@ extension CoroutineLoweringPass {
 
         let chosenEntryPoint: SymbolID
         if replacementCallee == rewrite.sequenceBuilderBuildCoroCallee,
-           let sequenceEntryPoint = producer?.entryPoint
-               ?? rewrite.sequenceBuilderThunkByOriginalSymbol[producerOriginalSymbol]?.symbol
+           let sequenceEntryPoint = rewrite.sequenceBuilderThunkByOriginalSymbol[referencedSymbol]?.symbol
         {
             chosenEntryPoint = sequenceEntryPoint
         } else {
             chosenEntryPoint = entryPointSymbol(
-                for: producerOriginalSymbol,
-                loweredTarget: producerLoweredTarget,
+                for: referencedSymbol,
+                loweredTarget: loweredTarget,
                 hasLauncherArg: true,
                 using: rewrite
             )
@@ -112,7 +92,7 @@ extension CoroutineLoweringPass {
             type: rewrite.intType
         )
         let functionIDExpr = rewrite.module.arena.appendExpr(
-            .intLiteral(Int64(producerLoweredTarget.symbol.rawValue)),
+            .intLiteral(Int64(loweredTarget.symbol.rawValue)),
             type: rewrite.intType
         )
         let closureRawExpr: KIRExprID
@@ -133,89 +113,6 @@ extension CoroutineLoweringPass {
             thrownResult: call.thrownResult,
             isSuperCall: call.isSuperCall
         )
-    }
-
-    private func sequenceBuilderInnerProducer(
-        from loweredAdapterSymbol: SymbolID,
-        symbolByExprRaw: [Int32: SymbolID],
-        using rewrite: SuspendRewriteContext
-    ) -> (original: SymbolID, lowered: LoweredSuspendFunction)? {
-        var candidates: [SymbolID: LoweredSuspendFunction] = [:]
-
-        func appendProducer(for entryPointSymbol: SymbolID) {
-            if let producer = rewrite.launcherThunkByOriginalSymbol.first(where: {
-                $0.value.symbol == entryPointSymbol
-            }),
-               let lowered = rewrite.loweredBySymbol[producer.key]
-            {
-                if candidates[producer.key] == nil {
-                    candidates[producer.key] = lowered
-                }
-                return
-            }
-
-            if let producer = rewrite.sequenceBuilderThunkByOriginalSymbol.first(where: {
-                $0.value.symbol == entryPointSymbol
-            }),
-               let lowered = rewrite.loweredBySymbol[producer.key]
-            {
-                if candidates[producer.key] == nil {
-                    candidates[producer.key] = lowered
-                }
-                return
-            }
-
-            if let producer = rewrite.loweredBySymbol.first(where: {
-                $0.value.symbol == entryPointSymbol
-            })
-            {
-                if candidates[producer.key] == nil {
-                    candidates[producer.key] = producer.value
-                }
-            }
-        }
-
-        guard let adapterFunction = rewrite.module.arena.function(for: loweredAdapterSymbol) else {
-            return nil
-        }
-        for instruction in adapterFunction.body {
-            let callee: InternedString?
-            switch instruction {
-            case let .call(_, instructionCallee, _, _, _, _, _, _):
-                callee = instructionCallee
-            case let .virtualCall(_, instructionCallee, _, _, _, _, _, _):
-                callee = instructionCallee
-            default:
-                callee = nil
-            }
-
-            if callee == rewrite.directSuspendCallCallee,
-               case let .call(_, _, arguments, _, _, _, _, _) = instruction,
-               let entryPointExpr = arguments.first,
-               let entryPointSymbol = symbolReference(
-                   for: entryPointExpr,
-                   module: rewrite.module,
-                   propagatedSymbols: symbolByExprRaw
-               )
-            {
-                appendProducer(for: entryPointSymbol)
-                continue
-            }
-
-            guard let callee,
-                  let producer = rewrite.originalByLoweredName[callee],
-                  producer.lowered.symbol != loweredAdapterSymbol
-            else {
-                continue
-            }
-            if candidates[producer.original] == nil {
-                candidates[producer.original] = producer.lowered
-            }
-        }
-        guard candidates.count == 1, let candidate = candidates.first else {
-            return nil
-        }
-        return (original: candidate.key, lowered: candidate.value)
     }
 
     private func loweredFunctionContainsYieldAllOfSequence(

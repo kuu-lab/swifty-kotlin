@@ -125,34 +125,14 @@ func runtimeAnyToStringOverrideText(_ raw: Int, outThrown: UnsafeMutablePointer<
 /// to guard tags 5/6/7 (Float?/Double?/ULong?) the way
 /// `CallLowerer.emitAnyToStringWithNullGuard` does.
 ///
-/// For tags 5/6/7, a genuinely-null value is always represented as the raw
-/// sentinel (never boxed), while a real non-null value of these tags is
-/// *always* boxed (RuntimeFloatBox/RuntimeDoubleBox/RuntimeLongBox) — the
-/// field/slot needs a representation for "null" distinct from every in-range
-/// value, including ones that share the sentinel's bit pattern (-0.0, or a
-/// ULong of exactly 2^63), so the ABI boxes any such value. That makes
-/// "is this boxed" a safe, purely-runtime way to disambiguate a real value
-/// from null — no compile-time knowledge of the specific value is needed,
-/// only that the *type* is nullable, which the caller already guarantees by
-/// choosing to call this entry point instead of `kk_any_to_string`. (For a
-/// *non-nullable* tag-5/6/7 value this distinction would be unsafe — such a
-/// value is never boxed even when in range, so callers must only use this
-/// for genuinely nullable-typed values.) Other tags have no such ambiguity,
-/// so this just forwards to `kk_any_to_string`.
+/// For tags 5/6/7, a nullable caller supplies the raw sentinel for null and
+/// a boxed payload for a non-null value. The sentinel is never a genuine
+/// registered object pointer or tagged primitive box, so it alone identifies
+/// null here without a membership probe. Non-nullable callers must use
+/// `kk_any_to_string`: raw Double -0.0 and ULong 2^63 share the sentinel's
+/// bit pattern. Other tags simply forward to `kk_any_to_string`.
 public func kk_any_to_string_nullable(_ value: Int, _ tag: Int) -> UnsafeMutableRawPointer {
-    let tag32 = Int32(truncatingIfNeeded: tag)
-    guard tag32 == 5 || tag32 == 6 || tag32 == 7 else {
-        return kk_any_to_string(value, tag)
-    }
-    if let ptr = UnsafeMutableRawPointer(bitPattern: value) {
-        let isObjectPointer = runtimeStorage.withGCLock { state in
-            state.objectPointers.contains(UInt(bitPattern: ptr))
-        }
-        if isObjectPointer {
-            return kk_any_to_string(value, tag)
-        }
-    }
-    if value == runtimeNullSentinelInt {
+    if value == runtimeNullSentinelInt, (5 ... 7).contains(Int32(truncatingIfNeeded: tag)) {
         return runtimeMakeStringPointer("null")
     }
     return kk_any_to_string(value, tag)
@@ -985,65 +965,11 @@ private func applyFloatUnaryOp(_ v: Int, _ op: (Float) -> Float) -> Int {
     kk_float_to_bits(op(kk_bits_to_float(v)))
 }
 
-public func __kk_math_sin_float(_ v: Int) -> Int {
-    applyFloatUnaryOp(v, sinf)
-}
-
-public func __kk_math_cos_float(_ v: Int) -> Int {
-    applyFloatUnaryOp(v, cosf)
-}
-
-public func __kk_math_tan_float(_ v: Int) -> Int {
-    applyFloatUnaryOp(v, tanf)
-}
-
-public func __kk_math_sinh_float(_ v: Int) -> Int {
-    applyFloatUnaryOp(v, sinhf)
-}
-
-public func __kk_math_cosh_float(_ v: Int) -> Int {
-    applyFloatUnaryOp(v, coshf)
-}
-
-public func __kk_math_tanh_float(_ v: Int) -> Int {
-    applyFloatUnaryOp(v, tanhf)
-}
-
 @_cdecl("__kk_math_cbrt_float")
 public func __kk_math_cbrt_float(_ v: Int) -> Int {
     applyFloatUnaryOp(v, cbrtf)
 }
 
-
-public func __kk_math_acosh_float(_ v: Int) -> Int {
-    applyFloatUnaryOp(v, acoshf)
-}
-
-public func __kk_math_asinh_float(_ v: Int) -> Int {
-    applyFloatUnaryOp(v, asinhf)
-}
-
-public func __kk_math_atanh_float(_ v: Int) -> Int {
-    applyFloatUnaryOp(v, atanhf)
-}
-
-public func __kk_math_asin_float(_ v: Int) -> Int {
-    kk_float_to_bits(Float(fdlibmAsin(Double(kk_bits_to_float(v)))))
-}
-
-public func __kk_math_acos_float(_ v: Int) -> Int {
-    kk_float_to_bits(Float(fdlibmAcos(Double(kk_bits_to_float(v)))))
-}
-
-public func __kk_math_atan_float(_ v: Int) -> Int {
-    applyFloatUnaryOp(v, atanf)
-}
-
-public func __kk_math_atan2_float(_ y: Int, _ x: Int) -> Int {
-    let fy = kk_bits_to_float(y)
-    let fx = kk_bits_to_float(x)
-    return kk_float_to_bits(atan2f(fy, fx))
-}
 
 @_cdecl("__kk_math_sqrt_float")
 public func __kk_math_sqrt_float(_ v: Int) -> Int {
@@ -1054,37 +980,13 @@ public func __kk_math_round_float(_ v: Int) -> Int {
     applyFloatUnaryOp(v) { $0.rounded(.toNearestOrEven) }
 }
 
-public func __kk_math_ceil_float(_ v: Int) -> Int {
-    applyFloatUnaryOp(v, ceilf)
-}
-
-public func __kk_math_floor_float(_ v: Int) -> Int {
-    applyFloatUnaryOp(v, floorf)
-}
-
-
-public func __kk_math_exp_float(_ value: Int) -> Int {
-    kk_float_to_bits(Float(exp(Double(kk_bits_to_float(value)))))
-}
 
 public func __kk_math_expm1_float(_ value: Int) -> Int {
     kk_float_to_bits(expm1f(kk_bits_to_float(value)))
 }
 
-public func __kk_math_ln_float(_ value: Int) -> Int {
-    kk_float_to_bits(log(kk_bits_to_float(value)))
-}
-
 public func __kk_math_ln1p_float(_ value: Int) -> Int {
     kk_float_to_bits(log1pf(kk_bits_to_float(value)))
-}
-
-public func __kk_math_log2_float(_ value: Int) -> Int {
-    kk_float_to_bits(log2(kk_bits_to_float(value)))
-}
-
-public func __kk_math_log10_float(_ value: Int) -> Int {
-    kk_float_to_bits(log10(kk_bits_to_float(value)))
 }
 
 public func __kk_math_log_float(_ x: Int, _ base: Int) -> Int {
@@ -1237,10 +1139,6 @@ public func __kk_float_fromBits(_ bits: Int) -> Int {
 @_cdecl("__kk_math_truncate")
 public func __kk_math_truncate(_ value: Int) -> Int {
     kk_double_to_bits(trunc(kk_bits_to_double(value)))
-}
-
-public func __kk_math_truncate_float(_ value: Int) -> Int {
-    kk_float_to_bits(truncf(kk_bits_to_float(value)))
 }
 
 @_cdecl("__kk_math_IEEErem")
@@ -1433,7 +1331,7 @@ private func runtimeFloatingFloorMod<T: BinaryFloatingPoint>(_ lhs: T, _ rhs: T)
     return remainder
 }
 
-@_cdecl("kk_op_dfloor_mod")
+@_cdecl("__kk_op_dfloor_mod")
 public func kk_op_dfloor_mod(_ lhs: Int, _ rhs: Int) -> Int {
     kk_double_to_bits(runtimeFloatingFloorMod(kk_bits_to_double(lhs), kk_bits_to_double(rhs)))
 }
@@ -1494,7 +1392,7 @@ public func kk_op_fmod(_ lhs: Int, _ rhs: Int) -> Int {
     kk_float_to_bits(kk_bits_to_float(lhs).truncatingRemainder(dividingBy: kk_bits_to_float(rhs)))
 }
 
-@_cdecl("kk_op_ffloor_mod")
+@_cdecl("__kk_op_ffloor_mod")
 public func kk_op_ffloor_mod(_ lhs: Int, _ rhs: Int) -> Int {
     kk_float_to_bits(runtimeFloatingFloorMod(kk_bits_to_float(lhs), kk_bits_to_float(rhs)))
 }
@@ -1724,9 +1622,8 @@ public func __kk_char_rangeUntil(_ startValue: Int, _ endValue: Int) -> Int {
 @_cdecl("__kk_any_to_string_throwing")
 public func __kk_any_to_string_throwing(_ value: Int, _ tag: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> UnsafeMutableRawPointer {
     outThrown?.pointee = 0
-    if let raw = runtimeAnyToStringOverrideRaw(value, outThrown: outThrown) {
-        if raw == runtimeNullSentinelInt { return runtimeMakeStringPointer("null") }
-        if let pointer = UnsafeMutableRawPointer(bitPattern: raw) { return pointer }
+    if let pointer = runtimeAnyToStringOverride(value, outThrown: outThrown) {
+        return pointer
     }
     if let outThrown, outThrown.pointee != 0 { return runtimeMakeStringPointer("") }
     return kk_any_to_string(value, tag)

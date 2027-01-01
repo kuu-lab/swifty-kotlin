@@ -43,14 +43,7 @@ extension CallLowerer {
         let elementFunctionType = boundType.flatMap { typeID -> FunctionType? in
             guard case let .classType(collectionClass) = sema.types.kind(
                 of: sema.types.makeNonNullable(typeID)
-            ), let firstArgument = collectionClass.args.first else {
-                return nil
-            }
-            let elementType: TypeID
-            switch firstArgument {
-            case let .invariant(type), let .in(type), let .out(type):
-                elementType = type
-            case .star:
+            ), let elementType = collectionClass.args.first?.projectionComponents.type else {
                 return nil
             }
             guard case let .functionType(functionType) = sema.types.kind(
@@ -293,8 +286,7 @@ extension CallLowerer {
             return (array, count)
         }
 
-        let count = arena.appendExpr(.intLiteral(Int64(loweredArgIDs.count)), type: intType)
-        instructions.append(.constValue(result: count, value: .intLiteral(Int64(loweredArgIDs.count))))
+        let count = emitConstant(.intLiteral(Int64(loweredArgIDs.count)), type: intType, arena: arena, into: &instructions)
         return (array, count)
     }
 
@@ -306,8 +298,6 @@ extension CallLowerer {
     /// `.classType` — resolve it to that underlying primitive kind first, or
     /// `BoxingCalleeTable` sees a non-primitive kind and skips boxing entirely,
     /// storing the raw unboxed value directly in the Any-typed backing array.
-    /// Mirrors `ABILoweringPass.resolveValueClassKind` / the equivalent fix in
-    /// `CollectionLiteralLoweringPass+FactoryPredicates.primitiveBoxCalleeName`.
     func boxCollectionFactoryElementIfNeeded(
         _ argID: KIRExprID,
         sema: SemaModule,
@@ -324,7 +314,7 @@ extension CallLowerer {
             types: sema.types,
             symbols: sema.symbols
         )
-        guard let boxCallee = BoxingCalleeTable(interner: interner).boxCallee(
+        guard let boxPlan = BoxingCalleeTable(interner: interner).boxingPlan(
             for: boxKind,
             requireNonNull: false
         )
@@ -333,7 +323,7 @@ extension CallLowerer {
         }
         let boxedResult = arena.appendTemporary(type: sema.types.anyType)
         emitBoxCallWithValueClassTag(
-            boxCallee: boxCallee,
+            boxPlan: boxPlan,
             value: argID,
             rawSourceKind: rawSourceKind,
             result: boxedResult,
@@ -417,8 +407,7 @@ extension CallLowerer {
         }
 
         let intType = sema.types.intType
-        let count = arena.appendExpr(.intLiteral(Int64(loweredArgIDs.count)), type: intType)
-        instructions.append(.constValue(result: count, value: .intLiteral(Int64(loweredArgIDs.count))))
+        let count = emitConstant(.intLiteral(Int64(loweredArgIDs.count)), type: intType, arena: arena, into: &instructions)
         let keysArray = driver.callSupportLowerer.emitArrayNew(
             count: loweredArgIDs.count,
             arena: arena,
@@ -437,8 +426,7 @@ extension CallLowerer {
         )
 
         for (index, pair) in loweredArgIDs.enumerated() {
-            let indexExpr = arena.appendExpr(.intLiteral(Int64(index)), type: intType)
-            instructions.append(.constValue(result: indexExpr, value: .intLiteral(Int64(index))))
+            let indexExpr = emitConstant(.intLiteral(Int64(index)), type: intType, arena: arena, into: &instructions)
 
             let key = arena.appendTemporary(type: sema.types.anyType)
             emitNonThrowingCall(
@@ -491,12 +479,10 @@ extension CallLowerer {
         interner: StringInterner,
         instructions: inout [KIRInstruction]
     ) {
-        let zero = arena.appendExpr(.intLiteral(0), type: sema.types.intType)
-        instructions.append(.constValue(result: zero, value: .intLiteral(0)))
+        let zero = emitConstant(.intLiteral(0), type: sema.types.intType, arena: arena, into: &instructions)
         var arguments: [KIRExprID] = []
         for _ in 0 ..< arity {
-            let nullArray = arena.appendExpr(.intLiteral(0), type: sema.types.anyType)
-            instructions.append(.constValue(result: nullArray, value: .intLiteral(0)))
+            let nullArray = emitConstant(.intLiteral(0), type: sema.types.anyType, arena: arena, into: &instructions)
             arguments.append(nullArray)
         }
         arguments.append(zero)

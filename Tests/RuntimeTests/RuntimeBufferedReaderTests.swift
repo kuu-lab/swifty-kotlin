@@ -120,7 +120,7 @@ struct RuntimeBufferedReaderTests {
     @Test func testLineTerminatorsAcrossConsumedPrefixAndRefill() throws {
         let content = "a\nb\r\n\r日本語\r"
         let expected = ["a", "b", "", "日本語"]
-        let file = try makeTempFile(contents: content)
+        let file = try runtimeTestWriteTemporaryUTF8File(contents: content)
         defer { try? FileManager.default.removeItem(at: file) }
         let buffered = RuntimeBufferedReaderBox(inputStream: RuntimeInputStreamBox(data: try Data(contentsOf: file)), chunkSize: 4)
         let inMemory = RuntimeBufferedReaderBox(data: Data(content.utf8))
@@ -134,7 +134,7 @@ struct RuntimeBufferedReaderTests {
     }
 
     @Test func testBufferedReaderHandlesMixedLineEndingsAndNoTrailingEmptyLine() throws {
-        let fileURL = try makeTempFile(contents: "alpha\r\nbeta\rgamma\n")
+        let fileURL = try runtimeTestWriteTemporaryUTF8File(contents: "alpha\r\nbeta\rgamma\n")
         defer { try? FileManager.default.removeItem(at: fileURL) }
 
         var thrown = 0
@@ -149,7 +149,7 @@ struct RuntimeBufferedReaderTests {
     }
 
     @Test func testBufferedReaderEmptyFileIsImmediateEOF() throws {
-        let fileURL = try makeTempFile(contents: "")
+        let fileURL = try runtimeTestWriteTemporaryUTF8File(contents: "")
         defer { try? FileManager.default.removeItem(at: fileURL) }
 
         var thrown = 0
@@ -165,7 +165,7 @@ struct RuntimeBufferedReaderTests {
     // MARK: - STDLIB-IO-FN-022: BufferedReader.iterator()
 
     @Test func testBufferedReaderIteratorYieldsLinesInOrder() throws {
-        let fileURL = try makeTempFile(contents: "alpha\nbeta\ngamma\n")
+        let fileURL = try runtimeTestWriteTemporaryUTF8File(contents: "alpha\nbeta\ngamma\n")
         defer { try? FileManager.default.removeItem(at: fileURL) }
 
         var thrown = 0
@@ -187,7 +187,7 @@ struct RuntimeBufferedReaderTests {
     }
 
     @Test func testBufferedReaderIteratorOnEmptyFileYieldsNoElements() throws {
-        let fileURL = try makeTempFile(contents: "")
+        let fileURL = try runtimeTestWriteTemporaryUTF8File(contents: "")
         defer { try? FileManager.default.removeItem(at: fileURL) }
 
         var thrown = 0
@@ -202,7 +202,7 @@ struct RuntimeBufferedReaderTests {
     // MARK: - STDLIB-IO-FN-033: Reader.readText()
 
     @Test func testReaderReadTextReturnsRemainingContentsAsSingleString() throws {
-        let fileURL = try makeTempFile(contents: "alpha\nbeta\ngamma")
+        let fileURL = try runtimeTestWriteTemporaryUTF8File(contents: "alpha\nbeta\ngamma")
         defer { try? FileManager.default.removeItem(at: fileURL) }
 
         var thrown = 0
@@ -216,7 +216,7 @@ struct RuntimeBufferedReaderTests {
     }
 
     @Test func testReaderReadTextAfterPartialReadReturnsOnlyTheRemainder() throws {
-        let fileURL = try makeTempFile(contents: "alpha\nbeta\ngamma")
+        let fileURL = try runtimeTestWriteTemporaryUTF8File(contents: "alpha\nbeta\ngamma")
         defer { try? FileManager.default.removeItem(at: fileURL) }
 
         var thrown = 0
@@ -230,7 +230,7 @@ struct RuntimeBufferedReaderTests {
     }
 
     @Test func testReaderReadTextOnEmptyFileReturnsEmptyString() throws {
-        let fileURL = try makeTempFile(contents: "")
+        let fileURL = try runtimeTestWriteTemporaryUTF8File(contents: "")
         defer { try? FileManager.default.removeItem(at: fileURL) }
 
         var thrown = 0
@@ -243,7 +243,7 @@ struct RuntimeBufferedReaderTests {
     }
 
     @Test func testReaderReadTextAfterCloseThrowsIOException() throws {
-        let fileURL = try makeTempFile(contents: "alpha\nbeta")
+        let fileURL = try runtimeTestWriteTemporaryUTF8File(contents: "alpha\nbeta")
         defer { try? FileManager.default.removeItem(at: fileURL) }
 
         var thrown = 0
@@ -257,7 +257,7 @@ struct RuntimeBufferedReaderTests {
     }
 
     @Test func testReaderReadTextHandlesMultilineUTF8Content() throws {
-        let fileURL = try makeTempFile(contents: "α😀\nβ\nγ")
+        let fileURL = try runtimeTestWriteTemporaryUTF8File(contents: "α😀\nβ\nγ")
         defer { try? FileManager.default.removeItem(at: fileURL) }
 
         var thrown = 0
@@ -270,7 +270,7 @@ struct RuntimeBufferedReaderTests {
     }
 
     @Test func testBufferedReaderIteratorAfterCloseYieldsNoElements() throws {
-        let fileURL = try makeTempFile(contents: "first\nsecond\n")
+        let fileURL = try runtimeTestWriteTemporaryUTF8File(contents: "first\nsecond\n")
         defer { try? FileManager.default.removeItem(at: fileURL) }
 
         var thrown = 0
@@ -284,7 +284,7 @@ struct RuntimeBufferedReaderTests {
     }
 
     @Test func testBufferedReaderCloseStopsReading() throws {
-        let fileURL = try makeTempFile(contents: "first\nsecond")
+        let fileURL = try runtimeTestWriteTemporaryUTF8File(contents: "first\nsecond")
         defer { try? FileManager.default.removeItem(at: fileURL) }
 
         var thrown = 0
@@ -313,7 +313,7 @@ struct RuntimeBufferedReaderTests {
     }
 
     @Test func testPathBufferedReaderHandlesSmallBufferReads() throws {
-        let fileURL = try makeTempFile(contents: "path-alpha\npath-beta")
+        let fileURL = try runtimeTestWriteTemporaryUTF8File(contents: "path-alpha\npath-beta")
         defer { try? FileManager.default.removeItem(at: fileURL) }
 
         var thrown = 0
@@ -343,7 +343,7 @@ struct RuntimeBufferedReaderTests {
     // MARK: - STDLIB-IO-FN-040: BufferedReader.useLines
 
     @Test func testBufferedReaderUseLinesInvokesBlockWithMaterialisedLines() throws {
-        let fileURL = try makeTempFile(contents: "alpha\nbeta\ngamma\n")
+        let fileURL = try runtimeTestWriteTemporaryUTF8File(contents: "alpha\nbeta\ngamma\n")
         defer { try? FileManager.default.removeItem(at: fileURL) }
 
         var thrown = 0
@@ -357,7 +357,7 @@ struct RuntimeBufferedReaderTests {
     }
 
     @Test func testBufferedReaderUseLinesEmptyFileReturnsZeroLines() throws {
-        let fileURL = try makeTempFile(contents: "")
+        let fileURL = try runtimeTestWriteTemporaryUTF8File(contents: "")
         defer { try? FileManager.default.removeItem(at: fileURL) }
 
         var thrown = 0
@@ -370,7 +370,7 @@ struct RuntimeBufferedReaderTests {
     }
 
     @Test func testBufferedReaderUseLinesPropagatesThrownFromBlock() throws {
-        let fileURL = try makeTempFile(contents: "one\ntwo\n")
+        let fileURL = try runtimeTestWriteTemporaryUTF8File(contents: "one\ntwo\n")
         defer { try? FileManager.default.removeItem(at: fileURL) }
 
         var thrown = 0
@@ -383,7 +383,7 @@ struct RuntimeBufferedReaderTests {
     }
 
     @Test func testBufferedReaderUseLinesClosesReaderAfterBlock() throws {
-        let fileURL = try makeTempFile(contents: "first\nsecond\nthird\n")
+        let fileURL = try runtimeTestWriteTemporaryUTF8File(contents: "first\nsecond\nthird\n")
         defer { try? FileManager.default.removeItem(at: fileURL) }
 
         var thrown = 0
@@ -401,7 +401,7 @@ struct RuntimeBufferedReaderTests {
     // MARK: - STDLIB-IO-FN-017: BufferedReader.forEachLine
 
     @Test func testBufferedReaderForEachLineInvokesActionForEachLine() throws {
-        let fileURL = try makeTempFile(contents: "alpha\nbeta\ngamma\n")
+        let fileURL = try runtimeTestWriteTemporaryUTF8File(contents: "alpha\nbeta\ngamma\n")
         defer { try? FileManager.default.removeItem(at: fileURL) }
 
         forEachLineCollectedLines = []
@@ -416,7 +416,7 @@ struct RuntimeBufferedReaderTests {
     }
 
     @Test func testBufferedReaderForEachLineEmptyFileInvokesNoAction() throws {
-        let fileURL = try makeTempFile(contents: "")
+        let fileURL = try runtimeTestWriteTemporaryUTF8File(contents: "")
         defer { try? FileManager.default.removeItem(at: fileURL) }
 
         forEachLineCollectedLines = []
@@ -430,7 +430,7 @@ struct RuntimeBufferedReaderTests {
     }
 
     @Test func testBufferedReaderForEachLinePropagatesThrownFromAction() throws {
-        let fileURL = try makeTempFile(contents: "one\ntwo\n")
+        let fileURL = try runtimeTestWriteTemporaryUTF8File(contents: "one\ntwo\n")
         defer { try? FileManager.default.removeItem(at: fileURL) }
 
         var thrown = 0
@@ -443,7 +443,7 @@ struct RuntimeBufferedReaderTests {
     }
 
     @Test func testBufferedReaderForEachLineDoesNotCloseReaderAfterIteration() throws {
-        let fileURL = try makeTempFile(contents: "first\nsecond\n")
+        let fileURL = try runtimeTestWriteTemporaryUTF8File(contents: "first\nsecond\n")
         defer { try? FileManager.default.removeItem(at: fileURL) }
 
         var thrown = 0
@@ -472,12 +472,6 @@ struct RuntimeBufferedReaderTests {
             reader.close()
             #expect(reader.readLines().isEmpty)
         }
-    }
-
-    private func makeTempFile(contents: String) throws -> URL {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try contents.write(to: url, atomically: true, encoding: .utf8)
-        return url
     }
 
     /// Fixture replacement for the removed `kk_path_bufferedReader` (CLEANUP-STUB-115).

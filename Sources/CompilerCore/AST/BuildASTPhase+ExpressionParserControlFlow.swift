@@ -992,6 +992,13 @@ extension BuildASTPhase.ExpressionParser {
             return nil
         }
         recordStrayElseIfPresent()
+        if !matches(.keyword(.while)) || !BuildASTPhase.isContinuationBoundary(
+            previousTail: tokens[..<index], nextHead: tokens[index...], diagnostics: diagnostics
+        ) {
+            KotlinParser.validateEmptyDoWhile(
+                bodyStart: tokens[bodyStartIndex], afterCondition: current(), diagnostics: diagnostics
+            )
+        }
         if !bodyStartsWithBrace,
            containsUnenclosedLoop(tokens[bodyStartIndex ..< conditionIndex]),
            tokens[index...].contains(where: { $0.kind != .symbol(.semicolon) })
@@ -1260,6 +1267,7 @@ extension BuildASTPhase.ExpressionParser {
         case .symbol(.rParen): return 2
         case .symbol(.at): return 3
         case .symbol(.colon): return 4
+        case .symbol(.comma): return 6
         default: return catchParameterName(kind) == nil ? 0 : 5
         }
     }

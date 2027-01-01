@@ -34,6 +34,11 @@ struct FlatRuntimeCallShapeTests {
         #expect(legacy.extraArgumentCount == flat.extraArgumentCount)
         #expect(legacy.canThrow == flat.canThrow)
 
+        let search = try #require(scalars["__kk_string_search_flat"])
+        #expect(search.stringArgumentPositions == [0, 1])
+        #expect(search.extraArgumentCount == 2)
+        #expect(!search.canThrow)
+
         let scalar = try #require(scalars["__kk_string_toInt_radix_flat"])
         #expect(scalar.stringArgumentPositions == [0])
         #expect(scalar.extraArgumentCount == 1)

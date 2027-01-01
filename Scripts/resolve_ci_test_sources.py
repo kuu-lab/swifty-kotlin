@@ -32,6 +32,15 @@ RUNTIME_ABI_CI_PATHS = {
     "Tests/RuntimeTests/RuntimeThrowableBoxTestHelpers.swift",
     "Tests/RuntimeTests/RuntimeIoFileSystemTests.swift",
     "Tests/RuntimeTests/RuntimeTestIsolationSupport.swift",
+    # Additional source files now pulled into the same ABI test bundle.
+    "Tests/RuntimeTests/RuntimeConstrainOnceSourceTests.swift",
+    "Tests/RuntimeTests/RuntimeDispatcherTests.swift",
+    "Tests/RuntimeTests/RuntimeFunctionDispatchAndAritySuites.swift",
+    "Tests/RuntimeTests/RuntimeSequenceTests+BuilderAndAdvanced.swift",
+    "Tests/RuntimeTests/RuntimeSequenceTests+DelegateRetry.swift",
+    "Tests/RuntimeTests/RuntimeSequenceTests+GeneratorsAndBuilders.swift",
+    "Tests/RuntimeTests/RuntimeSequenceTests.swift",
+    "Tests/RuntimeTests/RuntimeSortedCollectionTests.swift",
 }
 
 
@@ -214,7 +223,10 @@ def test_method_declarations(tokens: list[str]) -> tuple[set[int], bool]:
 
 
 def scan(source: str) -> SwiftSource:
-    tokens = list(swift_tokens(source))
+    return scan_tokens(source, list(swift_tokens(source)))
+
+
+def scan_tokens(source: str, tokens: list[str]) -> SwiftSource:
     # Include text identifiers for dependency resolution too. This is
     # conservative for comments, but catches helpers in interpolated strings.
     identifiers = {match[0] for match in IDENTIFIER.finditer(source)}
@@ -374,14 +386,13 @@ def focused_check(filter_: str) -> tuple[LeanCheck, str, re.Pattern[str] | None]
     return LeanCheck("ffi", filter_, module), suite, pattern
 
 
-def focused_test_owners(source: str) -> tuple[set[str], set[tuple[str, str, bool]]]:
+def focused_test_owners(tokens: list[str]) -> tuple[set[str], set[tuple[str, str, bool]]]:
     """Independently map direct test declarations to their lexical owner.
 
     Do not use SwiftSource.suites/methods to validate a narrowed source set:
     a file can contain multiple suites. Qualified/nested tests and extensions
     of aliases are rejected rather than guessing their Swift Testing IDs.
     """
-    tokens = list(swift_tokens(source))
     methods, complete = test_method_declarations(tokens)
     if not complete or tokens.count("@Test") != len(methods):
         raise ValueError("Focused tests cannot identify all @Test declarations")
@@ -477,10 +488,15 @@ def resolve(
             if (path.suffix == ".swift" and path.is_file()
                     and not excluded_path(path)):
                 source = path.read_text(encoding="utf-8")
-                sources[path] = scan_source(source)
+                # Both focused scanners already use the same pure lexer. Share
+                # only its tokens, not the independently computed suite/owner
+                # inventory, so the coverage check remains independent.
                 if focused:
+                    tokens = list(swift_tokens(source))
+                    sources[path] = (scan_tokens(source, tokens) if source_cache is None
+                                     else scan_source(source))
                     try:
-                        primary, tests = focused_test_owners(source)
+                        primary, tests = focused_test_owners(tokens)
                     except ValueError as error:
                         raise ValueError(f"{path}: {error}") from error
                     primary_owners.update(primary)
@@ -488,6 +504,8 @@ def resolve(
                         if (suite, method) in focused_inventory:
                             raise ValueError(f"Focused tests cannot distinguish duplicate method {suite}/{method}")
                         focused_inventory[suite, method] = (path, extension)
+                else:
+                    sources[path] = scan_source(source)
         if focused:
             for (suite, _), (path, extension) in focused_inventory.items():
                 if extension and suite not in primary_owners:

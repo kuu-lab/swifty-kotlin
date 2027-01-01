@@ -83,6 +83,7 @@ theorem missingNameRejectsHead
 @[extern "kswiftk_lean_emit_annotation_head"]
 opaque emitHead (context nameStart nameEnd targetIndex invalidTargetIndex : USize) : IO Unit
 
+-- @describe borrowedQueryScan ParserProofs.Runtime.AnnotationHead.scanFrom ParserProofs.Runtime.AnnotationHead.emitHead
 @[export kswiftk_lean_annotation_head]
 def scanFrom (context count start : USize) (allowUseSiteTarget : UInt8) : IO UInt64 := do
   if let some head := scan (callbackInput context count) start.toNat (allowUseSiteTarget != 0) then
@@ -199,7 +200,7 @@ namespace ParserProofs.Runtime.AnnotationSymbolResolutionFFI
 open ParserProofs.AnnotationSymbolResolution
 
 @[extern "kswiftk_lean_annotation_symbol_query"]
-private opaque query (context : USize) (operation : UInt8) (index depth : USize) : IO UInt64
+opaque query (context : USize) (operation : UInt8) (index depth : USize) : IO UInt64
 
 private def missing : UInt64 := 18446744073709551614
 
@@ -215,6 +216,7 @@ private def lookup (context : USize) (probe : Probe) : IO (Option UInt64) := do
     | .globalShortName => query context 10 0 0
   return if result == missing then none else some result
 
+-- @describe borrowedQueryScan ParserProofs.Runtime.AnnotationSymbolResolutionFFI.resolveAt ParserProofs.Runtime.AnnotationSymbolResolutionFFI.query
 @[export kswiftk_lean_annotation_symbol_resolve]
 def resolveAt (context packageDepth ownerCount importCount : USize)
     (qualified allowGlobalShortName : Bool) : IO UInt64 := do
