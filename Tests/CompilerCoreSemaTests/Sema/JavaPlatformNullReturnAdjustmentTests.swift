@@ -6,79 +6,91 @@ import Testing
 @Suite
 struct JavaPlatformNullReturnAdjustmentTests {
     @Test
-    func adjustsSupportedReturnKinds() {
-        let types = TypeSystem()
-        let phase = DataFlowSemaPhase()
-        let classParameter = SymbolID(rawValue: 1)
-        let memberParameter = SymbolID(rawValue: 2)
-        let cases: [(TypeKind, Nullability)] = [
-            (.typeParam(TypeParamType(symbol: classParameter, nullability: .nullable)), .platformType),
-            (.typeParam(TypeParamType(symbol: memberParameter, nullability: .nullable)), .nullable),
-            (.stringStruct(.nullable), .platformType),
-            (.any(.nullable), .platformType),
-            (.primitive(.int, .nullable), .nullable),
+    func returnAdjustmentsClassifyNullableShapes() {
+        let parameter = TypeKind.typeParam(TypeParamType(symbol: SymbolID(rawValue: 1), nullability: .nullable))
+        let cases: [(TypeKind, Bool, LeanParser.JavaPlatformNullReturnAdjustment)] = [
+            (parameter, true, .makePlatform),
+            (parameter, false, .keep),
+            (.stringStruct(.nullable), false, .makePlatform),
+            (.any(.nullable), false, .makePlatform),
+            (.primitive(.int, .nullable), false, .keep),
+            (.classType(ClassType(classSymbol: SymbolID(rawValue: 2), nullability: .nullable)), false, .makePlatformWithArguments),
         ]
-
-        for (kind, outcome) in cases {
-            let original = types.make(kind)
-            let actual = phase.javaPlatformNullReturnType(
-                original,
-                ownerFQName: ["java", "util", "concurrent", "ConcurrentHashMap"],
-                memberName: "computeIfAbsent",
-                classTypeParameterSymbols: [classParameter],
-                types: types
-            )
-            #expect(actual == types.withNullability(outcome, for: original), "\(kind)")
+        for (kind, isClassParameter, expected) in cases {
+            #expect(LeanParser.javaPlatformNullReturnAdjustment(
+                kind: kind, nullable: true, isClassParameter: isClassParameter
+            ) == expected)
+            #expect(LeanParser.javaPlatformNullReturnAdjustment(
+                kind: kind, nullable: false, isClassParameter: isClassParameter
+            ) == .keep)
+            #expect(LeanParser.javaPlatformNullArgumentAdjustment(kind: kind) == (kind == parameter))
         }
     }
 
     @Test
-    func adjustsOnlyImmediateTypeParameterArgumentsOfNullableClasses() {
-        let types = TypeSystem()
-        let phase = DataFlowSemaPhase()
-        let parameter = SymbolID(rawValue: 1)
-        let classSymbol = SymbolID(rawValue: 2)
-        let capture = CapturedTypeBounds(identity: 1, lower: types.nothingType, upper: types.nullableAnyType)
-        let plain = types.make(.typeParam(TypeParamType(symbol: parameter)))
-        let nullableCapture = types.make(.typeParam(TypeParamType(
-            symbol: parameter, nullability: .nullable, capture: capture
-        )))
-        let platformCapture = types.make(.typeParam(TypeParamType(
-            symbol: parameter, nullability: .platformType, capture: capture
-        )))
-        let platform = types.make(.typeParam(TypeParamType(symbol: parameter, nullability: .platformType)))
-        let nested = types.make(.classType(ClassType(classSymbol: SymbolID(rawValue: 3), args: [.invariant(plain)])))
-        let inputArguments: [TypeArg] = [
-            .invariant(plain), .in(nullableCapture), .out(plain), .star,
-            .invariant(platform), .invariant(nested), .out(types.nullableAnyType),
-        ]
-        let expectedArguments: [TypeArg] = [
-            .invariant(platform), .in(platformCapture), .out(platform), .star,
-            .invariant(platform), .invariant(nested), .out(types.nullableAnyType),
-        ]
-        let enclosingArguments: [TypeArg] = [.invariant(plain)]
+    func concurrentUpdatesAndMappingRespectDeclaredValueNullability() throws {
+        let context = try semaContext(
+            from: """
+            import java.util.concurrent.ConcurrentHashMap
+            import java.util.concurrent.ConcurrentMap
+            fun required(map: ConcurrentHashMap<String, String>): String = map.computeIfAbsent("key") { "value" }
+            fun allowed(map: ConcurrentHashMap<String, String?>): String? = map.computeIfAbsent("key") { null }
+            fun put(map: ConcurrentMap<String, String>): String = map.putIfAbsent("key", "value")
+            fun replace(map: ConcurrentMap<String, String>): String = map.replace("key", "value")
+            fun concretePut(map: ConcurrentHashMap<String, String>): String = map.putIfAbsent("key", "value")
+            fun concreteReplace(map: ConcurrentHashMap<String, String>): String = map.replace("key", "value")
+            fun badMapping(map: ConcurrentHashMap<String, String>): String = map.computeIfAbsent("key") { null }
+            fun badValue(map: ConcurrentHashMap<String, String?>): String = map.computeIfAbsent("key") { null }
+            """,
+            expecting: [.anySeverity("KSWIFTK-SEMA-0469", atLeast: true)],
+            includeStdlib: true
+        )
+        let errors = context.errorDiagnostics
+        let lines = errors.compactMap { diagnostic in
+            diagnostic.primaryRange.map { context.sourceManager.lineColumn(of: $0.start).line }
+        }
+        #expect(lines.sorted() == Array(5...10), "\(errors)")
+    }
 
-        for nullability in [Nullability.nullable, .nonNull, .platformType] {
-            let original = types.make(.classType(ClassType(
-                classSymbol: classSymbol,
-                args: inputArguments,
-                enclosingTypeArgs: enclosingArguments,
-                nullability: nullability
-            )))
-            let expected = nullability == .nullable ? types.make(.classType(ClassType(
-                classSymbol: classSymbol,
-                args: expectedArguments,
-                enclosingTypeArgs: enclosingArguments,
-                nullability: .platformType
-            ))) : original
-            let actual = phase.javaPlatformNullReturnType(
-                original,
-                ownerFQName: ["java", "util", "concurrent", "ConcurrentHashMap"],
-                memberName: "computeIfAbsent",
-                classTypeParameterSymbols: [],
-                types: types
-            )
-            #expect(actual == expected, "\(nullability)")
+    @Test(arguments: [SourceOrigin.user, .bundledStdlib])
+    func unmarkedJavaUtilitiesRetainNullableReturns(origin: SourceOrigin) throws {
+        let files = [
+            "properties.kt": """
+            package java.util
+            class Properties {
+                fun getProperty(key: String): String? = null
+                fun setProperty(key: String, value: String): Any? = null
+            }
+            object Objects {
+                fun toString(value: Any?, fallback: String?): String? = fallback
+            }
+            """,
+            "matcher.kt": """
+            package java.util.regex
+            class Matcher { fun group(group: Int): String? = null }
+            """,
+            "concurrent.kt": """
+            package java.util.concurrent
+            class ConcurrentHashMap<K, V> {
+                fun computeIfAbsent(key: K, mapping: (K) -> V): V? = null
+            }
+            """,
+        ]
+        let ctx = makeCompilationContext(inputs: files.keys.sorted(), includeStdlib: false)
+        for path in files.keys.sorted() {
+            let source = try #require(files[path])
+            _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8), origin: origin)
+        }
+        try runSema(ctx)
+        try #require(ctx.errorDiagnostics.isEmpty, "\(ctx.errorDiagnostics)")
+        let sema = try #require(ctx.sema)
+        for member in [
+            "Properties.getProperty", "Properties.setProperty", "Objects.toString",
+            "regex.Matcher.group", "concurrent.ConcurrentHashMap.computeIfAbsent",
+        ] {
+            let symbol = try #require(ctx.symbol("java.util." + member))
+            let signature = try #require(sema.symbols.functionSignature(for: symbol))
+            #expect(sema.types.nullability(of: signature.returnType) == .nullable, "\(member)")
         }
     }
 

@@ -355,7 +355,10 @@ extension JVMClasspathIndex {
         ]
         for (name, source, flags, methods) in declarations {
             if jdkClassesWithFallbackDeclarations.contains(name), classes[name] != nil { continue }
-            let info = JVMClassInfo(name: name, flags: flags, superclass: "java/lang/Object", interfaces: [], methods: methods)
+            var info = JVMClassInfo(name: name, flags: flags, superclass: "java/lang/Object", interfaces: [], methods: methods)
+            if name == "java/util/function/Function" {
+                info.classTypeParameterNames = ["T", "R"]
+            }
             let path = "<kswiftk-jvm>/stream/" + name + ".kt"
             guard !ctx.sourceManager.containsFile(path: path) else { throw JVMClassfileFormatError() }
             guard let file = ctx.sourceManager.addGeneratedJVMDeclaration(

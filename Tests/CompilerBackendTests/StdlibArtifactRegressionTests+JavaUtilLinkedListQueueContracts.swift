@@ -502,6 +502,51 @@ extension StdlibArtifactRegressionTests {
         }
     }
 
+    private static func assertJavaUtilitySignatures(_ context: CompilationContext) throws {
+        let sema = try #require(context.sema)
+        let types = sema.types
+        func methods(_ name: String, arity: Int) -> [FunctionSignature] {
+            let path = ("java.util." + name).split(separator: ".").map { context.interner.intern(String($0)) }
+            return sema.symbols.lookupAll(fqName: path).compactMap {
+                sema.symbols.functionSignature(for: $0)
+            }.filter { $0.parameterTypes.count == arity }
+        }
+        let string = types.withNullability(.platformType, for: types.stringType)
+        let any = types.withNullability(.platformType, for: types.anyType)
+        for (method, arity, result) in [
+            ("Properties.getProperty", 1, string), ("Properties.getProperty", 2, string),
+            ("Properties.setProperty", 2, any),
+            ("Objects.toString", 1, string), ("Objects.toString", 2, string),
+            ("regex.Matcher.group", 0, string),
+        ] {
+            #expect(methods(method, arity: arity).map(\.returnType) == [result], "\(method)")
+        }
+        let groups = methods("regex.Matcher.group", arity: 1)
+        #expect(Set(groups.flatMap(\.parameterTypes)) == [types.intType, types.stringType])
+        #expect(groups.map(\.returnType) == [string, string])
+
+        for ownerName in ["concurrent.ConcurrentMap", "concurrent.ConcurrentHashMap"] {
+            let owner = try #require(context.symbol("java.util." + ownerName))
+            let parameters = types.nominalTypeParameterSymbols(for: owner)
+            let value = try #require(parameters.last)
+            let nullable = types.make(.typeParam(TypeParamType(symbol: value, nullability: .nullable)))
+            for name in ["putIfAbsent", "replace"] {
+                #expect(methods(ownerName + "." + name, arity: 2).map(\.returnType) == [nullable])
+            }
+            #expect(methods(ownerName + ".replace", arity: 3).map(\.returnType) == [types.booleanType])
+            if ownerName == "concurrent.ConcurrentHashMap" {
+                let compute = try #require(methods(ownerName + ".computeIfAbsent", arity: 2).first)
+                let expected = types.make(.typeParam(TypeParamType(symbol: value, nullability: .platformType)))
+                #expect(compute.returnType == expected)
+                guard case let .functionType(mapping) = types.kind(of: compute.parameterTypes[1]) else {
+                    Issue.record("Expected a mapping function")
+                    return
+                }
+                #expect(mapping.returnType == types.make(.typeParam(TypeParamType(symbol: value))))
+            }
+        }
+    }
+
     private static func runQueueDequeSources(
         _ sources: [String],
         optLevel: OptimizationLevel,
@@ -534,6 +579,7 @@ extension StdlibArtifactRegressionTests {
             try runToKIR(context)
             try assertQueueSignatures(context)
             try assertNavigableSignatures(context)
+            try assertJavaUtilitySignatures(context)
             try LoweringPhase().run(context)
             try CodegenPhase().run(context)
             try LinkPhase().run(context)

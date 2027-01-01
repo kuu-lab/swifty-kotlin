@@ -206,19 +206,23 @@ struct BundledPlatformTypeAnnotationTests {
                 abstract fun plain(): @KsPlatformType Plain
                 abstract fun nullableClass(): @KsPlatformType Bad<T>?
                 abstract fun nullable(): @KsPlatformType T?
+                abstract fun nullableString(): @KsPlatformType String?
+                abstract fun nullableAny(): @KsPlatformType Any?
             }
             """)
         try runSema(ctx)
-        #expect(ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-PLATFORM-TYPE-ANNOTATION" }.count == 4)
+        #expect(ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-PLATFORM-TYPE-ANNOTATION" }.count == 6)
         let sema = try #require(ctx.sema)
         let plain = try signature("flexible.Bad.plain", in: ctx)
         let nullableClass = try signature("flexible.Bad.nullableClass", in: ctx)
         #expect(sema.types.nullability(of: plain.returnType) == .nonNull)
         #expect(sema.types.nullability(of: nullableClass.returnType) == .nullable)
         let nominal = try signature("flexible.Bad.nominal", in: ctx)
-        let nullable = try signature("flexible.Bad.nullable", in: ctx)
         #expect(sema.types.nullability(of: nominal.returnType) == .nonNull)
-        #expect(sema.types.nullability(of: nullable.returnType) == .nullable)
+        for name in ["nullable", "nullableString", "nullableAny"] {
+            let nullable = try signature("flexible.Bad." + name, in: ctx)
+            #expect(sema.types.nullability(of: nullable.returnType) == .nullable)
+        }
     }
 
     @Test

@@ -3817,11 +3817,19 @@ final class JVMClasspathIndex {
                     includingProjectedArguments: includingProjectedArguments
                 )
             }
-            let returnType = method.isConstructor ? signature.returnType : try importedType(
-                signature.returnType,
-                includingArrayElements: info.isKotlinFileFacade == nil,
-                includingProjectedArguments: javaCollectionResult(method) != nil
-            )
+            let returnType: TypeID
+            let collectionResult = javaCollectionResult(method)
+            if method.isConstructor {
+                returnType = signature.returnType
+            } else if collectionResult == .previousValue {
+                returnType = sema.types.withNullability(.nullable, for: signature.returnType)
+            } else {
+                returnType = try importedType(
+                    signature.returnType,
+                    includingArrayElements: info.isKotlinFileFacade == nil,
+                    includingProjectedArguments: collectionResult == .comparator || collectionResult == .mutableEntry
+                )
+            }
             sema.symbols.setFunctionSignature(FunctionSignature(
                 receiverType: try signature.receiverType.map { try importedType($0) },
                 contextReceiverTypes: signature.contextReceiverTypes, contextParameterSymbols: signature.contextParameterSymbols,
