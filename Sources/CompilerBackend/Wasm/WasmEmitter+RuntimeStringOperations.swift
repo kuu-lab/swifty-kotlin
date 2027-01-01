@@ -1167,6 +1167,34 @@ extension WasmRuntimeHelpers {
             code.localSet(start)
         }
         code.end()
+        // Folded String searches use the generic Kotlin scan bounds. Unlike
+        // exact searches, an empty needle is not clamped to the end when the
+        // explicit start is too large, and backwards scans end at lastIndex.
+        // Nonempty needles cannot match at length or beyond in either mode.
+        let ignoreCase = hasStart ? 3 : 2
+        if hasStart && !charNeedle && ignoreCase < argumentCount {
+            code.localGet(ignoreCase)
+            code.i64Truthy()
+            code.openIf()
+            code.localGet(start)
+            code.localGet(length)
+            code.op(backwards ? WasmOpcode.i64GeS : WasmOpcode.i64GtS)
+            code.openIf()
+            if backwards {
+                code.localGet(length)
+                code.i64Const(1)
+                code.op(WasmOpcode.i64Sub)
+                code.localTee(start)
+                code.i64Const(0)
+                code.op(WasmOpcode.i64LtS)
+                code.returnIf(-1)
+            } else {
+                code.i64Const(-1)
+                code.op(WasmOpcode.return)
+            }
+            code.end()
+            code.end()
+        }
         code.localGet(start)
         code.localGet(length)
         code.op(WasmOpcode.i64GtS)
@@ -1194,7 +1222,6 @@ extension WasmRuntimeHelpers {
         code.localGet(cursor)
         code.localGet(1)
         code.i64Const(charNeedle ? 1 : 0)
-        let ignoreCase = hasStart ? 3 : 2
         if ignoreCase < argumentCount {
             code.localGet(ignoreCase)
         } else {
