@@ -225,9 +225,9 @@ struct ReceiverPredicateEquivalenceTests {
                 expected: [.strictSet, .setLike, .concreteCollection, .collectionAggregate]
             ),
             TypeCase(
-                name: "user Array<String> (simple-name fallback)",
+                name: "user Array<String> (non-stdlib FQN)",
                 type: fixture.classType(["com", "example", "Array"], kind: .class, args: genericString),
-                expected: [.arrayLike, .concreteArrayLike]
+                expected: []
             ),
             TypeCase(
                 name: "kotlin.text.Regex",
