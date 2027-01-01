@@ -67,6 +67,29 @@ struct RuntimeRangeValueSemanticsTests {
         }
     }
 
+    @Test func intRangeEndpointProbeKeepsWidthAndOverflowContracts() throws {
+        let rows: [((Int, Int) -> Int, Int)] = [
+            (kk_op_rangeTo, Int(Int32.max)), (kk_long_rangeTo, Int.max),
+            (kk_char_rangeTo, 65535), (__kk_uint_rangeTo, Int(UInt32.max)), (__kk_ulong_rangeTo, -1),
+        ]
+        for (index, row) in rows.enumerated() {
+            let (make, maximum) = row
+            let last = maximum &- 1
+            let valid = make(last, last)
+            let overflow = make(last, maximum)
+            #expect(__kk_int_range_box_or_null(valid) == (index == 0 ? valid : runtimeNullSentinelInt))
+            #expect(__kk_int_range_box_or_null(overflow) == (index == 0 ? overflow : runtimeNullSentinelInt))
+            var thrown = -1
+            #expect(kk_range_first(valid) == last)
+            #expect(kk_range_endExclusive(valid, &thrown) == maximum)
+            #expect(thrown == 0)
+            #expect(kk_range_endExclusive(overflow, &thrown) == runtimeExceptionCaughtSentinel)
+            let error = try #require(runtimeThrowableBox(from: thrown))
+            #expect(error is RuntimeIllegalStateExceptionBox)
+            #expect(error.message == "Cannot return the exclusive upper bound of a range that includes MAX_VALUE.")
+        }
+    }
+
     @Test func floatingRangeNominalIdentityMatchesFactory() {
         func token(_ name: String) -> Int {
             runtimeNominalTypeToken(runtimeStableNominalTypeID(fqName: name))

@@ -47,6 +47,17 @@ extension UserRangeInterfaceDispatchTests {
             fun returnedEmpty(): Boolean = ownInt().isEmpty()
             operator fun OpenEndRange<Int>.contains(value: String): Boolean = value == "yes"
             fun lexical(r: OpenEndRange<Int>): Boolean = r.contains("yes")
+            fun directStart(r: OpenEndRange<Int>): Int = r.start
+            fun directEnd(r: OpenEndRange<Int>): Int = r.endExclusive
+            fun safeStart(r: OpenEndRange<Int>?): Int? = r?.start
+            fun safeEnd(r: OpenEndRange<Int>?): Int? = r?.endExclusive
+            fun localStart(): Int {
+                val r: OpenEndRange<Int> = ownInt()
+                return r.start
+            }
+            fun OpenEndRange<Int>.extensionEnd(): Int = this.endExclusive
+            fun returnedStart(): Int = ownInt().start
+            fun returnedEnd(): Int = ownInt().endExclusive
             fun main() {
                 val r = ownInt()
                 if (!direct(r)) null!!
@@ -63,6 +74,16 @@ extension UserRangeInterfaceDispatchTests {
                 if (!returned()) null!!
                 if (!returnedEmpty()) null!!
                 if (!lexical(r)) null!!
+                if (directStart(r) != 0) null!!
+                if (directEnd(r) != 1) null!!
+                if (safeStart(r) != 0) null!!
+                if (safeEnd(r) != 1) null!!
+                if (safeStart(null) != null) null!!
+                if (safeEnd(null) != null) null!!
+                if (localStart() != 0) null!!
+                if (r.extensionEnd() != 1) null!!
+                if (returnedStart() != 0) null!!
+                if (returnedEnd() != 1) null!!
             }
             """
         let target = wasm ? TargetTriple.wasmWASI : CompilerTestSupport.defaultTargetTriple()
@@ -110,6 +131,50 @@ extension UserRangeInterfaceDispatchTests {
         let ownerName = ["kotlin", "ranges", "OpenEndRange"].map(ctx.interner.intern)
         let owner = try #require(sema.symbols.lookup(fqName: ownerName))
         let probe = ctx.interner.intern("__kk_int_range_box_or_null")
+        for name in ["directStart", "directEnd", "safeStart", "safeEnd", "localStart",
+                     "extensionEnd", "returnedStart", "returnedEnd"] {
+            let function = try #require(functions.first { ctx.interner.resolve($0.name) == name })
+            let body = function.body
+            let exclusive = name.hasSuffix("End")
+            let propertyName = ctx.interner.intern(exclusive ? "endExclusive" : "start")
+            let property = try #require(sema.symbols.lookup(fqName: ownerName + [propertyName]))
+            let slot = try #require(kirInterfacePropertyGetterSlot(
+                interfaceProperty: property, interfaceSymbol: owner, sema: sema, interner: ctx.interner
+            ))
+            let dispatch = KIRDispatchKind.itableDynamic(
+                interfaceTypeID: RuntimeTypeCheckToken.stableNominalTypeID(symbol: owner, sema: sema, interner: ctx.interner),
+                methodSlot: slot
+            )
+            let index = try #require(body.firstIndex {
+                guard case let .call(nil, callee, args, _, false, nil, _, _) = $0 else { return false }
+                return callee == probe && args.count == 1
+            })
+            let direct = try #require(body.firstIndex {
+                guard case let .call(nil, callee, args, _, canThrow, _, _, _) = $0 else { return false }
+                return ctx.interner.resolve(callee) == (exclusive ? "__kk_range_endExclusive" : "__kk_range_first")
+                    && canThrow == exclusive && args.count == 1
+            })
+            let virtual = try #require(body.firstIndex {
+                guard case let .virtualCall(symbol, _, _, args, _, _, _, kind) = $0 else { return false }
+                return symbol == SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: property)
+                    && args.isEmpty && kind == dispatch
+            })
+            try #require(index < direct && direct < virtual)
+            #expect(body[direct..<virtual].contains {
+                guard case let .call(_, callee, _, _, _, _, _, _) = $0 else { return false }
+                return ctx.interner.resolve(callee) == "kk_box_int"
+            })
+            #expect(!body.contains {
+                guard case let .call(_, callee, _, _, _, _, _, _) = $0 else { return false }
+                return ctx.interner.resolve(callee) == "__kk_floating_range_endpoint_or_null"
+            })
+            if name.hasPrefix("safe") {
+                #expect(body[..<index].contains {
+                    if case .jumpIfNotNull = $0 { return true }
+                    return false
+                })
+            }
+        }
         for name in ["direct", "member", "negated", "empty", "safe", "safeEmpty", "local",
                      "extensionContains", "returned", "returnedEmpty", "lexical"] {
             let function = try #require(functions.first { ctx.interner.resolve($0.name) == name })

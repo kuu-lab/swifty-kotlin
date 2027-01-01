@@ -132,14 +132,11 @@ extension CallLowerer {
 
     func emitIntRangeBoxProbe<C: RangeReplaceableCollection>(
         receiverID: KIRExprID,
-        callee: InternedString,
-        arguments: [KIRExprID],
-        result: KIRExprID,
-        canThrow: Bool,
         sema: SemaModule,
         arena: KIRArena,
         interner: StringInterner,
-        instructions: inout C
+        instructions: inout C,
+        emitDirect: (inout C) -> Void
     ) -> Int32 where C.Element == KIRInstruction {
         let probed = arena.appendTemporary(type: sema.types.nullableAnyType)
         instructions.append(.call(
@@ -150,7 +147,7 @@ extension CallLowerer {
         let interfaceLabel = driver.ctx.makeLoopLabel()
         let endLabel = driver.ctx.makeLoopLabel()
         instructions.append(.jumpIfEqual(lhs: probed, rhs: null, target: interfaceLabel))
-        instructions.append(.call(callee: callee, arguments: arguments, result: result, canThrow: canThrow))
+        emitDirect(&instructions)
         instructions.append(.jump(endLabel))
         instructions.append(.label(interfaceLabel))
         return endLabel
@@ -209,10 +206,11 @@ extension CallLowerer {
         let probeEndLabel: Int32
         if element == types.intType {
             probeEndLabel = emitIntRangeBoxProbe(
-                receiverID: receiverID, callee: interner.intern(link), arguments: arguments,
-                result: result, canThrow: false, sema: sema, arena: arena,
+                receiverID: receiverID, sema: sema, arena: arena,
                 interner: interner, instructions: &instructions
-            )
+            ) {
+                $0.append(.call(callee: interner.intern(link), arguments: arguments, result: result, canThrow: false))
+            }
         } else {
             guard let end = emitFloatingPointRangeMemberProbe(
                 chosenCallee: chosenCallee, receiverID: receiverID,
