@@ -293,11 +293,29 @@ struct ConstantCollector {
     private func literalConstantBinaryExpr(
         op: BinaryOp, lhs: ExprID, rhs: ExprID, ast: ASTModule, interner: StringInterner?
     ) -> KIRExprKind? {
-        guard let lhsConst = literalConstantExpr(lhs, ast: ast, interner: interner),
-              let rhsConst = literalConstantExpr(rhs, ast: ast, interner: interner)
-        else {
+        var pending = [(op: op, rhs: rhs)]
+        var leftmost = lhs
+        while resolvedConstant?(leftmost) == nil, case let .binary(nextOp, nextLHS, nextRHS, _) = ast.arena.expr(leftmost) {
+            pending.append((op: nextOp, rhs: nextRHS))
+            leftmost = nextLHS
+        }
+        guard var result = literalConstantExpr(leftmost, ast: ast, interner: interner) else {
             return nil
         }
+        for step in pending.reversed() {
+            guard let rhsConst = literalConstantExpr(step.rhs, ast: ast, interner: interner),
+                  let folded = foldLiteralConstants(step.op, result, rhsConst, interner: interner)
+            else {
+                return nil
+            }
+            result = folded
+        }
+        return result
+    }
+
+    private func foldLiteralConstants(
+        _ op: BinaryOp, _ lhsConst: KIRExprKind, _ rhsConst: KIRExprKind, interner: StringInterner?
+    ) -> KIRExprKind? {
         if op == .add, case let .stringLiteral(lhsStr) = lhsConst, case let .stringLiteral(rhsStr) = rhsConst {
             guard let interner else { return nil }
             return .stringLiteral(interner.intern(interner.resolve(lhsStr) + interner.resolve(rhsStr)))
@@ -576,23 +594,17 @@ struct ConstantCollector {
             guard let value = integerValue(of: receiverConst) else { return nil }
             return .longLiteral(value)
         case "toFloat":
+            if let value = integerValue(of: receiverConst) {
+                return .floatLiteral(Double(Float(value)))
+            }
             switch receiverConst {
-            case let .intLiteral(value): return .floatLiteral(Double(Float(value)))
-            case let .longLiteral(value): return .floatLiteral(Double(Float(value)))
-            case let .charLiteral(value): return .floatLiteral(Double(Float(value)))
-            case let .floatLiteral(value): return .floatLiteral(Double(Float(value)))
-            case let .doubleLiteral(value): return .floatLiteral(Double(Float(value)))
+            case let .floatLiteral(value), let .doubleLiteral(value):
+                return .floatLiteral(Double(Float(value)))
             default: return nil
             }
         case "toDouble":
-            switch receiverConst {
-            case let .intLiteral(value): return .doubleLiteral(Double(value))
-            case let .longLiteral(value): return .doubleLiteral(Double(value))
-            case let .charLiteral(value): return .doubleLiteral(Double(value))
-            case let .floatLiteral(value): return .doubleLiteral(Double(Float(value)))
-            case let .doubleLiteral(value): return .doubleLiteral(value)
-            default: return nil
-            }
+            let value = floatingValue(of: receiverConst) ?? integerValue(of: receiverConst).map { Double($0) }
+            return value.map { .doubleLiteral($0) }
         case "toChar":
             guard let value = integerValue(of: receiverConst) else { return nil }
             return .charLiteral(UInt32(UInt16(truncatingIfNeeded: value)))
@@ -781,13 +793,13 @@ struct ConstantCollector {
         case let (.longLiteral(left), .intLiteral(right)):
             return integerFloorMod(left, right).map { .intLiteral($0) }
         case let (.floatLiteral(left), .floatLiteral(right)):
-            return floatingFloorMod(Float(left), Float(right)).map { .floatLiteral(Double($0)) }
+            return .floatLiteral(Double(floatingFloorMod(Float(left), Float(right))))
         case let (.doubleLiteral(left), .doubleLiteral(right)):
-            return floatingFloorMod(left, right).map { .doubleLiteral($0) }
+            return .doubleLiteral(floatingFloorMod(left, right))
         case let (.floatLiteral(left), .doubleLiteral(right)):
-            return floatingFloorMod(Double(Float(left)), right).map { .doubleLiteral($0) }
+            return .doubleLiteral(floatingFloorMod(Double(Float(left)), right))
         case let (.doubleLiteral(left), .floatLiteral(right)):
-            return floatingFloorMod(left, Double(Float(right))).map { .doubleLiteral($0) }
+            return .doubleLiteral(floatingFloorMod(left, Double(Float(right))))
         default:
             return nil
         }
@@ -814,7 +826,7 @@ struct ConstantCollector {
 
     /// An infinite divisor still takes the sign-correction branch: Kotlin's
     /// `(-1.0).mod(Double.POSITIVE_INFINITY)` is `Infinity`, not `-1.0`.
-    private func floatingFloorMod<T: BinaryFloatingPoint>(_ lhs: T, _ rhs: T) -> T? {
+    private func floatingFloorMod<T: BinaryFloatingPoint>(_ lhs: T, _ rhs: T) -> T {
         let remainder = lhs.truncatingRemainder(dividingBy: rhs)
         guard remainder != 0, !remainder.isNaN, (remainder < 0) != (rhs < 0) else {
             return remainder
@@ -1192,8 +1204,12 @@ struct ConstantCollector {
         guard let dotIndex = mantissa.firstIndex(of: ".") else {
             return mantissa + ".0"
         }
-        let integerPart = String(mantissa[..<dotIndex])
-        var fractionalPart = String(mantissa[mantissa.index(after: dotIndex)...])
+        return scientificMantissa(integerPart: String(mantissa[..<dotIndex]),
+                                  fractionalPart: String(mantissa[mantissa.index(after: dotIndex)...]))
+    }
+
+    private func scientificMantissa(integerPart: String, fractionalPart: String) -> String {
+        var fractionalPart = fractionalPart
         while fractionalPart.last == "0" {
             fractionalPart.removeLast()
         }
@@ -1231,15 +1247,9 @@ struct ConstantCollector {
             return sign + "0.0E0"
         }
 
-        let firstDigit = String(significantDigits.prefix(1))
-        var mantissaFraction = String(significantDigits.dropFirst())
-        while mantissaFraction.last == "0" {
-            mantissaFraction.removeLast()
-        }
-        if mantissaFraction.isEmpty {
-            mantissaFraction = "0"
-        }
-        return "\(sign)\(firstDigit).\(mantissaFraction)E\(exponent)"
+        let mantissa = scientificMantissa(integerPart: String(significantDigits.prefix(1)),
+                                          fractionalPart: String(significantDigits.dropFirst()))
+        return "\(sign)\(mantissa)E\(exponent)"
     }
 
     private func literalConstantUnaryExpr(

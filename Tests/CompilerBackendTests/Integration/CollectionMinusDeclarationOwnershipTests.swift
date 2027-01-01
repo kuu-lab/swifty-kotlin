@@ -105,7 +105,7 @@ struct CollectionMinusDeclarationOwnershipTests {
         try withTemporaryFile(contents: declarations) { input in
             let options = CompilerOptions(
                 moduleName: "CollectionMinusProject", inputs: [input], outputPath: library.path,
-                emit: .library, target: defaultTargetTriple(),
+                emit: .library, target: TargetTriple.hostDefault(),
                 includeStdlib: false, allowDefaultStdlibLibrary: false
             )
             let result = CompilerDriver(backendPhases: makeBackendPhases).runForTesting(options: options)

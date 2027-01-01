@@ -1,10 +1,47 @@
 import Foundation
 
-enum LeanJVMDelegateCallRoutingPlanner {
-    typealias Route = LeanBindings.JVMDelegateCallRoute
-    typealias Result = LeanBindings.JVMDelegateCallResult
+package enum LeanJVMDelegateCallRoutingPlanner {
+    package enum Route: CaseIterable, Equatable, Hashable, Sendable {
+        case unsupported
+        case interfaceGet
+        case interfaceSet
+        case mapGet
+        case mapSet
+        case foreignMethod
+        case functionReference
+        case invalidForeignArity
+        case invalidMapSetterArity
 
-    struct Input: Equatable {
+        fileprivate init(_ route: LeanBindings.JVMDelegateCallRoute) {
+            switch route {
+            case .unsupported: self = .unsupported
+            case .interfaceGet: self = .interfaceGet
+            case .interfaceSet: self = .interfaceSet
+            case .mapGet: self = .mapGet
+            case .mapSet: self = .mapSet
+            case .foreignMethod: self = .foreignMethod
+            case .functionReference: self = .functionReference
+            case .invalidForeignArity: self = .invalidForeignArity
+            case .invalidMapSetterArity: self = .invalidMapSetterArity
+            }
+        }
+    }
+
+    package enum Result: CaseIterable, Equatable, Hashable, Sendable {
+        case none
+        case value
+        case ignoredValue
+
+        fileprivate init(_ result: LeanBindings.JVMDelegateCallResult) {
+            switch result {
+            case .none: self = .none
+            case .value: self = .value
+            case .ignoredValue: self = .ignoredValue
+            }
+        }
+    }
+
+    package struct Input: Equatable {
         var propertyInterface: UInt64
         var operation: UInt64
         var mapAccessorsFacade: Bool
@@ -16,14 +53,33 @@ enum LeanJVMDelegateCallRoutingPlanner {
         var referenceAvailable: Bool
         var referenceParameterCount: Int
         var referenceResultIsUnit: Bool
+
+        package init(
+            propertyInterface: UInt64, operation: UInt64, mapAccessorsFacade: Bool,
+            argumentCount: Int, foreignAvailable: Bool, foreignExtension: Bool,
+            foreignParameterCount: Int, foreignResultIsUnit: Bool, referenceAvailable: Bool,
+            referenceParameterCount: Int, referenceResultIsUnit: Bool
+        ) {
+            self.propertyInterface = propertyInterface
+            self.operation = operation
+            self.mapAccessorsFacade = mapAccessorsFacade
+            self.argumentCount = argumentCount
+            self.foreignAvailable = foreignAvailable
+            self.foreignExtension = foreignExtension
+            self.foreignParameterCount = foreignParameterCount
+            self.foreignResultIsUnit = foreignResultIsUnit
+            self.referenceAvailable = referenceAvailable
+            self.referenceParameterCount = referenceParameterCount
+            self.referenceResultIsUnit = referenceResultIsUnit
+        }
     }
 
-    struct Plan: Equatable {
-        let route: Route
-        let prependDelegate: Bool
-        let exactArity: Bool
-        let abiArgumentCount: Int
-        let result: Result
+    package struct Plan: Equatable {
+        package let route: Route
+        package let prependDelegate: Bool
+        package let exactArity: Bool
+        package let abiArgumentCount: Int
+        package let result: Result
     }
 
     static func plan(_ input: Input) -> Plan? {
@@ -42,21 +98,21 @@ enum LeanJVMDelegateCallRoutingPlanner {
         )), let abiArgumentCount = Int(exactly: encoded.abiArgumentCount)
         else { return nil }
         return Plan(
-            route: encoded.route,
+            route: Route(encoded.route),
             prependDelegate: encoded.prependDelegate,
             exactArity: encoded.exactArity,
             abiArgumentCount: abiArgumentCount,
-            result: encoded.result
+            result: Result(encoded.result)
         )
     }
 
-    static func authoritativePlan(_ input: Input) -> Plan {
+    package static func authoritativePlan(_ input: Input) -> Plan {
         requireLeanResult(plan(input))
     }
 }
 
-enum LeanJVMImplicitReceiverProperty {
-    enum ReceiverDecision: UInt8 {
+package enum LeanJVMImplicitReceiverProperty {
+    package enum ReceiverDecision: UInt8 {
         case none = 0
         case runtimeClass = 1
         case contextual = 2
@@ -65,7 +121,7 @@ enum LeanJVMImplicitReceiverProperty {
         case missingReceiver = 5
     }
 
-    enum ActionDecision: UInt8 {
+    package enum ActionDecision: UInt8 {
         case none = 0
         case runtimeJavaClass = 1
         case textLength = 2
@@ -75,13 +131,13 @@ enum LeanJVMImplicitReceiverProperty {
         case collectionSize = 6
     }
 
-    enum JavaClassDeclaration: UInt8 {
+    package enum JavaClassDeclaration: UInt8 {
         case unknown = 0
         case canonical = 1
         case other = 2
     }
 
-    static func receiver(
+    package static func receiver(
         localShadow: Bool,
         specialJavaClass: Bool,
         specialReceiverAvailable: Bool,
@@ -105,7 +161,7 @@ enum LeanJVMImplicitReceiverProperty {
         return decision
     }
 
-    static func action(
+    package static func action(
         property: String,
         javaClassDeclaration: JavaClassDeclaration,
         receiverIsText: Bool,

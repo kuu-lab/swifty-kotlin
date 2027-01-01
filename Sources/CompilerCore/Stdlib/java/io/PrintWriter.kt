@@ -27,6 +27,19 @@ public open class PrintWriter : Writer {
         }
     }
 
+    public override fun write(buffer: CharArray, offset: Int, length: Int): Unit {
+        val target = output
+        if (target == null) {
+            trouble = true
+            return
+        }
+        try {
+            target.write(buffer, offset, length)
+        } catch (_: IOException) {
+            trouble = true
+        }
+    }
+
     public fun write(value: Int): Unit = write(value.toChar().toString())
 
     public fun print(value: String): Unit = write(value)

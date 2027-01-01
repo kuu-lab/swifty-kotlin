@@ -20,16 +20,16 @@ extension CallTypeChecker {
         let nominalReceiver = resolveClassTypeSymbol(sema.types.makeNonNullable(receiverType), sema: sema)
         let hasSingleElement = nominalReceiver?.classType.args.count == 1
         let isNominalSet = hasSingleElement && nominalReceiver?.symbol.fqName == names.kotlinCollectionsSetFQName
-        let isNominalSequenceForEach = name == names.forEach && hasSingleElement
-            && nominalReceiver?.symbol.fqName == names.kotlinSequenceFQName
+        let isNominalSequence = nominalReceiver?.symbol.fqName == names.kotlinSequenceFQName
+        if name == names.count, isNominalSequence { return true }
+        let isNominalSequenceForEach = name == names.forEach && hasSingleElement && isNominalSequence
         let isNominalCollectionForEach = name == names.forEach && hasSingleElement
             && (nominalReceiver?.symbol.fqName == names.kotlinCollectionsCollectionFQName
                 || nominalReceiver?.symbol.fqName == names.kotlinCollectionsMutableCollectionFQName)
         let isNominalMutableSet = hasSingleElement && nominalReceiver?.symbol.fqName == names.kotlinCollectionsMutableSetFQName
         if name == names.count, args.isEmpty {
             guard let (receiver, owner) = nominalReceiver, hasSingleElement,
-                  owner.fqName == names.kotlinCollectionsListFQName
-                    || isNominalSet || owner.fqName == names.kotlinSequenceFQName
+                  owner.fqName == names.kotlinCollectionsListFQName || isNominalSet
             else { return false }
             switch ctx.ast.arena.expr(callID) {
             case let .memberCall(_, _, typeArgs, _, _), let .safeMemberCall(_, _, typeArgs, _, _):
@@ -49,6 +49,14 @@ extension CallTypeChecker {
                 return receiver.classSymbol == declaredClass.classSymbol
                     || sema.types.isNominalSubtypeSymbol(receiver.classSymbol, of: declaredClass.classSymbol)
             }
+        }
+        if name == names.forEach,
+           let list = sema.symbols.lookupNominal(fqName: names.kotlinCollectionsListFQName),
+           driver.helpers.allNominalSymbols(of: receiverType, types: sema.types, symbols: sema.symbols).contains(where: {
+               sema.types.isNominalSubtypeSymbol($0, of: list)
+           })
+        {
+            return true
         }
         guard ReceiverClassifier(sema: sema, interner: interner).isConcreteListLikeType(receiverType)
             || isNominalSet || isNominalSequenceForEach || isNominalCollectionForEach || isNominalMutableSet
@@ -146,15 +154,18 @@ extension CallTypeChecker {
     }
 
     // Nil means the Sequence catalog does not own this member's fallback.
-    func sequenceCatalogAcceptsFallbackArity(
+    func sequenceCatalogAcceptsFallbackShape(
         memberName: InternedString,
-        argCount: Int,
+        args: [CallArgument],
         interner: StringInterner
     ) -> Bool? {
         let specs = stdlibSurfaceSpecsForCollectionFallback(
             memberName: memberName, ownerKinds: [.sequence], interner: interner
         )
-        return specs.isEmpty ? nil : specs.contains { $0.arity.accepts(argCount) }
+        guard !specs.isEmpty else { return nil }
+        // The retained Sequence surface describes fixed, non-vararg slots.
+        // A spread requires an ordinary vararg declaration, never this ABI.
+        return !args.contains(where: \.isSpread) && specs.contains { $0.arity.accepts(args.count) }
     }
 
     func stdlibSurfaceSpecForCollectionFallback(
@@ -251,13 +262,12 @@ extension CallTypeChecker {
         return collectionReturningMembers.contains(memberName)
     }
 
-    func isValidCollectionFallbackArity(
+    func isValidCollectionFallbackShape(
         _ memberName: InternedString,
-        argCount: Int,
+        args: [CallArgument],
         isMapReceiver: Bool,
         isSetReceiver: Bool,
         isSequenceReceiver: Bool,
-        isListReceiver: Bool,
         isMutableCollectionReceiver: Bool,
         isMutableSetReceiver: Bool = false,
         isMutableListReceiver: Bool,
@@ -265,12 +275,13 @@ extension CallTypeChecker {
         interner: StringInterner
     ) -> Bool {
         let knownNames = KnownCompilerNames(interner: interner)
+        let argCount = args.count
         if isSequenceReceiver,
-           let acceptsArity = sequenceCatalogAcceptsFallbackArity(
-               memberName: memberName, argCount: argCount, interner: interner
+           let acceptsShape = sequenceCatalogAcceptsFallbackShape(
+               memberName: memberName, args: args, interner: interner
            )
         {
-            return acceptsArity
+            return acceptsShape
         }
         // A missing Sequence catalog entry also makes the ordinary catalog
         // lookup empty, except when the owner classifier prefers Map.
@@ -294,16 +305,11 @@ extension CallTypeChecker {
             return false
         }
         switch memberName {
-        case knownNames.first where isSequenceReceiver:
-            // The synthetic Sequence.first only models the zero-argument
-            // overload. Let the declared predicate overload infer its lambda
-            // parameter and generic return type through ordinary resolution.
-            return argCount == 0
         case knownNames.iterator, knownNames.asSequence,
              knownNames.toList,
             knownNames.sorted,
              knownNames.min, knownNames.maxOrNull, knownNames.minOrNull, knownNames.sortedDescending,
-             knownNames.firstOrNull, knownNames.lastOrNull,
+             knownNames.lastOrNull,
              knownNames.toMutableList,
              knownNames.requireNoNulls:
             return argCount == 0
@@ -341,7 +347,7 @@ extension CallTypeChecker {
         case knownNames.chunked:
             return argCount == 1 || argCount == 2
         case knownNames.count:
-            return argCount == 0 || argCount == 1
+            return !isSequenceReceiver && (argCount == 0 || argCount == 1)
         default:
             return true
         }
@@ -428,7 +434,7 @@ extension CallTypeChecker {
             ])
         }
         return expectedShapeFQNames.contains { fqName in
-            guard let shapeSymbol = sema.symbols.lookup(fqName: fqName) else {
+            guard let shapeSymbol = lookupStdlibSymbol(fqName, symbols: sema.symbols) else {
                 return false
             }
             let expectedType = sema.types.make(.classType(ClassType(
@@ -483,7 +489,7 @@ extension CallTypeChecker {
         let randomFQName: [InternedString] = [
             interner.intern("kotlin"), interner.intern("random"), interner.intern("Random"),
         ]
-        guard let randomSymbol = sema.symbols.lookup(fqName: randomFQName) else {
+        guard let randomSymbol = lookupStdlibSymbol(randomFQName, symbols: sema.symbols) else {
             // Without even the nominal declaration, a known value cannot
             // supply the Random receiver. Preserve bottom/error recovery.
             return argumentType == sema.types.nothingType
@@ -496,16 +502,16 @@ extension CallTypeChecker {
         return sema.types.isSubtype(argumentType, randomType)
     }
 
-    /// The retained Sequence positional bridge has the same declared slot
-    /// contract as elementAtOrElse. Only reject provably invalid operands;
-    /// contextual callbacks and unconstrained result inference remain ordinary
-    /// declaration work rather than a second solver in the bootstrap path.
-    func collectionFallbackSequenceElementAtOrElseArgumentsAreAdmissible(
-        callID: ExprID, args: [CallArgument], expectedType: TypeID?,
+    /// Both retained Sequence element access bridges share the declared Int
+    /// index slot. Only reject provably invalid operands; contextual callbacks
+    /// and unconstrained result inference remain ordinary declaration work.
+    func collectionFallbackSequenceElementAccessArgumentsAreAdmissible(
+        callID: ExprID, args: [CallArgument], hasDefaultCallback: Bool, expectedType: TypeID?,
         ctx: TypeInferenceContext, locals: inout LocalBindings
     ) -> Bool {
         let sema = ctx.sema
-        guard args.count == 2, let range = ctx.ast.arena.exprRange(callID),
+        let parameterCount = hasDefaultCallback ? 2 : 1
+        guard args.count == parameterCount, let range = ctx.ast.arena.exprRange(callID),
               !args.contains(where: \.isSpread)
         else { return false }
         let callArgs = args.map {
@@ -513,8 +519,11 @@ extension CallTypeChecker {
                            callRange: range, ast: ctx.ast)
         }
         guard case let .success(mapping) = OverloadResolver.mapArgumentShape(
-            names: [ctx.interner.intern("index"), ctx.interner.intern("defaultValue")],
-            hasDefaults: [false, false], isVararg: [false, false],
+            names: hasDefaultCallback
+                ? [ctx.interner.intern("index"), ctx.interner.intern("defaultValue")]
+                : [ctx.interner.intern("index")],
+            hasDefaults: Array(repeating: false, count: parameterCount),
+            isVararg: Array(repeating: false, count: parameterCount),
             isCallableParameter: { $0 == 1 }, callArgs: callArgs,
             isCallableArgument: { index in
                 let arg = callArgs[index]
@@ -522,15 +531,17 @@ extension CallTypeChecker {
                     || sema.types.uniqueStructuralFunctionType(for: arg.type) != nil
                     || sema.types.nominalFunctionType(for: arg.type) != nil
             }
-        ), let index = mapping.parameterMapping.first(where: { $0.value == 0 })?.key,
-           let callback = mapping.parameterMapping.first(where: { $0.value == 1 })?.key
+        ), let index = mapping.parameterMapping.first(where: { $0.value == 0 })?.key
         else { return false }
+        let callback = mapping.parameterMapping.first(where: { $0.value == 1 })?.key
+        guard !hasDefaultCallback || callback != nil else { return false }
         let indexExpr = args[index].expr
         if ctx.ast.arena.expr(indexExpr)?.isLambdaOrCallableRef == true { return false }
         if let indexType = checkableCollectionFallbackArgumentType(indexExpr, sema: sema, ctx: ctx, locals: &locals),
            !sema.types.isSubtype(indexType, sema.types.intType) {
             return false
         }
+        guard let callback else { return true }
         let callbackExpr = args[callback].expr
         if ctx.ast.arena.expr(callbackExpr)?.isLambdaOrCallableRef == true { return true }
         guard let callbackType = checkableCollectionFallbackArgumentType(callbackExpr, sema: sema, ctx: ctx, locals: &locals)
@@ -582,7 +593,6 @@ extension CallTypeChecker {
                 guard ctx.ast.arena.expr(args[0].expr)?.isLambdaOrCallableRef == true else { return false }
                 switch ctx.ast.arena.expr(callID) {
                 case let .memberCall(_, _, typeArgs, _, _), let .safeMemberCall(_, _, typeArgs, _, _):
-                    guard !typeArgs.isEmpty || allowsImplicitSequenceCallback else { return false }
                     callbackTypeArgumentCount = typeArgs.count
                 default:
                     return false
@@ -592,9 +602,11 @@ extension CallTypeChecker {
         guard let (receiver, owner) = resolveClassTypeSymbol(sema.types.makeNonNullable(receiverType), sema: sema),
               receiver.args.count == 1
         else { return false }
-        // Only the late fallback caller may request implicit Sequence
-        // callbacks; no implicit non-Sequence wrapper admission changes.
-        if callbackTypeArgumentCount == 0, owner.fqName != names.kotlinSequenceFQName {
+        // Preserve the existing Sequence handoff. An implicit collection
+        // callback may use ordinary applicability only when an actual generic
+        // Iterable declaration supplies the contract below.
+        if callbackTypeArgumentCount == 0, owner.fqName == names.kotlinSequenceFQName,
+           !allowsImplicitSequenceCallback {
             return false
         }
         // Preserve the legacy one-type wrapper lane only when an actual
@@ -649,6 +661,13 @@ extension CallTypeChecker {
                   signature.parameterTypes.count == 1,
                   case .functionType = sema.types.kind(of: signature.parameterTypes[0])
             else { return false }
+            if callbackTypeArgumentCount == 0,
+               owner.fqName != names.kotlinSequenceFQName {
+                let bundledSource = sema.symbols.symbol(candidate)?.declSite.map {
+                    driver.sourceManager?.hasBundledDeclarationAuthority(for: $0.start.file) == true
+                } == true
+                return bundledSource || sema.symbols.isImportedStdlibSymbol(candidate)
+            }
             return true
         }
     }

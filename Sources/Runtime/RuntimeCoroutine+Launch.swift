@@ -15,29 +15,15 @@ public func kk_kxmini_launch_lazy_with_cont(_ entryPointRaw: Int, _ continuation
 private func runtimeLaunchLazy(
     entryPointRaw: Int, continuation makeContinuation: @autoclosure () -> Int
 ) -> Int {
-    let job = RuntimeJobHandle()
-    job.debugName = "LazyStandaloneCoroutine"
-    let jobPtr = UnsafeMutableRawPointer(Unmanaged.passRetained(job).toOpaque())
-    runtimeStorage.withGCLock { state in
-        state.objectPointers.insert(UInt(bitPattern: jobPtr))
-    }
+    let (job, handle) = runtimeAllocateLaunchJob(debugName: "LazyStandaloneCoroutine")
     let continuation = makeContinuation()
     if let state = runtimeContinuationState(from: continuation) {
         job.continuationState = state
         state.jobHandle = job
     }
 
-    let callerScope = RuntimeCoroutineScope.current
-    if let callerScope {
-        callerScope.registerChild(Int(bitPattern: jobPtr))
-    }
-    let callerJob = RuntimeJobHandle.current
-    if let callerJob {
-        callerJob.registerChild(Int(bitPattern: jobPtr))
-    }
-    if let contState = runtimeContinuationState(from: continuation) {
-        contState.scope = callerScope
-    }
+    let (callerScope, callerJob) = runtimeRegisterLaunchWithCaller(handle)
+    runtimeContinuationState(from: continuation)?.scope = callerScope
 
     job.installLazyStartBody { [entryPointRaw, continuation, callerScope, callerJob] in
         runtimeEnqueueEagerLaunch(
@@ -48,7 +34,7 @@ private func runtimeLaunchLazy(
             callerJob: callerJob
         )
     }
-    return Int(bitPattern: jobPtr)
+    return handle
 }
 
 
@@ -66,25 +52,13 @@ public func kk_kxmini_launch_undispatched_with_cont(_ entryPointRaw: Int, _ cont
 }
 
 private func runtimeLaunchUndispatched(entryPointRaw: Int, continuation: Int) -> Int {
-    let job = RuntimeJobHandle()
-    job.debugName = "StandaloneCoroutine"
-    let jobPtr = UnsafeMutableRawPointer(Unmanaged.passRetained(job).toOpaque())
-    runtimeStorage.withGCLock { state in
-        state.objectPointers.insert(UInt(bitPattern: jobPtr))
-    }
+    let (job, handle) = runtimeAllocateLaunchJob()
     if let state = runtimeContinuationState(from: continuation) {
         job.continuationState = state
         state.jobHandle = job
     }
 
-    let callerScope = RuntimeCoroutineScope.current
-    if let callerScope {
-        callerScope.registerChild(Int(bitPattern: jobPtr))
-    }
-    let callerJob = RuntimeJobHandle.current
-    if let callerJob {
-        callerJob.registerChild(Int(bitPattern: jobPtr))
-    }
+    let (callerScope, callerJob) = runtimeRegisterLaunchWithCaller(handle)
     if let contState = runtimeContinuationState(from: continuation) {
         contState.scope = callerScope
         // Inherit the caller's event loop explicitly. The body starts inline on
@@ -98,7 +72,7 @@ private func runtimeLaunchUndispatched(entryPointRaw: Int, continuation: Int) ->
     job.markStarted()
     if job.cancellationSnapshot() {
         _ = job.complete(with: 0)
-        return Int(bitPattern: jobPtr)
+        return handle
     }
 
     // The nested suspend-entry loop installs its own task-local keys and
@@ -124,7 +98,7 @@ private func runtimeLaunchUndispatched(entryPointRaw: Int, continuation: Int) ->
     }
     RuntimeCoroutineScopeTaskKey.installKey(savedTaskKey)
     RuntimeJobHandle.current = savedJob
-    return Int(bitPattern: jobPtr)
+    return handle
 }
 
 @_cdecl("kk_kxmini_async")
@@ -245,35 +219,21 @@ public func kk_suspend_coroutine(_ fnPtr: Int, _ closureRaw: Int, _ continuation
 
 @_cdecl("kk_kxmini_launch_with_cont")
 public func kk_kxmini_launch_with_cont(_ entryPointRaw: Int, _ continuation: Int) -> Int {
-    let job = RuntimeJobHandle()
-    job.debugName = "StandaloneCoroutine"
-    let jobPtr = UnsafeMutableRawPointer(Unmanaged.passRetained(job).toOpaque())
-    runtimeStorage.withGCLock { state in
-        state.objectPointers.insert(UInt(bitPattern: jobPtr))
-    }
+    let (job, handle) = runtimeAllocateLaunchJob()
 
     if let contState = runtimeContinuationState(from: continuation) {
         job.continuationState = contState
         contState.jobHandle = job
     }
 
-    let callerScope = RuntimeCoroutineScope.current
-    if let callerScope {
-        callerScope.registerChild(Int(bitPattern: jobPtr))
-    }
-    let callerJob = RuntimeJobHandle.current
-    if let callerJob {
-        callerJob.registerChild(Int(bitPattern: jobPtr))
-    }
-    if let contState = runtimeContinuationState(from: continuation) {
-        contState.scope = callerScope
-    }
+    let (callerScope, callerJob) = runtimeRegisterLaunchWithCaller(handle)
+    runtimeContinuationState(from: continuation)?.scope = callerScope
 
     runtimeEnqueueEagerLaunch(
         entryPointRaw: entryPointRaw, continuation: continuation,
         job: job, callerScope: callerScope, callerJob: callerJob
     )
-    return Int(bitPattern: jobPtr)
+    return handle
 }
 
 @_cdecl("kk_kxmini_async_with_cont")
@@ -615,12 +575,7 @@ public func kk_kxmini_launch_with_dispatcher_and_cont(_ entryPointRaw: Int, _ co
 private func runtimeLaunchWithDispatcher(
     entryPointRaw: Int, continuation makeContinuation: @autoclosure () -> Int, dispatcherRaw: Int
 ) -> Int {
-    let job = RuntimeJobHandle()
-    job.debugName = "StandaloneCoroutine"
-    let jobPtr = UnsafeMutableRawPointer(Unmanaged.passRetained(job).toOpaque())
-    runtimeStorage.withGCLock { state in
-        state.objectPointers.insert(UInt(bitPattern: jobPtr))
-    }
+    let (job, handle) = runtimeAllocateLaunchJob()
     let continuation = makeContinuation()
 
     if let contState = runtimeContinuationState(from: continuation) {
@@ -628,14 +583,7 @@ private func runtimeLaunchWithDispatcher(
         contState.jobHandle = job
     }
 
-    let callerScope = RuntimeCoroutineScope.current
-    if let callerScope {
-        callerScope.registerChild(Int(bitPattern: jobPtr))
-    }
-    let callerJob = RuntimeJobHandle.current
-    if let callerJob {
-        callerJob.registerChild(Int(bitPattern: jobPtr))
-    }
+    let (callerScope, callerJob) = runtimeRegisterLaunchWithCaller(handle)
     let dispatcher = runtimeResolveDispatcher(from: dispatcherRaw)
     if let contState = runtimeContinuationState(from: continuation) {
         contState.scope = callerScope
@@ -679,7 +627,7 @@ private func runtimeLaunchWithDispatcher(
     dispatcher.dispatchAsync {
         boxedWorkItem.performUnlessCancelled()
     }
-    return Int(bitPattern: jobPtr)
+    return handle
 }
 
 @_cdecl("__kk_actor_scope_mark")

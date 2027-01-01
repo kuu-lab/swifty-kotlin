@@ -82,11 +82,16 @@ struct SingleReceiverNullableStringLengthTests {
             try #require(!producer.diagnostics.hasError)
             try #require(FileManager.default.fileExists(atPath: library.appendingPathComponent("manifest.json").path))
         }
-        let ctx = CompilerTestSupport.makeCompilationContext(
-            inputs: imported ? [path] : providerPaths + [path],
-            searchPaths: imported ? [library.path] : [],
-            includeStdlib: false, allowDefaultStdlibLibrary: false
-        )
+        let inputs = imported ? [path] : providerPaths + [path]
+        let searchPaths = imported ? [library.path] : []
+        let ctx = if mode == "hidden" {
+            try CompilerTestSupport.makeCompilationContext(
+                inputs: inputs, bundledStdlibFiles: ["kotlin/Annotation.kt", "kotlin/annotation/Annotations.kt", "kotlin/DslMarker.kt"],
+                searchPaths: searchPaths
+            )
+        } else {
+            CompilerTestSupport.makeCompilationContext(inputs: inputs, searchPaths: searchPaths)
+        }
         if !imported { addProvider(ctx) }
         _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
         if valid {

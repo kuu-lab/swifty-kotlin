@@ -12,7 +12,8 @@ extension CoroutineLoweringPass {
         plan: SuspendLoweringPlan,
         sema: SemaModule?,
         interner: StringInterner,
-        existingSymbolFQNames: inout Set<[InternedString]>
+        originalSymbolCount: Int,
+        reservedContinuationFQNames: inout Set<[InternedString]>
     ) -> ContinuationNominal? {
         guard let sema, let originalSymbol = sema.symbols.symbol(original.symbol) else {
             return nil
@@ -23,7 +24,9 @@ extension CoroutineLoweringPass {
         let typeName = uniqueNestedSymbolName(
             preferred: typeBaseName,
             ownerFQNamePrefix: ownerFQNamePrefix,
-            existingSymbolFQNames: &existingSymbolFQNames,
+            symbols: sema.symbols,
+            originalSymbolCount: originalSymbolCount,
+            reservedContinuationFQNames: &reservedContinuationFQNames,
             interner: interner
         )
         let typeFQName = ownerFQNamePrefix + [typeName]
@@ -129,12 +132,15 @@ extension CoroutineLoweringPass {
     func uniqueNestedSymbolName(
         preferred: InternedString,
         ownerFQNamePrefix: [InternedString],
-        existingSymbolFQNames: inout Set<[InternedString]>,
+        symbols: SymbolTable,
+        originalSymbolCount: Int,
+        reservedContinuationFQNames: inout Set<[InternedString]>,
         interner: StringInterner
     ) -> InternedString {
         var candidate = preferred
         var candidateFQName = ownerFQNamePrefix + [candidate]
-        if existingSymbolFQNames.insert(candidateFQName).inserted {
+        if !symbols.containsStoredFQName(candidateFQName, before: originalSymbolCount),
+           reservedContinuationFQNames.insert(candidateFQName).inserted {
             return candidate
         }
 
@@ -143,7 +149,8 @@ extension CoroutineLoweringPass {
         while true {
             candidate = interner.intern("\(base)$\(suffix)")
             candidateFQName = ownerFQNamePrefix + [candidate]
-            if existingSymbolFQNames.insert(candidateFQName).inserted {
+            if !symbols.containsStoredFQName(candidateFQName, before: originalSymbolCount),
+               reservedContinuationFQNames.insert(candidateFQName).inserted {
                 return candidate
             }
             suffix += 1

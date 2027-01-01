@@ -106,8 +106,7 @@ extension ControlFlowLowerer {
 
         let nextBranchLabels = branches.map { _ in driver.ctx.makeLoopLabel() }
 
-        let falseID = arena.appendExpr(.boolLiteral(false), type: boolType)
-        instructions.append(.constValue(result: falseID, value: .boolLiteral(false)))
+        let falseID = emitConstant(.boolLiteral(false), type: boolType, arena: arena, into: &instructions)
 
         var allBranchesTerminated = true
         for (index, branch) in branches.enumerated() {
@@ -116,8 +115,7 @@ extension ControlFlowLowerer {
                     branch.conditions, subject: subject, ast: ast, sema: sema
                 )
                 let bodyLabel: Int32 = driver.ctx.makeLoopLabel()
-                let hoistedTrueID = arena.appendExpr(.boolLiteral(true), type: boolType)
-                instructions.append(.constValue(result: hoistedTrueID, value: .boolLiteral(true)))
+                let hoistedTrueID = emitConstant(.boolLiteral(true), type: boolType, arena: arena, into: &instructions)
 
                 for (condIdx, conditionExprID) in deduplicatedConditions.enumerated() {
                     let matchesID = lowerWhenConditionMatch(
@@ -225,8 +223,7 @@ extension ControlFlowLowerer {
                 instructions.append(.copy(from: fallbackValueID, to: result))
             }
         } else {
-            let unitVal = arena.appendExpr(.unit, type: sema.types.unitType)
-            instructions.append(.constValue(result: unitVal, value: .unit))
+            let unitVal = emitConstant(.unit, type: sema.types.unitType, arena: arena, into: &instructions)
             instructions.append(.copy(from: unitVal, to: result))
         }
         instructions.append(.label(endLabel))
@@ -270,11 +267,11 @@ extension ControlFlowLowerer {
                     instructions: &instructions
                 )
             } else {
-                typeToken = arena.appendExpr(
+                typeToken = emitConstant(
                     .intLiteral(RuntimeTypeCheckToken.unknownBase),
-                    type: sema.types.make(.primitive(.int, .nonNull))
+                    type: sema.types.make(.primitive(.int, .nonNull)),
+                    arena: arena, into: &instructions
                 )
-                instructions.append(.constValue(result: typeToken, value: .intLiteral(RuntimeTypeCheckToken.unknownBase)))
             }
 
             let isResult = arena.appendTemporary(type: boolType)

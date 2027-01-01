@@ -177,84 +177,6 @@ func runtimeUnsignedRangeTraverseReversed(
     return true
 }
 
-func runtimeUnsignedRangeFirstMatch(
-    _ range: RuntimeRangeBox,
-    _ fnPtr: Int,
-    _ closureRaw: Int,
-    _ outThrown: UnsafeMutablePointer<Int>?,
-    orNull: Bool
-) -> Int {
-    let lambda = unsafeBitCast(fnPtr, to: (@convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int).self)
-    var found = false
-    var match = runtimeNullSentinelInt
-    var didThrow = false
-    _ = runtimeUnsignedRangeTraverse(range) { current, _ in
-        var thrown = 0
-        let result = lambda(closureRaw, Int(bitPattern: current), &thrown)
-        if thrown != 0 {
-            outThrown?.pointee = thrown
-            didThrow = true
-            return false
-        }
-        if result != 0 {
-            found = true
-            match = Int(bitPattern: current)
-            return false
-        }
-        return true
-    }
-    if found {
-        return orNull ? runtimeRangeErasedElement(match, kind: range.kind) : match
-    }
-    if didThrow {
-        return orNull ? runtimeNullSentinelInt : 0
-    }
-    if orNull {
-        return runtimeNullSentinelInt
-    }
-    outThrown?.pointee = runtimeAllocateNoSuchElementException(message: "No element matching the predicate was found.")
-    return 0
-}
-
-func runtimeUnsignedRangeLastMatch(
-    _ range: RuntimeRangeBox,
-    _ fnPtr: Int,
-    _ closureRaw: Int,
-    _ outThrown: UnsafeMutablePointer<Int>?,
-    orNull: Bool
-) -> Int {
-    let lambda = unsafeBitCast(fnPtr, to: (@convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int).self)
-    var found = false
-    var match = runtimeNullSentinelInt
-    var didThrow = false
-    _ = runtimeUnsignedRangeTraverseReversed(range) { current in
-        var thrown = 0
-        let result = lambda(closureRaw, Int(bitPattern: current), &thrown)
-        if thrown != 0 {
-            outThrown?.pointee = thrown
-            didThrow = true
-            return false
-        }
-        if result != 0 {
-            found = true
-            match = Int(bitPattern: current)
-            return false
-        }
-        return true
-    }
-    if found {
-        return orNull ? runtimeRangeErasedElement(match, kind: range.kind) : match
-    }
-    if didThrow {
-        return orNull ? runtimeNullSentinelInt : 0
-    }
-    if orNull {
-        return runtimeNullSentinelInt
-    }
-    outThrown?.pointee = runtimeAllocateNoSuchElementException(message: "No element matching the predicate was found.")
-    return 0
-}
-
 
 func runtimeSignedRangeIsEmpty(_ range: RuntimeRangeBox) -> Bool {
     if range.step > 0 { return range.first > range.last }
@@ -332,56 +254,6 @@ func runtimeSignedRangeTraverseReversed(
     return true
 }
 
-func runtimeSignedRangeFirstMatch(
-    _ range: RuntimeRangeBox,
-    _ fnPtr: Int,
-    _ closureRaw: Int,
-    _ outThrown: UnsafeMutablePointer<Int>?,
-    orNull: Bool
-) -> Int {
-    let lambda = unsafeBitCast(fnPtr, to: (@convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int).self)
-    var found = false
-    var match = 0
-    var didThrow = false
-    _ = runtimeSignedRangeTraverse(range) { current, _ in
-        var thrown = 0
-        let result = lambda(closureRaw, current, &thrown)
-        if thrown != 0 { outThrown?.pointee = thrown; didThrow = true; return false }
-        if result != 0 { found = true; match = current; return false }
-        return true
-    }
-    if found { return orNull ? runtimeRangeErasedElement(match, kind: range.kind) : match }
-    if didThrow { return orNull ? runtimeNullSentinelInt : 0 }
-    if orNull { return runtimeNullSentinelInt }
-    outThrown?.pointee = runtimeAllocateNoSuchElementException(message: "No element matching the predicate was found.")
-    return 0
-}
-
-func runtimeSignedRangeLastMatch(
-    _ range: RuntimeRangeBox,
-    _ fnPtr: Int,
-    _ closureRaw: Int,
-    _ outThrown: UnsafeMutablePointer<Int>?,
-    orNull: Bool
-) -> Int {
-    let lambda = unsafeBitCast(fnPtr, to: (@convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int).self)
-    var found = false
-    var match = 0
-    var didThrow = false
-    _ = runtimeSignedRangeTraverseReversed(range) { current in
-        var thrown = 0
-        let result = lambda(closureRaw, current, &thrown)
-        if thrown != 0 { outThrown?.pointee = thrown; didThrow = true; return false }
-        if result != 0 { found = true; match = current; return false }
-        return true
-    }
-    if found { return orNull ? runtimeRangeErasedElement(match, kind: range.kind) : match }
-    if didThrow { return orNull ? runtimeNullSentinelInt : 0 }
-    if orNull { return runtimeNullSentinelInt }
-    outThrown?.pointee = runtimeAllocateNoSuchElementException(message: "No element matching the predicate was found.")
-    return 0
-}
-
 func runtimeCharRangeCount(_ range: RuntimeRangeBox) -> Int {
     let first = kk_unbox_char(range.first)
     let last = kk_unbox_char(range.last)
@@ -434,10 +306,6 @@ func runtimeCharRangeRandom(
     }
 }
 
-func runtimeRandomBits(from randomRaw: Int) -> UInt64 {
-    runtimeRandomNextBits64(randomRaw)
-}
-
 func runtimeRandomIndex(upperBound: UInt64, randomRaw: Int?) -> UInt64 {
     precondition(upperBound > 0)
     if upperBound == 1 {
@@ -451,20 +319,14 @@ func runtimeRandomIndex(upperBound: UInt64, randomRaw: Int?) -> UInt64 {
     }
     let rejectionLimit = UInt64.max - (UInt64.max % upperBound)
     var candidate: UInt64
-    if let randomRaw {
-        candidate = runtimeRandomBits(from: randomRaw)
-    } else {
-        var rng = SystemRandomNumberGenerator()
-        candidate = rng.next()
-    }
-    while candidate >= rejectionLimit {
+    repeat {
         if let randomRaw {
-            candidate = runtimeRandomBits(from: randomRaw)
+            candidate = runtimeRandomNextBits64(randomRaw)
         } else {
             var rng = SystemRandomNumberGenerator()
             candidate = rng.next()
         }
-    }
+    } while candidate >= rejectionLimit
     return candidate % upperBound
 }
 
@@ -492,7 +354,7 @@ private func runtimeRandomIntInclusive(_ first: Int, _ last: Int, randomRaw: Int
     let lastOrdered = UInt64(bitPattern: Int64(last)) ^ signMask
     let distance = lastOrdered &- firstOrdered
     if distance == UInt64.max {
-        return Int(bitPattern: UInt(truncatingIfNeeded: runtimeRandomBits(from: randomRaw)))
+        return Int(bitPattern: UInt(truncatingIfNeeded: runtimeRandomNextBits64(randomRaw)))
     }
     let index = runtimeRandomIndex(upperBound: distance + 1, randomRaw: randomRaw)
     let chosenOrdered = firstOrdered &+ index
@@ -509,7 +371,7 @@ private func runtimeRandomLongInclusive(_ first: Int, _ last: Int, randomRaw: In
     if first > Int.min {
         return runtimeRandomNextLongRange(randomRaw, from: first - 1, until: last) &+ 1
     }
-    return Int(bitPattern: UInt(truncatingIfNeeded: runtimeRandomBits(from: randomRaw)))
+    return Int(bitPattern: UInt(truncatingIfNeeded: runtimeRandomNextBits64(randomRaw)))
 }
 
 private func runtimeRandomUIntInclusive(_ first: UInt64, _ last: UInt64, randomRaw: Int?) -> Int {
@@ -573,25 +435,20 @@ private func runtimeRangeRandomSample(_ range: RuntimeRangeBox, randomRaw: Int?)
 
     let ascending = range.step > 0
     let absStep = UInt64(range.step.magnitude)
-    let first: UInt64
-    let last: UInt64
-    let signMask: UInt64
-    if range.kind.usesUnsignedValues {
-        signMask = 0
-        first = UInt64(UInt(bitPattern: range.first))
-        last = UInt64(UInt(bitPattern: range.last))
-    } else {
-        signMask = UInt64(1) << 63
-        first = UInt64(bitPattern: Int64(range.first)) ^ signMask
-        last = UInt64(bitPattern: Int64(range.last)) ^ signMask
+    // Flipping bit 63 adds 2^63 modulo 2^64. That common offset
+    // cancels in the wrapping distance and selected endpoint arithmetic.
+    func bits(_ value: Int) -> UInt64 {
+        range.kind.usesUnsignedValues ? UInt64(UInt(bitPattern: value)) : UInt64(bitPattern: Int64(value))
     }
+    let first = bits(range.first)
+    let last = bits(range.last)
 
     let distance = ascending ? last &- first : first &- last
     let count = distance / absStep + 1
     let index = runtimeRandomIndex(upperBound: count, randomRaw: randomRaw)
     let offset = index &* absStep
     let chosen = ascending ? first &+ offset : first &- offset
-    return Int(bitPattern: UInt(truncatingIfNeeded: chosen ^ signMask))
+    return Int(bitPattern: UInt(truncatingIfNeeded: chosen))
 }
 
 func runtimeRangeRandomError(_ range: RuntimeRangeBox, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
@@ -662,6 +519,20 @@ public func __kk_op_downTo(_ lhs: Int, _ rhs: Int) -> Int {
     registerRuntimeObject(RuntimeRangeBox(first: lhs, last: rhs, step: -1, kind: .intProgression))
 }
 
+private func runtimeSignedStep(_ range: RuntimeRangeBox, by stepValue: Int, character: Bool) -> Int {
+    let kind = character ? RuntimeRangeKind.charProgression : range.kind.progressionKind
+    if range.step == 0 {
+        return registerRuntimeObject(RuntimeRangeBox(
+            first: range.first, last: range.last, step: range.step, kind: kind
+        ))
+    }
+    let first = character ? kk_unbox_char(range.first) : range.first
+    let last = character ? kk_unbox_char(range.last) : range.last
+    let nextStep = range.step < 0 ? (0 &- stepValue) : stepValue
+    let alignedLast = runtimeSignedProgressionLast(start: first, end: last, step: nextStep)
+    return registerRuntimeObject(RuntimeRangeBox(first: first, last: alignedLast, step: nextStep, kind: kind))
+}
+
 @_cdecl("__kk_op_step")
 public func __kk_op_step(_ rangeRaw: Int, _ stepValue: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     return runtimeThrowingBridge(outThrown) {
@@ -671,32 +542,11 @@ public func __kk_op_step(_ rangeRaw: Int, _ stepValue: Int, _ outThrown: UnsafeM
             )
             return rangeRaw
         }
-        guard stepValue != Int.min else {
-            outThrown?.pointee = runtimeAllocateIllegalArgumentException(
-                message: "Step must be positive, was: \(stepValue)."
-            )
-            return rangeRaw
-        }
 
         guard let range = runtimeRangeBox(from: rangeRaw) else {
             return rangeRaw
         }
-        if range.step == 0 {
-            return registerRuntimeObject(RuntimeRangeBox(
-                first: range.first,
-                last: range.last,
-                step: range.step,
-                kind: range.kind.progressionKind
-            ))
-        }
-        let nextStep = range.step < 0 ? (0 &- stepValue) : stepValue
-        let alignedLast = runtimeSignedProgressionLast(start: range.first, end: range.last, step: nextStep)
-        return registerRuntimeObject(RuntimeRangeBox(
-            first: range.first,
-            last: alignedLast,
-            step: nextStep,
-            kind: range.kind.progressionKind
-        ))
+        return runtimeSignedStep(range, by: stepValue, character: false)
     }
 }
 
@@ -1272,34 +1122,11 @@ public func __kk_char_range_step(_ rangeRaw: Int, _ stepValue: Int, _ outThrown:
             )
             return rangeRaw
         }
-        guard stepValue != Int.min else {
-            outThrown?.pointee = runtimeAllocateIllegalArgumentException(
-                message: "Step must be positive, was: \(stepValue)."
-            )
-            return rangeRaw
-        }
         guard let range = runtimeRangeBox(from: rangeRaw) else {
             return rangeRaw
         }
-        if range.step == 0 {
-            return registerRuntimeObject(RuntimeRangeBox(
-                first: range.first,
-                last: range.last,
-                step: range.step,
-                kind: .charProgression
-            ))
-        }
-        let first = kk_unbox_char(range.first)
-        let last = kk_unbox_char(range.last)
-        let nextStep = range.step < 0 ? (0 &- stepValue) : stepValue
-        let alignedLast = runtimeSignedProgressionLast(start: first, end: last, step: nextStep)
-        return registerRuntimeObject(RuntimeRangeBox(
-            first: first,
-            last: alignedLast,
-            step: nextStep,
-            kind: .charProgression
-        ))
-        }
+        return runtimeSignedStep(range, by: stepValue, character: true)
+    }
 }
 
 // Keep the Char-specific wrapping traversal and box each element at its
@@ -1449,6 +1276,8 @@ func runtimeUnsignedProgressionLast(start: Int, end: Int, step: Int) -> Int {
     let endUnsigned = UInt(bitPattern: end)
     if step > 0 {
         guard startUnsigned <= endUnsigned else { return end }
+        // Unsigned distance stays exact even across the sign bit or the
+        // entire ULong range; signed subtraction would misalign the endpoint.
         let magnitude = UInt(bitPattern: step)
         let distance = endUnsigned &- startUnsigned
         return Int(bitPattern: endUnsigned &- (distance % magnitude))

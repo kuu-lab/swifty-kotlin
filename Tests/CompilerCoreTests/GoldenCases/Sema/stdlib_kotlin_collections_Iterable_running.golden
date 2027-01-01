@@ -32,14 +32,14 @@ expr e@9:50 name(acc) type=Int ref=s-5
 expr e@9:56 name(value) type=Int ref=s-6
 expr e@9:50#1 binary(add) lhs=e@9:50 rhs=e@9:56 type=Int
 expr e@9:34 lambda params=[acc,value] body=e@9:50#1 label=runningReduce type=(Int, Int) -> Int
-expr e@9:13#1 memberCall recv=e@9:13 callee=runningReduce args=[_:e@9:34] type=kotlin.collections.List<Int> call=kotlin.collections.runningReduce[kind=fun;recv=kotlin.collections.List<T0>;params=fn{p=T0,T0;ret=T0};ret=kotlin.collections.List<T0>;gen=1;names=[operation]] targs=[Int]
+expr e@9:13#1 memberCall recv=e@9:13 callee=runningReduce args=[_:e@9:34] type=kotlin.collections.List<Int> call=kotlin.collections.runningReduce[kind=fun;recv=kotlin.collections.List<T1>;params=fn{p=T0,T1;ret=T0};ret=kotlin.collections.List<T0>;gen=2;bounds=[_,T0];names=[operation]] targs=[Int,Int]
 expr e@9:5 call callee=e@9:5#1 args=[_:e@9:13#1] type=Unit call=kotlin.io.println[kind=fun;params=Any?;ret=Unit;names=[message]]
 expr e@10:13 name(values) type=kotlin.collections.List<Int> ref=inspectOverloads.$0.values[kind=vparam;origin=fixture]
-expr e@10:13#1 memberCall recv=e@10:13 callee=asSequence args=[] type=kotlin.sequences.Sequence<out Int> call=kotlin.sequences.asSequence[kind=fun;recv=kotlin.collections.Iterable<T0>;params=;ret=kotlin.sequences.Sequence<T0>;gen=1] targs=[Int]
+expr e@10:13#1 memberCall recv=e@10:13 callee=asSequence args=[] type=kotlin.sequences.Sequence<Int> call=kotlin.collections.asSequence[kind=fun;recv=kotlin.collections.Iterable<T0>;params=;ret=kotlin.sequences.Sequence<T0>;gen=1] targs=[Int]
 expr e@10:63 name(acc) type=Int ref=s-7
 expr e@10:69 name(value) type=Int ref=s-8
 expr e@10:63#1 binary(add) lhs=e@10:63 rhs=e@10:69 type=Int
 expr e@10:47 lambda params=[acc,value] body=e@10:63#1 label=runningReduce type=(Int, Int) -> Int
-expr e@10:13#2 memberCall recv=e@10:13#1 callee=runningReduce args=[_:e@10:47] type=kotlin.sequences.Sequence<out Int> call=kotlin.collections.runningReduce[kind=fun;recv=kotlin.sequences.Sequence<T0>;params=fn{p=T0,T0;ret=T0};ret=kotlin.sequences.Sequence<T0>;gen=1;nonlocal=[0];names=[operation]] targs=[Int]
+expr e@10:13#2 memberCall recv=e@10:13#1 callee=runningReduce args=[_:e@10:47] type=kotlin.sequences.Sequence<Int> call=kotlin.sequences.runningReduce[kind=fun;recv=kotlin.sequences.Sequence<T1>;params=fn{p=T0,T1;ret=T0};ret=kotlin.sequences.Sequence<T0>;gen=2;bounds=[_,T0];nonlocal=[0];names=[operation]] targs=[Int,Int]
 expr e@10:13#3 memberCall recv=e@10:13#2 callee=toList args=[] type=kotlin.collections.List<Int> call=kotlin.sequences.toList[kind=fun;recv=kotlin.sequences.Sequence<T0>;params=;ret=kotlin.collections.List<T0>;gen=1] targs=[Int]
 expr e@10:5 call callee=e@10:5#1 args=[_:e@10:13#3] type=Unit call=kotlin.io.println[kind=fun;params=Any?;ret=Unit;names=[message]]

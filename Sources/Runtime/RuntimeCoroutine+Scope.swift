@@ -24,6 +24,20 @@ final class RuntimeCoroutineScope: @unchecked Sendable {
     var name: String?
 
     private var testSchedulerHandle = 0
+    private var isTestBackgroundRoot = false
+
+    var isTestBackgroundWork: Bool {
+        isTestBackgroundRoot || parent?.isTestBackgroundWork == true
+    }
+
+    convenience init(testBackgroundContext: RuntimeCoroutineContext, scheduler: Int, supervisor: RuntimeJobHandle) {
+        self.init(isSupervisor: true, context: testBackgroundContext)
+        testSchedulerHandle = scheduler
+        isTestBackgroundRoot = true
+        // installJob attaches to the ambient foreground job, which would wait
+        // for perpetual background work before runTest could cancel it.
+        adoptJob(supervisor)
+    }
 
     func schedulerForTest() -> Int {
         lock.lock()
@@ -199,34 +213,28 @@ final class RuntimeCoroutineScope: @unchecked Sendable {
     }
 
     func cancel() {
+        cancel(replacement: nil)
+    }
+
+    func cancel(message: String, cause: Int) {
+        cancel(replacement: (message, cause))
+    }
+
+    private func cancel(replacement: (message: String, cause: Int)?) {
         lock.lock()
         if isCancelled {
             lock.unlock()
             return
+        }
+        if let replacement {
+            cancellationMessage = replacement.message
+            cancellationCause = replacement.cause
         }
         isCancelled = true
         let currentChildren = children
         let scopeJob = job
         let message = cancellationMessage
         let cause = cancellationCause
-        lock.unlock()
-        scopeJob?.cancel(message: message, cause: cause)
-        for child in currentChildren {
-            runtimeCancelChild(child, cause: cause)
-        }
-    }
-
-    func cancel(message: String, cause: Int) {
-        lock.lock()
-        if isCancelled {
-            lock.unlock()
-            return
-        }
-        cancellationMessage = message
-        cancellationCause = cause
-        isCancelled = true
-        let currentChildren = children
-        let scopeJob = job
         lock.unlock()
         scopeJob?.cancel(message: message, cause: cause)
         for child in currentChildren {
@@ -543,24 +551,15 @@ public func kk_coroutine_scope_async_with_cont(
           let state = runtimeContinuationState(from: continuation),
           scopeSlotRaw >= 0
     else { runtimeStructuredPanic("CoroutineScope.async received an invalid scope or continuation") }
-    let plan = runtimeScopeChildContextPlan(scope: scope, contextRaw: contextRaw)
-    let context = plan.context
-    let childScope = RuntimeCoroutineScope(context: context)
-    childScope.blockingScheduler = scope.blockingScheduler
-    childScope.parent = scope
-    let childHandle = runtimeRegisterObject(childScope)
-    state.setLauncherArg(Int64(scopeSlotRaw), value: Int64(childHandle))
+    let child = RuntimeScopeChild(in: scope, contextRaw: contextRaw)
+    let childScope = child.scope
+    state.setLauncherArg(Int64(scopeSlotRaw), value: Int64(child.handle))
     state.scope = childScope
-    state.builderContext = context
-    if context.dispatcher == 0 {
+    state.builderContext = childScope.context
+    if childScope.context.dispatcher == 0 {
         state.eventLoop = RuntimeEventLoop.current
     }
-    return runtimeScopeAsync(
-        scope: scope, context: context, start: start,
-        yieldsDeferredResult: true,
-        registerWithScope: plan.registerWithScope,
-        childScope: childScope, parent: plan.parent
-    ) { task in
+    return runtimeStartScopeTask(in: scope, child: child, start: start, yieldsDeferredResult: true) { task in
         state.jobHandle = task.completionJob
         task.completionJob.continuationState = state
         runtimeStartLaunchedBody(
@@ -585,20 +584,12 @@ public func kk_coroutine_scope_async(
     else {
         runtimeStructuredPanic("CoroutineScope.async received an invalid scope or block")
     }
-    let plan = runtimeScopeChildContextPlan(scope: scope, contextRaw: contextRaw)
-    let context = plan.context
+    let child = RuntimeScopeChild(in: scope, contextRaw: contextRaw)
 
     let (resolvedEntryPointRaw, captures) = runtimeScopeReceiverBlock(entryPointRaw, closureRaw)
-    let childScope = RuntimeCoroutineScope(context: context)
-    childScope.blockingScheduler = scope.blockingScheduler
-    childScope.parent = scope
-    let childHandle = runtimeRegisterObject(childScope)
-    return runtimeScopeAsync(
-        scope: scope, context: context, start: start,
-        yieldsDeferredResult: true,
-        registerWithScope: plan.registerWithScope,
-        childScope: childScope, parent: plan.parent
-    ) { task in
+    let childScope = child.scope
+    let childHandle = child.handle
+    return runtimeStartScopeTask(in: scope, child: child, start: start, yieldsDeferredResult: true) { task in
         RuntimeCoroutineScope.current = childScope
         var thrown = 0
         let result = runtimeInvokeSuspendLauncherThunk(
@@ -658,7 +649,7 @@ public func __kk_coroutine_scope_launch_context_with_cont(
         runtimeStructuredPanic("launch received an invalid continuation")
     }
     return runtimeScopeLaunch(scopeHandle, contextRaw, start) { task, childScope, childHandle, finish in
-    state.setLauncherArg(Int64(scopeSlotRaw), value: Int64(childHandle))
+        state.setLauncherArg(Int64(scopeSlotRaw), value: Int64(childHandle))
         state.scope = childScope
         state.builderContext = childScope.context
         state.jobHandle = task.completionJob
@@ -681,19 +672,29 @@ private func runtimeScopeReceiverBlock(_ entry: Int, _ closure: Int) -> (entry: 
     return (entry, runtimeExpandPackedCaptures(closure))
 }
 
-private func runtimeScopeChildContextPlan(
-    scope: RuntimeCoroutineScope, contextRaw: Int
-) -> (context: RuntimeCoroutineContext, parent: RuntimeJobHandle?, registerWithScope: Bool) {
-    let additionalContext = resolveToCoroutineContext(contextRaw)
-    let receiverContext = scope.job.map {
-        scope.context.plus(RuntimeCoroutineContext(jobHandleRaw: $0.identityHandle))
-    } ?? scope.context
-    let context = receiverContext.plus(additionalContext)
-    let contextParent = runtimeJobHandle(from: context.jobHandleRaw)
-        ?? runtimeAsyncTask(from: context.jobHandleRaw)?.completionJob ?? scope.job
-    let parent = contextParent === runtimeNonCancellableJob ? nil : contextParent
-    let registerWithScope = additionalContext.jobHandleRaw == 0 || (parent != nil && parent === scope.job)
-    return (context, parent, registerWithScope)
+private struct RuntimeScopeChild: Sendable {
+    let scope: RuntimeCoroutineScope
+    let handle: Int
+    let parent: RuntimeJobHandle?
+    let registerWithScope: Bool
+
+    init(in receiver: RuntimeCoroutineScope, contextRaw: Int) {
+        let additionalContext = resolveToCoroutineContext(contextRaw)
+        let receiverContext = receiver.job.map {
+            receiver.context.plus(RuntimeCoroutineContext(jobHandleRaw: $0.identityHandle))
+        } ?? receiver.context
+        let context = receiverContext.plus(additionalContext)
+        let contextParent = runtimeJobHandle(from: context.jobHandleRaw)
+            ?? runtimeAsyncTask(from: context.jobHandleRaw)?.completionJob ?? receiver.job
+        let parent = contextParent === runtimeNonCancellableJob ? nil : contextParent
+        self.parent = parent
+        registerWithScope = additionalContext.jobHandleRaw == 0 || (parent != nil && parent === receiver.job)
+        let child = RuntimeCoroutineScope(context: context)
+        child.blockingScheduler = receiver.blockingScheduler
+        child.parent = receiver
+        scope = child
+        handle = runtimeRegisterObject(child)
+    }
 }
 
 private func runtimeScopeLaunch(
@@ -704,14 +705,8 @@ private func runtimeScopeLaunch(
     guard let scope = runtimeCoroutineScope(from: scopeHandle) else {
         runtimeStructuredPanic("launch received an invalid scope")
     }
-    let plan = runtimeScopeChildContextPlan(scope: scope, contextRaw: contextRaw)
-    let context = plan.context
-    let parent = plan.parent
-    let childScope = RuntimeCoroutineScope(context: context)
-    childScope.blockingScheduler = scope.blockingScheduler
-    childScope.parent = scope
-    let childHandle = runtimeRegisterObject(childScope)
-    let registerWithScope = plan.registerWithScope
+    let child = RuntimeScopeChild(in: scope, contextRaw: contextRaw)
+    let childScope = child.scope
     let finish: @Sendable (RuntimeAsyncTask, Int, Int) -> Void = { task, _, thrown in
         let priorChildFailure = childScope.childFailureSnapshot()
         if thrown != 0 { childScope.cancel(message: "launch failed", cause: thrown) }
@@ -720,9 +715,9 @@ private func runtimeScopeLaunch(
         // Report the original failure rather than the resulting cancellation.
         let failure = runtimeResolveScopeFailure(body: thrown, priorChild: priorChildFailure, child: childFailure)
         if failure != 0 && !runtimeCoroutineIsCancellationResult(failure) {
-            if let parent, runtimeJobAbsorbsChildFailure(parent) {
+            if let parent = child.parent, runtimeJobAbsorbsChildFailure(parent) {
                 _ = parent.cancel(cause: failure)
-            } else if !(registerWithScope && runtimeScopeAbsorbsChildFailure(scope)) {
+            } else if !(child.registerWithScope && runtimeScopeAbsorbsChildFailure(scope)) {
                 // KUU-1422: no parent absorbed the failure (unparented or
                 // supervisor). kotlinx's handleCoroutineException: an explicit
                 // context CoroutineExceptionHandler consumes it, otherwise the
@@ -731,7 +726,7 @@ private func runtimeScopeLaunch(
                 // Report before completing the task — completion wakes
                 // joiners synchronously, and they must never resume past an
                 // unflushed report.
-                runtimeHandleUncaughtCoroutineException(context: context, exception: failure)
+                runtimeHandleUncaughtCoroutineException(context: childScope.context, exception: failure)
             }
             task.completeExceptionally(with: failure)
         } else if failure != 0 {
@@ -741,38 +736,32 @@ private func runtimeScopeLaunch(
             task.complete(with: 0)
         }
     }
-    return runtimeScopeAsync(
-        scope: scope, context: context, start: start,
-        registerWithScope: registerWithScope,
-        childScope: childScope, parent: parent
-    ) { task in
-        body(task, childScope, childHandle) { result, thrown in finish(task, result, thrown) }
+    return runtimeStartScopeTask(in: scope, child: child, start: start) { task in
+        body(task, childScope, child.handle) { result, thrown in finish(task, result, thrown) }
     }
 }
 
-private func runtimeScopeAsync(
-    scope: RuntimeCoroutineScope,
-    context: RuntimeCoroutineContext,
-    start: Int,
+private func runtimeStartScopeTask(
+    in scope: RuntimeCoroutineScope, child: RuntimeScopeChild, start: Int,
     yieldsDeferredResult: Bool = false,
-    registerWithScope: Bool,
-    childScope: RuntimeCoroutineScope,
-    parent: RuntimeJobHandle?,
     body: @escaping @Sendable (RuntimeAsyncTask) -> Void
 ) -> Int {
+    let context = child.scope.context
     let task = RuntimeAsyncTask(
         atomicStart: start == 2,
         debugName: yieldsDeferredResult
             ? (start == 1 ? "LazyDeferredCoroutine" : "DeferredCoroutine")
-            : (start == 1 ? "LazyStandaloneCoroutine" : "StandaloneCoroutine")
+            : (start == 1 ? "LazyStandaloneCoroutine" : "StandaloneCoroutine"),
+        context: context
     )
     task.isDeferredResult = yieldsDeferredResult
     if start != 1 { task.markScheduledForLaunch() }
     let handle = Int(bitPattern: Unmanaged.passRetained(task).toOpaque())
     context.installJobHandle(handle)
-    childScope.adoptJob(task.completionJob)
-    parent?.registerChild(handle)
-    if registerWithScope { scope.registerChild(handle) }
+    child.scope.adoptJob(task.completionJob)
+    let registrationScope = child.registerWithScope ? scope : nil
+    if child.parent !== registrationScope?.job { child.parent?.registerChild(handle) }
+    registrationScope?.registerChild(handle)
     let blockingChildScheduler = scope.blockingScheduler.map { inherited in
         runtimeBlockingScheduler(
             context: context,
@@ -808,7 +797,7 @@ private func runtimeScopeAsync(
         } else if context.dispatcher != 0 {
             runtimeResolveDispatcher(from: context.dispatcher).dispatchAsync(execute: work)
         } else if let scheduler = scope.testSchedulerIfPresent() {
-            scheduler.schedule(after: 0, action: work)
+            scheduler.schedule(after: 0, scope: scope, action: work)
         } else {
             KxMiniRuntime.launch(work)
         }
@@ -832,12 +821,7 @@ public func kk_coroutine_scope_launch(_ scopeHandle: Int, _ entryPointRaw: Int, 
     guard let scope = runtimeCoroutineScope(from: scopeHandle) else {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: kk_coroutine_scope_launch received invalid scope handle")
     }
-    let job = RuntimeJobHandle()
-    job.debugName = "StandaloneCoroutine"
-    let jobPtr = UnsafeMutableRawPointer(Unmanaged.passRetained(job).toOpaque())
-    runtimeStorage.withGCLock { state in
-        state.objectPointers.insert(UInt(bitPattern: jobPtr))
-    }
+    let (job, handle) = runtimeAllocateLaunchJob()
     job.markStarted()
     let continuation = kk_coroutine_continuation_new(functionID)
     if let state = runtimeContinuationState(from: continuation) {
@@ -845,30 +829,9 @@ public func kk_coroutine_scope_launch(_ scopeHandle: Int, _ entryPointRaw: Int, 
         state.jobHandle = job
         state.scope = scope
     }
-    scope.registerChild(Int(bitPattern: jobPtr))
-    scope.job?.registerChild(Int(bitPattern: jobPtr))
-
-    KxMiniRuntime.launch {
-        if job.cancellationSnapshot() {
-            _ = job.complete(with: 0)
-            return
-        }
-        runtimeStartLaunchedBody(
-            entryPointRaw: entryPointRaw,
-            continuation: continuation,
-            scope: scope,
-            job: nil
-        ) { result, thrown in
-            if thrown != 0 {
-                runtimeCompleteLaunchJobExceptionally(
-                    job, with: thrown, parentJob: scope.job, parentScope: scope
-                )
-            } else {
-                _ = job.complete(with: result)
-            }
-        }
-    }
-    return Int(bitPattern: jobPtr)
+    scope.registerChild(handle)
+    runtimeEnqueueScopeLaunch(entryPointRaw: entryPointRaw, continuation: continuation, job: job, scope: scope)
+    return handle
 }
 
 @_cdecl("kk_coroutine_scope_launch_with_cont")
@@ -876,21 +839,21 @@ public func kk_coroutine_scope_launch_with_cont(_ scopeHandle: Int, _ entryPoint
     guard let scope = runtimeCoroutineScope(from: scopeHandle) else {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: kk_coroutine_scope_launch_with_cont received invalid scope handle")
     }
-    let job = RuntimeJobHandle()
-    job.debugName = "StandaloneCoroutine"
-    let jobPtr = UnsafeMutableRawPointer(Unmanaged.passRetained(job).toOpaque())
-    runtimeStorage.withGCLock { state in
-        state.objectPointers.insert(UInt(bitPattern: jobPtr))
-    }
+    let (job, handle) = runtimeAllocateLaunchJob()
     job.markStarted()
     if let state = runtimeContinuationState(from: continuation) {
         job.continuationState = state
         state.jobHandle = job
         state.scope = scope
     }
-    scope.registerChild(Int(bitPattern: jobPtr))
-    scope.job?.registerChild(Int(bitPattern: jobPtr))
+    scope.registerChild(handle)
+    runtimeEnqueueScopeLaunch(entryPointRaw: entryPointRaw, continuation: continuation, job: job, scope: scope)
+    return handle
+}
 
+private func runtimeEnqueueScopeLaunch(
+    entryPointRaw: Int, continuation: Int, job: RuntimeJobHandle, scope: RuntimeCoroutineScope
+) {
     KxMiniRuntime.launch {
         if job.cancellationSnapshot() {
             _ = job.complete(with: 0)
@@ -911,5 +874,4 @@ public func kk_coroutine_scope_launch_with_cont(_ scopeHandle: Int, _ entryPoint
             }
         }
     }
-    return Int(bitPattern: jobPtr)
 }

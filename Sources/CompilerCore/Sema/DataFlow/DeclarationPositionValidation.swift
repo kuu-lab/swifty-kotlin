@@ -63,6 +63,8 @@ extension DataFlowSemaPhase {
         }
         validateOrphanActualDeclarations(
             candidates: expectActualCandidates,
+            arena: ast.arena,
+            symbolToDecl: symbolToDecl,
             symbols: symbols,
             diagnostics: diagnostics,
             sourceManager: sourceManager
@@ -98,6 +100,15 @@ extension DataFlowSemaPhase {
         guard let decl = ast.arena.decl(declID) else {
             return
         }
+        func validateNominalMembers(ownerPath: [InternedString]) {
+            decl.forEachNominalMember { member in
+                validateSemanticDeclRules(
+                    declID: member, ownerPath: ownerPath, file: file,
+                    ast: ast, symbols: symbols, types: types,
+                    diagnostics: diagnostics, interner: interner
+                )
+            }
+        }
         switch decl {
         case .classDecl(let classDecl):
             let declPath = ownerPath + [classDecl.name]
@@ -116,16 +127,7 @@ extension DataFlowSemaPhase {
                     diagnostics: diagnostics, interner: interner
                 )
             }
-            for member in classDecl.memberFunctions + classDecl.memberProperties
-                + classDecl.nestedClasses + classDecl.nestedObjects
-                + (classDecl.companionObject.map { [$0] } ?? [])
-            {
-                validateSemanticDeclRules(
-                    declID: member, ownerPath: declPath, file: file,
-                    ast: ast, symbols: symbols, types: types,
-                    diagnostics: diagnostics, interner: interner
-                )
-            }
+            validateNominalMembers(ownerPath: declPath)
             for entry in classDecl.enumEntries {
                 for member in entry.memberFunctions + entry.memberProperties {
                     validateSemanticDeclRules(
@@ -150,27 +152,10 @@ extension DataFlowSemaPhase {
                 ast: ast, symbols: symbols, types: types,
                 diagnostics: diagnostics, interner: interner
             )
-            for member in interfaceDecl.memberFunctions + interfaceDecl.memberProperties
-                + interfaceDecl.nestedClasses + interfaceDecl.nestedObjects
-                + (interfaceDecl.companionObject.map { [$0] } ?? [])
-            {
-                validateSemanticDeclRules(
-                    declID: member, ownerPath: declPath, file: file,
-                    ast: ast, symbols: symbols, types: types,
-                    diagnostics: diagnostics, interner: interner
-                )
-            }
+            validateNominalMembers(ownerPath: declPath)
         case .objectDecl(let objectDecl):
             let declPath = ownerPath + [objectDecl.name]
-            for member in objectDecl.memberFunctions + objectDecl.memberProperties
-                + objectDecl.nestedClasses + objectDecl.nestedObjects
-            {
-                validateSemanticDeclRules(
-                    declID: member, ownerPath: declPath, file: file,
-                    ast: ast, symbols: symbols, types: types,
-                    diagnostics: diagnostics, interner: interner
-                )
-            }
+            validateNominalMembers(ownerPath: declPath)
         case .funDecl, .propertyDecl, .typeAliasDecl, .enumEntryDecl:
             break
         }
@@ -474,13 +459,22 @@ extension DataFlowSemaPhase {
     /// KSwiftK's expect/actual pairing check only inspects `expect` symbols.
     private func validateOrphanActualDeclarations(
         candidates: ExpectActualCandidates,
+        arena: ASTArena,
+        symbolToDecl: [SymbolID: DeclID],
         symbols: SymbolTable,
         diagnostics: DiagnosticEngine?,
         sourceManager: SourceManager
     ) {
         guard let diagnostics, !candidates.actuals.isEmpty else { return }
         let expectNames = Set(candidates.expects.map(\.fqName))
-        let facts: [LeanParser.OrphanActualFacts] = candidates.actuals.map { symbol in
+        let actuals = candidates.actuals.filter { symbol in
+            guard symbol.kind == .property,
+                  let id = symbolToDecl[symbol.id],
+                  case let .propertyDecl(property)? = arena.decl(id)
+            else { return true }
+            return !property.isSynthesizedPrimaryConstructorProperty
+        }
+        let facts: [LeanParser.OrphanActualFacts] = actuals.map { symbol in
             guard let declSite = symbol.declSite else { return [] }
             if sourceManager.origin(of: declSite.start.file)?.isBundledStdlib == true {
                 return [.hasDeclarationSite, .bundledStdlib]
@@ -500,7 +494,7 @@ extension DataFlowSemaPhase {
             diagnostics.error(
                 "KSWIFTK-SEMA-0410",
                 "actual declaration has no corresponding expected declaration.",
-                range: candidates.actuals[index].declSite
+                range: actuals[index].declSite
             )
         }
     }

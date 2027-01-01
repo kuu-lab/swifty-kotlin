@@ -7,6 +7,11 @@ public final class BuildKIRPhase: CompilerPhase {
         guard let ast = ctx.ast, let sema = ctx.sema else {
             throw CompilerPipelineError.invalidInput("Sema phase did not run.")
         }
+        guard sema.skippedBundledBodies.isEmpty else {
+            throw CompilerPipelineError.invalidInput(
+                "Bundled bodies were not type-checked; KIR needs a context made with checkBundledBodies: true."
+            )
+        }
 
         // Lowering recurses with large frames; run it on a big-stack thread so
         // it cannot overflow the 512 KiB cooperative-pool stacks under
@@ -242,7 +247,9 @@ enum LeanKIRLabelRelocation {
     private static func encodeRow(of instruction: KIRInstruction) -> (kind: UInt64, target: Int32)? {
         switch instruction {
         case let .label(id): return (0, id)
-        case let .jump(target): return (1, target)
+        // Lean's unbounded Int can negate Int32.min. Send this operand as a
+        // plain target so it relocates together with its local definition.
+        case let .jump(target): return (target == .min ? 2 : 1, target)
         case let .jumpIfEqual(_, _, target): return (2, target)
         case let .jumpIfNotNull(_, target): return (2, target)
         case let .beginNonLocalReturnScope(_, target, _): return (2, target)

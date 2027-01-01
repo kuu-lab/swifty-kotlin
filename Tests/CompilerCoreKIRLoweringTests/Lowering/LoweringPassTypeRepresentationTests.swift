@@ -193,8 +193,8 @@ extension LoweringPassRegressionTests {
         let kclassCreateName = ctx.interner.intern("__kk_kclass_create")
         let memberRegisterName = ctx.interner.intern("__kk_kclass_register_member")
         let ctorCreateName = ctx.interner.intern("__kk_kconstructor_create")
-        let registerSuperName = ctx.interner.intern("kk_type_register_super")
-        let registerIfaceName = ctx.interner.intern("kk_type_register_iface")
+        let registerSuperName = ctx.interner.intern("__kk_type_register_super")
+        let registerIfaceName = ctx.interner.intern("__kk_type_register_iface")
         let anySymbol = try #require(sema.types.anyClassSymbol)
         let anyNominalID = RuntimeTypeCheckToken.stableNominalTypeID(
             symbol: anySymbol,

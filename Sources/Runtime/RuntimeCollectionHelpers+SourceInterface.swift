@@ -121,12 +121,13 @@ func runtimeSourceSetSize(_ rawValue: Int) -> Int? {
 /// implement this independently of size, so deriving it from size is not
 /// equivalent to calling the member.
 @inline(__always)
-func runtimeSourceCollectionIsEmpty(_ rawValue: Int) -> Int? {
+func runtimeSourceCollectionIsEmpty(_ rawValue: Int, outThrown: UnsafeMutablePointer<Int>? = nil) -> Int? {
     runtimeSourceInterfaceCall0(
         rawValue,
         interfaceTypeID: runtimeCollectionSizeInterfaceTypeID,
         methodSlot: runtimeCollectionIsEmptyMethodSlot,
-        context: "Collection.isEmpty dispatch"
+        context: "Collection.isEmpty dispatch",
+        outThrown: outThrown
     )
 }
 
@@ -142,6 +143,17 @@ func runtimeSourceListGet(
         interfaceTypeID: runtimeListGetInterfaceTypeID,
         methodSlot: RuntimeCollectionInterfaceSlots.List.get,
         context: "List.get dispatch",
+        outThrown: outThrown
+    )
+}
+
+@inline(__always)
+func runtimeSourceListIterator(_ rawValue: Int, outThrown: UnsafeMutablePointer<Int>?) -> Int? {
+    runtimeSourceInterfaceCall0(
+        rawValue,
+        interfaceTypeID: runtimeListGetInterfaceTypeID,
+        methodSlot: RuntimeCollectionInterfaceSlots.List.listIterator,
+        context: "List.listIterator dispatch",
         outThrown: outThrown
     )
 }
@@ -300,6 +312,38 @@ func runtimeSourceInterfaceCall1(
         runtimePropagateThrownOrTrap(thrown, outThrown: outThrown, context: context)
     }
     return result
+}
+
+@inline(__always)
+func runtimeSourceMutableListRemove(_ rawValue: Int, _ argument: Int, outThrown: UnsafeMutablePointer<Int>?) -> Int? {
+    runtimeSourceInterfaceCall1(
+        rawValue, argument, interfaceTypeID: runtimeMutableListInterfaceTypeID,
+        methodSlot: 7, context: "MutableList.remove dispatch", outThrown: outThrown
+    )
+}
+
+@inline(__always)
+func runtimeSourceMutableListClear(_ rawValue: Int, outThrown: UnsafeMutablePointer<Int>?) -> Int? {
+    runtimeSourceInterfaceCall0(
+        rawValue, interfaceTypeID: runtimeMutableListInterfaceTypeID,
+        methodSlot: 8, context: "MutableList.clear dispatch", outThrown: outThrown
+    )
+}
+
+@inline(__always)
+func runtimeSourceMutableListRemoveAll(_ rawValue: Int, _ argument: Int, outThrown: UnsafeMutablePointer<Int>?) -> Int? {
+    runtimeSourceInterfaceCall1(
+        rawValue, argument, interfaceTypeID: runtimeMutableListInterfaceTypeID,
+        methodSlot: 9, context: "MutableList.removeAll dispatch", outThrown: outThrown
+    )
+}
+
+@inline(__always)
+func runtimeSourceMutableListRetainAll(_ rawValue: Int, _ argument: Int, outThrown: UnsafeMutablePointer<Int>?) -> Int? {
+    runtimeSourceInterfaceCall1(
+        rawValue, argument, interfaceTypeID: runtimeMutableListInterfaceTypeID,
+        methodSlot: 10, context: "MutableList.retainAll dispatch", outThrown: outThrown
+    )
 }
 
 @inline(__always)

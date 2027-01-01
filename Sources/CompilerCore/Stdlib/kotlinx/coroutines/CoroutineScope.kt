@@ -1,5 +1,7 @@
 package kotlinx.coroutines
 
+import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 
@@ -144,36 +146,39 @@ public suspend fun <R> supervisorScope(block: suspend CoroutineScope.() -> R): R
     return result
 }
 
-// A direct index loop (rather than `deferreds.map { it.await() }`) avoids
-// routing the suspend `.await()` call through the non-suspend collection-HOF
-// callable-value adapter.
-public suspend fun <T> awaitAll(vararg deferreds: Deferred<T>): List<T> {
-    val result = mutableListOf<T>()
-    var i = 0
-    while (i < deferreds.size) {
-        result.add(deferreds[i].await())
-        i += 1
-    }
-    return result
-}
+public suspend fun <T> awaitAll(vararg deferreds: Deferred<T>): List<T> =
+    deferreds.asList().awaitAll()
 
-// Collection-receiver forms of `awaitAll` / `joinAll`. Both use a `for` loop
-// over the receiver rather than `map { it.await() }` for the same reason as the
-// vararg `awaitAll` above: a suspend lambda handed to a non-`inline` collection
-// HOF goes through the callable-value adapter instead of staying in this
-// function's CPS frame.
-//
-// Awaiting sequentially gives fail-fast on the first failure: the exception
-// escapes before the remaining elements are awaited. Cancelling the siblings is
-// left to structured concurrency (a failing `async` child cancels its parent
-// scope), which is also how real kotlinx's `awaitAll` behaves -- it does not
-// cancel the other deferreds itself.
+@OptIn(InternalCoroutinesApi::class, ExperimentalCoroutinesApi::class, ExperimentalAtomicApi::class)
 public suspend fun <T> Collection<Deferred<T>>.awaitAll(): List<T> {
-    val deferreds = this
-    val result = mutableListOf<T>()
-    for (deferred in deferreds) {
-        result.add(deferred.await())
+    val items = toList()
+    if (items.isEmpty()) return emptyList()
+    val remaining = AtomicInt(items.size)
+    val observers = mutableListOf<DisposableHandle>()
+    try {
+        // Only the registering coroutine owns this list. Callbacks can run immediately
+        // or concurrently, and race only to resume the same cancellable continuation.
+        suspendCancellableCoroutine<Unit> { completion ->
+            for (item in items) {
+                item.start()
+                val handle = item.invokeOnCompletion { cause ->
+                    if (cause != null) {
+                        val token = completion.tryResumeWithException(cause)
+                        if (token != null) completion.completeResume(token)
+                    } else if (remaining.fetchAndAdd(-1) == 1) {
+                        val token = completion.tryResume(Unit)
+                        if (token != null) completion.completeResume(token)
+                    }
+                }
+                observers.add(handle)
+            }
+        }
+    } finally {
+        // Stop observing independent siblings on failure or cancellation.
+        for (observer in observers) observer.dispose()
     }
+    val result = mutableListOf<T>()
+    for (item in items) result.add(item.getCompleted())
     return result
 }
 

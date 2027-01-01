@@ -119,6 +119,7 @@ extension TypeCheckDriver {
                 guard !sema.unreachableTopLevelFunctionDecls.contains(declaration),
                       case let .funDecl(function)? = ast.arena.decl(declaration),
                       let symbol = sema.bindings.declSymbols[declaration],
+                      declChecker.skippableBundledBodyRange(of: function) == nil,
                       let expressions = independentScalarExpressions(function, symbol: symbol)
                 else { return nil }
                 return (declaration, function, symbol, expressions)

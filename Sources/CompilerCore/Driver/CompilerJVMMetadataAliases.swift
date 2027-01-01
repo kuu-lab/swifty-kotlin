@@ -1,5 +1,12 @@
 import CompilerJVMABI
 
+// Decoded class metadata records retain their original Core reader names.
+typealias JVMKotlinClassMetadata = CompilerJVMABI.JVMKotlinClassMetadata
+typealias JVMKotlinFunctionInfo = CompilerJVMABI.JVMKotlinFunctionInfo
+typealias JVMKotlinParameterInfo = CompilerJVMABI.JVMKotlinParameterInfo
+typealias JVMKotlinPropertyInfo = CompilerJVMABI.JVMKotlinPropertyInfo
+typealias JVMKotlinTypeAliasInfo = CompilerJVMABI.JVMKotlinTypeAliasInfo
+
 // Package clients retain the original Core metadata names.
 typealias JVMKotlinCallableTypeParameter = CompilerJVMABI.JVMKotlinCallableTypeParameter
 typealias JVMKotlinSuspendFunction = CompilerJVMABI.JVMKotlinSuspendFunction
@@ -24,3 +31,9 @@ public typealias JVMForeignMethod = CompilerJVMABI.JVMForeignMethod
 // Decoder/reader clients in this package retain their existing Core names.
 typealias JVMKotlinClassProperty = CompilerJVMABI.JVMKotlinClassProperty
 typealias JVMKotlinFieldProperty = CompilerJVMABI.JVMKotlinFieldProperty
+
+// Raw classfile inventory retained under the existing package reader names.
+typealias JVMClassInfo = CompilerJVMABI.JVMClassInfo
+typealias JVMInnerClassInfo = CompilerJVMABI.JVMInnerClassInfo
+typealias JVMForeignField = CompilerJVMABI.JVMForeignField
+typealias JVMFieldConstant = CompilerJVMABI.JVMFieldConstant

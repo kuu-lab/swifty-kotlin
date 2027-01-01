@@ -110,7 +110,7 @@ extension ABILoweringPass {
         return symbol.name == arrayName
     }
 
-    func boxingCallee(
+    func boxingPlan(
         argType: TypeID,
         paramType: TypeID,
         callee: InternedString?,
@@ -120,7 +120,7 @@ extension ABILoweringPass {
         symbols: SymbolTable? = nil,
         boxTypeParamBoundary: Bool = false,
         preferStaticPrimitive: Bool = false
-    ) -> InternedString? {
+    ) -> BoxingPlan? {
         let rawArgKind = types.kind(of: argType)
         // Enum lookup keys cross the same erased boundary as insertions and
         // must retain their classifier tag rather than passing a raw ordinal.
@@ -201,12 +201,6 @@ extension ABILoweringPass {
             return nil
         }
 
-        // A nullable-underlying value class has no `kk_box_*` callee: crossing
-        // any reference boundary (including an erased `T` parameter, whose
-        // callee reads the slot as Any) goes through `kk_value_class_box`,
-        // which `emitBoxCallWithValueClassTag` emits for this source kind
-        // (KUU-3115). The interned name is only a marker; the callee table has
-        // no primitive entry for it.
         if nullableUnderlyingValueClassSymbol(
             of: rawArgKind, types: types, symbols: symbols
         ) != nil {
@@ -214,13 +208,13 @@ extension ABILoweringPass {
                 if case .typeParam = paramKind { return true }
                 return false
             }()) else { return nil }
-            return interner.intern("kk_value_class_box")
+            return BoxingPlan(interner.intern("kk_value_class_box"), valueClassStorage: .nominal)
         }
 
         if isReferenceBoxingBoundary,
            referenceBackedValueClassSymbol(of: rawArgKind, types: types, symbols: symbols) != nil
         {
-            return interner.intern("kk_value_class_box")
+            return BoxingPlan(interner.intern("kk_value_class_box"), valueClassStorage: .nominal)
         }
 
         guard isReferenceBoxingBoundary else {
@@ -228,7 +222,7 @@ extension ABILoweringPass {
                case let .primitive(argPrimitive, .nonNull) = argKind,
                paramPrimitive == argPrimitive
             {
-                return boxingCalleeTable.boxCallee(
+                return boxingCalleeTable.boxingPlan(
                     for: .primitive(argPrimitive, .nonNull),
                     requireNonNull: true,
                     preferStaticPrimitive: preferStaticPrimitive
@@ -249,7 +243,7 @@ extension ABILoweringPass {
             else { return false }
             return true
         }()
-        return boxingCalleeTable.boxCallee(
+        return boxingCalleeTable.boxingPlan(
             for: argKind,
             requireNonNull: isStringBackedValueClass,
             preferStaticPrimitive: preferStaticPrimitive
@@ -294,9 +288,9 @@ extension ABILoweringPass {
                 {
                     return types.make(.primitive(primitive, .nonNull))
                 }
-                return types.make(.primitive(.int, .nonNull))
+                return types.intType
             case .longLiteral:
-                return types.make(.primitive(.long, .nonNull))
+                return types.longType
             case .uintLiteral:
                 // `0u` under an explicit `ULong`/`UByte`/`UShort` annotation keeps
                 // its `.uintLiteral` expr kind while carrying the wider/narrower
@@ -309,17 +303,17 @@ extension ABILoweringPass {
                 {
                     return types.make(.primitive(primitive, .nonNull))
                 }
-                return types.make(.primitive(.uint, .nonNull))
+                return types.uintType
             case .ulongLiteral:
-                return types.make(.primitive(.ulong, .nonNull))
+                return types.ulongType
             case .floatLiteral:
-                return types.make(.primitive(.float, .nonNull))
+                return types.floatType
             case .doubleLiteral:
-                return types.make(.primitive(.double, .nonNull))
+                return types.doubleType
             case .charLiteral:
-                return types.make(.primitive(.char, .nonNull))
+                return types.charType
             case .boolLiteral:
-                return types.make(.primitive(.boolean, .nonNull))
+                return types.booleanType
             case .stringLiteral:
                 return types.stringType
             default:
@@ -517,12 +511,12 @@ extension ABILoweringPass {
         return unboxed
     }
 
-    func boxCalleeForPrimitive(
+    func primitiveBoxingPlan(
         _ kind: TypeKind,
         boxingCalleeTable: BoxingCalleeTable,
         preferStaticPrimitive: Bool = false
-    ) -> InternedString? {
-        boxingCalleeTable.boxCallee(
+    ) -> BoxingPlan? {
+        boxingCalleeTable.boxingPlan(
             for: kind,
             requireNonNull: true,
             preferStaticPrimitive: preferStaticPrimitive

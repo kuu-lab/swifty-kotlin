@@ -73,7 +73,7 @@ struct CodegenBackendImportedFunctionAddressTests {
             arena: arena
         )
         let backend = try LLVMBackend(
-            target: defaultTargetTriple(),
+            target: TargetTriple.hostDefault(),
             optLevel: .O2,
             debugInfo: false,
             diagnostics: DiagnosticEngine()
@@ -168,7 +168,7 @@ struct CodegenBackendImportedFunctionAddressTests {
             arena: arena
         )
         let backend = try LLVMBackend(
-            target: defaultTargetTriple(),
+            target: TargetTriple.hostDefault(),
             optLevel: .O0,
             debugInfo: false,
             diagnostics: DiagnosticEngine()

@@ -415,9 +415,9 @@ extension CallTypeChecker {
         sema: SemaModule
     ) -> Bool {
         guard let signature = sema.symbols.functionSignature(for: callee) else { return true }
-        let typeVarBySymbol = sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
         let isKotlinArrayOf = sema.symbols.symbol(callee)?.fqName == ["kotlin", "arrayOf"].map(driver.interner.intern)
         guard !signature.reifiedTypeParameterIndices.isEmpty || isKotlinArrayOf else { return true }
+        let typeVarBySymbol = sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
 
         let arguments = signature.typeParameterSymbols.map { parameter in
             typeVarBySymbol[parameter].flatMap { substitutedTypeArguments[$0] }
