@@ -132,20 +132,15 @@ extension WasmRuntimeHelpers {
         emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
     }
 
-    /// `0` literal and the Int64.min sentinel spell Kotlin `null` — normalize
-    /// either to 0 before delegating to `__kk_wasm_elem_eq`, which covers
-    /// identity, raw scalars, and structural string equality. Mirrors the
-    /// sentinel guess in native `runtimeValuesEqual`.
     static func emitStructuralEqBody(
         _ code: inout WasmCode,
         ctx: WasmModuleContext,
         negate: Bool) {
         for arg in [0, 1] {
             code.localGet(arg)
-            code.i64Const(L.nullSentinel)
-            code.op(WasmOpcode.i64Eq)
+            code.op(WasmOpcode.i64Eqz)
             code.openIf(result: .i64)
-            code.i64Const(0)
+            code.i64Const(L.nullSentinel)
             code.elseBranch()
             code.localGet(arg)
             code.end()

@@ -467,7 +467,7 @@ final class WasmFunctionEmission {
               case let .primitive(lhs, lhsNullability) = types.kind(of: left),
               case let .primitive(rhs, rhsNullability) = types.kind(of: right),
               lhs == rhs, lhsNullability != rhsNullability,
-              [.byte, .short, .uint, .ubyte, .ushort].contains(lhs)
+              [.byte, .short, .uint, .ubyte, .ushort, .int, .boolean, .char].contains(lhs)
         else { return false }
         for arg in arguments {
             resolveValue(arg)

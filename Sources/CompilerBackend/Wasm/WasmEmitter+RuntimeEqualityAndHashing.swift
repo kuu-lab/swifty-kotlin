@@ -71,7 +71,7 @@ extension WasmRuntimeHelpers {
         code.elseBranch()
         for (operand, kind) in [(0, paL), (1, pbL)] {
             code.localGet(operand)
-            emitHelperCall(&code, ctx: ctx, "__kk_wasm_narrow_kind", 1)
+            emitHelperCall(&code, ctx: ctx, "__kk_wasm_scalar_kind", 1)
             code.localSet(kind)
         }
         code.localGet(paL)
@@ -675,10 +675,27 @@ extension WasmRuntimeHelpers {
         let dL = argumentCount + 3, lenL = argumentCount + 4
         // Unsigned wrappers hash their signed underlying storage too.
         code.localGet(0)
-        emitHelperCall(&code, ctx: ctx, "__kk_wasm_narrow_kind", 1)
+        emitHelperCall(&code, ctx: ctx, "__kk_wasm_scalar_kind", 1)
         code.localSet(tidL)
+        code.localGet(tidL)
+        code.i64Const(4)
+        code.op(WasmOpcode.i64Eq)
+        code.openIf()
+        emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
+        code.i64Truthy()
+        code.returnIf(1231)
+        code.i64Const(1237)
+        code.op(WasmOpcode.return)
+        code.end()
+        code.localGet(tidL)
+        code.i64Const(14)
+        code.op(WasmOpcode.i64Eq)
+        code.openIf()
+        emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
+        code.op(WasmOpcode.return)
+        code.end()
         for width: Int64 in [8, 16, 32] {
-            code.equalsAny(tidL, narrowBoxes.filter { $0.width == width }.map(\.base))
+            code.equalsAny(tidL, scalarBoxes.filter { $0.width == width && $0.base != 14 }.map(\.base))
             code.openIf()
             emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
             code.i64Const(64 - width)

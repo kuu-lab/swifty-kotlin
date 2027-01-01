@@ -426,7 +426,13 @@ enum WasmRuntimeHelpers {
         // Numeric carriers and their shared erased operations.
         "__kk_wasm_box_byte", "__kk_wasm_box_short", "__kk_wasm_box_uint",
         "__kk_wasm_box_ubyte", "__kk_wasm_box_ushort",
-        "__kk_wasm_unbox_int", "__kk_wasm_narrow_kind",
+        "__kk_wasm_unbox_int", "__kk_wasm_narrow_kind", "__kk_wasm_scalar_kind",
+        "__kk_wasm_box_int", "__kk_wasm_box_bool", "__kk_wasm_box_char", "__kk_wasm_box_unit",
+        "__kk_wasm_unbox_bool", "__kk_wasm_unbox_char",
+        "__kk_wasm_box_long", "__kk_wasm_box_ulong",
+        "__kk_wasm_box_long_nullable", "__kk_wasm_box_ulong_nullable",
+        "__kk_wasm_box_long_raw", "__kk_wasm_box_ulong_raw",
+        "__kk_wasm_box_float_raw", "__kk_wasm_box_double_raw",
         "__kk_wasm_box_double", "__kk_wasm_box_double_nullable",
         "__kk_wasm_box_long_sentinel", "__kk_wasm_box_ulong_sentinel",
         "__kk_wasm_box_float",
@@ -3355,24 +3361,39 @@ enum WasmRuntimeHelpers {
         let extraLocals: Int
         switch name {
         case "__kk_wasm_box_uint", "__kk_wasm_box_ubyte", "__kk_wasm_box_ushort",
-             "__kk_wasm_box_byte", "__kk_wasm_box_short":
+             "__kk_wasm_box_byte", "__kk_wasm_box_short", "__kk_wasm_box_int",
+             "__kk_wasm_box_bool", "__kk_wasm_box_char", "__kk_wasm_box_unit":
             extraLocals = 2
-            emitNarrowBoxBody(&code, ctx: ctx, helper: name)
-        case "__kk_wasm_unbox_int":
+            emitScalarBoxBody(&code, ctx: ctx, helper: name)
+        case "__kk_wasm_unbox_int", "__kk_wasm_unbox_bool", "__kk_wasm_unbox_char":
             extraLocals = 0
-            emitNarrowUnboxBody(&code, ctx: ctx)
+            emitScalarUnboxBody(&code, ctx: ctx)
+        case "__kk_wasm_scalar_kind":
+            extraLocals = 0
+            emitScalarKindBody(&code, ctx: ctx)
         case "__kk_wasm_narrow_kind":
             extraLocals = 0
             emitNarrowKindBody(&code, ctx: ctx)
         case "__kk_wasm_box_double", "__kk_wasm_box_double_nullable",
-             "__kk_wasm_box_float":
+             "__kk_wasm_box_float", "__kk_wasm_box_float_raw", "__kk_wasm_box_double_raw":
             extraLocals = 1
             emitNumericBoxBody(
                 &code, ctx: ctx,
                 typeID: name.contains("float")
                     ? Self.stableNominalTypeID("kotlin.Float")
                     : Self.stableNominalTypeID("kotlin.Double"),
-                nullable: name.hasSuffix("_nullable")
+                nullable: name.hasSuffix("_nullable") || name.contains("float"),
+                raw: name.hasSuffix("_raw")
+            )
+        case "__kk_wasm_box_long", "__kk_wasm_box_ulong",
+             "__kk_wasm_box_long_raw", "__kk_wasm_box_ulong_raw",
+             "__kk_wasm_box_long_nullable", "__kk_wasm_box_ulong_nullable":
+            extraLocals = 2
+            emitNumericBoxBody(
+                &code, ctx: ctx,
+                typeID: Self.stableNominalTypeID(name.contains("ulong") ? "kotlin.ULong" : "kotlin.Long"),
+                nullable: name.hasSuffix("_nullable"),
+                raw: name.hasSuffix("_raw")
             )
         case "__kk_wasm_box_long_sentinel", "__kk_wasm_box_ulong_sentinel":
             extraLocals = 1

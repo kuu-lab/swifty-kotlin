@@ -32,7 +32,51 @@ extension WasmRuntimeHelpers {
         ("__kk_wasm_box_short", "kotlin.Short", 17, 13, 16),
     ]
 
+    static let scalarBoxes = narrowBoxes + [
+        ("__kk_wasm_box_int", "kotlin.Int", 3, 14, 32),
+        ("__kk_wasm_box_bool", "kotlin.Boolean", 4, 2, 1),
+        ("__kk_wasm_box_char", "kotlin.Char", 14, 4, 16),
+        ("__kk_wasm_box_unit", "kotlin.Unit", 15, 0, 0),
+    ]
+
     static func emitNarrowKindBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
+        code.localGet(0)
+        emitHelperCall(&code, ctx: ctx, "__kk_wasm_scalar_kind", 1)
+        code.localSet(0)
+        code.equalsAny(0, narrowBoxes.map(\.base))
+        code.openIf(result: .i64)
+        code.localGet(0)
+        code.elseBranch()
+        code.i64Const(0)
+        code.end()
+    }
+
+    private static let numericBoxMarker: Int64 = -0x4B4B_4E42
+
+    static func emitIsNumericBox(_ code: inout WasmCode, ctx: WasmModuleContext, valueLocal: Int) {
+        emitIsHeapObject(&code, ctx: ctx, valueLocal: valueLocal)
+        code.localGet(valueLocal)
+        code.globalGet(ctx.dataEndGlobal)
+        code.i64Const(16)
+        code.op(WasmOpcode.i64Add)
+        code.op(WasmOpcode.i64GeU)
+        code.op(WasmOpcode.i32And)
+        code.localGet(valueLocal)
+        code.i64Const(24)
+        code.op(WasmOpcode.i64Add)
+        code.globalGet(ctx.heapGlobal)
+        code.op(WasmOpcode.i64LeU)
+        code.op(WasmOpcode.i32And)
+        code.openIf(result: .i32)
+        emitLoadAt(&code, baseLocal: valueLocal, byteOffset: L.metaOffset)
+        code.i64Const(numericBoxMarker)
+        code.op(WasmOpcode.i64Eq)
+        code.elseBranch()
+        code.i32Const(0)
+        code.end()
+    }
+
+    static func emitScalarKindBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
         code.localGet(0)
         code.i64Const(-0x1_0000_0000)
         code.op(WasmOpcode.i64And)
@@ -43,23 +87,11 @@ extension WasmRuntimeHelpers {
         code.op(WasmOpcode.i32WrapI64)
         code.op(WasmOpcode.i64ExtendI32U)
         code.localSet(0)
-        emitIsHeapObject(&code, ctx: ctx, valueLocal: 0)
-        code.localGet(0)
-        code.globalGet(ctx.dataEndGlobal)
-        code.i64Const(16)
-        code.op(WasmOpcode.i64Add)
-        code.op(WasmOpcode.i64GeU)
-        code.op(WasmOpcode.i32And)
-        code.localGet(0)
-        code.i64Const(24)
-        code.op(WasmOpcode.i64Add)
-        code.globalGet(ctx.heapGlobal)
-        code.op(WasmOpcode.i64LeU)
-        code.op(WasmOpcode.i32And)
+        emitIsNumericBox(&code, ctx: ctx, valueLocal: 0)
         code.openIf()
         emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
         code.localSet(0)
-        for kind in narrowBoxes {
+        for kind in scalarBoxes {
             code.localGet(0)
             code.i64Const(stableNominalTypeID(kind.name))
             code.op(WasmOpcode.i64Eq)
@@ -69,17 +101,17 @@ extension WasmRuntimeHelpers {
         code.i64Const(0)
     }
 
-    static func emitNarrowBoxBody(
+    static func emitScalarBoxBody(
         _ code: inout WasmCode, ctx: WasmModuleContext, helper: String
     ) {
-        guard let kind = narrowBoxes.first(where: { $0.helper == helper }) else {
-            preconditionFailure("Missing Wasm integer box kind")
+        guard let kind = scalarBoxes.first(where: { $0.helper == helper }) else {
+            preconditionFailure("Missing Wasm scalar box kind")
         }
         code.localGet(0)
         code.i64Const(L.nullSentinel)
         code.op(WasmOpcode.i64Eq)
         code.localGet(0)
-        emitHelperCall(&code, ctx: ctx, "__kk_wasm_narrow_kind", 1)
+        emitHelperCall(&code, ctx: ctx, "__kk_wasm_scalar_kind", 1)
         code.i64Const(kind.base)
         code.op(WasmOpcode.i64Eq)
         code.op(WasmOpcode.i32Or)
@@ -87,58 +119,84 @@ extension WasmRuntimeHelpers {
         code.localGet(0)
         code.op(WasmOpcode.return)
         code.end()
-        // Byte.valueOf and Short.valueOf share signed values in
-        // -128...127. Keep a separate lazy table per concrete kind so
-        // repeated erasure preserves Kotlin/JVM reference identity.
-        if kind.base == 16 || kind.base == 17 {
-            let cache = ctx.module.addGlobal(initialValue: 0, name: "$" + helper + "_cache")
-            code.localGet(0)
-            code.i64Const(128)
-            code.op(WasmOpcode.i64Add)
-            code.localTee(2)
-            code.i64Const(256)
-            code.op(WasmOpcode.i64LtU)
-            code.openIf()
-            code.globalGet(cache)
-            code.op(WasmOpcode.i64Eqz)
-            code.openIf()
-            code.i64Const(256 * 8)
-            emitHelperCall(&code, ctx: ctx, "$__kk_wasm_alloc", 1)
-            code.globalSet(cache)
-            code.end()
-            code.globalGet(cache)
-            code.localGet(2)
-            code.i64Const(3)
-            code.op(WasmOpcode.i64Shl)
-            code.op(WasmOpcode.i64Add)
-            code.localTee(2)
-            code.op(WasmOpcode.i32WrapI64)
-            code.i64Load(offset: 0)
-            code.localTee(1)
-            code.i64Truthy()
-            code.openIf()
-            code.localGet(1)
-            code.op(WasmOpcode.return)
-            code.end()
-            code.localGet(2)
-            code.op(WasmOpcode.i32WrapI64)
-            emitNumericBoxAllocation(&code, ctx: ctx, typeID: stableNominalTypeID(kind.name))
-            code.i64Const(narrowBoxTag)
-            code.op(WasmOpcode.i64Or)
-            code.localTee(1)
-            code.i64Store(offset: 0)
-            code.localGet(1)
-            code.op(WasmOpcode.return)
-            code.end()
+        let typeID = stableNominalTypeID(kind.name)
+        let cache: (offset: Int64, count: Int64)? = switch kind.base {
+        case 3, 16, 17: (128, 256)
+        case 4: (0, 2)
+        case 14: (0, 128)
+        case 15: (0, 1)
+        default: nil
         }
-        emitNumericBoxAllocation(&code, ctx: ctx, typeID: stableNominalTypeID(kind.name))
+        if kind.base == 4 {
+            code.localGet(0)
+            code.i64Truthy()
+            code.i64ExtendFromComparison()
+            code.localSet(0)
+        } else if kind.base == 15 {
+            code.i64Const(0)
+            code.localSet(0)
+        }
+        if let cache {
+            emitCachedBox(
+                &code, ctx: ctx, helper: helper, typeID: typeID, tagged: true,
+                offset: cache.offset, count: cache.count
+            )
+        }
+        emitNumericBoxAllocation(&code, ctx: ctx, typeID: typeID)
         code.i64Const(narrowBoxTag)
         code.op(WasmOpcode.i64Or)
     }
 
-    static func emitNarrowUnboxBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
+    private static func emitCachedBox(
+        _ code: inout WasmCode, ctx: WasmModuleContext, helper: String,
+        typeID: Int64, tagged: Bool, offset: Int64, count: Int64
+    ) {
+        let cache = ctx.module.addGlobal(initialValue: 0, name: "$" + helper + "_cache")
         code.localGet(0)
-        emitHelperCall(&code, ctx: ctx, "__kk_wasm_narrow_kind", 1)
+        code.i64Const(offset)
+        code.op(WasmOpcode.i64Add)
+        code.localTee(2)
+        code.i64Const(count)
+        code.op(WasmOpcode.i64LtU)
+        code.openIf()
+        code.globalGet(cache)
+        code.op(WasmOpcode.i64Eqz)
+        code.openIf()
+        code.i64Const(count * 8)
+        emitHelperCall(&code, ctx: ctx, "$__kk_wasm_alloc", 1)
+        code.globalSet(cache)
+        code.end()
+        code.globalGet(cache)
+        code.localGet(2)
+        code.i64Const(3)
+        code.op(WasmOpcode.i64Shl)
+        code.op(WasmOpcode.i64Add)
+        code.localTee(2)
+        code.op(WasmOpcode.i32WrapI64)
+        code.i64Load(offset: 0)
+        code.localTee(1)
+        code.i64Truthy()
+        code.openIf()
+        code.localGet(1)
+        code.op(WasmOpcode.return)
+        code.end()
+        code.localGet(2)
+        code.op(WasmOpcode.i32WrapI64)
+        emitNumericBoxAllocation(&code, ctx: ctx, typeID: typeID)
+        if tagged {
+            code.i64Const(narrowBoxTag)
+            code.op(WasmOpcode.i64Or)
+        }
+        code.localTee(1)
+        code.i64Store(offset: 0)
+        code.localGet(1)
+        code.op(WasmOpcode.return)
+        code.end()
+    }
+
+    static func emitScalarUnboxBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
+        code.localGet(0)
+        emitHelperCall(&code, ctx: ctx, "__kk_wasm_scalar_kind", 1)
         code.i64Truthy()
         code.openIf(result: .i64)
         emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
@@ -151,30 +209,21 @@ extension WasmRuntimeHelpers {
         _ code: inout WasmCode,
         ctx: WasmModuleContext,
         typeID: Int64,
-        nullable: Bool
+        nullable: Bool,
+        raw: Bool = false
     ) {
-        code.localGet(0)
-        code.globalGet(ctx.dataEndGlobal)
-        code.op(WasmOpcode.i64GeU)
-        code.localGet(0)
-        code.globalGet(ctx.heapGlobal)
-        code.op(WasmOpcode.i64LtU)
-        code.op(WasmOpcode.i32And)
-        code.openIf()
-        code.localGet(0)
-        code.i64Const(7)
-        code.op(WasmOpcode.i64And)
-        code.op(WasmOpcode.i64Eqz)
-        code.openIf()
-        emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
-        code.i64Const(typeID)
-        code.op(WasmOpcode.i64Eq)
-        code.openIf()
-        code.localGet(0)
-        code.op(WasmOpcode.return)
-        code.end()
-        code.end()
-        code.end()
+        if !raw {
+            emitIsNumericBox(&code, ctx: ctx, valueLocal: 0)
+            code.openIf()
+            emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
+            code.i64Const(typeID)
+            code.op(WasmOpcode.i64Eq)
+            code.openIf()
+            code.localGet(0)
+            code.op(WasmOpcode.return)
+            code.end()
+            code.end()
+        }
         if nullable {
             code.localGet(0)
             code.i64Const(L.nullSentinel)
@@ -183,6 +232,17 @@ extension WasmRuntimeHelpers {
             code.localGet(0)
             code.op(WasmOpcode.return)
             code.end()
+        }
+        if typeID == stableNominalTypeID("kotlin.Long") {
+            if !raw {
+                code.localGet(0)
+                emitHelperCall(&code, ctx: ctx, "__kk_wasm_box_long_raw", 1)
+                return
+            }
+            emitCachedBox(
+                &code, ctx: ctx, helper: "__kk_wasm_box_long", typeID: typeID,
+                tagged: false, offset: 128, count: 256
+            )
         }
         emitNumericBoxAllocation(&code, ctx: ctx, typeID: typeID)
     }
@@ -194,6 +254,7 @@ extension WasmRuntimeHelpers {
         emitHelperCall(&code, ctx: ctx, "$__kk_wasm_alloc", 1)
         code.localSet(1)
         emitStoreAtConst(&code, baseLocal: 1, byteOffset: L.typeIDOffset, value: typeID)
+        emitStoreAtConst(&code, baseLocal: 1, byteOffset: L.metaOffset, value: numericBoxMarker)
         emitStoreAt(&code, baseLocal: 1, byteOffset: 16, valueLocal: 0)
         code.localGet(1)
     }
@@ -203,33 +264,17 @@ extension WasmRuntimeHelpers {
         ctx: WasmModuleContext,
         typeID: Int64
     ) {
-        code.localGet(0)
-        code.globalGet(ctx.dataEndGlobal)
-        code.op(WasmOpcode.i64GeU)
-        code.localGet(0)
-        code.globalGet(ctx.heapGlobal)
-        code.op(WasmOpcode.i64LtU)
-        code.op(WasmOpcode.i32And)
-        code.openIf(result: .i64)
-        code.localGet(0)
-        code.i64Const(7)
-        code.op(WasmOpcode.i64And)
-        code.op(WasmOpcode.i64Eqz)
-        code.openIf(result: .i64)
+        emitIsNumericBox(&code, ctx: ctx, valueLocal: 0)
+        code.openIf()
         emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
         code.i64Const(typeID)
         code.op(WasmOpcode.i64Eq)
-        code.openIf(result: .i64)
+        code.openIf()
         emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
-        code.elseBranch()
-        code.localGet(0)
+        code.op(WasmOpcode.return)
         code.end()
-        code.elseBranch()
-        code.localGet(0)
         code.end()
-        code.elseBranch()
         code.localGet(0)
-        code.end()
     }
 
     static func emitNonNullSentinelBoxBody(
@@ -243,7 +288,7 @@ extension WasmRuntimeHelpers {
         code.openIf(result: .i64)
         code.localGet(0)
         code.elseBranch()
-        emitNumericBoxBody(&code, ctx: ctx, typeID: typeID, nullable: false)
+        emitNumericBoxAllocation(&code, ctx: ctx, typeID: typeID)
         code.end()
     }
 

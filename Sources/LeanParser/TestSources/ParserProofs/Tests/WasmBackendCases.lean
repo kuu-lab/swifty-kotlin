@@ -133,6 +133,24 @@ private def component (s : String) : Array UInt64 :=
 #guard
   let result := WasmBoxUnboxFFI.run ⟨component "kk_unbox_int"⟩
   result.valid && result.words == #[2] ++ component "__kk_wasm_unbox_int"
+#guard
+  let result := WasmBoxUnboxFFI.run ⟨component "kk_box_int_static"⟩
+  result.valid && result.words == #[1] ++ component "__kk_wasm_box_int"
+#guard
+  let result := WasmBoxUnboxFFI.run ⟨component "kk_box_unit"⟩
+  result.valid && result.words == #[1] ++ component "__kk_wasm_box_unit"
+#guard
+  let result := WasmBoxUnboxFFI.run ⟨component "kk_box_long_nonnull_static"⟩
+  result.valid && result.words == #[1] ++ component "__kk_wasm_box_long_raw"
+#guard
+  let result := WasmBoxUnboxFFI.run ⟨component "kk_box_ulong_static"⟩
+  result.valid && result.words == #[1] ++ component "__kk_wasm_box_ulong_nullable"
+#guard
+  let result := WasmBoxUnboxFFI.run ⟨component "kk_box_double_nonnull_static"⟩
+  result.valid && result.words == #[1] ++ component "__kk_wasm_box_double_raw"
+#guard
+  let result := WasmBoxUnboxFFI.run ⟨component "kk_unbox_bool_static"⟩
+  result.valid && result.words == #[2] ++ component "__kk_wasm_unbox_bool"
 #guard !(WasmBoxUnboxFFI.run ⟨#[1, 256]⟩).valid
 
 #guard
