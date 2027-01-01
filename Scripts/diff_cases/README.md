@@ -190,8 +190,9 @@ use `env -u DIFF_STDLIB_LIBRARY DIFF_NATIVE_STDLIB_MODE=source DIFF_KSWIFTC_FLAG
   and erased view types and backing-list mutation. The cached counterpart
   stays in `collection_views.kt`.
 - [Classes and delegation](../diff_source_cases/classes_delegation.kt) runs
-  inherited captures, AbstractIterator subclasses and generic nullable fields
-  with the source stdlib. The cached cases stay in `classes_delegation.kt`.
+  inherited captures, AbstractIterator subclasses, generic nullable fields
+  and erased generic returns from nested singletons. The cached cases stay
+  in `classes_delegation.kt` and `nested_object_generic_return_matrix.kt`.
 - [Native strings](../diff_source_cases/strings_native.kt) tests the
   `CharSequence.length` interface slot with the top-level stdlib extensions
   present in the same module.
