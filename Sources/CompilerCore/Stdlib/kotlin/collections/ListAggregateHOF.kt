@@ -32,9 +32,6 @@ public inline fun <T, R> List<T>.foldRightIndexed(initial: R, operation: (Int, T
 public inline fun <T> List<T>.reduceIndexed(operation: (Int, T, T) -> T): T =
     (this as Iterable<T>).reduceIndexed(operation)
 
-public inline fun <T> List<T>.reduceOrNull(operation: (T, T) -> T): T? =
-    (this as Iterable<T>).reduceOrNull(operation)
-
 public inline fun <T> List<T>.reduceIndexedOrNull(operation: (Int, T, T) -> T): T? =
     (this as Iterable<T>).reduceIndexedOrNull(operation)
 

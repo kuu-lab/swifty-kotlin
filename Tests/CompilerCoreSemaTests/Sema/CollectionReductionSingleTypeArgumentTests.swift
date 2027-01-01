@@ -7,7 +7,7 @@ struct CollectionReductionSingleTypeArgumentTests {
     @Test
     func inheritedCollectionReductionsUseTheirDeclaredTypeArgumentCount() throws {
         // Real Iterable reducers have two type parameters. The complete
-        // authored source context also includes the existing List wrappers.
+        // authored source context retains the two indexed List wrappers only.
         let ctx = try semaContext(from: ["""
         package kotlin.collections
         private fun <T> MutableCollection<T>.reduceIndexed(operation: (Int,T,T)->T): T = null!!
@@ -21,6 +21,8 @@ struct CollectionReductionSingleTypeArgumentTests {
         fun badMutableSet(x: MutableSet<String>): Any? = x.reduceIndexedOrNull<Any> { i,a,b -> a }
         fun badMutableCollection(x: MutableCollection<String>): Any? = x.reduceOrNull<Any> { a,b -> a }
         fun unrelatedPrivateWrapper(x: MutableCollection<String>): Any = x.reduceIndexed<Any> { i,a,b -> a }
+        fun listOrNull(x: List<String>): String? = x.reduceOrNull<String> { a,b -> a }
+        fun badSafeListOrNull(x: List<String>?): String? = x?.reduceOrNull<String> { a,b -> a }
 
         fun validSet(x: Set<String>): Any? = x.reduceOrNull<Any,String> { a,b -> a }
         fun validCollection(x: Collection<String>): Any? = x.reduceIndexedOrNull<Any,String> { i,a,b -> a }
@@ -30,9 +32,12 @@ struct CollectionReductionSingleTypeArgumentTests {
         fun validIndexed(x: Collection<String>): Any = x.reduceIndexed<Any,String> { i,a,b -> a }
         fun validMutableSet(x: MutableSet<String>): Any? = x.reduceIndexedOrNull<Any,String> { i,a,b -> a }
         fun validMutableCollection(x: MutableCollection<String>): Any? = x.reduceOrNull<Any,String> { a,b -> a }
+        fun validListOrNull(x: List<String>): Any? = x.reduceOrNull<Any,String> { a,b -> a }
+        fun validSafeListOrNull(x: List<String>?): Any? = x?.reduceOrNull<Any,String> { a,b -> a }
 
         fun inferredSet(x: Set<String>): String? = x.reduceOrNull { a,b -> a }
         fun inferredCollection(x: Collection<String>): String = x.reduceIndexed { i,a,b -> a }
+        fun inferredListOrNull(x: List<String>): String? = x.reduceOrNull { a,b -> a }
 
         fun localSet(x: Set<String>): String {
             fun <T> Set<String>.reduceOrNull(operation: (String,String)->T): String = "local"
@@ -43,12 +48,16 @@ struct CollectionReductionSingleTypeArgumentTests {
             return x?.reduceIndexed<String> { i,a,b -> b }
         }
 
-        // Compatibility with the authored one-type-parameter List wrappers
-        // is intentional until their separate migration is complete.
-        fun listOrNull(x: List<String>): String? = x.reduceOrNull<String> { a,b -> a }
+        fun localList(x: List<String>): String {
+            fun <T> List<String>.reduceOrNull(operation: (String,String)->T): String = "local"
+            return x.reduceOrNull<String> { a,b -> b }
+        }
+
+        // The two indexed one-type-parameter List wrappers remain a separate
+        // compatibility lane until their own declaration migration is complete.
         fun listIndexed(x: List<String>): String = x.reduceIndexed<String> { i,a,b -> a }
         fun listIndexedOrNull(x: List<String>?): String? = x?.reduceIndexedOrNull<String> { i,a,b -> a }
-        """], expecting: [.error(count: 9)], includeStdlib: true)
+        """], expecting: [.error(count: 11)], includeStdlib: true)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
         let names = Set(["reduce", "reduceOrNull", "reduceIndexed", "reduceIndexedOrNull"].map(ctx.interner.intern))
@@ -61,8 +70,8 @@ struct CollectionReductionSingleTypeArgumentTests {
             default: return nil
             }
         }.sorted { $0.1.start.offset < $1.1.start.offset }
-        try #require(calls.count == 24)
-        for (id, range) in calls.prefix(9) {
+        try #require(calls.count == 29)
+        for (id, range) in calls.prefix(11) {
             #expect(sema.bindings.callBinding(for: id) == nil)
             let diagnostics = ctx.errorDiagnostics.filter { diagnostic in
                 guard let point = diagnostic.primaryRange?.start else { return false }
@@ -72,7 +81,7 @@ struct CollectionReductionSingleTypeArgumentTests {
             try #require(diagnostics.count == 1)
             #expect(diagnostics[0].code == "KSWIFTK-SEMA-0002")
         }
-        for (index, row) in calls.dropFirst(9).prefix(10).enumerated() {
+        for (index, row) in calls.dropFirst(11).prefix(13).enumerated() {
             let binding = try #require(sema.bindings.callBinding(for: row.0))
             let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
             let receiver = try #require(signature.receiverType)
@@ -83,17 +92,17 @@ struct CollectionReductionSingleTypeArgumentTests {
             #expect(sema.symbols.symbol(classType.classSymbol)?.fqName.map(ctx.interner.resolve) == ["kotlin", "collections", "Iterable"])
             #expect(signature.typeParameterSymbols.count == 2)
             #expect(binding.substitutedTypeArguments == [
-                index < 8 ? sema.types.anyType : sema.types.stringType, sema.types.stringType,
+                index < 10 ? sema.types.anyType : sema.types.stringType, sema.types.stringType,
             ])
             #expect(binding.parameterMapping == [0: 0])
         }
-        for (id, _) in calls.dropFirst(19).prefix(2) {
+        for (id, _) in calls.dropFirst(24).prefix(3) {
             let binding = try #require(sema.bindings.callBinding(for: id))
             let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
             #expect(symbol.flags.contains(.localFunction))
             #expect(binding.substitutedTypeArguments == [sema.types.stringType])
         }
-        for (id, _) in calls.suffix(3) {
+        for (id, _) in calls.suffix(2) {
             let binding = try #require(sema.bindings.callBinding(for: id))
             let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
             let receiver = try #require(signature.receiverType)
