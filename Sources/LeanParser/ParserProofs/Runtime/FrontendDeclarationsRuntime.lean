@@ -563,6 +563,7 @@ def scanLocalFunctionHeaderTail (input : Input) (start : Nat) (allowsWhereClause
 @[extern "kswiftk_lean_write_local_function_return_type_end"]
 opaque writeLocalFunctionReturnTypeEnd (context endIndex : USize) : IO Unit
 
+-- @describe borrowedQueryScan TypeArguments.FFI.localFunctionHeaderTailFrom TypeArguments.FFI.writeLocalFunctionReturnTypeEnd
 @[export kswiftk_lean_local_function_header_tail]
 def localFunctionHeaderTailFrom (context count start : USize) (allowsWhereClause : UInt8) : IO UInt64 := do
   let tail := scanLocalFunctionHeaderTail (callbackInput context count) start.toNat (allowsWhereClause != 0)

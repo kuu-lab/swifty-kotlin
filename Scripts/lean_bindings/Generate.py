@@ -1935,7 +1935,22 @@ def secondary_constructor_result():
     ]
 
 
+def local_function_header_result():
+    return [], "(returnTypeEnd: Int, bodyStart: Int)?", [
+        "        guard let span, let bodyStart = Int(exactly: status),",
+        "              start <= span.returnTypeEnd, span.returnTypeEnd <= bodyStart, bodyStart <= count",
+        "        else { return nil }",
+        "        return (span.returnTypeEnd, bodyStart)",
+    ]
+
+
 BORROWED_TOKEN_CALLBACKS = {
+    "TypeArguments.FFI.localFunctionHeaderTailFrom": TokenCallback(
+        "LocalFunctionHeaderTailBorrowedScan", "kswiftk_lean_parser_scan_local_function_header_tail",
+        "kswiftk_lean_local_function_header_tail", (("USize", "start"), ("UInt8", "allowsWhereClause")),
+        "TypeArguments.FFI.writeLocalFunctionReturnTypeEnd", "kswiftk_lean_write_local_function_return_type_end",
+        (("USize", "returnTypeEnd"),), decode=local_function_header_result, check_start=True,
+    ),
     "TypeArguments.FFI.scanBracketLiteralFrom": TokenCallback(
         "BracketLiteralBorrowedScan", "kswiftk_lean_parser_scan_bracket_literal", "kswiftk_lean_scan_bracket_literal",
         (("USize", "start"),), "TypeArguments.FFI.parseBracketElement", "kswiftk_lean_parse_bracket_element",
