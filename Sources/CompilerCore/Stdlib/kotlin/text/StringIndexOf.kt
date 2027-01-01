@@ -36,11 +36,13 @@ private fun charArrayMatchesAt(selfChars: CharSequence, size: Int, pos: Int, cha
     return false
 }
 
-private fun stringMatchesAt(
+// Callers of the shared indexed span comparison validate the second span.
+internal fun __kkStringMatchesAt(
     selfChars: CharSequence,
     size: Int,
     pos: Int,
     needleChars: CharSequence,
+    needleOffset: Int,
     needleLength: Int,
     ignoreCase: Boolean
 ): Boolean {
@@ -48,12 +50,12 @@ private fun stringMatchesAt(
     var offset = 0
     while (offset < needleLength) {
         val a = selfChars[pos + offset]
-        val b = needleChars[offset]
+        val b = needleChars[needleOffset + offset]
         // Only the actual String folded path reaches this matcher. A pair
         // must fit within both candidate spans; lone units still use Char.
         if (ignoreCase && offset + 1 < needleLength && a.isHighSurrogate() && b.isHighSurrogate()) {
             val lowA = selfChars[pos + offset + 1]
-            val lowB = needleChars[offset + 1]
+            val lowB = needleChars[needleOffset + offset + 1]
             if (lowA.isLowSurrogate() && lowB.isLowSurrogate()) {
                 val pointA = __kkSupplementaryCodePoint(a, lowA)
                 val pointB = __kkSupplementaryCodePoint(b, lowB)
@@ -213,7 +215,7 @@ public fun CharSequence.indexOf(string: String, startIndex: Int = 0, ignoreCase:
     val needleLength = needleChars.length
     var pos = forwardSearchStart(startIndex, ignoreCase, size)
     while (pos <= size) {
-        if (stringMatchesAt(selfChars, size, pos, needleChars, needleLength, ignoreCase)) return pos
+        if (__kkStringMatchesAt(selfChars, size, pos, needleChars, 0, needleLength, ignoreCase)) return pos
         pos++
     }
     return -1
@@ -236,7 +238,7 @@ private fun lastIndexOfStringImpl(selfChars: CharSequence, needleChars: CharSequ
     val needleLength = needleChars.length
     var pos = backwardSearchStart(startIndex, ignoreCase, size)
     while (pos >= 0) {
-        if (stringMatchesAt(selfChars, size, pos, needleChars, needleLength, ignoreCase)) return pos
+        if (__kkStringMatchesAt(selfChars, size, pos, needleChars, 0, needleLength, ignoreCase)) return pos
         pos--
     }
     return -1
