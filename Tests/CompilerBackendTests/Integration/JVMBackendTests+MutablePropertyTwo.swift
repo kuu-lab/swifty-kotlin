@@ -70,7 +70,7 @@ extension JVMBackendTests {
                 val parameters = s.parameters
                 println(s.property === p && parameters[0].kind == kotlin.reflect.KParameter.Kind.INSTANCE &&
                     parameters[1].kind == kotlin.reflect.KParameter.Kind.EXTENSION_RECEIVER &&
-                    parameters[2].kind == kotlin.reflect.KParameter.Kind.VALUE)
+                    parameters[2].kind == kotlin.reflect.KParameter.Kind.VALUE && parameters[2].type == p.returnType)
                 try { s.callBy(mapOf(parameters[0] to host, parameters[1] to a)); println(false) }
                 catch (failure: IllegalArgumentException) { println(a.content === second) }
                 s.callBy(mapOf(parameters[2] to null, parameters[0] to other, parameters[1] to b))
