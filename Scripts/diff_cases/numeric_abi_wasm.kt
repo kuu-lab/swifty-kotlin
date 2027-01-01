@@ -1699,6 +1699,14 @@ private fun runStringCompareUTF16Domain() {
     printStringComparison("😀", "\uD83D")
     printStringComparison("\uDE00", "\uD83D")
     printStringComparison("😀", "\uD83D\uDE00")
+    println("\uD801\uDC00".equals("\uD801\uDC28", ignoreCase = true))
+    println("\uD801\uDCB0".equals("\uD801\uDCD8", ignoreCase = true))
+    println("\uD801\uDC00".equals("\uD801\uDC28", ignoreCase = false))
+    println("\uD801\uDC00".equals("\uD801\uDC29", ignoreCase = true))
+    println("x\uD801\uDC00Y".equals("X\uD801\uDC28y", ignoreCase = true))
+    println("\uD801".equals("\uD801", ignoreCase = true))
+    println("\uDC00".equals("\uDC28", ignoreCase = true))
+    println("ß".equals("SS", ignoreCase = true))
 }
 
 private fun printNullableStringOrder(lhs: String?, rhs: String?) {

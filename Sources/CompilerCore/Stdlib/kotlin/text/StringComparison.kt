@@ -217,12 +217,55 @@ public fun CharSequence?.contentEquals(other: CharSequence?, ignoreCase: Boolean
     return __kkContentEquals(value!!.toString().toList(), other!!.toString().toList(), ignoreCase)
 }
 
+private fun __kkSimpleCaseOrOriginal(value: Int, mapped: Int): Int =
+    if (mapped < 0) value else mapped
+
+private fun __kkSupplementaryCodePoint(high: Char, low: Char): Int =
+    0x10000 + ((high.code - 0xD800) shl 10) + (low.code - 0xDC00)
+
+private fun __kkFoldedSupplementaryEquals(a: Int, b: Int): Boolean {
+    if (a == b) return true
+    val upperA = __kkSimpleCaseOrOriginal(a, __charUppercaseCode(a))
+    val upperB = __kkSimpleCaseOrOriginal(b, __charUppercaseCode(b))
+    if (upperA == upperB) return true
+    val lowerA = __kkSimpleCaseOrOriginal(upperA, __charLowercaseCode(upperA))
+    val lowerB = __kkSimpleCaseOrOriginal(upperB, __charLowercaseCode(upperB))
+    return lowerA == lowerB
+}
+
+// String.equals(ignoreCase=true) compares complete supplementary code
+// points as well as BMP characters. Keep lone UTF-16 units on the existing
+// Char path; custom CharSequence comparisons retain their indexed contract.
+private fun __kkFoldedStringEquals(self: List<Char>, other: List<Char>): Boolean {
+    val length = self.size
+    if (length != other.size) return false
+    var index = 0
+    while (index < length) {
+        val a = self[index]
+        val b = other[index]
+        if (index + 1 < length && a.isHighSurrogate() && b.isHighSurrogate()) {
+            val lowA = self[index + 1]
+            val lowB = other[index + 1]
+            if (lowA.isLowSurrogate() && lowB.isLowSurrogate()) {
+                val pointA = __kkSupplementaryCodePoint(a, lowA)
+                val pointB = __kkSupplementaryCodePoint(b, lowB)
+                if (!__kkFoldedSupplementaryEquals(pointA, pointB)) return false
+                index += 2
+                continue
+            }
+        }
+        if (!__kkCharsEqual(a, b, true)) return false
+        index++
+    }
+    return true
+}
+
 public fun String?.equals(other: String?, ignoreCase: Boolean): Boolean {
     val value = this
     if (value == null) return other == null
     if (other == null) return false
     if (!ignoreCase) return value == other
-    return __kkContentEquals(value!!.toList(), other!!.toList(), true)
+    return __kkFoldedStringEquals(value!!.toList(), other!!.toList())
 }
 
 public fun String.compareTo(other: String, locale: java.util.Locale): Int =

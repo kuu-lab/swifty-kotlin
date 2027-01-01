@@ -2557,6 +2557,14 @@ private fun case_string_unicode_case_split_edges() {
     println('ᾀ'.uppercaseChar().code)
     println('ß'.uppercaseChar().code)
     println("İ".equals("i", ignoreCase = true))
+    println("\uD801\uDC00".equals("\uD801\uDC28", ignoreCase = true))
+    println("\uD801\uDCB0".equals("\uD801\uDCD8", ignoreCase = true))
+    println("\uD801\uDC00".equals("\uD801\uDC28", ignoreCase = false))
+    println("\uD801\uDC00".equals("\uD801\uDC29", ignoreCase = true))
+    println("x\uD801\uDC00Y".equals("X\uD801\uDC28y", ignoreCase = true))
+    println("\uD801".equals("\uD801", ignoreCase = true))
+    println("\uDC00".equals("\uDC28", ignoreCase = true))
+    println("ß".equals("SS", ignoreCase = true))
 
     // replace(Char, Char, ignoreCase) compares like Char.equals(ignoreCase).
     println("ςσΣ".replace('σ', '*', ignoreCase = true))
