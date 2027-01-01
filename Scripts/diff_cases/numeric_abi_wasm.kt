@@ -1579,6 +1579,14 @@ private fun runPublicTextUTF16Domain() {
     println("é".contains('E', ignoreCase = true))
     println(original.indexOf('\uDE00', ignoreCase = true))
     println(original.contains('\uD800', ignoreCase = true))
+    val supplementarySearch = "x\uD801\uDC00\uD801\uDC28y"
+    println(supplementarySearch.indexOf("\uD801\uDC28", ignoreCase = true))
+    println(supplementarySearch.lastIndexOf("\uD801\uDC00", ignoreCase = true))
+    println(supplementarySearch.indexOf("\uD801\uDC28", startIndex = 2, ignoreCase = true))
+    println(supplementarySearch.lastIndexOf("\uD801\uDC28", startIndex = 2, ignoreCase = true))
+    println(supplementarySearch.indexOf("\uD801\uDC28", ignoreCase = false))
+    println(supplementarySearch.indexOf("\uD801", startIndex = 2, ignoreCase = true))
+    println("x\uD801\uDC00\uD801".contains("\uD801\uDC28", ignoreCase = true))
     println(" x😀x ".trim())
 
     println("[wasm_string_split_positive_limit]")

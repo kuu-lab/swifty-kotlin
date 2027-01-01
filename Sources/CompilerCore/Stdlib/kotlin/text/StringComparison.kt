@@ -101,6 +101,25 @@ private fun __kkFoldedCharCompare(a: Char, b: Char): Int {
 internal fun __kkCharsEqual(a: Char, b: Char, ignoreCase: Boolean): Boolean =
     if (ignoreCase) __kkFoldedCharCompare(a, b) == 0 else a == b
 
+// Shared scalar fold for complete surrogate pairs in String-only matching.
+// The raw case mapping is one-to-one; preserve the original on -1.
+internal fun __kkSupplementaryCodePoint(high: Char, low: Char): Int =
+    0x10000 + ((high.code - 0xD800) shl 10) + (low.code - 0xDC00)
+
+internal fun __kkFoldedCodePointCompare(a: Int, b: Int): Int {
+    if (a == b) return 0
+    val mappedUpperA = __charUppercaseCode(a)
+    val mappedUpperB = __charUppercaseCode(b)
+    val upperA = if (mappedUpperA < 0) a else mappedUpperA
+    val upperB = if (mappedUpperB < 0) b else mappedUpperB
+    if (upperA == upperB) return 0
+    val mappedLowerA = __charLowercaseCode(upperA)
+    val mappedLowerB = __charLowercaseCode(upperB)
+    val lowerA = if (mappedLowerA < 0) upperA else mappedLowerA
+    val lowerB = if (mappedLowerB < 0) upperB else mappedLowerB
+    return lowerA - lowerB
+}
+
 // KUU-4050: upstream kotlin.text exposes the two-argument Char.equals overload
 // as an extension; route it through the shared fold so it observes exactly the
 // upper-then-lower rule documented above.
