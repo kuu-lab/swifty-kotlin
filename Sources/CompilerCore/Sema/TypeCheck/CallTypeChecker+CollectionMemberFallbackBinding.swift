@@ -525,13 +525,12 @@ extension CallTypeChecker {
             isMutableSetReceiver: isMutableSetReceiver,
             isBridgeableAddAllArgument: isBridgeableAddAllArgument,
             interner: interner
-        ) && isValidCollectionFallbackArity(
+        ) && isValidCollectionFallbackShape(
             calleeName,
-            argCount: args.count,
+            args: args,
             isMapReceiver: isMapReceiver,
             isSetReceiver: isSetReceiver,
             isSequenceReceiver: isSequenceReceiver,
-            isListReceiver: isListReceiver,
             isMutableCollectionReceiver: isMutableCollectionReceiverFlag,
             isMutableSetReceiver: isMutableSetReceiver,
             isMutableListReceiver: isMutableListReceiver,
@@ -672,9 +671,10 @@ extension CallTypeChecker {
             return nil
         }
 
-        if isSequenceReceiver, calleeName == knownNames.elementAtOrElse,
-           !collectionFallbackSequenceElementAtOrElseArgumentsAreAdmissible(
-               callID: id, args: args, expectedType: expectedType, ctx: ctx, locals: &locals
+        if isSequenceReceiver, calleeName == knownNames.elementAt || calleeName == knownNames.elementAtOrElse,
+           !collectionFallbackSequenceElementAccessArgumentsAreAdmissible(
+               callID: id, args: args, hasDefaultCallback: calleeName == knownNames.elementAtOrElse,
+               expectedType: expectedType, ctx: ctx, locals: &locals
            ) {
             return nil
         }
@@ -730,7 +730,8 @@ extension CallTypeChecker {
                 return nil
             }
         }
-        if (memberName == "add" || memberName == "remove"), args.count == 1 {
+        let isElementMutation = (memberName == "add" || memberName == "remove") && args.count == 1
+        if isElementMutation {
             let argumentType = driver.inferExpr(
                 args[0].expr,
                 ctx: ctx,
@@ -765,6 +766,11 @@ extension CallTypeChecker {
             sema: sema,
             interner: interner
         ) {
+            if isElementMutation, !isMapReceiver, !isSuperReceiver,
+               sema.symbols.isSourceBackedSymbol(fallbackCallee),
+               isScopeExtensionCandidate(fallbackCallee, ctx: ctx) {
+                return nil
+            }
             let declaredBulkMapping: [Int: Int]?
             // The value-collection bulk overloads share the declared
             // elements parameter contract. Predicate syntax has its own
@@ -1215,51 +1221,47 @@ extension CallTypeChecker {
             }
             if memberName == knownNames.addAll,
                argCount == 1,
-               let firstArgExpr = args.first?.expr,
-               receiverClassifier.isArrayLikeReceiver(receiverID: firstArgExpr),
-               let arrayMatch = allCandidates.first(where: { candidate in
-                   guard let signature = sema.symbols.functionSignature(for: candidate),
-                         let parameterType = signature.parameterTypes.first
-                   else {
-                       return false
-                   }
-                   return receiverClassifier.isArrayLikeType(parameterType)
-               })
+               let firstArgExpr = args.first?.expr
             {
-                return arrayMatch
-            }
-            if memberName == knownNames.addAll,
-               argCount == 1,
-               let firstArgExpr = args.first?.expr,
-               let firstArgType = sema.bindings.exprTypes[firstArgExpr],
-               receiverClassifier.isSequenceLikeType(firstArgType),
-               let sequenceMatch = allCandidates.first(where: { candidate in
-                   guard let sig = sema.symbols.functionSignature(for: candidate),
-                         sig.parameterTypes.count == 1,
-                         let firstParamType = sig.parameterTypes.first
-                   else {
-                       return false
-                   }
-                   return receiverClassifier.isSequenceLikeType(firstParamType)
-               })
-            {
-                return sequenceMatch
-            }
-            if memberName == knownNames.addAll,
-               argCount == 1,
-               let firstArgExpr = args.first?.expr,
-               receiverClassifier.isIterableLikeReceiver(receiverID: firstArgExpr),
-               !receiverClassifier.isCollectionLikeType(sema.bindings.exprTypes[firstArgExpr] ?? sema.types.anyType),
-               let iterableMatch = allCandidates.first(where: { candidate in
-                   guard let signature = sema.symbols.functionSignature(for: candidate),
-                         let parameterType = signature.parameterTypes.first
-                   else {
-                       return false
-                   }
-                   return receiverClassifier.isExactIterableType(parameterType)
-               })
-            {
-                return iterableMatch
+                if receiverClassifier.isArrayLikeReceiver(receiverID: firstArgExpr),
+                   let arrayMatch = allCandidates.first(where: { candidate in
+                       guard let signature = sema.symbols.functionSignature(for: candidate),
+                             let parameterType = signature.parameterTypes.first
+                       else {
+                           return false
+                       }
+                       return receiverClassifier.isArrayLikeType(parameterType)
+                   })
+                {
+                    return arrayMatch
+                }
+                if let firstArgType = sema.bindings.exprTypes[firstArgExpr],
+                   receiverClassifier.isSequenceLikeType(firstArgType),
+                   let sequenceMatch = allCandidates.first(where: { candidate in
+                       guard let sig = sema.symbols.functionSignature(for: candidate),
+                             sig.parameterTypes.count == 1,
+                             let firstParamType = sig.parameterTypes.first
+                       else {
+                           return false
+                       }
+                       return receiverClassifier.isSequenceLikeType(firstParamType)
+                   })
+                {
+                    return sequenceMatch
+                }
+                if receiverClassifier.isIterableLikeReceiver(receiverID: firstArgExpr),
+                   !receiverClassifier.isCollectionLikeType(sema.bindings.exprTypes[firstArgExpr] ?? sema.types.anyType),
+                   let iterableMatch = allCandidates.first(where: { candidate in
+                       guard let signature = sema.symbols.functionSignature(for: candidate),
+                             let parameterType = signature.parameterTypes.first
+                       else {
+                           return false
+                       }
+                       return receiverClassifier.isExactIterableType(parameterType)
+                   })
+                {
+                    return iterableMatch
+                }
             }
 
         let lastArgIsFunctionLike: Bool = if let lastExpr = args.last?.expr,

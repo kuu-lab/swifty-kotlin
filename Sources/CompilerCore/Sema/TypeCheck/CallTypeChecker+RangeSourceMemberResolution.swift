@@ -167,7 +167,8 @@ extension CallTypeChecker {
         _ exprID: ExprID,
         ast: ASTModule,
         sema: SemaModule,
-        interner: StringInterner
+        interner: StringInterner,
+        factoryElementType: TypeID? = nil
     ) -> TypeID? {
         let knownNames = KnownCompilerNames(interner: interner)
         let rangeFQName = sema.bindings.isOpenFloatingPointRangeExpr(exprID)
@@ -179,12 +180,20 @@ extension CallTypeChecker {
         else {
             return nil
         }
-        if let inferredType = sema.bindings.exprType(for: exprID),
-           driver.helpers.isRangeLikeType(inferredType, sema: sema, interner: interner)
+        if factoryElementType != nil {
+            // Factory typing requires a declaration, not a runtime stub, and
+            // must not reuse an earlier contextual type for this expression.
+            guard sema.symbols.isSourceBackedSymbol(rangeSymbol),
+                  sema.types.nominalTypeParameterSymbols(for: rangeSymbol).count == 1
+            else { return nil }
+        } else if let inferredType = sema.bindings.exprType(for: exprID),
+                  driver.helpers.isRangeLikeType(inferredType, sema: sema, interner: interner)
         {
             return inferredType
         }
-        let elementType: TypeID = if let elementType = sema.bindings.floatingPointRangeElementType(forExpr: exprID) {
+        let elementType: TypeID = if let factoryElementType {
+            factoryElementType
+        } else if let elementType = sema.bindings.floatingPointRangeElementType(forExpr: exprID) {
             elementType
         } else if case let .binary(_, lhs, rhs, _) = ast.arena.expr(exprID),
                   sema.bindings.exprType(for: lhs) == sema.types.floatType
@@ -258,33 +267,109 @@ extension CallTypeChecker {
         guard let rangeKind = resolution.lookupTypeKind else { return nil }
 
         let knownNames = KnownCompilerNames(interner: interner)
-        let typeID: InternedString
-        switch rangeKind {
-        case .intRange:
-            typeID = knownNames.intRange
-        case .longRange:
-            typeID = knownNames.longRange
-        case .charRange:
-            typeID = knownNames.charRange
-        case .uintRange:
-            typeID = knownNames.uintRange
-        case .ulongRange:
-            typeID = knownNames.ulongRange
-        case .intProgression:
-            typeID = knownNames.intProgression
-        case .longProgression:
-            typeID = knownNames.longProgression
-        case .charProgression:
-            typeID = knownNames.charProgression
-        case .uintProgression:
-            typeID = knownNames.uintProgression
-        case .ulongProgression:
-            typeID = knownNames.ulongProgression
+        guard let name = rangeClassName(rangeKind, knownNames: knownNames) else { return nil }
+        return canonicalRangeClassType(named: name, knownNames: knownNames, sema: sema)
+    }
+
+    private func rangeClassName(
+        _ kind: MemberDispatchReceiverKind,
+        knownNames: KnownCompilerNames
+    ) -> InternedString? {
+        switch kind {
+        case .intRange: return knownNames.intRange
+        case .longRange: return knownNames.longRange
+        case .charRange: return knownNames.charRange
+        case .uintRange: return knownNames.uintRange
+        case .ulongRange: return knownNames.ulongRange
+        case .intProgression: return knownNames.intProgression
+        case .longProgression: return knownNames.longProgression
+        case .charProgression: return knownNames.charProgression
+        case .uintProgression: return knownNames.uintProgression
+        case .ulongProgression: return knownNames.ulongProgression
         case .iterable, .list, .set, .collection, .map, .sequence, .string, .charSequence:
             return nil
         }
+    }
 
-        return canonicalRangeClassType(named: typeID, knownNames: knownNames, sema: sema)
+    func sourceRangeHOFCandidates(
+        calleeName: InternedString,
+        rangeKind: MemberDispatchReceiverKind,
+        argCount: Int,
+        argumentTypes: [TypeID]? = nil,
+        argumentLabels: [InternedString?]? = nil,
+        ctx: TypeInferenceContext,
+        sema: SemaModule,
+        interner: StringInterner
+    ) -> [SymbolID] {
+        let knownNames = KnownCompilerNames(interner: interner)
+        guard let name = rangeClassName(rangeKind, knownNames: knownNames) else { return [] }
+        let rangesPackage = knownNames.kotlinRangesPackage
+        let expectedReceiverFQ = rangesPackage + [name]
+        let scopedCandidates = Set(ctx.scope.lookupMergingChain(calleeName))
+        return sema.symbols.lookupByShortName(calleeName).filter { candidate in
+            guard let symbolInfo = sema.symbols.symbol(candidate),
+                  symbolInfo.kind == .function,
+                  sema.symbols.isSourceBackedSymbol(candidate),
+                  let signature = sema.symbols.functionSignature(for: candidate),
+                  let declaredReceiver = signature.receiverType
+            else {
+                return false
+            }
+
+            guard argCount <= signature.parameterTypes.count else { return false }
+            if let argumentTypes {
+                guard argumentTypes == signature.parameterTypes else {
+                    return false
+                }
+            }
+            if let argumentLabels {
+                guard argumentLabels.count == signature.parameterTypes.count,
+                      argumentLabels.indices.allSatisfy({ index in
+                          guard let label = argumentLabels[index] else { return true }
+                          guard index < signature.valueParameterSymbols.count,
+                                let parameter = sema.symbols.symbol(signature.valueParameterSymbols[index])
+                          else {
+                              return false
+                          }
+                          return parameter.name == label
+                      })
+                else {
+                    return false
+                }
+            }
+            for missingIndex in argCount..<signature.parameterTypes.count {
+                guard missingIndex < signature.valueParameterHasDefaultValues.count,
+                      signature.valueParameterHasDefaultValues[missingIndex]
+                else {
+                    return false
+                }
+            }
+
+            let declaredNonNull = sema.types.makeNonNullable(declaredReceiver)
+            guard case let .classType(classType) = sema.types.kind(of: declaredNonNull),
+                  let receiverSymbol = sema.symbols.symbol(classType.classSymbol)
+            else {
+                return false
+            }
+
+            guard receiverSymbol.fqName == expectedReceiverFQ,
+                  !ctx.isImportedSymbolShadowedBySource(candidate),
+                  !isHiddenByDeprecationOrVersionAnnotation(candidate, symbols: sema.symbols),
+                  ctx.visibilityChecker.isAccessible(
+                      symbolInfo, fromFile: ctx.currentFileID, enclosingClass: ctx.enclosingClassSymbol
+                  )
+            else { return false }
+
+            let declarationOwner = Array(symbolInfo.fqName.dropLast())
+            let isReceiverMember = declarationOwner == expectedReceiverFQ
+                && sema.symbols.parentSymbol(for: candidate) == classType.classSymbol
+            let isBundledRangeExtension = declarationOwner == rangesPackage
+                && isBundledRangePackageExtension(candidate, sema: sema)
+            // An extension's semantic parent can be its receiver even when
+            // another package owns the declaration. That does not import it.
+            return isReceiverMember || isBundledRangeExtension || scopedCandidates.contains(candidate)
+        }
+
     }
 
     private func leanRangeSourceMemberResolution(
@@ -450,5 +535,19 @@ extension CallTypeChecker {
         }
     }
 
+
+    /// Shared argument contract for the retained signed/Char bootstrap step
+    /// bridge. Ordinary declaration resolution owns all source-backed calls.
+    func bootstrapRangeStepArgumentMatches(
+        _ argument: ExprID,
+        argumentType: TypeID,
+        receiverKind: MemberDispatchReceiverKind,
+        ctx: TypeInferenceContext
+    ) -> Bool {
+        let sema = ctx.sema
+        let parameterType = receiverKind.isLongRangeLike ? sema.types.longType : sema.types.intType
+        return sema.types.isSubtype(argumentType, parameterType)
+            || integerLiteralFitsParameter(argument, parameterType: parameterType, ctx: ctx)
+    }
 }
 // swiftlint:enable cyclomatic_complexity file_length function_body_length

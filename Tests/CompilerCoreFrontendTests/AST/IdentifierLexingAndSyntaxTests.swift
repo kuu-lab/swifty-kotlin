@@ -10,7 +10,7 @@ struct BacktickedIdentifierLeanTests {
 
     @Test
     func distinguishesEmptyClosedBodyFromOpeningBacktickAtEOF() throws {
-        for (source, needsDiagnostic) in [("``", false), ("`", true)] {
+        for (source, message) in [("``", "Empty backticked identifier."), ("`", "Unterminated backticked identifier.")] {
             let bytes = Data(source.utf8)
             let end = bytes.count
             let diagnostics = DiagnosticEngine()
@@ -19,7 +19,7 @@ struct BacktickedIdentifierLeanTests {
                 Token(kind: .backtickedIdentifier(interner.intern("")), range: range(0, end)),
                 Token(kind: .eof, range: range(end, end)),
             ])
-            #expect(diagnostics.diagnostics == (needsDiagnostic ? [unterminatedDiagnostic(range(0, end))] : []))
+            #expect(diagnostics.diagnostics == [backtickedDiagnostic(message, range(0, end))])
         }
     }
 
@@ -27,10 +27,10 @@ struct BacktickedIdentifierLeanTests {
         SourceRange(start: SourceLocation(file: file, offset: start), end: SourceLocation(file: file, offset: end))
     }
 
-    private func unterminatedDiagnostic(_ range: SourceRange) -> Diagnostic {
+    private func backtickedDiagnostic(_ message: String, _ range: SourceRange) -> Diagnostic {
         Diagnostic(
             severity: .error, code: "KSWIFTK-LEX-0002",
-            message: "Unterminated backticked identifier.", primaryRange: range, secondaryRanges: []
+            message: message, primaryRange: range, secondaryRanges: []
         )
     }
 }

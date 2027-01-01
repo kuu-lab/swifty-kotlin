@@ -81,11 +81,8 @@ extension LeanParser {
         guard let result = runScan(TypeSignatureEncodeInput(words: input), capacityBoost: input.count),
               result.valid,
               let count = Int(exactly: result.byteCount),
-              result.packedBytes.count == count / 8 + (count % 8 == 0 ? 0 : 1)
+              let bytes = unpackBytes(result.packedBytes[...], count: count)
         else { return nil }
-        let bytes = (0 ..< count).map { index in
-            UInt8(truncatingIfNeeded: result.packedBytes[index / 8] >> (8 * (index % 8)))
-        }
         return String(decoding: bytes, as: UTF8.self)
     }
 }
@@ -1066,16 +1063,7 @@ extension LeanParser {
               let byteCountWord = result.words.first,
               byteCountWord <= UInt64(Int.max)
         else { return nil }
-        let byteCount = Int(byteCountWord)
-        let packedWordCount = byteCount / 8 + (byteCount % 8 == 0 ? 0 : 1)
-        guard result.words.count == 1 + packedWordCount else { return nil }
-        var output: [UInt8] = []
-        output.reserveCapacity(byteCount)
-        for index in 0 ..< byteCount {
-            let word = result.words[1 + index / 8]
-            output.append(UInt8(truncatingIfNeeded: word >> UInt64((index % 8) * 8)))
-        }
-        return output
+        return unpackBytes(result.words.dropFirst(), count: Int(byteCountWord))
     }
 }
 

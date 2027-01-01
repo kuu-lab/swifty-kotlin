@@ -176,7 +176,7 @@ struct CollectionFallbackElementTypeTests {
     }
 
     @Test
-    func catalogSequenceResultsNarrowOnlyFilterNotNull() {
+    func catalogSequenceResultsNarrowOnlyRequireNoNulls() {
         let fixture = makeTypeCheckFixture()
         let ctx = fixture.makeInferenceContext()
         let types = fixture.types
@@ -188,7 +188,7 @@ struct CollectionFallbackElementTypeTests {
         )
         let nullableElement = types.makeNullable(types.stringType)
         for (member, element) in [
-            ("filterNotNull", types.stringType),
+            ("requireNoNulls", types.stringType),
             ("sortedDescending", nullableElement),
             ("shuffled", nullableElement),
         ] {

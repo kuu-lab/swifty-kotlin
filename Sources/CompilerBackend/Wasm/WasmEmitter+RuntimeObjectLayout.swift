@@ -2,6 +2,39 @@ import Foundation
 import CompilerCore
 
 extension WasmRuntimeHelpers {
+    static func emitBoxReceiverGuard(
+        _ code: inout WasmCode, ctx: WasmModuleContext, typeID: Int64, minimumWords: Int64, missing: Int64
+    ) {
+        code.globalGet(ctx.heapGlobal)
+        code.op(WasmOpcode.i64Eqz)
+        code.returnIf(missing)
+        code.localGet(0)
+        code.globalGet(ctx.dataEndGlobal)
+        code.i64Const(16)
+        code.op(WasmOpcode.i64Add)
+        code.op(WasmOpcode.i64LtU)
+        code.localGet(0)
+        code.globalGet(ctx.heapGlobal)
+        code.i64Const(minimumWords * 8)
+        code.op(WasmOpcode.i64Sub)
+        code.op(WasmOpcode.i64GtU)
+        code.op(WasmOpcode.i32Or)
+        code.localGet(0)
+        code.i64Const(7)
+        code.op(WasmOpcode.i64And)
+        code.i64Truthy()
+        code.op(WasmOpcode.i32Or)
+        code.returnIf(missing)
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
+        code.i64Const(typeID)
+        code.op(WasmOpcode.i64Ne)
+        code.returnIf(missing)
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.metaOffset)
+        code.i64Const(minimumWords)
+        code.op(WasmOpcode.i64LtU)
+        code.returnIf(missing)
+    }
+
     /// Leave an i32 condition for either supported null representation.
     static func emitIsNullish(_ code: inout WasmCode, local: Int) {
         code.localGet(local)

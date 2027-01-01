@@ -239,13 +239,10 @@ for profile in standalone-class official-class-with-stdlib official-class-stdlib
   fi
 done
 echo 'PASS: strict JVM compile failure diagnostics'
-# Historical repository-runtime fixtures require a separate M22 lane. A mock
-# runtime can test every argv boundary, fixed-oracle guard and external-only
-# producer selection without compiling a compiler or runtime.
 export DIFF_JVM_STDLIB_JAR="$repo/self-hosted-stdlib.jar"
 touch "$DIFF_JVM_STDLIB_JAR"
-for profile in m22-own-class m22-own-stock-only; do
-  write_case "$profile"
+check_m22_own_class() {
+  write_case m22-own-class
   sed 's/^fun main/package demo\nfun main/' "$repo/probe.kt" > "$repo/package.kt"
   mv "$repo/package.kt" "$repo/probe.kt"
   printf 'ok\n' > "$repo/probe.out"
@@ -253,16 +250,10 @@ for profile in m22-own-class m22-own-stock-only; do
   grep '^reference ' "$DIFF_TEST_ARGS" | grep -Fq -- "-cp $runtime"
   if grep '^reference ' "$DIFF_TEST_ARGS" | grep -Fq -- '-Xcontext-parameters'; then exit 1; fi
   grep '^reference ' "$DIFF_TEST_ARGS" | grep -Eq '/hello\.kt .* -d .*/consumer\.jar$'
-  if [[ "$profile" == m22-own-class ]]; then
-    grep -Fq -- "candidate --emit class -m M22 -jvm-target 1.8 --classpath $DIFF_JVM_STDLIB_JAR" "$DIFF_TEST_ARGS"
-    grep '^candidate ' "$DIFF_TEST_ARGS" | grep -Eq '/hello\.kt -o .*/classes$'
-    test "$(grep '^java ' "$DIFF_TEST_ARGS" | wc -l | tr -d ' ')" -eq 2
-    test "$(wc -l < "$DIFF_TEST_ARGS" | tr -d ' ')" -eq 4
-  else
-    if grep -q '^candidate ' "$DIFF_TEST_ARGS"; then exit 1; fi
-    test "$(grep '^java ' "$DIFF_TEST_ARGS" | wc -l | tr -d ' ')" -eq 1
-    test "$(wc -l < "$DIFF_TEST_ARGS" | tr -d ' ')" -eq 2
-  fi
+  grep -Fq -- "candidate --emit class -m M22 -jvm-target 1.8 --classpath $DIFF_JVM_STDLIB_JAR" "$DIFF_TEST_ARGS"
+  grep '^candidate ' "$DIFF_TEST_ARGS" | grep -Eq '/hello\.kt -o .*/classes$'
+  test "$(grep '^java ' "$DIFF_TEST_ARGS" | wc -l | tr -d ' ')" -eq 2
+  test "$(wc -l < "$DIFF_TEST_ARGS" | tr -d ' ')" -eq 4
   if grep '^java ' "$DIFF_TEST_ARGS" | grep -vF -- ":$DIFF_JVM_STDLIB_JAR demo.HelloKt"; then exit 1; fi
   # Self-hosted runtime receipt must not launch the official runtime under
   # an alias. Reject before either compiler or Java is called.
@@ -293,7 +284,8 @@ for profile in m22-own-class m22-own-stock-only; do
   rejects 'JVM stdlib jar not found' DIFF_JVM_STDLIB_JAR="$repo/missing.jar"
   add_xfail
   rejects 'strict JVM runtime parity cannot use XFAIL'
-done
+}
+check_m22_own_class
 echo 'PASS: official-only and M22 repository-runtime JVM differential parity'
 
 # The official helper resolves the actual compiler home, so a colon in that

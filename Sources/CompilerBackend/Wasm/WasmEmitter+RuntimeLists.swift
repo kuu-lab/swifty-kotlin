@@ -249,6 +249,34 @@ extension WasmRuntimeHelpers {
         }
     }
 
+    private static func emitArrayListBoundsFailure(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext,
+        countLocal: Int? = nil
+    ) {
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
+        code.i64Const(L.arrayListTypeID)
+        code.op(WasmOpcode.i64Eq)
+        code.openIf()
+        emitLiteralString(&code, ctx: ctx, "Index ")
+        code.localGet(1)
+        code.i64Const(14)
+        emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
+        emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
+        emitLiteralString(&code, ctx: ctx, " out of bounds for length ")
+        emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
+        if let countLocal {
+            code.localGet(countLocal)
+        } else {
+            emitLoadAt(&code, baseLocal: 0, byteOffset: L.listCountOffset)
+        }
+        code.i64Const(14)
+        emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
+        emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
+        emitThrow(&code, ctx: ctx, ctorName: "__kk_index_out_of_bounds_exception_new_message")
+        code.end()
+    }
+
     static func emitListGetBody(
         _ code: inout WasmCode,
         ctx: WasmModuleContext,
@@ -281,23 +309,7 @@ extension WasmRuntimeHelpers {
         } else {
             // Ordinary ArrayList uses IndexOutOfBoundsException with the
             // index and length. Other storage tags retain their old route.
-            emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
-            code.i64Const(L.arrayListTypeID)
-            code.op(WasmOpcode.i64Eq)
-            code.openIf()
-            emitLiteralString(&code, ctx: ctx, "Index ")
-            code.localGet(1)
-            code.i64Const(14)
-            emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
-            emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
-            emitLiteralString(&code, ctx: ctx, " out of bounds for length ")
-            emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
-            code.localGet(argumentCount)
-            code.i64Const(14)
-            emitHelperCall(&code, ctx: ctx, "kk_any_to_string", 2)
-            emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
-            emitThrow(&code, ctx: ctx, ctorName: "__kk_index_out_of_bounds_exception_new_message")
-            code.end()
+            emitArrayListBoundsFailure(&code, ctx: ctx, countLocal: argumentCount)
             code.i64Const(1)
             code.globalSet(ctx.thrownGlobal)
             code.i64Const(0)
@@ -406,6 +418,7 @@ extension WasmRuntimeHelpers {
         code.op(WasmOpcode.i64GeS)
         code.op(WasmOpcode.i32Or)
         code.openIf()
+        emitArrayListBoundsFailure(&code, ctx: ctx)
         emitThrow(&code, ctx: ctx, ctorName: "__kk_index_out_of_bounds_exception_new", argumentCount: 0)
         code.end()
         emitViewStaleCheck(&code, ctx: ctx, thrownReturn: 0)
@@ -605,6 +618,7 @@ extension WasmRuntimeHelpers {
         code.op(WasmOpcode.i64GeS)
         code.op(WasmOpcode.i32Or)
         code.openIf()
+        emitArrayListBoundsFailure(&code, ctx: ctx, countLocal: count)
         emitThrow(&code, ctx: ctx, ctorName: "__kk_index_out_of_bounds_exception_new", argumentCount: 0)
         code.end()
         emitViewMutationGuard(&code, ctx: ctx)

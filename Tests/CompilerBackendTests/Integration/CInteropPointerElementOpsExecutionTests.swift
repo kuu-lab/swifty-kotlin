@@ -62,6 +62,14 @@ struct CInteropPointerElementOpsExecutionTests {
                 println(longs[1].value)
                 val lp = longs + 1
                 println(lp!![0].value)
+                val words = longs.reinterpret<IntVar>()
+                val restored: CPointer<LongVar> = words.reinterpret()
+                println(words.toLong() == longs.toLong())
+                println((words + 2)!!.toLong() == lp!!.toLong())
+                restored[1] = 9876543210123L
+                println(longs[1].value)
+                longs[0] = 17L
+                println(restored[0].value)
 
                 val dbls = allocArray<DoubleVar>(2)
                 dbls[0] = 3.14
@@ -119,6 +127,10 @@ struct CInteropPointerElementOpsExecutionTests {
         1234567890123
         -5
         -5
+        true
+        true
+        9876543210123
+        17
         3.14
         -2.5
         true

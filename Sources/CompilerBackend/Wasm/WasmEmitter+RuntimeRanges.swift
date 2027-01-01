@@ -1,5 +1,6 @@
 import Foundation
 import CompilerCore
+import RuntimeABI
 
 extension WasmRuntimeHelpers {
     static func rangeBoxTypeID(for name: String) -> Int64 {
@@ -178,6 +179,32 @@ extension WasmRuntimeHelpers {
         emitFloatingRangeTypeTag(&code, ctx: ctx, local: 0)
         code.localSet(tagLocal)
 
+        func emitOpenTagCheck(_ code: inout WasmCode, wide: Bool) {
+            code.localGet(tagLocal)
+            code.i64Const(wide ? L.openDoubleRangeTypeID : L.openFloatRangeTypeID)
+            code.op(WasmOpcode.i64Eq)
+        }
+
+        func emitSelectorCheck(_ code: inout WasmCode, _ selector: RuntimeFloatingRangeEndpointSelector) {
+            code.localGet(1)
+            code.i64Const(Int64(selector.rawValue))
+            code.op(WasmOpcode.i64Eq)
+        }
+
+        func emitProbeTagCheck(_ code: inout WasmCode, wide: Bool) {
+            emitFloatingRangeTagCheck(&code, tagLocal: tagLocal, wide: wide, closedOnly: endpoint)
+            if endpoint {
+                // Closed tags keep every legacy selector. An open tag is
+                // eligible only for the two explicitly reserved open codes.
+                emitOpenTagCheck(&code, wide: wide)
+                emitSelectorCheck(&code, .openStart)
+                emitSelectorCheck(&code, .openEndExclusive)
+                code.op(WasmOpcode.i32Or)
+                code.op(WasmOpcode.i32And)
+                code.op(WasmOpcode.i32Or)
+            }
+        }
+
         func emitQuery(_ code: inout WasmCode, wide: Bool) {
             let loadStart: (inout WasmCode) -> Void = {
                 emitLoadAt(&$0, baseLocal: 0, byteOffset: 16)
@@ -186,8 +213,11 @@ extension WasmRuntimeHelpers {
                 emitLoadAt(&$0, baseLocal: 0, byteOffset: 24)
             }
             if endpoint {
-                code.localGet(1)
-                code.op(WasmOpcode.i64Eqz)
+                emitSelectorCheck(&code, .closedStart)
+                emitOpenTagCheck(&code, wide: wide)
+                emitSelectorCheck(&code, .openStart)
+                code.op(WasmOpcode.i32And)
+                code.op(WasmOpcode.i32Or)
                 code.openIf(result: .i64)
                 loadStart(&code)
                 code.elseBranch()
@@ -235,11 +265,11 @@ extension WasmRuntimeHelpers {
         }
 
         if probe {
-            emitFloatingRangeTagCheck(&code, tagLocal: tagLocal, wide: true, closedOnly: endpoint)
+            emitProbeTagCheck(&code, wide: true)
             code.openIf(result: .i64)
             emitQuery(&code, wide: true)
             code.elseBranch()
-            emitFloatingRangeTagCheck(&code, tagLocal: tagLocal, wide: false, closedOnly: endpoint)
+            emitProbeTagCheck(&code, wide: false)
             code.openIf(result: .i64)
             emitQuery(&code, wide: false)
             code.elseBranch()

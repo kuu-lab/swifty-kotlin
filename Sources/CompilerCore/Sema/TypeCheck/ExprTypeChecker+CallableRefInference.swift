@@ -136,39 +136,6 @@ extension ExprTypeChecker {
             && sema.symbols.symbol(classType.classSymbol)?.kind == .enumClass)
     }
 
-    private func enumCompanionValueOfCallableReference(
-        named member: InternedString,
-        receiverType: TypeID,
-        isUnboundTypeReceiver: Bool,
-        ctx: TypeInferenceContext
-    ) -> (receiverType: TypeID, candidates: [SymbolID])? {
-        let sema = ctx.sema
-        let interner = ctx.interner
-        guard isUnboundTypeReceiver,
-              member == interner.intern("valueOf"),
-              let (_, enumSymbol) = resolveClassTypeSymbol(receiverType, sema: sema),
-              enumSymbol.kind == .enumClass,
-              let companionSymbol = sema.symbols.companionObjectSymbol(for: enumSymbol.id)
-        else {
-            return nil
-        }
-
-        let companionType = sema.symbols.propertyType(for: companionSymbol)
-            ?? sema.types.make(.classType(ClassType(
-                classSymbol: companionSymbol,
-                args: [],
-                nullability: .nonNull
-            )))
-        let candidates = driver.helpers.collectMemberFunctionCandidates(
-            named: member,
-            receiverType: companionType,
-            sema: sema,
-            interner: interner
-        )
-        guard !candidates.isEmpty else { return nil }
-        return (companionType, candidates)
-    }
-
     private func companionMemberCallableReference(
         named member: InternedString,
         receiverType: TypeID,
@@ -211,8 +178,9 @@ extension ExprTypeChecker {
                 interner: interner
             )
         }
-        guard !candidates.isEmpty else { return nil }
-        return (companionType, candidates)
+        let visible = ctx.filterByVisibility(candidates).visible
+        guard !visible.isEmpty else { return nil }
+        return (companionType, visible)
     }
 
     private func importedCompanionExtensionReceiverSymbol(
@@ -301,6 +269,9 @@ extension ExprTypeChecker {
             + ctx.implicitReceiverStack.map(\.type)
             + ctx.outerReceiverTypes.map(\.type)
             + (ctx.implicitReceiverType.map { [$0] } ?? [])
+        let functionInferenceParameters = ctx.callableReferenceInferenceParameters.filter {
+            sema.types.nominalOwner(ofTypeParameter: $0) == nil
+        }
         let outerSymbols = Set(locals.values.map(\.symbol))
         sema.bindings.bindCallableReference(id, binding: nil)
 
@@ -518,25 +489,29 @@ extension ExprTypeChecker {
         // Computed before candidate collection: the extension-vs-companion
         // preference below already needs the expected function shape.
         let expectedFunctionType: TypeID?
-        let expectedSamInterfaceType: TypeID?
+        let samInterfaceType: TypeID?
         if let expectedType {
             if case .functionType = sema.types.kind(of: expectedType) {
                 expectedFunctionType = expectedType
-                expectedSamInterfaceType = nil
+                samInterfaceType = nil
             } else if let functionType = sema.types.nominalFunctionType(for: expectedType) {
                 expectedFunctionType = sema.types.make(.functionType(functionType))
-                expectedSamInterfaceType = nil
+                samInterfaceType = nil
             } else if let samFT = driver.helpers.samFunctionType(for: expectedType, sema: sema) {
                 expectedFunctionType = sema.types.make(.functionType(samFT))
-                expectedSamInterfaceType = expectedType
+                samInterfaceType = expectedType
             } else {
                 expectedFunctionType = nil
-                expectedSamInterfaceType = nil
+                samInterfaceType = nil
             }
         } else {
             expectedFunctionType = nil
-            expectedSamInterfaceType = nil
+            samInterfaceType = nil
         }
+
+        let canAdaptSam = isSamConversionArgument || ctx.callArgumentExprBeingInferred == id
+        let expectedSamInterfaceType = canAdaptSam ? samInterfaceType : nil
+        let expectedType = samInterfaceType == nil || canAdaptSam ? expectedType : nil
 
         var candidates: [SymbolID] = []
         // Resolve receiver members before the bare-property shortcut below:
@@ -756,6 +731,7 @@ extension ExprTypeChecker {
         var unboundInnerConstructorReceiverType: TypeID?
         var isImplicitlyBoundMember = false
         var hasExplicitMemberCandidates = false
+        var isStaticEnumReference = false
         var companionCallableReferenceReceiverType: TypeID?
         var propertyReferenceCandidate: (symbol: SymbolID, ownerType: TypeID?, type: TypeID)?
         if let effectiveReceiverType {
@@ -796,21 +772,14 @@ extension ExprTypeChecker {
                     interner: interner
                 )
             }
-            let enumCompanionValueOf = memberCandidates.isEmpty
-                ? enumCompanionValueOfCallableReference(
+            let visibleMembers = ctx.filterByVisibility(memberCandidates).visible
+            let companionCallableReference = visibleMembers.isEmpty
+                ? companionMemberCallableReference(
                     named: member,
                     receiverType: nonNullReceiver,
                     isUnboundTypeReceiver: unboundClassType != nil,
                     ctx: ctx
                 )
-                : nil
-            let companionCallableReference = memberCandidates.isEmpty
-                ? (enumCompanionValueOf ?? companionMemberCallableReference(
-                    named: member,
-                    receiverType: nonNullReceiver,
-                    isUnboundTypeReceiver: unboundClassType != nil,
-                    ctx: ctx
-                ))
                 : nil
             let memberProperty = driver.helpers.lookupMemberProperty(
                 named: member,
@@ -943,7 +912,7 @@ extension ExprTypeChecker {
                 // An overload tier is applicable only if one of its candidates
                 // also fits the expected callable reference type.
                 guard let expectedFunctionType, !nearest.isEmpty,
-                      ctx.callableReferenceInferenceParameters.isEmpty
+                      functionInferenceParameters.isEmpty
                 else { return nearest }
                 func hasUninferredReturn(_ symbol: SymbolID) -> Bool {
                     driver.inferredReturnFunctions[symbol] != nil
@@ -974,8 +943,23 @@ extension ExprTypeChecker {
                 )
                 return contextual.isEmpty ? nearest : contextual
             }
-            if !memberCandidates.isEmpty {
-                candidates = memberCandidates
+            if let unboundClassType,
+               let (_, owner) = resolveClassTypeSymbol(unboundClassType, sema: sema),
+               let target = sema.symbols.generatedEnumStaticFunction(
+                   for: owner.id, named: member, types: sema.types, interner: interner
+               ),
+               let signature = sema.symbols.functionSignature(for: target),
+               driver.helpers.contextualCallableReferenceBinding(
+                   for: signature, targetSymbol: target, bindReceiver: false,
+                   expectedFunctionType: expectedFunctionType, interner: interner,
+                   enclosingInferenceParameters: ctx.callableReferenceInferenceParameters, sema: sema
+               ) != nil
+            {
+                candidates = [target]
+                hasExplicitMemberCandidates = true
+                isStaticEnumReference = true
+            } else if !visibleMembers.isEmpty {
+                candidates = visibleMembers
                 hasExplicitMemberCandidates = true
                 if unboundClassType != nil,
                    let memberProperty,
@@ -1009,7 +993,7 @@ extension ExprTypeChecker {
                     let postponedReturnParameter = driver.helpers
                         .postponedCallableReferenceReturnTypeParameter(
                             expectedFunctionType,
-                            inferenceParameters: ctx.callableReferenceInferenceParameters,
+                            inferenceParameters: functionInferenceParameters,
                             sema: sema
                         )
                     fittingExtensions = extensionCandidates.filter { candidate in
@@ -1721,7 +1705,7 @@ extension ExprTypeChecker {
         var unboundCallableReceiverType: TypeID?
         if let unboundInnerConstructorReceiverType {
             unboundCallableReceiverType = unboundInnerConstructorReceiverType
-        } else if !isBoundReceiver, !isConstructorReference {
+        } else if !isBoundReceiver, !isConstructorReference, !isStaticEnumReference {
             unboundCallableReceiverType = unboundClassType
         } else {
             unboundCallableReceiverType = nil
@@ -1834,7 +1818,7 @@ extension ExprTypeChecker {
             importedObjectCallableReferenceReceiver.type
         } else if let companionCallableReferenceReceiverType {
             companionCallableReferenceReceiverType
-        } else if receiver != nil && !isConstructorReference {
+        } else if receiver != nil && !isConstructorReference && !isStaticEnumReference {
             effectiveReceiverType
         } else {
             nil
@@ -1931,8 +1915,23 @@ extension ExprTypeChecker {
                 driver.inferFunctionReturnTypesIfNeeded(for: inputMatches)
             }
         }
+        // Constructor variables can be inferred from a bound member whose
+        // receiver fixes every generic slot. They must not turn independent
+        // generic functions into an upper-bound instantiation.
+        let inferenceParameters: Set<SymbolID>
+        if functionInferenceParameters.count != ctx.callableReferenceInferenceParameters.count,
+           isBoundReceiver, boundReceiverType != nil, !isConstructorReference,
+           candidates.count == 1, let target = candidates.first,
+           let signature = sema.symbols.functionSignature(for: target),
+           signature.typeParameterSymbols.count == signature.classTypeParameterCount,
+           !driver.helpers.declaresExtensionReceiver(target, sema: sema, interner: interner)
+        {
+            inferenceParameters = ctx.callableReferenceInferenceParameters
+        } else {
+            inferenceParameters = functionInferenceParameters
+        }
         let postponedReturnParameter = driver.helpers.postponedCallableReferenceReturnTypeParameter(
-            expectedFunctionType, inferenceParameters: ctx.callableReferenceInferenceParameters, sema: sema
+            expectedFunctionType, inferenceParameters: inferenceParameters, sema: sema
         )
         let hasUncontextualPropertyFunctionOverload = propertyReferenceCandidate != nil
             && !candidates.isEmpty
@@ -1951,7 +1950,7 @@ extension ExprTypeChecker {
                 postponedReturnTypeParameter: postponedReturnParameter,
                 interner: interner,
                 availableContextReceiverTypes: availableContextReceiverTypes,
-                enclosingInferenceParameters: ctx.callableReferenceInferenceParameters,
+                enclosingInferenceParameters: inferenceParameters,
                 sema: sema
             )
         }
@@ -2076,7 +2075,7 @@ extension ExprTypeChecker {
                         ? sema.types.makeNonNullable(unboundClassType)
                         : (companionType ?? sema.types.makeNonNullable(unboundClassType))
                 }
-                let boundPool = boundMembers + boundExtensions + boundCompanionExtensions
+                let boundPool = ctx.filterByVisibility(boundMembers).visible + boundExtensions + boundCompanionExtensions
                 if boundPool.count == 1 {
                     driver.inferFunctionReturnTypesIfNeeded(for: boundPool)
                 }
@@ -2160,7 +2159,7 @@ extension ExprTypeChecker {
                     postponedReturnTypeParameter: postponedReturnTypeParameter,
                     interner: interner,
                     availableContextReceiverTypes: availableContextReceiverTypes,
-                    enclosingInferenceParameters: ctx.callableReferenceInferenceParameters,
+                    enclosingInferenceParameters: inferenceParameters,
                     sema: sema
                 )
             }
@@ -2226,7 +2225,7 @@ extension ExprTypeChecker {
                               expectedFunctionType,
                               targetSymbol: chosen,
                               unboundReceiverType: unboundInnerConstructorReceiverType,
-                              inferenceParameters: ctx.callableReferenceInferenceParameters,
+                              inferenceParameters: inferenceParameters,
                               sema: sema
                           ),
                           let specialization = specializeExpectedReference(
@@ -2273,7 +2272,7 @@ extension ExprTypeChecker {
                     } else if !signature.typeParameterSymbols.isEmpty,
                               !driver.helpers.callableReferenceExpectedTypeHasInferenceParameters(
                                   expectedFunctionType,
-                                  inferenceParameters: ctx.callableReferenceInferenceParameters,
+                                  inferenceParameters: inferenceParameters,
                                   sema: sema
                               ),
                               let specialization = specializeExpectedReference(

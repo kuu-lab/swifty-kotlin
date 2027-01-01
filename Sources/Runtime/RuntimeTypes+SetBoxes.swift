@@ -468,6 +468,14 @@ final class RuntimeSetBox: RuntimeSortedBox {
         insert(value: RuntimeValue(raw: rawValue))
     }
 
+    // Borrowing the dictionary subscript keeps the duplicate check and insertion
+    // in one lookup. Hashing an element may invoke the Kotlin hashCode override.
+    private static func recordIndexIfAbsent(_ offset: Int, in slot: inout Int?) -> Bool {
+        guard slot == nil else { return false }
+        slot = offset
+        return true
+    }
+
     @discardableResult
     func insert(value: RuntimeValue) -> Bool {
         if let viewParent {
@@ -485,12 +493,8 @@ final class RuntimeSetBox: RuntimeSortedBox {
             return true
         }
         let key = RuntimeElementKey(runtimeValue: value)
-        guard index[key] == nil else {
-            return false
-        }
-        let newIndex = storage.count
+        guard Self.recordIndexIfAbsent(storage.count, in: &index[key]) else { return false }
         storage.append(value)
-        index[key] = newIndex
         directModCount += 1
         return true
     }
