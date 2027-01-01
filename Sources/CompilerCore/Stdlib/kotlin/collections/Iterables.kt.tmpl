@@ -1,3 +1,7 @@
+//@ file Iterables @bundled @jvm
+//@ header
+//@ body
+//@ only @bundled
 /*
  * Copyright 2010-2018 JetBrains s.r.o. and Kotlin Programming Language contributors.
  * Licensed under the Apache License, Version 2.0.
@@ -5,8 +9,13 @@
  * Derived from kotlin-stdlib libraries/stdlib/src/kotlin/collections/Iterables.kt.
  */
 
+//@ else
+@file:kotlin.jvm.JvmName("CollectionsKt")
+
+//@ end
 package kotlin.collections
 
+//@ only @bundled
 import kotlin.comparisons.reverseOrder
 import kotlin.comparisons.naturalOrder
 import kotlin.comparisons.minOf as comparisonMinOf
@@ -383,7 +392,13 @@ public inline fun <T> Iterable<T>.firstOrNull(predicate: (T) -> Boolean): T? {
 }
 
 private fun checkAverageCountOverflow(count: Int) {
+//@ else
+private fun checkAverageCountOverflow(count: Int): Int {
+//@ end
     if (count < 0) throw ArithmeticException("Count overflow has happened.")
+//@ only @jvm
+    return count
+//@ end
 }
 
 @kotlin.jvm.JvmName("averageOfByte")
@@ -458,6 +473,7 @@ public fun Iterable<Double>.average(): Double {
     return if (count == 0) Double.NaN else sum / count
 }
 
+//@ only @bundled
 @Suppress("UNCHECKED_CAST")
 public inline fun <T> Iterable<T>.last(predicate: (T) -> Boolean): T {
     var last: T? = null
@@ -1215,27 +1231,39 @@ public inline fun <T, R> Iterable<T>.minOfWithOrNull(comparator: Comparator<in R
 }
 
 @SinceKotlin("1.4")
+//@ end
 public fun Iterable<Double>.minOrNull(): Double? {
     val iterator = iterator()
     if (!iterator.hasNext()) return null
     var minValue = iterator.next()
     while (iterator.hasNext()) {
+//@ only @bundled
         minValue = comparisonMinOf(minValue, iterator.next())
+//@ else
+        minValue = kotlin.math.min(minValue, iterator.next())
+//@ end
     }
     return minValue
 }
 
+//@ only @bundled
 @SinceKotlin("1.4")
+//@ end
 public fun Iterable<Float>.minOrNull(): Float? {
     val iterator = iterator()
     if (!iterator.hasNext()) return null
     var minValue = iterator.next()
     while (iterator.hasNext()) {
+//@ only @bundled
         minValue = comparisonMinOf(minValue, iterator.next())
+//@ else
+        minValue = kotlin.math.min(minValue, iterator.next())
+//@ end
     }
     return minValue
 }
 
+//@ only @bundled
 @SinceKotlin("1.4")
 public fun <T : Comparable<T>> Iterable<T>.minOrNull(): T? {
     val iterator = iterator()
@@ -1455,29 +1483,41 @@ public inline fun <T, R> Iterable<T>.maxOfWithOrNull(comparator: Comparator<in R
 }
 
 @SinceKotlin("1.4")
+//@ end
 public fun Iterable<Double>.maxOrNull(): Double? {
     val iterator = iterator()
     if (!iterator.hasNext()) return null
     var max = iterator.next()
     while (iterator.hasNext()) {
         val e = iterator.next()
+//@ only @bundled
         max = kk_max_double(max, e)
+//@ else
+        max = kotlin.math.max(max, e)
+//@ end
     }
     return max
 }
 
+//@ only @bundled
 @SinceKotlin("1.4")
+//@ end
 public fun Iterable<Float>.maxOrNull(): Float? {
     val iterator = iterator()
     if (!iterator.hasNext()) return null
     var max = iterator.next()
     while (iterator.hasNext()) {
         val e = iterator.next()
+//@ only @bundled
         max = kk_max_float(max, e)
+//@ else
+        max = kotlin.math.max(max, e)
+//@ end
     }
     return max
 }
 
+//@ only @bundled
 @SinceKotlin("1.4")
 public fun <T : Comparable<T>> Iterable<T>.maxOrNull(): T? {
     val iterator = iterator()
@@ -1489,3 +1529,4 @@ public fun <T : Comparable<T>> Iterable<T>.maxOrNull(): T? {
     }
     return max
 }
+//@ end

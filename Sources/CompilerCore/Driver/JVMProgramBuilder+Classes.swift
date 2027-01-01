@@ -504,8 +504,6 @@ extension JVMProgramBuilder {
             let field = hasField && p.delegateExpression == nil ? JVMField(owner: staticObjectFieldOwner, name: name, type: backingFieldType, access: (p.modifiers.contains(.lateinit) || exposedField ? self.access(fieldModifiers) : 2) | (plan.isFacade || staticObjectField ? 8 : 0) | (immutableField ? 16 : 0) | fieldFlagAccess) : nil
             var property = JVMProperty(name: name, type: type, getter: getter, setter: setter, field: field, modifiers: p.modifiers)
             property.isDirectField = interfaceCompanionFieldOwner != nil
-            // Authored @JvmField uses its physical field, but retain the existing
-            // accessor ABI until property metadata can represent accessorless vars.
             // Do not bypass non-default accessors accepted by older source paths.
             property.usesAuthoredFieldAccess = exposedField && field?.type == type
                 && p.getter == nil && p.setter == nil && p.explicitBackingField == nil
@@ -542,6 +540,9 @@ extension JVMProgramBuilder {
                     field.constantValue = constant
                 }
                 field.annotations = try annotations(for: symbol, target: "field")
+                if property.usesAuthoredFieldAccess {
+                    field.annotations.append(JVMAnnotation(descriptor: "Lkotlin/jvm/JvmField;", visible: false))
+                }
                 field.isDeprecated = try (annotations(for: symbol, target: nil) + annotations(for: symbol, target: "property")).contains { $0.descriptor == "Lkotlin/Deprecated;" }
                 property.field = field
             }
