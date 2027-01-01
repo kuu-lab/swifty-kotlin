@@ -309,22 +309,7 @@ extension OverloadResolver {
         typeSystem: TypeSystem
     ) -> Bool {
         guard !typeVarBySymbol.isEmpty else { return false }
-        // Only terminal roots bypass the callback graph walk. The decision is
-        // still obtained from Lean; compound types retain the existing search.
-        switch typeSystem.kind(of: type) {
-        case let .typeParam(parameter):
-            return requireLeanResult(LeanParser.containsTerminalTypeVariable(
-                root: type, node: .parameter(
-                    isMapped: typeVarBySymbol[parameter.symbol] != nil,
-                    isCaptured: parameter.capture != nil
-                )
-            ))
-        case .intersection, .classType, .kClassType, .functionType:
-            break
-        default:
-            return requireLeanResult(LeanParser.containsTerminalTypeVariable(root: type, node: .children([])))
-        }
-        return requireLeanResult(LeanParser.containsTypeVariable(root: type) { type in
+        func loadNode(_ type: TypeID) -> LeanParser.TypeVariableNode {
             switch typeSystem.kind(of: type) {
             case let .typeParam(parameter):
                 return .parameter(
@@ -349,7 +334,23 @@ extension OverloadResolver {
             default:
                 return .children([])
             }
-        })
+        }
+
+        // A compound-looking root with no child IDs (e.g. an unapplied
+        // nominal or a star-only projection) is also a terminal node.
+        // Reuse the existing genuine Lean terminal decision; nonempty
+        // children still participate in the full search with the same order.
+        let rootNode = loadNode(type)
+        switch rootNode {
+        case .parameter:
+            return requireLeanResult(LeanParser.containsTerminalTypeVariable(root: type, node: rootNode))
+        case let .children(children) where children.isEmpty:
+            return requireLeanResult(LeanParser.containsTerminalTypeVariable(root: type, node: rootNode))
+        default:
+            return requireLeanResult(LeanParser.containsTypeVariable(root: type) { node in
+                node == type ? rootNode : loadNode(node)
+            })
+        }
     }
 
     // Invariant receiver argument equality with T? entails that the actual
