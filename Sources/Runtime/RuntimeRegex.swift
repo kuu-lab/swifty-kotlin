@@ -77,7 +77,8 @@ final class RuntimeMatchResultBox {
     let namedGroupNames: Set<String>
     let inputString: String?
     let matchEndOffset: Int
-    weak var regexBox: RuntimeRegexBox?
+    // A MatchResult can continue even after its original Regex handle retires.
+    let regexBox: RuntimeRegexBox?
 
     init(
         value: String,
@@ -1018,12 +1019,12 @@ public func kk_regex_create_flat(
 
 
 private func runtimeRegexCreate(pattern: String) throws -> Int {
-    guard let regex = try? compileRegexPattern(pattern, options: []) else {
+    guard let box = createRegexBox(pattern: pattern, options: [], optionOrdinals: [], outThrown: nil) else {
         throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(
             message: "Illegal pattern: \(pattern)"
         ))
     }
-    return registerRuntimeObject(RuntimeRegexBox(regex: regex, pattern: pattern))
+    return registerRuntimeObject(box)
 }
 
 @_cdecl("__kk_string_matches_regex_flat")

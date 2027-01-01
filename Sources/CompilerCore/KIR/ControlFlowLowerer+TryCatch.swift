@@ -251,8 +251,7 @@ extension ControlFlowLowerer {
             instructions.append(.label(afterReturnLabel))
         }
         if resultType == sema.types.nothingType {
-            let terminated = arena.appendExpr(.unit, type: resultType)
-            instructions.append(.constValue(result: terminated, value: .unit))
+            let terminated = emitConstant(.unit, type: resultType, arena: arena, into: &instructions)
             return terminated
         }
         return tryResult
@@ -375,8 +374,7 @@ extension ControlFlowLowerer {
     ) {
         let intType = sema.types.make(.primitive(.int, .nonNull))
         func routeUnknownThrown(into instructions: inout [KIRInstruction]) {
-            let unknownTypeToken = arena.appendExpr(.intLiteral(0), type: intType)
-            instructions.append(.constValue(result: unknownTypeToken, value: .intLiteral(0)))
+            let unknownTypeToken = emitConstant(.intLiteral(0), type: intType, arena: arena, into: &instructions)
             instructions.append(.copy(from: unknownTypeToken, to: exceptionTypeSlot))
             instructions.append(.jumpIfNotNull(value: exceptionSlot, target: thrownTarget))
         }
@@ -385,8 +383,7 @@ extension ControlFlowLowerer {
             instructions.append(.copy(from: value, to: exceptionSlot))
             let rethrowType = arena.exprType(value) ?? sema.types.anyType
             let tokenValue = RuntimeTypeCheckToken.encode(type: rethrowType, sema: sema, interner: interner)
-            let thrownTypeToken = arena.appendExpr(.intLiteral(tokenValue), type: intType)
-            instructions.append(.constValue(result: thrownTypeToken, value: .intLiteral(tokenValue)))
+            let thrownTypeToken = emitConstant(.intLiteral(tokenValue), type: intType, arena: arena, into: &instructions)
             instructions.append(.copy(from: thrownTypeToken, to: exceptionTypeSlot))
             instructions.append(.jump(thrownTarget))
         }
@@ -490,8 +487,7 @@ extension ControlFlowLowerer {
                     break
                 case .notnullMsg:
                     if let message = arena.platformNullAssertMessages[result] {
-                        let messageExpr = arena.appendExpr(.stringLiteral(message), type: sema.types.intType)
-                        instructions.append(.constValue(result: messageExpr, value: .stringLiteral(message)))
+                        let messageExpr = emitConstant(.stringLiteral(message), type: sema.types.intType, arena: arena, into: &instructions)
                         instructions.append(.call(
                             callee: interner.intern("kk_op_notnull_msg"),
                             arguments: [operand, messageExpr],

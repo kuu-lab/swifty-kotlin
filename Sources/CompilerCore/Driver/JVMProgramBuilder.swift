@@ -1165,7 +1165,6 @@ final class JVMFunctionBuilder {
                let result = try enumValuesCall(args, id: id) {
                 return result.value
             }
-            if let result = try implicitEnumValues(id, args: args) { return result.value }
             if let value = try nominalCall(id, receiver: nil, name: nil, args: args) { return value.value }
             // Only an implicit invoke-operator call treats its callee as a value.
             // An ordinary function named invoke has no such runtime receiver.

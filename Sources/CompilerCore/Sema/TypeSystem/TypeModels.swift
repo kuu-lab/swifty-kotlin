@@ -173,6 +173,11 @@ public struct FunctionType: Hashable, Sendable, Codable, CustomStringConvertible
         self.`throws` = `throws`
     }
 
+    /// Input types in invocation order: context receivers, extension receiver, value parameters.
+    var inputTypes: [TypeID] {
+        contextReceivers + (receiver.map { [$0] } ?? []) + params
+    }
+
     /// Number of input slots, including context receivers and the extension receiver.
     var inputCount: Int {
         contextReceivers.count + (receiver == nil ? 0 : 1) + params.count

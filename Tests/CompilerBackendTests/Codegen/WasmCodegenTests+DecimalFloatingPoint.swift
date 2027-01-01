@@ -1,8 +1,49 @@
+@testable import CompilerBackend
 @testable import CompilerCore
 import Foundation
 import Testing
 
 extension WasmCodegenTests {
+    @Test
+    func inlineFloatingFloorModPreservesWidthAndSign() throws {
+        let arena = KIRArena()
+        var declarations: [KIRDeclID] = []
+        let wrappers = [("single", "__kk_op_ffloor_mod", 2), ("double", "__kk_op_dfloor_mod", 2)]
+        for (_, name, _) in wrappers {
+            #expect(WasmRuntimeHelpers.isInlineCallee(name))
+            #expect(!WasmRuntimeHelpers.isInlineCallee(String(name.dropFirst(2))))
+        }
+        appendWasmRuntimeWrapperDeclarations(
+            wrappers, arena: arena, type: TypeSystem().anyType, interner: interner,
+            declarations: &declarations, buildWrapper: makeFunction
+        )
+        let module = KIRModule(
+            files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)], arena: arena
+        )
+        let emission = try WasmEmitter().emitModule(
+            module: module, interner: interner, symbols: nil, types: nil, entrySymbol: nil,
+            target: .wasmJS, diagnostics: nil
+        )
+        #expect(emission.stubbedCallees.isEmpty)
+        guard nodePath() != nil else { return }
+        let run = try runUnderNode(emission.bytes, script: """
+        import assert from 'node:assert/strict';
+        import fs from 'node:fs';
+        const mod = await WebAssembly.compile(fs.readFileSync(process.argv[2]));
+        const e = (await WebAssembly.instantiate(mod, {})).exports;
+        const f = x => BigInt(new Uint32Array(new Float32Array([x]).buffer)[0]);
+        const d = x => new BigInt64Array(new Float64Array([x]).buffer)[0];
+        assert.equal(e.single(f(-7), f(3)), f(2));
+        assert.equal(e.double(d(7), d(-3)), d(-2));
+        assert.equal(e.single(f(-0), f(3)), f(-0));
+        assert.equal(e.double(d(-0), d(3)), d(-0));
+        assert.equal(e.single(f(-1), f(Infinity)), f(Infinity));
+        assert.equal(e.double(d(1), d(-Infinity)), d(-Infinity));
+        """)
+        let result = try #require(run)
+        #expect(result.status == 0, "\(result.stderr)")
+    }
+
     @Test
     func parsesDecimalFloatingPointExactlyUnderNodeWASI() throws {
         guard nodePath() != nil else { return }

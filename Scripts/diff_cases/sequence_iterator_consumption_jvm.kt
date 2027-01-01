@@ -1,6 +1,6 @@
 // DIFF_JVM
-// DIFF_SKIP_NATIVE: Preserve external-only Kotlin producer and own JVM runtime.
-// DIFF_JVM_RUNTIME_PARITY: m22-own-stock-only
+// DIFF_SKIP_NATIVE: Preserve the JVM M22 repository-runtime contract.
+// DIFF_JVM_RUNTIME_PARITY: m22-own-class
 
 var checks = 0
 var reads = 0

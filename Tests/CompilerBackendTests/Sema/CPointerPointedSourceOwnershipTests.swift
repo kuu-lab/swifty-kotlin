@@ -15,6 +15,7 @@ struct CPointerPointedSourceOwnershipTests {
         import kotlinx.cinterop.UByteVar
         import kotlinx.cinterop.CPointerVar
         import kotlinx.cinterop.CPointerVarOf
+        import kotlinx.cinterop.reinterpret
         typealias uint8_tVar = UByteVar
         open class Stream {
             open fun getBuffer(buffer: CPointer<CPointerVar<uint8_tVar>>?, length: CPointer<LongVar>?): Boolean = false

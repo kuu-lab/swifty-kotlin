@@ -5,6 +5,33 @@ import Testing
 @testable import CompilerTestSupport
 
 extension LoweringABIAndPropertyRegressionTests {
+    private func makeABICallFixture(
+        caller: SymbolID, target: SymbolID, targetName: InternedString,
+        arguments: [KIRExprID], result: KIRExprID,
+        targetParams: @autoclosure () -> [KIRParameter],
+        targetReturnType: @autoclosure () -> TypeID,
+        interner: StringInterner, arena: KIRArena, types: TypeSystem
+    ) -> KIRModule {
+        let callerFn = KIRFunction(
+            symbol: caller, name: interner.intern("main"), params: [],
+            returnType: types.unitType,
+            body: [
+                .call(symbol: target, callee: targetName, arguments: arguments, result: result, canThrow: false),
+                .returnUnit,
+            ],
+            isSuspend: false, isInline: false
+        )
+        let targetFn = KIRFunction(
+            symbol: target, name: targetName, params: targetParams(), returnType: targetReturnType(),
+            // .returnUnit is intentional – this is a stub for testing caller-side
+            // ABI instrumentation (box/unbox insertion); callee body is not under test.
+            body: [.returnUnit], isSuspend: false, isInline: false
+        )
+        let callerID = arena.appendDecl(.function(callerFn))
+        _ = arena.appendDecl(.function(targetFn))
+        return KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [callerID])], arena: arena)
+    }
+
     @Test(arguments: [
         ("arenaLiteral", true), ("fallback", true), ("same", true),
         ("different", false), ("differentBefore", false), ("nonInt", false),
@@ -102,31 +129,11 @@ extension LoweringABIAndPropertyRegressionTests {
             let argExpr = testArena.appendExpr(exprKind, type: primType)
             let resultExpr = testArena.appendExpr(.temporary(1), type: types.unitType)
 
-            let callerFn = KIRFunction(
-                symbol: callerSym,
-                name: interner.intern("main"),
-                params: [],
-                returnType: types.unitType,
-                body: [
-                    .call(symbol: targetSym, callee: targetName, arguments: [argExpr], result: resultExpr, canThrow: false),
-                    .returnUnit,
-                ],
-                isSuspend: false,
-                isInline: false
+            let module = makeABICallFixture(
+                caller: callerSym, target: targetSym, targetName: targetName,
+                arguments: [argExpr], result: resultExpr, targetParams: [KIRParameter(symbol: targetParamSym, type: anyNullableType)],
+                targetReturnType: types.unitType, interner: interner, arena: testArena, types: types
             )
-            let targetFn = KIRFunction(
-                symbol: targetSym,
-                name: targetName,
-                params: [KIRParameter(symbol: targetParamSym, type: anyNullableType)],
-                returnType: types.unitType,
-                body: [.returnUnit],
-                isSuspend: false,
-                isInline: false
-            )
-
-            let callerID = testArena.appendDecl(.function(callerFn))
-            _ = testArena.appendDecl(.function(targetFn))
-            let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [callerID])], arena: testArena)
 
             let sema = makeSemaModule(symbols: symbols, types: types).ctx
             try runLowering(module: module, interner: interner, moduleName: "ABIBoxAll_\(index)", sema: sema)
@@ -433,33 +440,11 @@ extension LoweringABIAndPropertyRegressionTests {
 
         let resultExpr = arena.appendExpr(.temporary(0), type: boolType)
 
-        let callerFn = KIRFunction(
-            symbol: callerSym,
-            name: interner.intern("main"),
-            params: [],
-            returnType: types.unitType,
-            body: [
-                .call(symbol: targetSym, callee: targetName, arguments: [], result: resultExpr, canThrow: false),
-                .returnUnit,
-            ],
-            isSuspend: false,
-            isInline: false
+        let module = makeABICallFixture(
+            caller: callerSym, target: targetSym, targetName: targetName,
+            arguments: [], result: resultExpr, targetParams: [],
+            targetReturnType: boolType, interner: interner, arena: arena, types: types
         )
-        let targetFn = KIRFunction(
-            symbol: targetSym,
-            name: targetName,
-            params: [],
-            returnType: boolType,
-            // .returnUnit is intentional – this is a stub for testing caller-side
-            // ABI instrumentation (box/unbox insertion); callee body is not under test.
-            body: [.returnUnit],
-            isSuspend: false,
-            isInline: false
-        )
-
-        let callerID = arena.appendDecl(.function(callerFn))
-        _ = arena.appendDecl(.function(targetFn))
-        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [callerID])], arena: arena)
 
         let sema = makeSemaModule(symbols: symbols, types: types).ctx
         try runLowering(module: module, interner: interner, moduleName: "ABIRawBool", sema: sema)
@@ -493,33 +478,11 @@ extension LoweringABIAndPropertyRegressionTests {
 
         let resultExpr = arena.appendExpr(.temporary(0), type: boolType)
 
-        let callerFn = KIRFunction(
-            symbol: callerSym,
-            name: interner.intern("main"),
-            params: [],
-            returnType: types.unitType,
-            body: [
-                .call(symbol: targetSym, callee: targetName, arguments: [], result: resultExpr, canThrow: false),
-                .returnUnit,
-            ],
-            isSuspend: false,
-            isInline: false
+        let module = makeABICallFixture(
+            caller: callerSym, target: targetSym, targetName: targetName,
+            arguments: [], result: resultExpr, targetParams: [],
+            targetReturnType: boolType, interner: interner, arena: arena, types: types
         )
-        let targetFn = KIRFunction(
-            symbol: targetSym,
-            name: targetName,
-            params: [],
-            returnType: boolType,
-            // .returnUnit is intentional – this is a stub for testing caller-side
-            // ABI instrumentation (box/unbox insertion); callee body is not under test.
-            body: [.returnUnit],
-            isSuspend: false,
-            isInline: false
-        )
-
-        let callerID = arena.appendDecl(.function(callerFn))
-        _ = arena.appendDecl(.function(targetFn))
-        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [callerID])], arena: arena)
 
         let sema = makeSemaModule(symbols: symbols, types: types).ctx
         try runLowering(module: module, interner: interner, moduleName: "ABIBoxedBool", sema: sema)
