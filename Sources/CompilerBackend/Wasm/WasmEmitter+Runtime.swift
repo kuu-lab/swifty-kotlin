@@ -409,8 +409,6 @@ enum WasmRuntimeHelpers {
         "__kk_range_sum",
         "__kk_range_reversed",
         "__kk_range_contains",
-        "__kk_list_index_of",
-        "__kk_list_last_index_of",
         "__kk_list_first",
         "__kk_list_last",
         "__kk_list_is_empty",
@@ -591,6 +589,9 @@ enum WasmRuntimeHelpers {
         "kk_list_iterator_previous": 1,
         "kk_list_iterator_nextIndex": 1,
         "kk_list_iterator_previousIndex": 1,
+        "__kk_list_index_of": 2,
+        "__kk_list_lastIndexOf": 2,
+        "__kk_list_last_index_of": 2,
         "__kk_throwable_captureStackTrace": 1,
         "__kk_array_copyOf": 1,
         "__kk_wasm_prim_array_copy": 1,
@@ -3021,7 +3022,7 @@ enum WasmRuntimeHelpers {
             extraLocals = 4
             emitViewStaleCheck(&code, ctx: ctx, thrownReturn: -1)
             emitListIndexOfBody(&code, ctx: ctx, argumentCount: argumentCount)
-        case "__kk_list_last_index_of":
+        case "__kk_list_lastIndexOf", "__kk_list_last_index_of":
             extraLocals = 4
             emitViewStaleCheck(&code, ctx: ctx, thrownReturn: -1)
             emitListLastIndexOfBody(&code, ctx: ctx, argumentCount: argumentCount)
