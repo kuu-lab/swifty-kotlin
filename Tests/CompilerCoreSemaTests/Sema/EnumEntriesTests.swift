@@ -104,12 +104,12 @@ struct DurationUnitSourceNominalTests {
         } else {
             #expect(sema.symbols.lookupNominal(fqName: unitName) == nil)
         }
-        // Other actual compiler bootstrap contracts are intentionally unchanged.
+        // Loading only DurationUnit must not fabricate its neighboring time declarations.
         for name in ["Duration", "Instant"] {
-            #expect(sema.symbols.lookupNominal(fqName: pkg + [ctx.interner.intern(name)]) != nil)
+            let owner = pkg + [ctx.interner.intern(name)]
+            #expect(sema.symbols.lookupNominal(fqName: owner) == nil)
+            #expect(sema.symbols.lookupAll(fqName: owner + [ctx.interner.intern("Companion")]).isEmpty)
         }
-        let duration = try #require(sema.symbols.lookupNominal(fqName: pkg + [ctx.interner.intern("Duration")]))
-        #expect(sema.symbols.companionObjectSymbol(for: duration) != nil)
     }
 }
 
