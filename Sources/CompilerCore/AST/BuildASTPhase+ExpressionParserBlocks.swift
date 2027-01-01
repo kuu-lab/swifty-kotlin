@@ -245,7 +245,9 @@ extension BuildASTPhase.ExpressionParser {
     /// zero-depth points, so every prefix-sensitive sub-check sees the same
     /// effective state.
     private func leanStatementRanges(_ tokens: [Token]) -> [(Int, Int)]? {
-        let input = BuildASTPhase.statementScanInput(tokens, diagnostics: diagnostics, classify: classifyStatementRangeToken)
+        let input = BuildASTPhase.statementScanInput(
+            tokens, loops: astArena.parsedLoops, diagnostics: diagnostics, classify: classifyStatementRangeToken
+        )
         return LeanParser.lambdaBodyRangesScan(input)
     }
 

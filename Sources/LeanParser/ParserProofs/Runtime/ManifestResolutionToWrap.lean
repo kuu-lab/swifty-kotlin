@@ -1,4 +1,5 @@
 import ParserProofs.ArchivePackagingPlans
+import ParserProofs.Runtime.WordPlan
 
 -- Each source is wrapped in `section` so a top-level `open` stays inside that source.
 
@@ -6,12 +7,6 @@ section
 namespace ParserProofs.Runtime.ManifestResolutionFFI
 
 open ParserProofs.ManifestResolution
-
-@[extern "kswiftk_lean_word_plan_read_input"]
-opaque readInput (context : USize) (index : UInt64) : UInt64
-
-@[extern "kswiftk_lean_word_plan_write_output"]
-opaque writeOutput (context : USize) (index value : UInt64) : IO Unit
 
 private def readWord (read : UInt64 → UInt64) (limit index : Nat) : Except String UInt64 := do
   if index >= limit then
@@ -90,8 +85,8 @@ private def liftResult (result : Except String α) : IO α :=
 
 @[export kswiftk_lean_manifest_resolution_compute]
 def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
-  let result ← (resolveWords (readInput context) inputCount.toNat (fun index word => do
-    writeOutput context index word
+  let result ← (resolveWords (WordPlan.readWord context) inputCount.toNat (fun index word => do
+    WordPlan.writeWord context index word
     pure (index + 1)) (0 : UInt64)).run
   liftResult result
 

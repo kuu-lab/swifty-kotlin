@@ -11,8 +11,6 @@ extension CallLowerer {
     ) -> InternedString? {
         switch memberName {
         case interner.intern("requireNoNulls"): interner.intern("kk_sequence_requireNoNulls")
-        case interner.intern("firstOrNull"): interner.intern("kk_sequence_firstOrNull")
-        case interner.intern("count"): interner.intern("kk_sequence_count")
         case interner.intern("toSortedSet"): interner.intern("kk_sequence_toSortedSet")
         default: nil
         }
@@ -21,12 +19,15 @@ extension CallLowerer {
     private func sequenceMemberCompatibilityRuntimeCallee(
         memberName: InternedString,
         sourceArgumentCount: Int,
+        isSequenceReceiver: @autoclosure () -> Bool,
         useIterableFallback: @autoclosure () -> Bool,
         interner: StringInterner
     ) -> InternedString? {
         switch sourceArgumentCount {
         case 0:
             return switch memberName {
+            case interner.intern("count") where useIterableFallback() && !isSequenceReceiver():
+                interner.intern("kk_sequence_count")
             case interner.intern("constrainOnce"): interner.intern("kk_sequence_constrainOnce")
             case interner.intern("sorted"): interner.intern("kk_sequence_sorted")
             case interner.intern("sortedDescending"): interner.intern("kk_sequence_sortedDescending")
@@ -97,7 +98,8 @@ extension CallLowerer {
         interner: StringInterner
     ) -> InternedString? {
         let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
-        if isSequenceLikeType(nonNullReceiverType, sema: sema, interner: interner),
+        let isSequence = isSequenceLikeType(nonNullReceiverType, sema: sema, interner: interner)
+        if isSequence,
            memberName == interner.intern("flatMap") || memberName == interner.intern("flatMapIndexed") {
             // No unresolved static Sequence fallback; preserve the selected declaration.
             // Iterable compatibility is intentionally unchanged.
@@ -110,12 +112,11 @@ extension CallLowerer {
         }
         guard let runtimeCallee = sequenceMemberCompatibilityRuntimeCallee(
             memberName: memberName, sourceArgumentCount: sourceArgumentCount,
-            useIterableFallback: useIterableFallback(sema.types.makeNonNullable(receiverType)),
+            isSequenceReceiver: isSequence || isSequenceBoundTypeParameterType(nonNullReceiverType, sema: sema, interner: interner),
+            useIterableFallback: useIterableFallback(nonNullReceiverType),
             interner: interner
         ) else { return nil }
-        let nonNullType = sema.types.makeNonNullable(receiverType)
-        let iterableFallback = useIterableFallback(nonNullType)
-        guard isSequenceLikeType(nonNullType, sema: sema, interner: interner) || iterableFallback
+        guard isSequence || useIterableFallback(nonNullReceiverType)
         else { return nil }
         return runtimeCallee
     }
@@ -710,6 +711,7 @@ extension CallLowerer {
         if useSequenceRuntimeForCollectionFallback || useIterableRuntimeForCollectionFallback {
             if let runtimeCallee = sequenceMemberCompatibilityRuntimeCallee(
                 memberName: memberName, sourceArgumentCount: argumentCount,
+                isSequenceReceiver: useSequenceRuntimeForCollectionFallback,
                 useIterableFallback: useIterableRuntimeForCollectionFallback, interner: interner
             ) ?? sequenceTerminalCompatibilityRuntimeCallee(
                 memberName: memberName, useIterableFallback: useIterableRuntimeForCollectionFallback, interner: interner
@@ -718,7 +720,6 @@ extension CallLowerer {
             }
             let internedMemberName = memberName
             let toListName = interner.intern("toList")
-            let firstName = interner.intern("first")
             switch internedMemberName {
             case toListName:
                 return interner.intern("kk_sequence_to_list")
@@ -733,8 +734,6 @@ extension CallLowerer {
                 return interner.intern("kk_sequence_filterNot")
             case interner.intern("plus"):
                 return interner.intern("kk_sequence_plus_element")
-            case firstName:
-                return interner.intern("kk_sequence_first")
             case interner.intern("lastOrNull"):
                 return interner.intern("kk_sequence_lastOrNull")
             case interner.intern("max"):
@@ -914,7 +913,7 @@ extension CallLowerer {
             case (isEmptyName, .list?):
                 return interner.intern("kk_list_is_empty")
             case (isEmptyName, .collection?):
-                return interner.intern("__kk_collection_isEmpty")
+                return interner.intern("__kk_collection_isEmpty_checked")
             default:
                 return nil
             }

@@ -11,6 +11,24 @@ import Testing
 // only separates user code from bundled stdlib and cannot tell two user sources
 // apart, which is why these take the source `path` explicitly.
 
+func exprsInUncheckedBodies(_ exprs: [ExprID], in ast: ASTModule) -> [ExprID] {
+    guard !ast.uncheckedBodyRanges.isEmpty else { return [] }
+    return exprs.filter { exprID in
+        guard let range = ast.arena.exprRange(exprID) else { return false }
+        return ast.uncheckedBodyRanges[range.start.file]?.contains { $0.contains(range) } == true
+    }
+}
+
+func reportUncheckedMatches(_ exprs: [ExprID], in ast: ASTModule) {
+    let unchecked = exprsInUncheckedBodies(exprs, in: ast)
+    guard !unchecked.isEmpty, unchecked.count == exprs.count else { return }
+    #if canImport(Testing)
+    Issue.record(
+        "\(unchecked.count) matched expression(s) are inside bundled bodies that were not type-checked. Restrict the search to user sources or pass checkBundledBodies: true."
+    )
+    #endif
+}
+
 // The loaded SourceManager assigns one FileID per path. Resolve the path
 // once rather than accessing and comparing its string for every expression.
 // An empty path historically matches both a registered empty path and
@@ -58,6 +76,7 @@ func allExprIDs(
         else { continue }
         if predicate(exprID, expr) { results.append(exprID) }
     }
+    reportUncheckedMatches(results, in: ast)
     return results
 }
 
@@ -83,7 +102,7 @@ func memberCallExprIDs(
     interner: StringInterner
 ) -> [ExprID] {
     let expectedCallee = interner.intern(name)
-    return ast.arena.exprs.indices.compactMap { index in
+    let matches: [ExprID] = ast.arena.exprs.indices.compactMap { index in
         let exprID = ExprID(rawValue: Int32(index))
         guard let expr = ast.arena.expr(exprID),
               case let .memberCall(_, callee, _, _, range) = expr,
@@ -94,6 +113,8 @@ func memberCallExprIDs(
         }
         return exprID
     }
+    reportUncheckedMatches(matches, in: ast)
+    return matches
 }
 
 func firstUserObjectLiteralDeclID(

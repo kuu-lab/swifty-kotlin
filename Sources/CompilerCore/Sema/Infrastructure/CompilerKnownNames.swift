@@ -35,6 +35,7 @@ package enum KnownCompilerAnnotation: String, CaseIterable {
     case unsafeVariance = "kotlin.UnsafeVariance"
     case ksPlatformType = "kotlin.internal.KsPlatformType"
     case ksSymbolName = "kotlin.internal.KsSymbolName"
+    case ksPrimitiveMember = "kotlin.internal.KsPrimitiveMember"
     case ksCharSequenceGet = "kotlin.internal.KsCharSequenceGet"
     case nativeThreadLocal = "kotlin.native.concurrent.ThreadLocal"
     case inlineOnly = "kotlin.internal.InlineOnly"
@@ -53,6 +54,7 @@ package enum KnownCompilerAnnotation: String, CaseIterable {
     case inherited = "java.lang.annotation.Inherited"
     case serializationTransient = "kotlinx.serialization.Transient"
     case serializationSerialName = "kotlinx.serialization.SerialName"
+    case ksJDKEnhancedMember = "kotlin.internal.KsJdkEnhancedMember"
 
     var simpleName: String {
         String(qualifiedName[qualifiedName.index(after: qualifiedName.lastIndex(of: ".")!)...])
@@ -65,9 +67,9 @@ package enum KnownCompilerAnnotation: String, CaseIterable {
     /// not widen it implicitly.
     private var isKnownBuiltInFallback: Bool {
         switch self {
-        case .ksPlatformType, .retention, .mustBeDocumented, .jvmInline, .jvmSynchronized, .jvmRecord, .jvmSynthetic, .jvmRepeatable,
+        case .ksPlatformType, .ksPrimitiveMember, .retention, .mustBeDocumented, .jvmInline, .jvmSynchronized, .jvmRecord, .jvmSynthetic, .jvmRepeatable,
              .lowPriorityInOverloadResolution, .implicitIntegerCoercion, .onlyInputTypes,
-             .nonStableParameterNames, .jsExport, .inherited, .serializationTransient, .serializationSerialName:
+             .nonStableParameterNames, .ksJDKEnhancedMember, .jsExport, .inherited, .serializationTransient, .serializationSerialName:
             false
         default:
             true
@@ -597,7 +599,6 @@ package struct KnownCompilerNames {
     package let kotlinLengthGetFQName: [InternedString]
     let kotlinTextRegexCompanionFQName: [InternedString]
     let kotlinTextRegexOptionFQName: [InternedString]
-    let kotlinTextCharDirectionalityFQName: [InternedString]
     let kotlinTextMatchResultFQName: [InternedString]
     let kotlinCollectionsListIteratorFQName: [InternedString]
     package let kotlinCoroutinesContinuationInterceptorFQName: [InternedString]
@@ -720,7 +721,6 @@ package struct KnownCompilerNames {
     let atomicMigrationReceiverFQNames: Set<[InternedString]>
     let mutableMapLikeFQNames: Set<[InternedString]>
     let mutableSetLikeFQNames: Set<[InternedString]>
-    let reusableSyntheticSourceBackedFQNames: Set<[InternedString]>
     private let coroutineContextLikeFQNames: Set<[InternedString]>
 
     package init(interner: StringInterner) {
@@ -1244,7 +1244,6 @@ package struct KnownCompilerNames {
         appendText = interner.intern("appendText")
         kotlinTextRegexCompanionFQName = [kotlin, kotlinText, regex, interner.intern("Companion")]
         kotlinTextRegexOptionFQName = [kotlin, kotlinText, interner.intern("RegexOption")]
-        kotlinTextCharDirectionalityFQName = [kotlin, kotlinText, interner.intern("CharDirectionality")]
         kotlinTextMatchResultFQName = [kotlin, kotlinText, interner.intern("MatchResult")]
         kotlinCollectionsListIteratorFQName = [kotlin, kotlinCollections, interner.intern("ListIterator")]
         kotlinCoroutinesContinuationInterceptorFQName = ["kotlin", "coroutines", "ContinuationInterceptor"].map(interner.intern)
@@ -1294,48 +1293,6 @@ package struct KnownCompilerNames {
         javaLangSystemCompanionArraycopyFQName = ["java", "lang", "System", "Companion", "arraycopy"].map(interner.intern)
         kotlinReflectKClassFQName = [kotlin, interner.intern("reflect"), interner.intern("KClass")]
         kotlinReflectKDeclarationContainerFQName = [kotlin, interner.intern("reflect"), interner.intern("KDeclarationContainer")]
-        reusableSyntheticSourceBackedFQNames = Set([
-            ["java", "io", "Reader"],
-            ["java", "io", "OutputStream"],
-            ["java", "io", "BufferedReader"],
-            ["java", "io", "InputStream"],
-            ["kotlin", "collections", "Iterator"],
-            ["kotlin", "collections", "Map", "Entry"],
-            ["kotlin", "collections", "MutableMap", "MutableEntry"],
-            ["kotlin", "native", "runtime", "RootSetStatistics"],
-            ["kotlin", "native", "runtime", "Debugging"],
-            ["kotlin", "ranges", "IntProgression"],
-            ["kotlin", "ranges", "LongProgression"],
-            ["kotlin", "ranges", "UIntProgression"],
-            ["kotlin", "ranges", "CharProgression"],
-            ["kotlin", "time", "Duration"],
-            ["kotlin", "time", "DurationUnit"],
-            ["kotlin", "time", "AbstractDoubleTimeSource"],
-            ["kotlin", "time", "AbstractLongTimeSource"],
-            ["kotlin", "time", "Clock"],
-            ["kotlin", "time", "ComparableTimeMark"],
-            ["kotlin", "time", "ExperimentalTime"],
-            ["kotlin", "time", "Instant"],
-            ["kotlin", "time", "TestTimeSource"],
-            ["kotlin", "time", "TimeMark"],
-            ["kotlin", "time", "TimeSource"],
-            ["kotlin", "time", "TimedValue"],
-            ["kotlin", "native", "concurrent", "Future"],
-            ["kotlin", "native", "concurrent", "Worker"],
-            ["kotlin", "text", "CharCategory"],
-            ["kotlin", "text", "CharDirectionality"],
-            ["kotlinx", "coroutines", "CoroutineStart"],
-            ["kotlin", "native", "concurrent", "TransferMode"],
-            ["kotlin", "sequences", "SequenceScope"],
-            ["kotlin", "concurrent", "atomics", "AtomicNativePtr"],
-            ["kotlin", "concurrent", "AtomicArray"],
-            ["kotlin", "concurrent", "AtomicInt"],
-            ["kotlin", "concurrent", "AtomicIntArray"],
-            ["kotlin", "concurrent", "AtomicLong"],
-            ["kotlin", "concurrent", "AtomicLongArray"],
-            ["kotlin", "concurrent", "AtomicNativePtr"],
-            ["kotlin", "concurrent", "AtomicReference"],
-        ].map { $0.map(interner.intern) })
 
         collectionMembers = Set([
             "contains",
@@ -1366,7 +1323,6 @@ package struct KnownCompilerNames {
             "toMutableList",
         ].map { interner.intern($0) })
         collectionSpecificMembers = Set([
-            "firstOrNull",
             "lastOrNull",
             "sortedWith",
         ].map { interner.intern($0) })

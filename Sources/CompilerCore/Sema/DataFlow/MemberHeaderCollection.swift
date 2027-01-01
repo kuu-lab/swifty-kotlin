@@ -389,23 +389,6 @@ extension DataFlowSemaPhase {
                 )
             }
 
-            // The native implementations stay `T?`, while Java callers see the
-            // unannotated `T!` from the JVM signature. Restricted to the
-            // compiler-owned APIs tabled in JavaPlatformNullReturningSignatures;
-            // user Kotlin declarations under java.* retain normal nullable rules.
-            let callableReturnType: TypeID
-            if sourceManager.origin(of: sourceFileID)?.isBundledStdlib == true {
-                callableReturnType = javaPlatformNullReturnType(
-                    returnType,
-                    ownerFQName: ownerFQName.map(interner.resolve),
-                    memberName: interner.resolve(funDecl.name),
-                    classTypeParameterSymbols: classTypeParameterSymbols,
-                    types: types
-                )
-            } else {
-                callableReturnType = returnType
-            }
-
             let allTypeParameterSymbols = classTypeParameterSymbols + typeParamResult.typeParameterSymbols
             let memberUpperBounds: [[TypeID]] = allTypeParameterSymbols.map {
                 symbols.typeParameterUpperBounds(for: $0)
@@ -444,7 +427,7 @@ extension DataFlowSemaPhase {
                             types: types,
                             interner: interner
                         ) : params.paramTypes,
-                    returnType: callableReturnType,
+                    returnType: returnType,
                     isSuspend: funDecl.isSuspend,
                     valueParameterSymbols: params.paramSymbols,
                     valueParameterUnsafeVarianceTypeParameterSymbols: params.paramUnsafeVarianceTypeParameterSymbols,
@@ -986,9 +969,7 @@ extension DataFlowSemaPhase {
             nestedSymbol = reusableSyntheticSymbol
             symbols.removeFlags(.synthetic, for: nestedSymbol)
             symbols.insertFlags(inheritedFlags, for: nestedSymbol)
-            if shouldRestoreDeclSiteForReusableSyntheticSymbol(fqName: fqName, interner: interner) {
-                symbols.setDeclSite(declSite, for: nestedSymbol)
-            }
+            symbols.setDeclSite(declSite, for: nestedSymbol)
         } else {
             checkAndReportDuplicateDeclaration(
                 newKind: kind,

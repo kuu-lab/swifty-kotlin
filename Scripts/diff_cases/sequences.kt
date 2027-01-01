@@ -2514,10 +2514,15 @@ private fun case_sequence_destination_to() {
     println(sequenceOf(1, 2).flatMapIndexedTo(flatMapIndexedDestination) { index, value -> listOf(index, value * 10) })
 
     val filterNotNullDestination = mutableListOf(99)
-    println(sequenceOf<Int?>(1, null, 2, null).filterNotNullTo(filterNotNullDestination))
+    val nonNull = sequenceOf<Int?>(1, null, 2, null).filterNotNullTo(filterNotNullDestination)
+    println(nonNull)
+    println(nonNull === filterNotNullDestination)
 
+    val mixed: Sequence<Any?> = sequenceOf(1, "two", 3, null)
     val filterIsInstanceDestination = mutableListOf(0)
-    println(sequenceOf<Any?>(1, "two", 3).filterIsInstanceTo<Int, MutableList<Int>>(filterIsInstanceDestination))
+    val instances = mixed.filterIsInstanceTo<Int, MutableList<Int>>(filterIsInstanceDestination)
+    println(instances)
+    println(instances === filterIsInstanceDestination)
 }
 
 // KUU-1221: Explicit builder type arguments must survive a direct terminal chain.
@@ -2829,6 +2834,14 @@ private fun case_sequence_plus_minus_collection_inputs() {
     println(sequenceOf(1, 2, 2, 3).minus(elements = arrayOf(2)).toList())
     println(sequenceOf(1, 2, 2, 3).minus(sequenceOf(2)).toList())
     println(sequenceOf(1, 2, 2, 3).minus(setOf(2)).toList())
+
+    class One(private val value: Int) : AbstractList<Int>() {
+        override val size: Int get() = 1
+        override fun get(index: Int): Int = value
+    }
+    val custom: List<Int> = One(2)
+    println((sequenceOf(1, 2, 3) - custom).toList())
+    println((sequenceOf(1, 2, 3) + custom).toList())
 
     val sequenceRemovalTrace = mutableListOf<String>()
     var removedValue = 2
@@ -4629,6 +4642,16 @@ private fun caseArtifactArrayAsSequenceFilterIsInstanceSharedPath() {
     val values: Array<Any> = arrayOf(1, "two", 3)
     println(values.asSequence().filterIsInstance<Int>().toList())
     println(values.asSequence().filterIsInstance<String>().toList())
+
+    val captured = values.asSequence()
+    val first = captured.iterator()
+    val second = captured.iterator()
+    println(first.next())
+    values[0] = "changed"
+    println(second.next())
+    println(first.next())
+    values[1] = "updated"
+    println(second.next())
 }
 
 private fun caseArtifactSequenceReduceSharedPath() {
@@ -5902,7 +5925,38 @@ private fun caseSequenceTakeDirectNext() {
     }
 }
 
+private fun caseSequenceDeclaredCount(size: Int) {
+    var opens = 0
+    var checks = 0
+    var reads = 0
+    val source: Sequence<Int?> = object : Sequence<Int?> {
+        override fun iterator(): Iterator<Int?> {
+            opens++
+            return object : Iterator<Int?> {
+                private var index = 0
+                override fun hasNext(): Boolean {
+                    checks++
+                    return index < size
+                }
+                override fun next(): Int? {
+                    reads++
+                    index++
+                    return if (index == 2) 7 else null
+                }
+            }
+        }
+    }
+    println(opens)
+    println(source.count())
+    println(opens)
+    println(checks)
+    println(reads)
+    println(source.count { it == null })
+}
+
 private fun caseEdgeSequenceTerminalOps() {
+    caseSequenceDeclaredCount(0)
+    caseSequenceDeclaredCount(3)
     println("[sequence_signed_aggregate_boundaries]")
     println(sequenceOf(1, 2, 3, 4).sum())
     println(emptySequence<Int>().sum())
@@ -6004,7 +6058,45 @@ private fun caseIndexedLookaheadRetries() {
     }
 }
 
+private fun observeSequenceFirst(empty: Boolean, head: Int?, optional: Boolean) {
+    var opens = 0
+    var checks = 0
+    var reads = 0
+    val source = object : Sequence<Int?> {
+        override fun iterator(): Iterator<Int?> {
+            opens++
+            return object : Iterator<Int?> {
+                private var index = 0
+                override fun hasNext(): Boolean {
+                    checks++
+                    return !empty && index < 2
+                }
+                override fun next(): Int? {
+                    reads++
+                    if (empty || index >= 2) throw NoSuchElementException()
+                    return if (index++ == 0) head else 33
+                }
+            }
+        }
+    }
+    try {
+        val value: Int? = if (optional) source.firstOrNull() else source.first()
+        println(value ?: -1)
+    } catch (e: NoSuchElementException) {
+        println("empty")
+    }
+    println(opens)
+    println(checks)
+    println(reads)
+}
+
 private fun caseEdgeSequenceFirstVariantsUnbounded() {
+    observeSequenceFirst(true, null, false)
+    observeSequenceFirst(true, null, true)
+    observeSequenceFirst(false, null, false)
+    observeSequenceFirst(false, null, true)
+    observeSequenceFirst(false, 7, false)
+    observeSequenceFirst(false, 7, true)
     var calls = 0
     println(generateSequence(0) { calls++; it + 1 }.first())
     println(calls)

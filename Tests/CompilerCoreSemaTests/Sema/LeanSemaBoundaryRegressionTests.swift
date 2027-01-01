@@ -328,6 +328,42 @@ struct TypeVariableContainmentTests {
         #expect(!resolver.containsTypeVariable(intersection, typeVarBySymbol: [:], typeSystem: types))
     }
 
+    @Test func compoundRootsWithoutChildIDsUseTheSameContainmentRule() {
+        let types = TypeSystem()
+        let resolver = OverloadResolver()
+        let parameter = SymbolID(rawValue: 1)
+        let nominal = SymbolID(rawValue: 2)
+        let mapping = [parameter: TypeVarID(rawValue: 0)]
+        let variable = types.make(.typeParam(TypeParamType(symbol: parameter)))
+        let plain = types.make(.classType(ClassType(classSymbol: nominal)))
+        let stars = types.make(.classType(ClassType(classSymbol: nominal, args: [.star, .star])))
+        let enclosingStars = types.make(.classType(ClassType(
+            classSymbol: nominal, args: [.star], enclosingTypeArgs: [.star]
+        )))
+        let emptyIntersection = types.make(.intersection([]))
+        let concreteChild = types.make(.classType(ClassType(
+            classSymbol: nominal, args: [.invariant(types.intType)]
+        )))
+        let enclosingVariable = types.make(.classType(ClassType(
+            classSymbol: nominal, args: [.star], enclosingTypeArgs: [.out(variable)]
+        )))
+        let functionVariable = types.make(.functionType(FunctionType(
+            params: [], returnType: types.unitType, throws: [variable]
+        )))
+        let reflectiveVariable = types.makeKClassType(argument: enclosingVariable)
+
+        // Initialize the existing terminal authority before repeated queries.
+        #expect(!resolver.containsTypeVariable(types.anyType, typeVarBySymbol: mapping, typeSystem: types))
+        for _ in 0..<32 {
+            for root in [plain, stars, enclosingStars, emptyIntersection, concreteChild] {
+                #expect(!resolver.containsTypeVariable(root, typeVarBySymbol: mapping, typeSystem: types))
+            }
+            for root in [enclosingVariable, functionVariable, reflectiveVariable, variable] {
+                #expect(resolver.containsTypeVariable(root, typeVarBySymbol: mapping, typeSystem: types))
+            }
+        }
+    }
+
     @Test func findsVariablesInEveryFunctionTypePosition() {
         let types = TypeSystem()
         let resolver = OverloadResolver()

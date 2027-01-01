@@ -40,6 +40,32 @@ final class RuntimeCPointerBox: @unchecked Sendable {
 
 private let runtimeCPointerNominalTypeID = runtimeStableNominalTypeID(fqName: "kotlinx.cinterop.CPointer")
 
+private let runtimeCFunctionTypeID = runtimeStableNominalTypeID(fqName: "kotlinx.cinterop.CFunction")
+
+func runtimeInvokeCOpaquePointerCallback(
+    _ callback: RuntimeCPointerBox,
+    argument: Int,
+    outThrown: UnsafeMutablePointer<Int>?
+) -> Int {
+    guard callback.pointeeTypeID == runtimeCFunctionTypeID, callback.address != 0,
+          callback.owner == nil, callback.allocation == nil else {
+        outThrown?.pointee = runtimeAllocateThrowable(message: "Invalid C function pointer")
+        return 0
+    }
+    let address: UnsafeMutableRawPointer?
+    if argument == runtimeNullSentinelInt {
+        address = nil
+    } else if let pointer = resolveRuntimeHandle(argument, as: RuntimeCOpaquePointerBox.self) {
+        address = UnsafeMutableRawPointer(bitPattern: pointer.address)
+    } else {
+        outThrown?.pointee = runtimeAllocateThrowable(message: "Expected COpaquePointer")
+        return 0
+    }
+    let function = unsafeBitCast(callback.address, to: (@convention(c) (UnsafeMutableRawPointer?) -> Void).self)
+    function(address)
+    return 0
+}
+
 func registerRuntimeCPointer(_ pointer: RuntimeCPointerBox) -> Int {
     registerRuntimeObject(pointer, typeID: runtimeCPointerNominalTypeID)
 }

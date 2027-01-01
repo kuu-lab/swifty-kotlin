@@ -319,6 +319,69 @@ struct CoroutineProduceVisibilityTests {
 /// diff_kotlinc, so they stay as unit tests.
 @Suite
 struct CoroutineLauncherFunctionValueTests {
+    @Test(arguments: ["bundled", "imported", "user", "synthetic", "wrongLink", "nonStdlibImport"], [0, 1, 2])
+    func launcherAuthorityMarksOnlyLiteralArguments(scenario: String, argumentMode: Int) throws {
+        let context = try semaContext(from: """
+            fun ordinary(a: Int, b: () -> Int, c: () -> Int, d: () -> Int): Int = a
+            fun f(): Int {
+                val callback: () -> Int = { 3 }
+                return ordinary(1, { 2 }, callback, { 4 })
+            }
+            """, includeStdlib: false)
+        let ast = try #require(context.ast)
+        let call = try #require(nameRefCallExprID(named: "ordinary", in: ast, interner: context.interner))
+        guard case let .call(_, _, sourceArgs, _) = ast.arena.expr(call) else {
+            Issue.record("Expected ordinary mixed call")
+            return
+        }
+        try #require(sourceArgs.count == 4)
+        let args = argumentMode == 0 ? [] : argumentMode == 1
+            ? [sourceArgs[0], sourceArgs[2]] : sourceArgs
+
+        // Direct declaration authority fixture; not a rebuilt stdlib artifact.
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        types.symbolTable = symbols
+        let sema = makeSemaModule(symbols: symbols, types: types).ctx
+        let interner = context.interner
+        let sourceFile = try #require(ast.files.first?.fileID)
+        let bundledFile = context.sourceManager.addFile(
+            path: "launcher-authority-fixture.kt", contents: Data("x".utf8), origin: .bundledStdlib
+        )
+        let site: SourceRange? = switch scenario {
+        case "bundled", "wrongLink": makeRange(file: bundledFile)
+        case "user": makeRange(file: sourceFile)
+        default: nil
+        }
+        let flags: SymbolFlags = scenario == "imported" || scenario == "nonStdlibImport"
+            ? [.importedLibrary] : scenario == "synthetic" ? [.synthetic] : []
+        let path = ["kotlinx", "coroutines", "flow", "channelFlow"].map(interner.intern)
+        let chosen = symbols.define(kind: .function, name: path.last!, fqName: path,
+                                    declSite: site, visibility: .public, flags: flags)
+        if scenario == "imported" { symbols.markImportedStdlibSymbol(chosen) }
+        symbols.setExternalLinkName(scenario == "wrongLink" ? "wrong" : "kk_channel_flow_create", for: chosen)
+        let resolver = OverloadResolver(), flow = DataFlowAnalyzer()
+        let driver = TypeCheckDriver(ast: ast, sema: sema, sourceManager: context.sourceManager,
+            solver: ConstraintSolver(), resolver: resolver, dataFlow: flow,
+            interner: interner, diagnostics: sema.diagnostics)
+        let inference = TypeInferenceContext(
+            ast: ast, sema: sema, resolver: resolver, dataFlow: flow, interner: interner,
+            scope: PackageScope(parent: nil, symbols: symbols), implicitReceiverType: nil,
+            loopDepth: 0, loopLabelStack: [], lambdaLabelStack: [], exportBlockLocalsForExpr: nil,
+            flowState: DataFlowState(), currentFileID: sourceFile, enclosingClassSymbol: nil,
+            visibilityChecker: VisibilityChecker(symbols: symbols, sourceManager: context.sourceManager, interner: interner),
+            outerReceiverTypes: [], semaCacheContext: nil, useNewInference: false,
+            useUnrestrictedBuilderInference: false, useProperTypeInferenceConstraintsProcessing: false,
+            globalOptInMarkerNames: []
+        )
+        CallTypeChecker(driver: driver).markSourceBackedCoroutineLauncherArguments(chosen, args: args, ctx: inference)
+        let eligible = scenario == "bundled" || scenario == "imported"
+        for (index, argument) in sourceArgs.enumerated() {
+            #expect(sema.bindings.isCoroutineLauncherLambdaExpr(argument.expr)
+                == (eligible && argumentMode == 2 && (index == 1 || index == 3)))
+        }
+    }
+
     @Test
     func coroutineLauncherFunctionValueResultTypesAreNotOverriddenByExpectedType() throws {
         let source = """

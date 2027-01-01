@@ -16,7 +16,7 @@ extension CodegenBackendIntroducedAtVersionOverloadingTests {
                 transform: (String) -> String,
             ): String = transform(value + suffix)
         }
-        """, includeStdlib: false)
+        """, bundledStdlibFiles: ["kotlin/IntroducedAt.kt", "kotlin/ExperimentalVersionOverloading.kt"])
         let sema = try #require(context.sema)
         let module = try #require(context.kir)
         let name = context.interner.intern("format")

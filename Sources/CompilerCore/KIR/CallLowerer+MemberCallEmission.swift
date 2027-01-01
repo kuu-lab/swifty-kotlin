@@ -57,11 +57,8 @@ extension CallLowerer {
                           let variable = typeVariables[paramSymbol],
                           substitution[variable] == nil
                     else { continue }
-                    switch ownerArgs[index] {
-                    case let .invariant(type), let .in(type), let .out(type):
+                    if let type = ownerArgs[index].projectionComponents.type {
                         substitution[variable] = type
-                    case .star:
-                        break
                     }
                 }
             }
@@ -901,7 +898,7 @@ extension CallLowerer {
            let linkedName = chosenCallee.flatMap(sema.symbols.externalLinkName(for:)),
            linkedName == "__kk_range_contains" || linkedName == "__kk_range_isEmpty",
            let receiverType = receiver.type(in: sema),
-           emitLinkedFloatingOpenRangeDispatch(
+           emitLinkedOpenRangeDispatch(
                chosenCallee: chosenCallee, receiverExpr: receiver.expr,
                receiverType: receiverType, receiverID: receiver.loweredID, ast: ast,
                arguments: finalArguments, result: result, isSuperCall: isSuperCall,

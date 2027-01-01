@@ -354,9 +354,9 @@ final class DataFlowSemaPhase: CompilerPhase {
             symbols: symbols, types: types, interner: ctx.interner, sourceManager: ctx.sourceManager
         )
         // Validate before normalization erases projections in function aliases.
-        for alias in symbols.allSymbols() where alias.kind == .typeAlias
-            && !alias.flags.contains(.importedLibrary)
-        {
+        // Use the insertion-ordered kind snapshot without forcing alias bodies.
+        for alias in symbols.symbolRecords(ofKind: .typeAlias)
+        where !alias.flags.contains(.importedLibrary) {
             guard alias.declSite != nil,
                   let underlying = symbols.typeAliasUnderlyingType(for: alias.id) else { continue }
             TypeProjectionValidator(symbols: symbols, types: types, interner: ctx.interner,
@@ -415,6 +415,9 @@ final class DataFlowSemaPhase: CompilerPhase {
                 bundledIndex: bundledIndex, sourceManager: ctx.sourceManager
             )
         }
+        types.annotationInterfaceSymbol = symbols.lookupAll(
+            fqName: [ctx.interner.intern("kotlin"), ctx.interner.intern("Annotation")]
+        ).first { symbols.symbol($0)?.kind == .interface }
         types.functionInterfaceSymbol = symbols.lookupAll(
             fqName: [ctx.interner.intern("kotlin"), ctx.interner.intern("Function")]
         ).first { symbols.symbol($0)?.kind == .interface }
@@ -459,6 +462,53 @@ final class DataFlowSemaPhase: CompilerPhase {
             runBodyAnalysis(ast: ast, symbols: symbols, types: types, bindings: bindings, ctx: ctx)
         }
         ctx.storeSema(sema)
+    }
+
+    private func patchSourceBackedNativeUnhandledExceptionHookContract(
+        symbols: SymbolTable,
+        interner: StringInterner,
+        bundledIndex: BundledDeclarationIndex
+    ) {
+        let nativePkg = ["kotlin", "native"].map(interner.intern)
+        let functionName = interner.intern("processUnhandledException")
+        guard bundledIndex.contains(ownerFQName: nativePkg, name: functionName, arity: 1),
+              let functionSymbol = symbols.lookup(fqName: nativePkg + [functionName])
+        else { return }
+        if symbols.deferUntilAfterImportedShellMaterializes(functionSymbol, work: { [self] in
+            patchSourceBackedNativeUnhandledExceptionHookContract(
+                symbols: symbols,
+                interner: interner,
+                bundledIndex: bundledIndex
+            )
+        }) {
+            return
+        }
+        guard let signature = symbols.functionSignature(for: functionSymbol) else {
+            return
+        }
+
+        symbols.insertFlags([.throwingFunction], for: functionSymbol)
+        guard !signature.canThrow else { return }
+        symbols.setFunctionSignature(
+            FunctionSignature(
+                receiverType: signature.receiverType,
+                parameterTypes: signature.parameterTypes,
+                returnType: signature.returnType,
+                isSuspend: signature.isSuspend,
+                canThrow: true,
+                valueParameterSymbols: signature.valueParameterSymbols,
+                valueParameterHasDefaultValues: signature.valueParameterHasDefaultValues,
+                valueParameterIsVararg: signature.valueParameterIsVararg,
+                valueParameterAllowsNonLocalReturn: signature.valueParameterAllowsNonLocalReturn,
+                hasStableParameterNames: signature.hasStableParameterNames,
+                typeParameterSymbols: signature.typeParameterSymbols,
+                reifiedTypeParameterIndices: signature.reifiedTypeParameterIndices,
+                typeParameterUpperBounds: signature.typeParameterUpperBounds,
+                typeParameterUpperBoundsList: signature.typeParameterUpperBoundsList,
+                classTypeParameterCount: signature.classTypeParameterCount
+            ),
+            for: functionSymbol
+        )
     }
 
     private func registerBuiltinArraySizeProperties(
@@ -795,6 +845,7 @@ final class DataFlowSemaPhase: CompilerPhase {
             )
         }
         canonicalizeDeclarationAnnotations(ast: ast, bindings: bindings, symbols: symbols, types: types, interner: ctx.interner)
+        resolveCallbackReceiverDslMarkers(ast: ast, bindings: bindings, symbols: symbols, types: types, interner: ctx.interner)
         sema.jvmClasspathStubFiles = ctx.jvmSemaImports?.importedSourceFileIDs ?? []
         withSubPhaseTiming("compilerPluginTransforms", timer: ctx.phaseTimer) {
             runCompilerPluginTransforms(
@@ -822,10 +873,6 @@ final class DataFlowSemaPhase: CompilerPhase {
         withSubPhaseTiming("registerChannelSendChannelSubtype", timer: ctx.phaseTimer) {
             registerChannelSendChannelSubtype(symbols: symbols, types: types, interner: ctx.interner)
         }
-        // KSP-719: Restore kotlin.Any as the direct supertype of the bundled
-        // kotlin.Annotation source, because its source declaration has no
-        // explicit supertype clause and would otherwise erase the synthetic
-        // supertype installed by registerSyntheticAnyStub.
         withSubPhaseTiming("patchBundledAnnotationSupertype", timer: ctx.phaseTimer) {
             patchBundledAnnotationSupertype(
                 symbols: symbols,

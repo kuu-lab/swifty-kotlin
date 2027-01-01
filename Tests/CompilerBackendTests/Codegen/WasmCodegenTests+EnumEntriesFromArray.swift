@@ -33,6 +33,8 @@ extension WasmCodegenTests {
             ("readOnly", "__kk_array_list_is_read_only", 1, false),
             ("set", "__kk_mutable_list_set", 3, true),
             ("typeID", "kk_object_type_id", 1, false),
+            ("component", "__kk_array_component_type", 2, false),
+            ("cast", "kk_array_op_safe_cast", 3, false),
         ]
         for (index, wrapper) in wrappers.enumerated() {
             let params = (0..<wrapper.arity).map {
@@ -88,6 +90,11 @@ extension WasmCodegenTests {
         e.registerValues(token,values,2n);
         const first=e.externalValues(token),second=e.externalValues(token);
         if(first===second || first===values || values===source)throw Error('enum array alias');
+        const arrayToken=(e.type0()<<9n)|6n;
+        for (const value of [values,first,second]) {
+          if(e.cast(value,arrayToken,e.component(token,0n))!==value)throw Error('missing enum component');
+          if(e.cast(value,arrayToken,e.component(2n,0n))!==-(1n<<63n))throw Error('wrong enum component accepted');
+        }
         e.arraySet(first,0n,c);
         const view=e.entries(second);
         if(e.size(view)!==2n || e.get(view,0n)!==a || e.get(view,1n)!==b)throw Error('registered enum values');

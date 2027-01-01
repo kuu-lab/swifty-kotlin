@@ -35,21 +35,21 @@ extension CollectionLiteralConstructionLoweringPass {
             expectedFQName = []
         }
 
-        let valueBoxCallee: InternedString?
+        let valueBoxPlan: BoxingPlan?
         if callKind == .sequenceYield,
            arguments.count == 2,
            let valueArg = arguments.last,
            let types = ctx.sema?.types,
            let argType = module.arena.exprType(valueArg)
         {
-            valueBoxCallee = primitiveBoxCalleeName(
+            valueBoxPlan = primitiveBoxingPlan(
                 for: argType,
                 types: types,
                 symbols: ctx.sema?.symbols,
                 interner: ctx.interner
             )
         } else {
-            valueBoxCallee = nil
+            valueBoxPlan = nil
         }
 
         let plan = LeanSequenceBuilderCallRewritePlanner.plan(.init(
@@ -58,7 +58,7 @@ extension CollectionLiteralConstructionLoweringPass {
             actualFQName: symbolInfo?.fqName ?? [],
             expectedFQName: expectedFQName,
             isSuspend: signature?.isSuspend == true,
-            canBoxYieldValue: valueBoxCallee != nil
+            canBoxYieldValue: valueBoxPlan != nil
         ))
 
         switch plan.action {
@@ -73,7 +73,7 @@ extension CollectionLiteralConstructionLoweringPass {
             let builderArg = arguments[0]
             let storedValue: KIRExprID
             if plan.boxYieldValue {
-                guard let valueBoxCallee,
+                guard let valueBoxPlan,
                       let types = ctx.sema?.types,
                       let argType = module.arena.exprType(valueArg)
                 else {
@@ -81,7 +81,7 @@ extension CollectionLiteralConstructionLoweringPass {
                 }
                 let boxedResult = module.arena.appendTemporary(type: types.anyType)
                 emitBoxCallWithValueClassTag(
-                    boxCallee: valueBoxCallee,
+                    boxPlan: valueBoxPlan,
                     value: valueArg,
                     rawSourceKind: types.kind(of: argType),
                     result: boxedResult,

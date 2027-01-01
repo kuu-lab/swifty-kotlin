@@ -227,6 +227,9 @@ func runtimeRegisteredInterfaceSlot(objectRaw: Int, interfaceTypeID: Int64) -> I
 
 @_cdecl("__kk_itable_lookup_dynamic")
 public func kk_itable_lookup_dynamic(_ receiver: Int, _ interfaceTypeID: Int, _ methodSlot: Int) -> Int {
+    if let nativeMethod = runtimeJobInterfaceMethod(receiver, interfaceTypeID, methodSlot) {
+        return nativeMethod
+    }
     if let nativeMethod = runtimeCoroutineContextElementMethod(receiver, interfaceTypeID, methodSlot) {
         return nativeMethod
     }
@@ -241,6 +244,11 @@ public func kk_itable_lookup_dynamic(_ receiver: Int, _ interfaceTypeID: Int, _ 
 
 func runtimeRangeBox(from rawValue: Int) -> RuntimeRangeBox? {
     resolveRuntimeHandle(rawValue, as: RuntimeRangeBox.self)
+}
+
+@_cdecl("__kk_int_range_box_or_null")
+public func __kk_int_range_box_or_null(_ rangeRaw: Int) -> Int {
+    runtimeRangeBox(from: rangeRaw)?.kind == .intRange ? rangeRaw : runtimeNullSentinelInt
 }
 
 func runtimeRangeIteratorBox(from rawValue: Int) -> RuntimeRangeIteratorBox? {

@@ -766,6 +766,18 @@ struct KClassSingletonPropertyTests {
         #expect(ctx.errorDiagnostics.contains { $0.code == "KSWIFTK-SEMA-0024" })
     }
 
+    @Test(arguments: ["Model::class.properties", "klass.properties", "nullable?.properties"])
+    func undeclaredReflectionPropertiesAreUnresolved(expression: String) throws {
+        let ctx = try semaContext(from: """
+        import kotlin.reflect.KClass
+        class Model
+        fun invalid(klass: KClass<*>, nullable: KClass<*>?): Any? = \(expression)
+        """, expecting: [.error(atLeast: true)], includeStdlib: false)
+        #expect(ctx.errorDiagnostics.contains {
+            $0.code == "KSWIFTK-SEMA-0024" && $0.message.contains("properties")
+        }, "\(ctx.diagnostics.diagnostics)")
+    }
+
     @Test func constructorMetadataPropertyIsNotAFunction() throws {
         let ctx = try semaContext(from: """
         class Box

@@ -26,6 +26,7 @@ class Regex private constructor(private val nativePattern: Any) {
     constructor(pattern: String, option: RegexOption): this(__jvmPattern(pattern, regexFlag(option)))
     constructor(pattern: String, options: Set<RegexOption>): this(__jvmPattern(pattern, regexFlags(options)))
     val pattern: String get() = __jvmPatternText(nativePattern)
+    fun toPattern(): java.util.regex.Pattern = nativePattern as java.util.regex.Pattern
     val options: Set<RegexOption> get() {
         val result = mutableSetOf<RegexOption>()
         val flags = __jvmPatternFlags(nativePattern)

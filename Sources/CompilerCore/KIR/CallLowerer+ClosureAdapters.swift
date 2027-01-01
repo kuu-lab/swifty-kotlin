@@ -1,10 +1,11 @@
+import RuntimeABI
+
 extension CallLowerer {
     func emitRegisteredCallableRef(
         _ info: KIRCallableValueInfo, type: TypeID,
         arena: KIRArena, instructions: inout [KIRInstruction]
     ) -> KIRExprID {
-        let ref = arena.appendExpr(.symbolRef(info.symbol), type: type)
-        instructions.append(.constValue(result: ref, value: .symbolRef(info.symbol)))
+        let ref = emitConstant(.symbolRef(info.symbol), type: type, arena: arena, into: &instructions)
         driver.ctx.registerCallableValue(
             ref, symbol: info.symbol, callee: info.callee,
             captureArguments: info.captureArguments, hasClosureParam: info.hasClosureParam
@@ -108,8 +109,7 @@ extension CallLowerer {
         }
         var body: [KIRInstruction] = [.beginBlock]
         let captureRefs = parameters.map { parameter in
-            let ref = arena.appendExpr(.symbolRef(parameter.symbol), type: parameter.type)
-            body.append(.constValue(result: ref, value: .symbolRef(parameter.symbol)))
+            let ref = emitConstant(.symbolRef(parameter.symbol), type: parameter.type, arena: arena, into: &body)
             return ref
         }
         let scope = arena.appendTemporary(type: receiverType)
@@ -132,8 +132,7 @@ extension CallLowerer {
             params: [], returnType: functionType.returnType,
             isSuspend: true, nullability: .nonNull
         )))
-        let adapterRef = arena.appendExpr(.symbolRef(adapterSymbol), type: adapterType)
-        instructions.append(.constValue(result: adapterRef, value: .symbolRef(adapterSymbol)))
+        let adapterRef = emitConstant(.symbolRef(adapterSymbol), type: adapterType, arena: arena, into: &instructions)
         driver.ctx.registerCallableValue(adapterRef,
             symbol: adapterSymbol, callee: adapterName,
             captureArguments: captures, hasClosureParam: false
@@ -201,7 +200,6 @@ extension CallLowerer {
     }
 
     func makeClosureThunkExpandedArguments(
-        prefixArguments: [KIRExprID] = [],
         loweredArgID: KIRExprID,
         argExprID: ExprID,
         returnsErasedValue: Bool = false,
@@ -210,7 +208,6 @@ extension CallLowerer {
         interner: StringInterner,
         instructions: inout [KIRInstruction]
     ) -> [KIRExprID] {
-        var finalArgs = prefixArguments
         var lambdaID = loweredArgID
         var resolvedCallableInfo = driver.ctx.callableValueInfo(for: lambdaID)
         if returnsErasedValue || resolvedCallableInfo.map({ !$0.hasClosureParam }) == true,
@@ -254,21 +251,17 @@ extension CallLowerer {
                 result: closureRawResult,
                 canThrow: false
             ))
-            finalArgs.append(fnPtrResult)
-            finalArgs.append(closureRawResult)
-            return finalArgs
+            return [fnPtrResult, closureRawResult]
         }
-        let fnPtrExpr = arena.appendExpr(.symbolRef(callableInfo.symbol), type: sema.types.intType)
-        instructions.append(.constValue(result: fnPtrExpr, value: .symbolRef(callableInfo.symbol)))
-        finalArgs.append(fnPtrExpr)
-        finalArgs.append(makeClosureRawOrBoxedArgument(
+        let fnPtrExpr = emitConstant(.symbolRef(callableInfo.symbol), type: sema.types.intType, arena: arena, into: &instructions)
+        let closureRaw = makeClosureRawOrBoxedArgument(
             callableInfo: callableInfo,
             sema: sema,
             arena: arena,
             interner: interner,
             instructions: &instructions
-        ))
-        return finalArgs
+        )
+        return [fnPtrExpr, closureRaw]
     }
 
     func makeCollectionHOFExpandedArguments(
@@ -517,15 +510,14 @@ extension CallLowerer {
         let valueArity = functionType.contextReceivers.count
             + functionType.params.count
             + (functionType.receiver == nil ? 0 : 1)
-        guard let createCallee = functionValueCreationCallee(arity: valueArity, interner: interner) else {
+        guard let invocation = RuntimeFunctionInvocation.lookup(arity: valueArity, isSuspend: functionType.isSuspend) else {
             return loweredArgID
         }
 
-        let fnPtrExpr = arena.appendExpr(
-            .symbolRef(resolvedCallableInfo.symbol),
-            type: sema.types.intType
+        let fnPtrExpr = emitConstant(
+            .symbolRef(resolvedCallableInfo.symbol), type: sema.types.intType,
+            arena: arena, into: &instructions
         )
-        instructions.append(.constValue(result: fnPtrExpr, value: .symbolRef(resolvedCallableInfo.symbol)))
         let closureRaw = makeClosureRawOrBoxedArgument(
             callableInfo: resolvedCallableInfo,
             sema: sema,
@@ -534,7 +526,10 @@ extension CallLowerer {
             instructions: &instructions
         )
         let materialized = arena.appendTemporary(type: sema.types.make(.functionType(functionType)))
-        instructions.append(.call(callee: createCallee, arguments: [fnPtrExpr, closureRaw], result: materialized, canThrow: false))
+        invocation.emitCreation(
+            body: fnPtrExpr, closure: closureRaw, result: materialized,
+            sema: sema, arena: arena, interner: interner, instructions: &instructions
+        )
         instructions.append(.call(
             callee: interner.intern("__kk_function_copy_description"),
             arguments: [loweredArgID, materialized],
@@ -855,11 +850,8 @@ extension CallLowerer {
                       let variable = typeVariables[paramSymbol],
                       substitution[variable] == nil
                 else { continue }
-                switch ownerArgs[index] {
-                case let .invariant(type), let .in(type), let .out(type):
+                if let type = ownerArgs[index].projectionComponents.type {
                     substitution[variable] = type
-                case .star:
-                    break
                 }
             }
         }
@@ -891,7 +883,7 @@ extension CallLowerer {
         callableInfo: KIRCallableValueInfo,
         valueParamTypes: [TypeID],
         returnType: TypeID,
-        boxCallee: InternedString,
+        boxPlan: BoxingPlan,
         sema: SemaModule,
         arena: KIRArena,
         interner: StringInterner
@@ -907,8 +899,7 @@ extension CallLowerer {
         }
 
         var body: [KIRInstruction] = [.beginBlock]
-        let closureExpr = arena.appendExpr(.symbolRef(closureParam.symbol), type: closureParam.type)
-        body.append(.constValue(result: closureExpr, value: .symbolRef(closureParam.symbol)))
+        let closureExpr = emitConstant(.symbolRef(closureParam.symbol), type: closureParam.type, arena: arena, into: &body)
 
         // The original callable is always collection-HOF-shaped here (callers
         // guard on isCollectionHOFLambdaExpr before building this adapter), so
@@ -921,8 +912,7 @@ extension CallLowerer {
         // original closure has zero captures.
         var callArguments = [closureExpr]
         for param in valueParams {
-            let paramExpr = arena.appendExpr(.symbolRef(param.symbol), type: param.type)
-            body.append(.constValue(result: paramExpr, value: .symbolRef(param.symbol)))
+            let paramExpr = emitConstant(.symbolRef(param.symbol), type: param.type, arena: arena, into: &body)
             callArguments.append(paramExpr)
         }
 
@@ -945,7 +935,7 @@ extension CallLowerer {
 
         let boxedResult = arena.appendTemporary(type: returnType)
         emitBoxCallWithValueClassTag(
-            boxCallee: boxCallee,
+            boxPlan: boxPlan,
             value: callResult,
             rawSourceKind: sema.types.kind(of: returnType),
             result: boxedResult,
@@ -1042,8 +1032,7 @@ extension CallLowerer {
         }
         var body: [KIRInstruction] = [.beginBlock]
         let arguments = params.map { param in
-            let ref = arena.appendExpr(.symbolRef(param.symbol), type: param.type)
-            body.append(.constValue(result: ref, value: .symbolRef(param.symbol)))
+            let ref = emitConstant(.symbolRef(param.symbol), type: param.type, arena: arena, into: &body)
             return ref
         }
         let result = arena.appendTemporary(type: concreteType.returnType)
@@ -1101,8 +1090,7 @@ extension CallLowerer {
         }
         var body: [KIRInstruction] = [.beginBlock]
         let arguments = params.map { param in
-            let ref = arena.appendExpr(.symbolRef(param.symbol), type: param.type)
-            body.append(.constValue(result: ref, value: .symbolRef(param.symbol)))
+            let ref = emitConstant(.symbolRef(param.symbol), type: param.type, arena: arena, into: &body)
             return ref
         }
         let result = arena.appendTemporary(type: sema.types.nullableAnyType)
@@ -1130,8 +1118,7 @@ extension CallLowerer {
             isInline: false
         )))
         driver.ctx.appendGeneratedCallableDecl(decl)
-        let fnPtr = arena.appendExpr(.symbolRef(adapterSymbol), type: sema.types.intType)
-        instructions.append(.constValue(result: fnPtr, value: .symbolRef(adapterSymbol)))
+        let fnPtr = emitConstant(.symbolRef(adapterSymbol), type: sema.types.intType, arena: arena, into: &instructions)
         return (fnPtr, functionValue)
     }
 
@@ -1154,7 +1141,7 @@ extension CallLowerer {
         instructions.append(.constValue(result: fnPtr, value: .symbolRef(callableInfo.symbol)))
         if let nextFunctionType = sema.bindings.exprTypes[argExprID],
            case let .functionType(nextFT) = sema.types.kind(of: nextFunctionType),
-           let boxCallee = BoxingCalleeTable(interner: interner).boxCallee(
+           let boxPlan = BoxingCalleeTable(interner: interner).boxingPlan(
                for: resolveValueClassKind(
                    sema.types.kind(of: nextFT.returnType),
                    types: sema.types,
@@ -1167,7 +1154,7 @@ extension CallLowerer {
                 callableInfo: callableInfo,
                 valueParamTypes: nextFT.params,
                 returnType: nextFT.returnType,
-                boxCallee: boxCallee,
+                boxPlan: boxPlan,
                 sema: sema,
                 arena: arena,
                 interner: interner
@@ -1264,7 +1251,8 @@ extension CallLowerer {
             ) + [loweredArguments[1]]
         }
 
-        if externalLinkName == "__kk_job_invoke_on_completion", loweredArguments.count == 4 {
+        if externalLinkName == "__kk_job_invoke_on_completion" || externalLinkName == "__kk_job_invoke_on_completion_checked",
+           loweredArguments.count == 4 {
             return Array(loweredArguments.prefix(3)) + makeCollectionHOFExpandedArguments(
                 loweredArgID: loweredArguments[3],
                 argExprID: originalArgs[3].expr,
@@ -1332,26 +1320,6 @@ extension CallLowerer {
             let env = arena.appendExpr(.intLiteral(0), type: sema.types.intType)
             instructions.append(.constValue(result: env, value: .intLiteral(0)))
             return [loweredArguments[0], loweredArguments[1], env]
-        }
-
-        // KSP-1583: `runTest` forwards `testBody` — a suspend
-        // `TestScope.() -> Unit` value, usually a variable-held lambda
-        // rather than a literal — to the blocking-run bridge. Expand it to
-        // the (fnPtr, envRaw) pair suspend launcher thunks use at the ABI
-        // boundary; the runtime unpacks env into positional captures and
-        // binds the minted scope handle as `this` itself (the same
-        // convention `__kk_produce_launch` drives).
-        // Literal blocks never reach this path — CoroutineLoweringPass
-        // routes them through `kk_test_run_blocking_with_cont` instead.
-        if externalLinkName == "kk_test_run_blocking", loweredArguments.count == 3 {
-            let (fnPtrExpr, envPtrExpr) = splitCallableLambdaArgument(
-                loweredArguments[2],
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                instructions: &instructions
-            )
-            return [loweredArguments[0], loweredArguments[1], fnPtrExpr, envPtrExpr]
         }
 
         if externalLinkName == "__kk_sequence_generate", loweredArguments.count == 2 {
@@ -1427,8 +1395,7 @@ extension CallLowerer {
         }
 
         if externalLinkName == "__kk_synchronized", loweredArguments.count == 2 {
-            return makeClosureThunkExpandedArguments(
-                prefixArguments: [loweredArguments[0]],
+            return [loweredArguments[0]] + makeClosureThunkExpandedArguments(
                 loweredArgID: loweredArguments[1],
                 argExprID: originalArgs[1].expr,
                 sema: sema,
@@ -1505,8 +1472,7 @@ extension CallLowerer {
         )
 
         var body: [KIRInstruction] = [.beginBlock]
-        let closureExpr = arena.appendExpr(.symbolRef(closureParam.symbol), type: closureParam.type)
-        body.append(.constValue(result: closureExpr, value: .symbolRef(closureParam.symbol)))
+        let closureExpr = emitConstant(.symbolRef(closureParam.symbol), type: closureParam.type, arena: arena, into: &body)
 
         let callArguments: [KIRExprID]
         if let callableInfo, !callableInfo.hasClosureParam {

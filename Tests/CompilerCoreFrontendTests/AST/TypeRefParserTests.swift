@@ -123,7 +123,7 @@ struct TypeRefParserTests {
             lexed.tokens.dropLast(),
             interner: lexed.interner,
             astArena: ASTArena(),
-            options: makeOptions(allowFunctionType: false),
+            options: .expressionInline,
             diagnostics: lexed.diagnostics
         )
 
@@ -394,7 +394,7 @@ struct TypeRefParserTests {
             tokens[...],
             interner: interner,
             astArena: arena,
-            options: makeOptions(allowFunctionType: true),
+            options: .init(allowFunctionType: true, reserveVarianceKeywords: false),
             diagnostics: diagnostics
         )
 
@@ -416,7 +416,7 @@ struct TypeRefParserTests {
             tokens[...],
             interner: interner,
             astArena: arena,
-            options: makeOptions(allowFunctionType: true),
+            options: .init(allowFunctionType: true, reserveVarianceKeywords: false),
             diagnostics: diagnostics
         )
 
@@ -452,7 +452,7 @@ struct TypeRefParserTests {
             tokens[...],
             interner: interner,
             astArena: arena,
-            options: makeOptions(allowFunctionType: true, allowKeywordIdentifiers: true),
+            options: .init(allowFunctionType: true, reserveVarianceKeywords: false),
             diagnostics: diagnostics
         )
 
@@ -489,25 +489,12 @@ struct TypeRefParserTests {
             tokens[...],
             interner: interner,
             astArena: arena,
-            options: makeOptions(allowFunctionType: false),
+            options: .expressionInline,
             diagnostics: diagnostics
         )
 
         #expect(result != nil)
         #expect(diagnostics.diagnostics.isEmpty)
-    }
-
-    private func makeOptions(
-        allowFunctionType: Bool,
-        allowKeywordIdentifiers: Bool = false
-    ) -> TypeRefParserCore.Options {
-        TypeRefParserCore.Options(
-            allowQualifiedPath: true,
-            allowFunctionType: allowFunctionType,
-            allowKeywordIdentifiers: allowKeywordIdentifiers,
-            reserveVarianceKeywords: false,
-            allowTypeAnnotations: false
-        )
     }
 
     private func makeFunctionTypeTokens(depth: Int, intName: InternedString) -> [Token] {

@@ -28,7 +28,7 @@ expr e@11:13#1 memberCall recv=e@11:13 callee=length args=[] type=Int call=kotli
 expr e@11:5 call callee=e@11:5#1 args=[_:e@11:13#1] type=Unit call=kotlin.io.println[kind=fun;params=Int;ret=Unit;names=[message]]
 expr e@12:13 name(typed) type=String ref=__local_1.typed[kind=local;type=String;origin=fixture]
 expr e@12:21 string(x) type=String
-expr e@12:13#1 binary(add) lhs=e@12:13 rhs=e@12:21 type=String
+expr e@12:13#1 binary(add) lhs=e@12:13 rhs=e@12:21 type=String call=kotlin.String.plus[kind=fun;recv=String;params=Any?;ret=String;names=[other]]
 expr e@12:5 call callee=e@12:5#1 args=[_:e@12:13#1] type=Unit call=kotlin.io.println[kind=fun;params=String;ret=Unit;names=[message]]
 expr e@13:43 int(128512) type=Int
 expr e@13:32 call callee=e@13:32#1 args=[_:e@13:43] type=kotlin.IntArray call=kotlin.intArrayOf[kind=fun;params=*Int;ret=kotlin.IntArray;vararg=[1];names=[elements]]

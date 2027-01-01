@@ -69,6 +69,25 @@ enum WasmStaticDataLayoutError: Error, CustomStringConvertible {
     }
 }
 
+public enum WasmJSClock: String, CaseIterable, Sendable {
+    case monotonic = "wasm-js-monotonic-clock"
+    case realtime = "wasm-js-realtime-clock"
+}
+
+enum WasmJSClockImport: String, CaseIterable {
+    case monotonic = "monotonic_nanos"
+    case realtime = "realtime_nanos"
+    case instant = "realtime_instant"
+
+    var requiredClock: WasmJSClock {
+        self == .monotonic ? .monotonic : .realtime
+    }
+
+    var type: WasmFuncType {
+        self == .instant ? WasmFuncType(params: [], results: [.i64, .i64]) : .i64Signature(0)
+    }
+}
+
 public enum WasmStubReason: String, Sendable {
     case unknownCallee
     case targetUnavailable
@@ -142,6 +161,7 @@ final class WasmModuleContext {
     private(set) var stubCalleeByFunctionIndex: [Int: String] = [:]
     var notes: [String] = []
     var clockTimeGetImport: Int?
+    var jsClockImports: [WasmJSClockImport: Int] = [:]
     var randomGetImport: Int?
     var fdCloseImport: Int?
     var fdReadImport: Int?
@@ -184,14 +204,16 @@ final class WasmModuleContext {
         static let listTypeID: Int64 = -9_010
         static let arrayListTypeID: Int64 = -9_011
         static let listIteratorTypeID: Int64 = -9_012
+        // Explicit read-only ListIterator shares the forward cursor layout.
+        static let bidirectionalListIteratorTypeID: Int64 = -9_046
         /// List/iterator body slot offsets (object slots 2/3/4): slot2 holds
         /// the backing array (or the list, for iterators), slot3 the element
         /// count (or iterator index), slot4 flags (or expected modCount).
         static let listArrayOffset: Int64 = 16
         static let listCountOffset: Int64 = 24
         static let listFlagsOffset: Int64 = 32
-        /// `subList` view box: `{backing@16, size@24, flags@32, parent@40,
-        /// expectedParentMod@48}`. Backing is the root parent's array pointer
+        /// `subList` view box: `{backing@16, size@24, flags@32, root@40,
+        /// expectedRootMod@48, immediateParent@56}`. Backing is the root's array pointer
         /// pre-adjusted by `from*8`, so all element reads work unchanged.
         static let listViewTypeID: Int64 = -9_017
         /// `kotlinx.coroutines.NonCancellable`'s nominal tag — the same
@@ -201,6 +223,7 @@ final class WasmModuleContext {
         static let nonCancellableTypeID: Int64 = 8_366_687_476_779_162
         static let listParentOffset: Int64 = 40
         static let listExpectedModOffset: Int64 = 48
+        static let listImmediateParentOffset: Int64 = 56
         /// flags bit layout (list/set/view boxes): bit0 = readOnly,
         /// bit1 = view marker, bit2 = EnumEntries, bits 8+ = modCount (structural-mod epoch).
         static let listViewFlag: Int64 = 0x2
@@ -235,9 +258,10 @@ final class WasmModuleContext {
         /// `{kind@16, argc@24, a0@32..a7@88, next@96}`.
         static let regEntryTypeID: Int64 = -9_020
         /// `kotlin.reflect.KClass` box: `{token@16, name@24, displayName@32,
-        /// ..., regHead@80}` — same head offset as metadata records so
+        /// arrayComponent@40, ..., regHead@80}` — same head offset as metadata records so
         /// `reglist_add` works uniformly.
         static let kclassTypeID: Int64 = -9_021
+        static let kclassArrayComponentOffset: Int64 = 40
         /// `kotlin.reflect.KType` box: `{classifier@16, args@24, nullable@32}`.
         static let ktypeTypeID: Int64 = -9_022
         /// `kotlin.reflect.KTypeProjection` box: `{type@16, variance@24}`.
@@ -275,9 +299,14 @@ final class WasmModuleContext {
         static let openFloatRangeTypeID: Int64 = -9_035
         // Private handle behind java.lang.ThreadLocal's source Long field.
         static let threadLocalBoxTypeID: Int64 = -9_036
+        static let intRangeBoxMarker: Int64 = -9_037
+        // Private synchronous coroutine Mutex handle: held@16, owner@24.
+        static let mutexBoxTypeID: Int64 = -9_044
         static let valueClassBoxMarker: Int64 = -9_030
         static let valueClassBoxMarkerOffset: Int64 = metaOffset
         static let valueClassBoxPayloadOffset: Int64 = 16
+        // Private synchronous coroutine Semaphore handle: remaining@16, capacity@24.
+        static let semaphoreBoxTypeID: Int64 = -9_045
         /// Data-class marker bit OR'd into a type record's s3 slot by
         /// `kk_runtime_register_data_class`; the low bits carry the
         /// `kk_runtime_register_data_class_fields` slot mask.
@@ -300,11 +329,6 @@ final class WasmModuleContext {
         static let tripleFirstOffset: Int64 = 16
         static let tripleSecondOffset: Int64 = 24
         static let tripleThirdOffset: Int64 = 32
-        /// vtable array holds direct method slots only. itable entries live
-        /// in a separate per-object buffer whose pointer is stored in the
-        /// vtable header at `vt + vtableItablePtrOffset` — mirroring native's
-        /// disjoint vtable/itable keyspaces so a class whose direct vtable
-        /// exceeds any fixed prefix cannot clobber interface entries.
         static let vtableItablePtrOffset: Int64 = -16
         static let vtableSlots = 528
         /// itable buffer geometry: ifaceSlot-major with `itableStride` method
@@ -312,7 +336,6 @@ final class WasmModuleContext {
         static let itableStride = 32
         static let itableBlocks = 16
         static let itableSlots = itableStride * itableBlocks
-        static let ifaceMapCapacity = 8
         static let nullSentinel: Int64 = Int64.min
     }
 
@@ -361,6 +384,15 @@ final class WasmModuleContext {
             && !name.hasPrefix("kk_fn_")
             && !name.hasPrefix("__kk_synthetic_companion_init_")
             && !name.hasPrefix("__kk_library_top_level_init_")
+        // Closure conversion emits a real module-owned wrapper without a
+        // source semantic symbol. Require the retained wrapper symbol and
+        // its exact unique name/arity to resolve to the same emitted body;
+        // a runtime-shaped spelling alone does not authorize direct dispatch.
+        if isRuntimeName, name.hasPrefix("kk_closure_invoke_"),
+           let symbol, let index = functionIndexBySymbol[symbol],
+           functionIndexByNameArity["\(name)/\(argumentCount)"] == index {
+            return .direct(index)
+        }
         if isRuntimeName, let symbol,
            let index = selectedOrdinarySourceFunctionIndex(symbol: symbol, callee: interner.intern(name)) {
             return .direct(index)
@@ -439,6 +471,52 @@ final class WasmModuleContext {
         let hasLinkPrefix = name.hasPrefix("kk_fn_")
         let isImportedLibrary = hasLinkPrefix && symbols?.symbol(symbol)?.flags.contains(.importedLibrary) == true
         let inner = isImportedLibrary ? Self.demangleKkFnName(name) : nil
+        // Array.drop has its own ordinary snapshot implementation. The
+        // generic Iterable.drop shim is not the selected Array declaration.
+        if inner == "drop", argumentCount == 2, let symbols, let types,
+           symbols.symbol(symbol)?.fqName.map(interner.resolve) == ["kotlin", "collections", "drop"],
+           let signature = symbols.functionSignature(for: symbol),
+           let receiver = signature.receiverType,
+           case let .classType(owner) = types.kind(of: receiver),
+           owner.nullability == .nonNull,
+           symbols.symbol(owner.classSymbol)?.fqName.map(interner.resolve) == ["kotlin", "Array"],
+           signature.parameterTypes == [types.intType],
+           case let .classType(result) = types.kind(of: signature.returnType),
+           result.nullability == .nonNull,
+           symbols.symbol(result.classSymbol)?.fqName.map(interner.resolve) == ["kotlin", "collections", "List"],
+           !signature.valueParameterIsVararg.contains(true)
+        {
+            return nil
+        }
+        // Materialized fixed String.split bodies own overload forwarding and
+        // limit validation; the raw split shim cannot reproduce either from
+        // arity alone. Keep the selected body rather than overriding it.
+        if inner == "split", let symbols, let types,
+           symbols.symbol(symbol)?.fqName.map(interner.resolve) == ["kotlin", "text", "split"],
+           let signature = symbols.functionSignature(for: symbol),
+           signature.receiverType == types.stringType,
+           !signature.valueParameterIsVararg.contains(true),
+           [[types.stringType], [types.stringType, types.booleanType],
+            [types.stringType, types.intType],
+            [types.stringType, types.booleanType, types.intType]].contains(signature.parameterTypes)
+        {
+            return nil
+        }
+        // The generic collection join helper consumes a collection box, not
+        // an IntArray. Preserve its selected fixed materialized declaration.
+        if inner == "joinToString", argumentCount == 4, let symbols, let types,
+           symbols.symbol(symbol)?.fqName.map(interner.resolve) == ["kotlin", "collections", "joinToString"],
+           let signature = symbols.functionSignature(for: symbol),
+           let receiver = signature.receiverType,
+           case let .classType(owner) = types.kind(of: receiver),
+           owner.nullability == .nonNull,
+           symbols.symbol(owner.classSymbol)?.fqName.map(interner.resolve) == ["kotlin", "IntArray"],
+           signature.parameterTypes == [types.stringType, types.stringType, types.stringType],
+           signature.returnType == types.stringType,
+           !signature.valueParameterIsVararg.contains(true)
+        {
+            return nil
+        }
         let probes = LeanWasmMaterializedShim.probes(
             hasLinkPrefix: hasLinkPrefix,
             isImportedLibrary: isImportedLibrary,
@@ -483,6 +561,27 @@ final class WasmModuleContext {
     func externLinkNameHelper(forLinkName linkName: String) -> (name: String, arity: Int)? {
         switch Self.demangleKkFnName(linkName) {
         case "isInitialized": return ("kk_lazy_is_initialized", 1)
+        case "add":
+            // Imported ArrayList.add(E) can be represented only by its exact
+            // external address when the ordinary body did not materialize.
+            // Recover that declaration, not an arbitrary demangled add (or
+            // ArrayList.add(Int, E)); reuse the existing typed member thunk.
+            guard let symbols, let types else { return nil }
+            let path = ["kotlin", "collections", "ArrayList", "add"].map(interner.intern)
+            let matches = symbols.lookupAll(fqName: path).filter { symbol in
+                guard let declaration = symbols.symbol(symbol),
+                      declaration.kind == .function,
+                      declaration.flags.contains(.importedLibrary),
+                      symbols.externalLinkNameIfKnown(for: symbol) == linkName
+                else { return false }
+                return true
+            }
+            guard matches.count == 1, let symbol = matches.first,
+                  let signature = symbols.functionSignature(for: symbol),
+                  signature.parameterTypes.count == 1, signature.returnType == types.booleanType,
+                  let thunk = slotThunk(for: symbol)
+            else { return nil }
+            return (thunk.helper, thunk.arity)
         default: return nil
         }
     }
@@ -1293,24 +1392,40 @@ final class WasmModuleContext {
         return procExitImport
     }
 
-    func registerWASIHostBridgeImports(for functions: [KIRFunction]) {
+    func registerHostBridgeImports(
+        for functions: [KIRFunction], jsClocks: Set<WasmJSClock>, jsRandomSeed: Bool
+    ) {
+        guard isWASI || (target.isWasmJS && (!jsClocks.isEmpty || jsRandomSeed)) else { return }
+        let clocks = WasmRuntimeHelpers.clockBridges
+        let randomName = WasmRuntimeHelpers.randomSeedBridge
         func usedRuntimeBridges(in names: Set<String>) -> Set<String> {
             let lookup = Dictionary(uniqueKeysWithValues: names.map { (interner.intern($0), $0) })
             var used: Set<String> = []
-            func recordLink(_ symbol: SymbolID?) {
+            func record(_ name: String, arity: Int? = nil) {
+                if let arity, !WasmRuntimeHelpers.isEmittedHelperName(name, argumentCount: arity) { return }
+                used.insert(name)
+            }
+            func recordLink(_ symbol: SymbolID?, arity: Int? = nil) {
                 guard let symbol,
                       let link = symbols?.externalLinkNameIfKnown(for: symbol),
                       names.contains(link)
                 else { return }
-                used.insert(link)
+                record(link, arity: arity)
             }
             for function in functions {
                 for instruction in function.body {
                     switch instruction {
-                    case let .call(symbol, callee, _, _, _, _, _, _),
-                         let .virtualCall(symbol, callee, _, _, _, _, _, _):
-                        if let name = lookup[callee] { used.insert(name) }
-                        recordLink(symbol)
+                    case let .call(symbol, callee, args, _, _, _, _, _):
+                        if let name = lookup[callee] {
+                            if let symbol, symbols?.isUnlinkedOrdinaryTopLevelSourceFunction(symbol, named: callee) == true {
+                                continue
+                            }
+                            record(name, arity: args.count)
+                        }
+                        recordLink(symbol, arity: args.count)
+                    case let .virtualCall(symbol, callee, _, args, _, _, _, _):
+                        if let name = lookup[callee] { record(name, arity: args.count + 1) }
+                        recordLink(symbol, arity: args.count + 1)
                     case let .constValue(_, .externSymbolAddress(name)):
                         if let name = lookup[name] { used.insert(name) }
                     case let .constValue(_, .symbolRef(symbol)):
@@ -1323,8 +1438,24 @@ final class WasmModuleContext {
             }
             return used
         }
-        let clockNames = Set(WasmRuntimeHelpers.wasiClockBridgeArities.keys)
-        let randomName = WasmRuntimeHelpers.wasiRandomSeedBridge
+        if !isWASI {
+            var names = Set(clocks.compactMap { name, bridge -> String? in
+                jsClocks.contains(bridge.jsClock.requiredClock) ? name : nil
+            })
+            if jsRandomSeed { names.insert(randomName) }
+            let used = usedRuntimeBridges(in: names)
+            let imports = Set(used.compactMap { clocks[$0]?.jsClock })
+            for clock in WasmJSClockImport.allCases where imports.contains(clock) {
+                jsClockImports[clock] = module.addImportFunction(
+                    module: "kswiftk", name: clock.rawValue, type: clock.type
+                )
+            }
+            if used.contains(randomName) {
+                randomGetImport = module.addImportFunction(module: "kswiftk", name: "random_seed", type: .i64Signature(0))
+            }
+            return
+        }
+        let clockNames = Set(clocks.keys)
         let closeName = WasmRuntimeHelpers.wasiCloseBridge
         let readName = WasmRuntimeHelpers.wasiReadBridge
         let used = usedRuntimeBridges(in: clockNames.union([randomName, closeName, readName]))
@@ -1392,15 +1523,21 @@ final class WasmModuleContext {
         isWASI ? .hostImportUnavailable : .targetUnavailable
     }
 
+    func hasClockImport(for name: String) -> Bool {
+        if isWASI { return clockTimeGetImport != nil }
+        guard let clock = WasmRuntimeHelpers.clockBridges[name]?.jsClock else { return false }
+        return jsClockImports[clock] != nil
+    }
+
     private func hostBridgeFailureReason(for name: String, argumentCount: Int) -> WasmStubReason? {
         let requirement: (arity: Int, available: Bool)
-        if let arity = WasmRuntimeHelpers.wasiClockBridgeArities[name] {
-            requirement = (arity, clockTimeGetImport != nil)
+        if let bridge = WasmRuntimeHelpers.clockBridges[name] {
+            requirement = (bridge.arity, hasClockImport(for: name))
         } else if WasmRuntimeHelpers.instantAccessorOffsets[name] != nil {
             requirement = (1, true)
         } else {
             switch name {
-            case WasmRuntimeHelpers.wasiRandomSeedBridge:
+            case WasmRuntimeHelpers.randomSeedBridge:
                 requirement = (0, randomGetImport != nil)
             case WasmRuntimeHelpers.wasiCloseBridge:
                 requirement = (1, fdCloseImport != nil)
@@ -1508,7 +1645,9 @@ public struct WasmEmitter {
         entrySymbol: SymbolID?,
         target: TargetTriple,
         diagnostics: DiagnosticEngine?,
-        assertionsMode: AssertionsMode = .jvm
+        assertionsMode: AssertionsMode = .jvm,
+        jsClocks: Set<WasmJSClock> = [],
+        jsRandomSeed: Bool = false
     ) throws -> WasmEmissionResult {
         let ctx = WasmModuleContext(
             kir: kir,
@@ -1523,8 +1662,8 @@ public struct WasmEmitter {
         if ctx.isWASI {
             _ = ctx.wasmImportFDWrite()
             _ = ctx.wasmImportProcExit()
-            ctx.registerWASIHostBridgeImports(for: functions)
         }
+        ctx.registerHostBridgeImports(for: functions, jsClocks: jsClocks, jsRandomSeed: jsRandomSeed)
 
         // Reserve funcref table slot 0 for a dispatch-error thunk. Vtable and
         // itable memory is zero-initialised, so an unwritten slot reads back

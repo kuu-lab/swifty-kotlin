@@ -199,35 +199,8 @@ end ParserProofs.Runtime.FlowOwnershipPlan
 
 namespace ParserProofs.Runtime.FlowRewriteCandidate
 
-structure FlowRewriteScalarInput where
-  hasSymbol : UInt8
-  symbolIsSynthetic : UInt8
-  symbolIsSourceBacked : UInt8
-  linkNameIsSourceBacked : UInt8
-  calleeTag : UInt8
-  argumentCount : UInt8
-  hasIntegerRuntimeTag : UInt8
-  runtimeTag : UInt8
-
-structure FlowRewriteScalarResult where
-  isRewriteCandidate : Bool
-  isTransformEmitCall : Bool
-
 -- @describe scalar ParserProofs.Runtime.FlowRewriteCandidate.run
-def run (input : FlowRewriteScalarInput) : FlowRewriteScalarResult :=
-  let decision := ParserProofs.flowRewriteDecision {
-    hasSymbol := input.hasSymbol
-    symbolIsSynthetic := input.symbolIsSynthetic
-    symbolIsSourceBacked := input.symbolIsSourceBacked
-    linkNameIsSourceBacked := input.linkNameIsSourceBacked
-    calleeTag := input.calleeTag
-    argumentCount := input.argumentCount
-    hasIntegerRuntimeTag := input.hasIntegerRuntimeTag
-    runtimeTag := input.runtimeTag
-  }
-  {
-    isRewriteCandidate := decision.isRewriteCandidate
-    isTransformEmitCall := decision.isTransformEmitCall
-  }
+def run (input : ParserProofs.FlowRewriteInput) : ParserProofs.FlowRewriteDecision :=
+  ParserProofs.flowRewriteDecision input
 
 end ParserProofs.Runtime.FlowRewriteCandidate

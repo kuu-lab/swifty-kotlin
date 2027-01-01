@@ -4,6 +4,8 @@ package java.util.concurrent
 
 import kotlinx.atomicfu.locks.ParkingHandle
 import kotlinx.atomicfu.locks.ParkingSupport
+import kotlinx.atomicfu.locks.SynchronizedObject
+import kotlinx.atomicfu.locks.synchronized
 import kotlin.system.System
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.INFINITE
@@ -33,3 +35,35 @@ internal fun jucDeadlineNanos(nanos: Long): Long =
 
 internal fun jucNanosLeft(deadlineNanos: Long): Long =
     if (deadlineNanos < 0L) Long.MAX_VALUE else deadlineNanos - System.nanoTime()
+
+internal fun jucAwait(
+    guard: SynchronizedObject,
+    waiters: ArrayList<ParkingHandle>,
+    nanos: Long,
+    includeRegistrationTime: Boolean = false,
+    isDone: () -> Boolean,
+): Boolean {
+    val initialDeadline = if (includeRegistrationTime) jucDeadlineNanos(nanos) else null
+    val handle = ParkingSupport.currentThreadHandle()
+    synchronized(guard) {
+        if (isDone()) return true
+        waiters.add(handle)
+    }
+    val deadline = initialDeadline ?: jucDeadlineNanos(nanos)
+    try {
+        while (true) {
+            if (isDone()) return true
+            val left = jucNanosLeft(deadline)
+            if (left <= 0L) return false
+            jucPark(if (deadline < 0L) -1L else left)
+        }
+    } finally {
+        synchronized(guard) { waiters.remove(handle) }
+    }
+}
+
+internal fun jucDrainWaiters(waiters: ArrayList<ParkingHandle>): List<ParkingHandle> {
+    val released = ArrayList(waiters)
+    waiters.clear()
+    return released
+}
