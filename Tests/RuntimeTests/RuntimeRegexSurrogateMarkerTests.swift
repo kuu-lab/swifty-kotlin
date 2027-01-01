@@ -27,10 +27,65 @@ struct RuntimeRegexSurrogateMarkerTests {
         return box.elements.map { runtimeString(__kk_match_result_group_value($0, 0)) }
     }
 
-    private func findFirst(_ regexRaw: Int, units: [UInt16]) -> Int {
+    private func findFirst(_ regexRaw: Int, units: [UInt16], startIndex: Int = 0) -> Int {
         withRuntimeTestScopedFlatString(kotlinString(units)) { data, length, byteCount, hash in
-            kk_regex_find_flat(regexRaw, data, length, byteCount, hash, 0)
+            kk_regex_find_flat(regexRaw, data, length, byteCount, hash, startIndex)
         }
+    }
+
+    @Test(arguments: [UInt16(0xDC00), 0xDE00, 0xDFFF])
+    func lowSurrogateCanStartAMatchInsideAPair(_ low: UInt16) {
+        let regex = makeRegex(kotlinString([low]))
+        let units: [UInt16] = [0x78, 0xD83D, low, 0x79]
+        for offset in [0, 1, 3, 4] {
+            #expect(findFirst(regex, units: units, startIndex: offset) == runtimeNullSentinelInt)
+        }
+        let match = findFirst(regex, units: units, startIndex: 2)
+        #expect(match != runtimeNullSentinelInt)
+        #expect(__kk_match_result_group_start(match, 0) == 2)
+        #expect(__kk_match_result_group_end(match, 0) == 2)
+        #expect(runtimeStringUTF16CodeUnits(__kk_match_result_group_value(match, 0)) == [low])
+        #expect(__kk_match_result_next(match) == runtimeNullSentinelInt)
+    }
+
+    @Test
+    func lowSurrogateSearchKeepsCapturesAndLaterPairsIntact() {
+        let units: [UInt16] = [0xE800, 0xD83D, 0xDE00, 0x79, 0xD83D, 0xDE00, 0x7A, 0xDE00]
+        let low = kotlinString([0xDE00])
+        for pattern in [low, "\\uDE00", "\\x{DE00}"] {
+            let regex = makeRegex("(" + pattern + ")")
+            let first = findFirst(regex, units: units, startIndex: 2)
+            let next = __kk_match_result_next(first)
+            for (match, offset) in [(first, 2), (next, 7)] {
+                #expect(match != runtimeNullSentinelInt)
+                #expect(__kk_match_result_group_count(match) == 2)
+                #expect(__kk_match_result_group_start(match, 1) == offset)
+                #expect(__kk_match_result_group_end(match, 1) == offset)
+                #expect(runtimeStringUTF16CodeUnits(__kk_match_result_group_value(match, 1)) == [0xDE00])
+            }
+            #expect(__kk_match_result_next(next) == runtimeNullSentinelInt)
+        }
+        let afterPair = findFirst(makeRegex("(?<=\u{1F600})y"), units: units, startIndex: 2)
+        #expect(__kk_match_result_group_start(afterPair, 0) == 3)
+        #expect(findFirst(makeRegex("^" + low), units: units, startIndex: 2) == runtimeNullSentinelInt)
+        #expect(findFirst(makeRegex(low), units: [0xE800, 0xE600]) == runtimeNullSentinelInt)
+    }
+
+    @Test
+    func lowSurrogateAlternativesStayGrouped() {
+        let low = kotlinString([0xDE00])
+        let units: [UInt16] = [0xD83D, 0xDE00, 0xDE00, 0x79]
+        for pattern in [low + "+", "\\uDE00+", "[" + low + "]+", "[\\uDE00]+"] {
+            let regex = makeRegex(pattern)
+            let match = findFirst(regex, units: units, startIndex: 1)
+            #expect(__kk_match_result_group_start(match, 0) == 1)
+            #expect(__kk_match_result_group_end(match, 0) == 2)
+            #expect(__kk_match_result_group_start(findFirst(regex, units: units), 0) == 2)
+        }
+        let privateUnits: [UInt16] = [0xE800, 0xE600]
+        let literal = makeRegex(kotlinString(privateUnits))
+        #expect(findFirst(literal, units: units, startIndex: 1) == runtimeNullSentinelInt)
+        #expect(__kk_match_result_group_end(findFirst(literal, units: privateUnits), 0) == 1)
     }
 
     @Test

@@ -384,9 +384,6 @@ extension DataFlowSemaPhase {
             }
 
             if ctx.sourceManager.origin(of: sourceFileID)?.isBundledStdlib == true {
-                returnType = javaThreadLocalReturnType(
-                    returnType, fqName: memberFQName, types: types, interner: interner
-                )
                 returnType = javaCollectionsReturnType(
                     returnType, fqName: memberFQName, types: types, interner: interner
                 )
@@ -989,9 +986,7 @@ extension DataFlowSemaPhase {
             nestedSymbol = reusableSyntheticSymbol
             symbols.removeFlags(.synthetic, for: nestedSymbol)
             symbols.insertFlags(inheritedFlags, for: nestedSymbol)
-            if shouldRestoreDeclSiteForReusableSyntheticSymbol(fqName: fqName, interner: interner) {
-                symbols.setDeclSite(declSite, for: nestedSymbol)
-            }
+            symbols.setDeclSite(declSite, for: nestedSymbol)
         } else {
             checkAndReportDuplicateDeclaration(
                 newKind: kind,

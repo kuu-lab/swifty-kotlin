@@ -93,8 +93,9 @@ public open class DataInputStream(private val input: InputStream) : InputStream 
     public fun skipBytes(count: Int): Int {
         var skipped = 0
         while (skipped < count) {
-            if (input.read() < 0) break
-            skipped += 1
+            val progress = input.skip(count - skipped)
+            if (progress <= 0) break
+            skipped += progress
         }
         return skipped
     }

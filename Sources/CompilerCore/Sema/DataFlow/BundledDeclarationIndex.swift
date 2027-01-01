@@ -19,6 +19,9 @@ package struct BundledDeclarationIndex: Sendable {
     private let sourceLinkedMutableMemberProperties: [BundledMemberKey: Set<LinkedExternalPropertyAccessorLinks>]
     private let nominalFQNames: Set<[InternedString]>
     private let importedMemberIndex: PrecomputedBundledMemberIndex?
+    // JVM stdlib production intentionally indexes its user-origin source files.
+    // Retain that exact authority for structural generated-copy overlap checks.
+    private let indexedUserSourceFiles: Set<FileID>
 
     init(
         keys: Set<BundledMemberKey> = [],
@@ -30,7 +33,8 @@ package struct BundledDeclarationIndex: Sendable {
         sourceLinkedMemberProperties: [BundledMemberKey: Set<String>] = [:],
         sourceComputedMutableMemberProperties: Set<BundledMemberKey> = [],
         sourceLinkedMutableMemberProperties: [BundledMemberKey: Set<LinkedExternalPropertyAccessorLinks>] = [:],
-        importedMemberIndex: PrecomputedBundledMemberIndex? = nil
+        importedMemberIndex: PrecomputedBundledMemberIndex? = nil,
+        indexedUserSourceFiles: Set<FileID> = []
     ) {
         self.keys = keys
         self.importedDefaultCallKeys = importedDefaultCallKeys
@@ -42,6 +46,11 @@ package struct BundledDeclarationIndex: Sendable {
         self.sourceComputedMutableMemberProperties = sourceComputedMutableMemberProperties
         self.sourceLinkedMutableMemberProperties = sourceLinkedMutableMemberProperties
         self.importedMemberIndex = importedMemberIndex
+        self.indexedUserSourceFiles = indexedUserSourceFiles
+    }
+
+    func indexesUserSource(_ file: FileID) -> Bool {
+        indexedUserSourceFiles.contains(file)
     }
 
     func contains(_ key: BundledMemberKey) -> Bool {
@@ -116,7 +125,8 @@ package struct BundledDeclarationIndex: Sendable {
             sourceLinkedMemberProperties: sourceLinkedMemberProperties,
             sourceComputedMutableMemberProperties: sourceComputedMutableMemberProperties,
             sourceLinkedMutableMemberProperties: sourceLinkedMutableMemberProperties,
-            importedMemberIndex: importedMemberIndex
+            importedMemberIndex: importedMemberIndex,
+            indexedUserSourceFiles: indexedUserSourceFiles
         )
     }
 
@@ -134,7 +144,8 @@ package struct BundledDeclarationIndex: Sendable {
             sourceLinkedMemberProperties: sourceLinkedMemberProperties,
             sourceComputedMutableMemberProperties: sourceComputedMutableMemberProperties,
             sourceLinkedMutableMemberProperties: sourceLinkedMutableMemberProperties,
-            importedMemberIndex: precomputedMemberIndex ?? importedMemberIndex
+            importedMemberIndex: precomputedMemberIndex ?? importedMemberIndex,
+            indexedUserSourceFiles: indexedUserSourceFiles
         )
     }
 
@@ -195,7 +206,8 @@ package struct BundledDeclarationIndex: Sendable {
             nominalFQNames: buildNominalFQNames(ast: ast, sourceManager: sourceManager, interner: interner, extraFiles: extraFiles),
             sourceLinkedMemberProperties: memberOwnership.linkedMemberProperties,
             sourceComputedMutableMemberProperties: memberOwnership.computedMutableMemberProperties,
-            sourceLinkedMutableMemberProperties: memberOwnership.linkedMutableMemberProperties
+            sourceLinkedMutableMemberProperties: memberOwnership.linkedMutableMemberProperties,
+            indexedUserSourceFiles: extraFiles
         )
     }
 
@@ -370,7 +382,7 @@ package struct BundledDeclarationIndex: Sendable {
             guard symbol.flags.contains(.synthetic) else { continue }
             guard !symbol.flags.contains(.importedLibrary) else { continue }
             guard symbol.kind == .function || symbol.kind == .property else { continue }
-            guard !Self.isSyntheticAnnotationClassObjectMethod(symbol, symbols: symbols, interner: interner) else {
+            guard symbol.generatedAnnotationValueMethod(symbols: symbols, types: types, interner: interner) == nil else {
                 continue
             }
             guard !Self.isImportedEnumStaticEntries(symbol, symbols: symbols, interner: interner) else {
@@ -404,20 +416,9 @@ package struct BundledDeclarationIndex: Sendable {
                 key: key,
                 symbols: symbols,
                 types: types,
-                sourceManager: sourceManager
+                sourceManager: sourceManager,
+                indexedUserSourceFiles: indexedUserSourceFiles
             ) {
-                continue
-            }
-            if Self.isSyntheticOverlapWithSourceBackedMutableCollectionExtension(
-                symbol,
-                key: key,
-                symbols: symbols,
-                types: types,
-                interner: interner
-            ) {
-                continue
-            }
-            if Self.isSyntheticJoinToTransformOverload(symbol.id, key: key, symbols: symbols, types: types, interner: interner) {
                 continue
             }
             if hasOnlyDistinctLinkedGenericExtensionOverloads(symbol.id, symbols: symbols, types: types, sourceManager: sourceManager) {
@@ -451,12 +452,13 @@ package struct BundledDeclarationIndex: Sendable {
             ) {
                 continue
             }
-            if Self.isSyntheticMutableListCollectionOverload(
-                symbol.id,
+            if Self.isSyntheticOverlapWithSourceBackedMutableCollectionExtension(
+                symbol,
                 key: key,
                 symbols: symbols,
                 types: types,
-                interner: interner
+                interner: interner,
+                sourceManager: sourceManager
             ) {
                 continue
             }
@@ -573,30 +575,6 @@ package struct BundledDeclarationIndex: Sendable {
         return hasDistinctOverload
     }
 
-    private static func isSyntheticAnnotationClassObjectMethod(
-        _ symbol: SemanticSymbol,
-        symbols: SymbolTable,
-        interner: StringInterner
-    ) -> Bool {
-        guard symbol.kind == .function,
-              symbol.flags.contains(.overrideMember),
-              let ownerID = symbols.parentSymbol(for: symbol.id),
-              symbols.symbol(ownerID)?.kind == .annotationClass,
-              let signature = symbols.functionSignature(for: symbol.id)
-        else {
-            return false
-        }
-
-        switch interner.resolve(symbol.name) {
-        case "equals":
-            return signature.parameterTypes.count == 1
-        case "hashCode", "toString":
-            return signature.parameterTypes.isEmpty
-        default:
-            return false
-        }
-    }
-
     // Imported `entries` records carry no `.static` flag, so the qualified
     // `E.entries` read of an imported enum always resolves through the
     // synthetic static property registered at import time. That property
@@ -626,15 +604,20 @@ package struct BundledDeclarationIndex: Sendable {
         key: BundledMemberKey,
         symbols: SymbolTable,
         types: TypeSystem,
-        sourceManager: SourceManager?
+        sourceManager: SourceManager?,
+        indexedUserSourceFiles: Set<FileID>
     ) -> Bool {
+        func hasAuthority(_ file: FileID) -> Bool {
+            sourceManager?.hasBundledDeclarationAuthority(for: file) == true
+                || (indexedUserSourceFiles.contains(file) && sourceManager?.origin(of: file) == .user)
+        }
         guard symbol.kind == .function, symbols.isGeneratedDataClassCopy(symbol.id),
               let ownerID = symbols.parentSymbol(for: symbol.id),
               let owner = symbols.symbol(ownerID), owner.fqName == key.ownerFQName,
               owner.flags.contains(.dataType),
               let ownerFile = symbols.sourceFileID(for: ownerID) ?? owner.declSite?.start.file,
               ownerFile == symbol.declSite?.start.file,
-              sourceManager?.hasBundledDeclarationAuthority(for: ownerFile) == true,
+              hasAuthority(ownerFile),
               let member = symbols.functionSignature(for: symbol.id),
               let memberReceiver = member.receiverType,
               let memberBinders = invariantReceiverBinders(memberReceiver, ownerID: ownerID, types: types),
@@ -661,7 +644,7 @@ package struct BundledDeclarationIndex: Sendable {
                   !symbols.isSyntheticStubSymbol(candidateID),
                   symbols.isImportedStdlibSymbol(candidateID)
                       || (symbols.sourceFileID(for: candidateID) ?? candidate.declSite?.start.file)
-                        .map({ sourceManager?.hasBundledDeclarationAuthority(for: $0) == true }) == true,
+                        .map(hasAuthority) == true,
                   let signature = symbols.functionSignature(for: candidateID),
                   signature.parameterTypes.count == key.arity,
                   let receiver = signature.receiverType,
@@ -751,38 +734,98 @@ package struct BundledDeclarationIndex: Sendable {
         key: BundledMemberKey,
         symbols: SymbolTable,
         types: TypeSystem,
-        interner: StringInterner
+        interner: StringInterner,
+        sourceManager: SourceManager?
     ) -> Bool {
-        let kotlinCollections = [
-            interner.intern("kotlin"),
-            interner.intern("collections"),
-        ]
-        let mutableCollection = kotlinCollections + [interner.intern("MutableCollection")]
-        guard key.ownerFQName == mutableCollection,
-              ["addAll", "remove", "removeAll", "retainAll"].contains(interner.resolve(symbol.name))
-        else {
-            return false
+        guard key.arity == 1, symbol.kind == .function, symbol.declSite == nil, symbol.visibility == .public,
+              key.ownerFQName == ["kotlin", "collections", "MutableCollection"].map(interner.intern),
+              symbol.fqName == key.ownerFQName + [key.name],
+              let owner = symbols.parentSymbol(for: symbol.id),
+              let ownerInfo = symbols.symbol(owner), ownerInfo.kind == .interface, ownerInfo.fqName == key.ownerFQName,
+              let member = symbols.functionSignature(for: symbol.id),
+              let binder = member.typeParameterSymbols.first,
+              member.typeParameterSymbols == types.nominalTypeParameterSymbols(for: owner),
+              member.classTypeParameterCount == 1
+        else { return false }
+
+        let operation = interner.resolve(key.name)
+        let filtering = operation == "removeAll" || operation == "retainAll"
+        let single = operation == "remove"
+        let label = interner.intern(single ? "element" : "elements")
+        let element = types.make(.typeParam(TypeParamType(symbol: binder)))
+        let package = Array(key.ownerFQName.dropLast())
+
+        func mutationParameterLabel(_ signature: FunctionSignature) -> InternedString? {
+            guard signature.typeParameterSymbols.count == 1, signature.parameterTypes.count == 1,
+                  signature.valueParameterSymbols.count == 1, signature.hasStableParameterNames,
+                  signature.returnType == types.booleanType, !signature.isSuspend,
+                  signature.contextReceiverTypes.isEmpty, signature.contextParameterTypes.isEmpty,
+                  signature.reifiedTypeParameterIndices.isEmpty,
+                  !signature.valueParameterHasDefaultValues.contains(true),
+                  !signature.valueParameterIsVararg.contains(true)
+            else { return nil }
+            return symbols.symbol(signature.valueParameterSymbols[0])?.name
         }
 
-        let sourceFunctionFQName = kotlinCollections + [symbol.name]
-        return symbols.lookupAll(fqName: sourceFunctionFQName).contains { candidateID in
-            guard let candidate = symbols.symbol(candidateID),
-                  candidate.kind == .function,
-                  (!candidate.flags.contains(.synthetic) || candidate.flags.contains(.importedLibrary)),
-                  candidate.name == symbol.name,
-                  candidate.fqName == sourceFunctionFQName,
-                  let signature = symbols.functionSignature(for: candidate.id),
-                  let receiverType = signature.receiverType,
-                  let receiverOwner = receiverOwnerFQName(
-                      for: receiverType,
-                      symbols: symbols,
-                      types: types,
-                      interner: interner
-                  )
-            else {
-                return false
+        func matches(_ type: TypeID, _ path: [String], _ argument: TypeArg) -> Bool {
+            guard let nominal = symbols.lookupNominal(fqName: path.map(interner.intern)) else { return false }
+            return types.kind(of: type) == .classType(ClassType(classSymbol: nominal, args: [argument]))
+        }
+
+        let collection = ["kotlin", "collections", "Collection"]
+        guard single || filtering || operation == "addAll",
+              symbols.externalLinkName(for: symbol.id) == "__kk_mutable_collection_\(operation)_throwing",
+              mutationParameterLabel(member) == label,
+              let receiver = member.receiverType,
+              types.kind(of: receiver) == .classType(ClassType(classSymbol: owner, args: [.invariant(element)])),
+              single ? member.parameterTypes[0] == element : matches(member.parameterTypes[0], collection, .out(element))
+        else { return false }
+
+        func isBundledFunction(_ id: SymbolID) -> Bool {
+            guard let candidate = symbols.symbol(id), candidate.kind == .function,
+                  !symbols.isSyntheticStubSymbol(id),
+                  candidate.flags.intersection([.memberExtension, .localFunction]).isEmpty
+            else { return false }
+            return symbols.isImportedStdlibSymbol(id) || (!candidate.flags.contains(.importedLibrary)
+                && candidate.declSite.map { sourceManager?.hasBundledDeclarationAuthority(for: $0.start.file) == true } == true)
+        }
+
+        guard !symbols.lookupAll(fqName: symbol.fqName).contains(where: { id in
+            isBundledFunction(id) && symbols.functionSignature(for: id)?.parameterTypes.count == key.arity
+        }) else { return false }
+
+        let extensions = symbols.lookupAll(fqName: package + [key.name]).compactMap { id -> FunctionSignature? in
+            guard isBundledFunction(id), symbols.symbol(id)?.visibility == .public,
+                  let signature = symbols.functionSignature(for: id),
+                  signature.parameterTypes.count == key.arity, let receiver = signature.receiverType,
+                  case let .classType(nominal) = types.kind(of: receiver), nominal.classSymbol == owner
+            else { return nil }
+            return signature
+        }
+        return !extensions.isEmpty && extensions.allSatisfy { signature in
+            guard signature.classTypeParameterCount == 0, signature.canThrow == member.canThrow,
+                  let sourceLabel = mutationParameterLabel(signature), let receiver = signature.receiverType,
+                  methodTypeParameterBounds(signature, types: types) == [[types.nullableAnyType]]
+            else { return false }
+            func align(_ type: TypeID) -> TypeID {
+                alphaAlignedMethodType(type, sourceParameters: signature.typeParameterSymbols,
+                                       targetParameters: member.typeParameterSymbols, types: types)
             }
-            return receiverOwner == mutableCollection
+            let argument = align(signature.parameterTypes[0])
+            let target = types.kind(of: align(receiver))
+            if filtering, sourceLabel == interner.intern("predicate") {
+                return target == .classType(ClassType(classSymbol: owner, args: [.invariant(element)]))
+                    && types.kind(of: argument) == .functionType(FunctionType(params: [element], returnType: types.booleanType))
+            }
+            guard sourceLabel == label else { return false }
+            if target == .classType(ClassType(classSymbol: owner, args: [.out(element)])) {
+                return single ? argument == element : filtering && matches(argument, collection, .invariant(element))
+            }
+            guard !single, target == .classType(ClassType(classSymbol: owner, args: [.in(element)]))
+            else { return false }
+            return matches(argument, ["kotlin", "Array"], .out(element))
+                || matches(argument, ["kotlin", "collections", "Iterable"], .invariant(element))
+                || matches(argument, ["kotlin", "sequences", "Sequence"], .invariant(element))
         }
     }
 
@@ -1123,67 +1166,6 @@ package struct BundledDeclarationIndex: Sendable {
             }
             return candidateKey == key
         }
-    }
-
-    private static func isSyntheticJoinToTransformOverload(
-        _ symbolID: SymbolID,
-        key: BundledMemberKey,
-        symbols: SymbolTable,
-        types: TypeSystem,
-        interner: StringInterner
-    ) -> Bool {
-        let name = interner.resolve(key.name)
-        guard name == "joinTo" || name == "joinToString" else {
-            return false
-        }
-        guard let signature = symbols.functionSignature(for: symbolID) else {
-            return false
-        }
-        return signature.parameterTypes.contains { paramType in
-            if case .functionType = types.kind(of: types.makeNonNullable(paramType)) {
-                return true
-            }
-            return false
-        }
-    }
-
-    private static func isSyntheticMutableListCollectionOverload(
-        _ symbolID: SymbolID,
-        key: BundledMemberKey,
-        symbols: SymbolTable,
-        types: TypeSystem,
-        interner: StringInterner
-    ) -> Bool {
-        let mutableListFQName = [
-            interner.intern("kotlin"),
-            interner.intern("collections"),
-            interner.intern("MutableList"),
-        ]
-        guard key.ownerFQName == mutableListFQName,
-              key.arity == 1,
-              interner.resolve(key.name) == "removeAll" || interner.resolve(key.name) == "retainAll",
-              let signature = symbols.functionSignature(for: symbolID),
-              let parameterType = signature.parameterTypes.first,
-              case let .classType(parameterClass) = types.kind(of: types.makeNonNullable(parameterType)),
-              let parameterSymbol = symbols.symbol(parameterClass.classSymbol)
-        else {
-            return false
-        }
-        let collectionFQName = [
-            interner.intern("kotlin"),
-            interner.intern("collections"),
-            interner.intern("Collection"),
-        ]
-        return parameterSymbol.fqName == collectionFQName
-    }
-
-    /// Array-indexed access probes real members before lexical extensions.
-    /// Keep CPointer.get overloads in their package so the specialized Byte
-    /// extension and user-scoped operator can compete before a generic bridge.
-    static func keepsCPointerGetInExtensionScope(_ key: BundledMemberKey, interner: StringInterner) -> Bool {
-        key.arity == 1
-            && interner.resolve(key.name) == "get"
-            && key.ownerFQName.map(interner.resolve) == ["kotlinx", "cinterop", "CPointer"]
     }
 
     private static func buildKeys(

@@ -8,18 +8,6 @@ extension CollectionLiteralLoweringSupport {
         interner: StringInterner,
         state: inout CollectionRewriteState
     ) {
-        // The body is unchanged during both static seeds and the intervening
-        // literal/copy scan. Keep their original phase order, but collect the
-        // referenced IDs once. The no-Sema path still needs no ID inventory.
-        let referencedExprIDs = sema == nil ? [] : collectReferencedExprIDs(function: function)
-        seedCollectionExprIDsFromStaticTypes(
-            referencedExprIDs: referencedExprIDs,
-            lookup: lookup,
-            arena: arena,
-            sema: sema,
-            state: &state
-        )
-
         var charValuedExprIDs: Set<Int32> = []
         var ulongValuedExprIDs: Set<Int32> = []
         for instruction in function.body {
@@ -45,10 +33,15 @@ extension CollectionLiteralLoweringSupport {
         }
 
         if let sema {
-            seedULongValuedExprIDsFromStaticTypes(
-                referencedExprIDs: referencedExprIDs,
+            // Keep literal/copy propagation before adding static ULong facts.
+            // The intervening scan only touches local scalar sets, not collection
+            // state; seed both kinds now from one immutable type lookup per ID.
+            seedStaticCollectionAndULongFacts(
+                referencedExprIDs: collectReferencedExprIDs(function: function),
+                lookup: lookup,
                 arena: arena,
                 sema: sema,
+                state: &state,
                 ulongValuedExprIDs: &ulongValuedExprIDs
             )
         }
@@ -495,20 +488,23 @@ extension CollectionLiteralLoweringSupport {
         return referencedExprIDs
     }
 
-    private func seedCollectionExprIDsFromStaticTypes(
+    private func seedStaticCollectionAndULongFacts(
         referencedExprIDs: Set<Int32>,
         lookup: CollectionLiteralLookupTables,
         arena: KIRArena,
-        sema: SemaModule?,
-        state: inout CollectionRewriteState
+        sema: SemaModule,
+        state: inout CollectionRewriteState,
+        ulongValuedExprIDs: inout Set<Int32>
     ) {
-        guard let sema else { return }
         let types = sema.types
         let symbols = sema.symbols
 
         for rawID in referencedExprIDs {
             let exprID = KIRExprID(rawValue: rawID)
             guard let typeID = arena.exprType(exprID) else { continue }
+            if types.makeNonNullable(typeID) == types.ulongType {
+                ulongValuedExprIDs.insert(rawID)
+            }
             if state.listExprIDs.contains(rawID) || state.setExprIDs.contains(rawID)
                 || state.mapExprIDs.contains(rawID) || state.arrayExprIDs.contains(rawID)
                 || state.sequenceExprIDs.contains(rawID) || state.stringExprIDs.contains(rawID)
@@ -521,23 +517,6 @@ extension CollectionLiteralLoweringSupport {
                 types: types, symbols: symbols, lookup: lookup,
                 state: &state
             )
-        }
-    }
-
-    private func seedULongValuedExprIDsFromStaticTypes(
-        referencedExprIDs: Set<Int32>,
-        arena: KIRArena,
-        sema: SemaModule,
-        ulongValuedExprIDs: inout Set<Int32>
-    ) {
-        for rawID in referencedExprIDs {
-            let exprID = KIRExprID(rawValue: rawID)
-            guard let typeID = arena.exprType(exprID),
-                  sema.types.makeNonNullable(typeID) == sema.types.ulongType
-            else {
-                continue
-            }
-            ulongValuedExprIDs.insert(rawID)
         }
     }
 

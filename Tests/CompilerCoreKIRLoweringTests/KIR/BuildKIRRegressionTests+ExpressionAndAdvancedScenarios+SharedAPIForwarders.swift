@@ -238,14 +238,16 @@ extension BuildKIRRegressionTests {
         })
     }
 
-    @Test func testDirectMemberCallWithInvokeOperatorRoutesToInvokeCallee() {
+    private func makeInvokeOperatorFixture(
+        ownerName: String, argument: Int64
+    ) -> (KIRDirectLoweringFixture, SourceRange, TypeID, SymbolID, ExprID, [CallArgument]) {
         let fixture = makeKIRDirectLoweringFixture()
         let range = makeRange()
         let intType = fixture.types.make(.primitive(.int, .nonNull))
 
-        let owner = defineSemanticSymbol(in: fixture, kind: .class, fqName: ["pkg", "Invoker"])
-        let invoke = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["pkg", "Invoker", "call"])
-        let valueParam = defineSemanticSymbol(in: fixture, kind: .valueParameter, fqName: ["pkg", "Invoker", "call", "x"])
+        let owner = defineSemanticSymbol(in: fixture, kind: .class, fqName: ["pkg", ownerName])
+        let invoke = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["pkg", ownerName, "call"])
+        let valueParam = defineSemanticSymbol(in: fixture, kind: .valueParameter, fqName: ["pkg", ownerName, "call", "x"])
         let ownerType = fixture.types.make(
             .classType(
                 ClassType(
@@ -273,8 +275,15 @@ extension BuildKIRRegressionTests {
             type: ownerType,
             fixture: fixture
         )
-        let argExpr = appendTypedExpr(.intLiteral(3, range), type: intType, fixture: fixture)
+        let argExpr = appendTypedExpr(.intLiteral(argument, range), type: intType, fixture: fixture)
         let args = [CallArgument(expr: argExpr)]
+        return (fixture, range, intType, invoke, receiver, args)
+    }
+
+    @Test func testDirectMemberCallWithInvokeOperatorRoutesToInvokeCallee() {
+        let (fixture, range, intType, invoke, receiver, args) = makeInvokeOperatorFixture(
+            ownerName: "Invoker", argument: 3
+        )
         let exprID = appendTypedExpr(
             .memberCall(
                 receiver: receiver,
@@ -322,42 +331,9 @@ extension BuildKIRRegressionTests {
     }
 
     @Test func testDirectSafeMemberCallWithInvokeOperatorRoutesToInvokeCallee() {
-        let fixture = makeKIRDirectLoweringFixture()
-        let range = makeRange()
-        let intType = fixture.types.make(.primitive(.int, .nonNull))
-
-        let owner = defineSemanticSymbol(in: fixture, kind: .class, fqName: ["pkg", "SafeInvoker"])
-        let invoke = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["pkg", "SafeInvoker", "call"])
-        let valueParam = defineSemanticSymbol(in: fixture, kind: .valueParameter, fqName: ["pkg", "SafeInvoker", "call", "x"])
-        let ownerType = fixture.types.make(
-            .classType(
-                ClassType(
-                    classSymbol: owner,
-                    args: [],
-                    nullability: .nonNull
-                )
-            )
+        let (fixture, _, intType, invoke, receiver, args) = makeInvokeOperatorFixture(
+            ownerName: "SafeInvoker", argument: 9
         )
-        fixture.symbols.setParentSymbol(owner, for: invoke)
-        fixture.symbols.setFunctionSignature(
-            FunctionSignature(
-                receiverType: ownerType,
-                parameterTypes: [intType],
-                returnType: intType,
-                valueParameterSymbols: [valueParam],
-                valueParameterHasDefaultValues: [false],
-                valueParameterIsVararg: [false]
-            ),
-            for: invoke
-        )
-
-        let receiver = appendTypedExpr(
-            .nameRef(fixture.interner.intern("obj"), range),
-            type: ownerType,
-            fixture: fixture
-        )
-        let argExpr = appendTypedExpr(.intLiteral(9, range), type: intType, fixture: fixture)
-        let args = [CallArgument(expr: argExpr)]
         let exprID = appendSafeMemberExpr(
             receiver: receiver,
             callee: fixture.interner.intern("value"),

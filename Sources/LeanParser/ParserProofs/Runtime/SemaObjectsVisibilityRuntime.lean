@@ -2,6 +2,7 @@ import ParserProofs.GeneratedEnumCodes
 import ParserProofs.Runtime.WordReader
 import ParserProofs.SemaObjectsVisibility
 import ParserProofs.Runtime.DescriptionTransport
+import ParserProofs.Runtime.WordPlan
 
 set_option warningAsError true
 
@@ -12,12 +13,6 @@ set_option warningAsError true
 namespace ParserProofs.Runtime.CallsInPlacePromotionFFI
 
 open ParserProofs.CallsInPlacePromotion
-
-@[extern "kswiftk_lean_word_plan_read_input"]
-opaque readInput (context : USize) (index : UInt64) : UInt64
-
-@[extern "kswiftk_lean_word_plan_write_output"]
-opaque writeOutput (context : USize) (index value : UInt64) : IO Unit
 
 open ParserProofs.Runtime.WordReader (Reader word counted decodeAll)
 
@@ -62,10 +57,10 @@ def run (input : Input) : Result :=
 @[export kswiftk_lean_calls_in_place_promotion_compute]
 def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
   let words := (List.range inputCount.toNat).toArray.map fun index =>
-    readInput context index.toUInt64
+    WordPlan.readWord context index.toUInt64
   let some result := plan words | return 0xffffffffffffffff
   for (symbol, index) in result.zipIdx do
-    writeOutput context index.toUInt64 symbol
+    WordPlan.writeWord context index.toUInt64 symbol
   return result.length.toUInt64
 
 end ParserProofs.Runtime.CallsInPlacePromotionFFI

@@ -696,7 +696,26 @@ extension ExprTypeChecker {
                     callSiteReceiver: receiverType, declaredReceiver: declaredReceiver, sema: sema
                 )
             }.matches
-            if ordinary.count == 1, let property = ordinary.first,
+            // Keep the existing unique and legacy cases unchanged. A single
+            // visible receiver can use the ordinary ranked getter selector for
+            // the same declarations when more than one survives lookup.
+            var selectedOrdinary = ordinary.count == 1 ? ordinary.first : nil
+            if ordinary.count > 1, isOnlyImplicitReceiver, !receiverIsHiddenByDslMarker,
+               let range = nameRange ?? ctx.ast.arena.exprRange(id)
+            {
+                let selection = selectImplicitExtensionProperty(
+                    named: name, receiverType: receiverType, dispatchReceiverTypes: [receiverType],
+                    range: range, blameRange: nameRange, ctx: ctx, requireOrdinaryDeclarations: true,
+                    candidateFilter: { ordinary.contains($0) }
+                )
+                if let ambiguity = selection.ambiguity {
+                    sema.diagnostics.emit(ambiguity)
+                    terminalOrdinaryGetterAmbiguity = true
+                    return driver.helpers.bindAndReturnErrorType(id, sema: sema)
+                }
+                selectedOrdinary = selection.property
+            }
+            if let property = selectedOrdinary,
                let range = nameRange ?? ctx.ast.arena.exprRange(id),
                let type = driver.callChecker.resolveExtensionPropertyGetter(
                    id: id, calleeName: name, range: range, receiverType: receiverType,
@@ -959,7 +978,8 @@ extension ExprTypeChecker {
         range: SourceRange,
         blameRange: SourceRange?,
         ctx: TypeInferenceContext,
-        requireOrdinaryDeclarations: Bool = false
+        requireOrdinaryDeclarations: Bool = false,
+        candidateFilter: (SymbolID) -> Bool = { _ in true }
     ) -> (
         property: SymbolID?,
         receiverSubstitution: (typeVarBySymbol: [SymbolID: TypeVarID], substitution: [TypeVarID: TypeID])?,
@@ -968,7 +988,8 @@ extension ExprTypeChecker {
         let sema = ctx.sema
         var matched: [SymbolID: (typeVarBySymbol: [SymbolID: TypeVarID], substitution: [TypeVarID: TypeID])] = [:]
         let candidates = ctx.valueScopeLookup(name) { candidate in
-            guard !ctx.isCandidateBlockedByDslMarker(candidate),
+            guard candidateFilter(candidate),
+                  !ctx.isCandidateBlockedByDslMarker(candidate),
                   !isHiddenByDeprecationOrVersionAnnotation(candidate, symbols: sema.symbols),
                   sema.symbols.extensionPropertyGetterAccessor(for: candidate) != nil,
                   let symbol = ctx.cachedSymbol(candidate),

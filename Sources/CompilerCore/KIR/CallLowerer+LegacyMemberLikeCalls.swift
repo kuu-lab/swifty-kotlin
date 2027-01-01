@@ -131,12 +131,10 @@ extension CallLowerer {
             return foldedConst
         }
         if let constValue = sema.bindings.constExprValue(for: exprID) {
-            let constResult = arena.appendExpr(
-                constValue,
-                type: sema.bindings.exprTypes[exprID] ?? sema.types.anyType
+            return emitConstant(
+                constValue, type: sema.bindings.exprTypes[exprID] ?? sema.types.anyType,
+                arena: arena, into: &instructions
             )
-            instructions.append(.constValue(result: constResult, value: constValue))
-            return constResult
         }
         if let foldedString = tryFoldBuiltinStringIndentTrimCall(
             exprID,
@@ -363,15 +361,6 @@ extension CallLowerer {
             }
             guard let chosenCallee = chosenCalleeForArgumentAdaptation, chosenCallee != .invalid else {
                 return true
-            }
-            // `Result.fold(onSuccess, onFailure)` takes two callbacks, but the
-            // (fnPtr, closureRaw) pairs produced here are still subject to
-            // parameter-mapping normalization, which keeps one argument per
-            // declared parameter and therefore drops the onFailure pair.
-            // emitMemberCallInstruction expands both callbacks after
-            // normalization, so leave the lambdas untouched here.
-            if sema.symbols.externalLinkName(for: chosenCallee) == "kk_runtime_result_fold" {
-                return false
             }
             if !Self.isSourceBackedLinkName(sema.symbols.externalLinkName(for: chosenCallee)) {
                 return true
@@ -759,11 +748,9 @@ extension CallLowerer {
         else {
             return nil
         }
-        let result = arena.appendExpr(
-            value,
-            type: sema.bindings.exprType(for: exprID) ?? sema.types.stringType
+        return emitConstant(
+            value, type: sema.bindings.exprType(for: exprID) ?? sema.types.stringType,
+            arena: arena, into: &instructions
         )
-        instructions.append(.constValue(result: result, value: value))
-        return result
     }
 }

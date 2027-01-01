@@ -784,26 +784,17 @@ extension DataFlowSemaPhase {
             // StringSplitJoin.kt) even when the declaring package differs from the
             // receiver owner package. Skip private extensions so they retain
             // file-private visibility rather than being gated by the receiver class.
-            // CPointer.get remains a lexical extension so normal operator
-            // precedence is preserved.
             if declaration.visibility != .private,
                let receiverType,
                let receiverSymbol = BundledDeclarationIndex.receiverOwnerSymbol(
                    for: receiverType,
                    types: types
                ),
-               let semanticSymbol = symbols.symbol(symbol),
-               let key = BundledDeclarationIndex.memberKey(
-                   for: semanticSymbol,
-                   symbolID: symbol,
-                   symbols: symbols,
-                   types: types,
-                   interner: interner
+               !requiresLexicalRuntimeExtension(
+                   link: symbols.externalLinkNameIfKnown(for: symbol),
+                   receiver: receiverType, parameters: typeParamResult.typeParameterSymbols, types: types
                ),
-               !BundledDeclarationIndex.keepsCPointerGetInExtensionScope(key, interner: interner),
-               symbols.externalLinkNameIfKnown(for: symbol).flatMap({ RuntimeABISpec.byName[$0]?.functionResultTypeToken }) == nil {
-                symbols.setParentSymbol(receiverSymbol, for: symbol)
-
+               attachReceiverForMemberLookup(receiverSymbol, to: symbol, symbols: symbols, interner: interner) {
                 // KSP-443: Runtime-linked bundled extension functions are registered
                 // under their declaring package FQ, but synthetic-member-link tests
                 // and surface-spec checks resolve by owner + member name. Create a
@@ -812,6 +803,7 @@ extension DataFlowSemaPhase {
                 // kotlin.sequences.Sequence.toHashSet resolve to kk_sequence_toHashSet.
                 if let externalLinkName = symbols.externalLinkName(for: symbol),
                    !externalLinkName.isEmpty,
+                   let semanticSymbol = symbols.symbol(symbol),
                    let ownerSymbol = symbols.symbol(receiverSymbol),
                    let signature = symbols.functionSignature(for: symbol) {
                     let memberFQName = ownerSymbol.fqName + [semanticSymbol.name]
@@ -1126,5 +1118,14 @@ extension DataFlowSemaPhase {
         case .enumEntryDecl:
             break
         }
+    }
+
+    private func requiresLexicalRuntimeExtension(
+        link: String?, receiver: TypeID, parameters: [SymbolID], types: TypeSystem
+    ) -> Bool {
+        guard let link, let function = RuntimeABISpec.byName[link] else { return false }
+        return function.functionResultTypeToken != nil
+            || (types.nullability(of: receiver) == .nullable
+                && parameters.contains { types.typeContainsTypeParam(receiver, symbol: $0) })
     }
 }

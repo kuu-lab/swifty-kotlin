@@ -14,8 +14,8 @@ func kirEnumEntryDispatchHelper(
     sema: SemaModule,
     interner: StringInterner
 ) -> SymbolID? {
-    guard sema.symbols.symbol(enumSymbol)?.kind == .enumClass,
-          let enumInfo = sema.symbols.symbol(enumSymbol)
+    guard let enumInfo = sema.symbols.symbol(enumSymbol),
+          enumInfo.kind == .enumClass
     else {
         return nil
     }
