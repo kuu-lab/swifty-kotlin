@@ -18,3 +18,23 @@ public fun <K, V> Iterable<Pair<K, V>>.toMap(): Map<K, V> {
     if (result.size == 1) return mapOf(Pair(result.keys.iterator().next(), lastPair!!.second))
     return result
 }
+
+public fun <K, V, M : MutableMap<in K, in V>> Array<out Pair<K, V>>.toMap(destination: M): M {
+    for (pair in this) destination.put(pair.first, pair.second)
+    return destination
+}
+
+public fun <K, V, M : MutableMap<in K, in V>> Iterable<Pair<K, V>>.toMap(destination: M): M {
+    for (pair in this) destination.put(pair.first, pair.second)
+    return destination
+}
+
+public fun <K, V, C : MutableMap<in K, in V>> Map<out K, V>.toMap(destination: C): C {
+    destination.putAll(this)
+    return destination
+}
+
+public fun <K, V, M : MutableMap<in K, in V>> Sequence<Pair<K, V>>.toMap(destination: M): M {
+    for (pair in this) destination.put(pair.first, pair.second)
+    return destination
+}

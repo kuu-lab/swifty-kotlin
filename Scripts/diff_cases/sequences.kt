@@ -2955,6 +2955,22 @@ private fun caseIterableAsSequenceDefersIteratorOpening() {
     tracker.value = 3
     println(sequence.first())
     println(tracker.opens)
+
+    val firstFailure = IllegalStateException("first open")
+    val reusedFailure = IllegalStateException("already consumed")
+    val once: Iterable<Int?> = object : Iterable<Int?> {
+        private var attempts = 0
+        override fun iterator(): Iterator<Int?> {
+            attempts++
+            if (attempts == 1) throw firstFailure
+            if (attempts > 2) throw reusedFailure
+            return listOf<Int?>(3, null, 1).iterator()
+        }
+    }
+    val view: Sequence<Int?> = once.asSequence()
+    try { view.iterator() } catch (e: IllegalStateException) { println(e === firstFailure) }
+    println(view.toList())
+    try { view.iterator() } catch (e: IllegalStateException) { println(e === reusedFailure) }
 }
 
 private fun caseSequenceAsSequenceLowering() {
@@ -3057,6 +3073,34 @@ fun sequenceTerminalReport(result: Boolean) {
     println("$result:$sequenceTerminalPulls:$sequenceTerminalVisits")
     sequenceTerminalPulls = 0
     sequenceTerminalVisits = 0
+}
+
+private fun caseSequenceNone(populated: Boolean) {
+    var iterators = 0
+    var checks = 0
+    var pulls = 0
+    val values: Sequence<Int> = object : Sequence<Int> {
+        override fun iterator(): Iterator<Int> {
+            iterators++
+            return object : Iterator<Int> {
+                private var available = populated
+                override fun hasNext(): Boolean {
+                    checks++
+                    return available
+                }
+                override fun next(): Int {
+                    pulls++
+                    if (!available) throw NoSuchElementException()
+                    available = false
+                    return 7
+                }
+            }
+        }
+    }
+    println(values.none())
+    println(iterators)
+    println(checks)
+    println(pulls)
 }
 
 private fun caseSequenceLazyPredicates() {
@@ -4709,7 +4753,7 @@ private open class SequenceNaturalRank(val rank: Int, val label: String) : Compa
 private class SequenceNaturalChild(rank: Int, label: String) : SequenceNaturalRank(rank, label)
 
 private fun caseFilterNotNullSharedCursorContract() {
-    for (mode in listOf("normal", "empty", "acquire", "probe", "pull")) {
+    for (mode in listOf("normal", "empty", "all-null", "acquire", "probe", "pull")) {
         val trace = mutableListOf<String>()
         val source = object : Sequence<Int?> {
             override fun iterator(): Iterator<Int?> {
@@ -4730,12 +4774,12 @@ private fun caseFilterNotNullSharedCursorContract() {
                         trace.add("next:" + current)
                         if (mode == "pull" && current == 1) throw IllegalStateException("pull")
                         if (current >= 5) throw NoSuchElementException()
-                        return if (current % 2 == 0) null else current
+                        return if (mode == "all-null" || current % 2 == 0) null else current
                     }
                 }
             }
         }
-        val selected: Sequence<Int> = source.filterNotNull()
+        val selected: Sequence<Int> = source.filterNotNull<Int>()
         trace.add("selected")
         try {
             val cursor = selected.iterator()
@@ -5183,6 +5227,8 @@ fun main() {
     println("[sequence_take_drop_runtime_plan]")
     caseSequenceTakeDropRuntimePlan()
     println("[lazy_predicate_pull_counts]")
+    caseSequenceNone(false)
+    caseSequenceNone(true)
     caseSequenceLazyPredicates()
     println("[terminal_empty_and_multiple]")
     caseSequenceTerminalPlanner()

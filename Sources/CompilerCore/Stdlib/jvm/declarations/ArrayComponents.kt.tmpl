@@ -1,0 +1,28 @@
+//@ file ArrayComponents Byte Short Int Long Float Double Boolean Char
+//@ header
+@file:kotlin.jvm.JvmName("ArraysKt")
+package kotlin.collections
+
+
+@kotlin.internal.InlineOnly
+inline operator fun <T> Array<out T>.component1(): T = this[0]
+@kotlin.internal.InlineOnly
+inline operator fun <T> Array<out T>.component2(): T = this[1]
+@kotlin.internal.InlineOnly
+inline operator fun <T> Array<out T>.component3(): T = this[2]
+@kotlin.internal.InlineOnly
+inline operator fun <T> Array<out T>.component4(): T = this[3]
+@kotlin.internal.InlineOnly
+inline operator fun <T> Array<out T>.component5(): T = this[4]
+
+//@ body
+@kotlin.internal.InlineOnly
+inline operator fun {{T}}Array.component1(): {{T}} = this[0]
+@kotlin.internal.InlineOnly
+inline operator fun {{T}}Array.component2(): {{T}} = this[1]
+@kotlin.internal.InlineOnly
+inline operator fun {{T}}Array.component3(): {{T}} = this[2]
+@kotlin.internal.InlineOnly
+inline operator fun {{T}}Array.component4(): {{T}} = this[3]
+@kotlin.internal.InlineOnly
+inline operator fun {{T}}Array.component5(): {{T}} = this[4]

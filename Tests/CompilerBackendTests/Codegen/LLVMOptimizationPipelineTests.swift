@@ -92,7 +92,7 @@ struct LLVMOptimizationPipelineTests {
             arena: arena
         )
         let backend = try LLVMBackend(
-            target: defaultTargetTriple(),
+            target: TargetTriple.hostDefault(),
             optLevel: .O2,
             debugInfo: false,
             diagnostics: DiagnosticEngine()
@@ -117,7 +117,7 @@ struct LLVMOptimizationPipelineTests {
         let functionType = try #require(bindings.functionType(returnType: integerType, parameters: [], isVarArg: false))
         let function = try #require(bindings.addFunction(module: module, name: "missingTerminator", functionType: functionType))
         _ = try #require(bindings.appendBasicBlock(context: context, function: function, name: "entry"))
-        try CodegenCriticalSection.withLinuxLLVMProcessLock(target: defaultTargetTriple()) {
+        try CodegenCriticalSection.withLinuxLLVMProcessLock(target: TargetTriple.hostDefault()) {
             let triple = try #require(bindings.defaultTargetTriple())
             let machine = try #require(bindings.createTargetMachine(triple: triple, optLevel: .O2))
             defer { bindings.disposeTargetMachine(machine) }
@@ -137,7 +137,7 @@ struct LLVMOptimizationPipelineTests {
         defer { bindings.disposeContext(context) }
         let module = try #require(bindings.createModule(name: "PassErrors", context: context))
         defer { bindings.disposeModule(module) }
-        try CodegenCriticalSection.withLinuxLLVMProcessLock(target: defaultTargetTriple()) {
+        try CodegenCriticalSection.withLinuxLLVMProcessLock(target: TargetTriple.hostDefault()) {
             let triple = try #require(bindings.defaultTargetTriple())
             let machine = try #require(bindings.createTargetMachine(triple: triple, optLevel: .O2))
             defer { bindings.disposeTargetMachine(machine) }
@@ -160,7 +160,7 @@ struct LLVMOptimizationPipelineTests {
             defer { try? FileManager.default.removeItem(atPath: outputPath) }
             let options = CompilerOptions(
                 moduleName: "OptimizationProbe", inputs: [path], outputPath: outputPath,
-                emit: .llvmIR, target: defaultTargetTriple(), optLevel: level,
+                emit: .llvmIR, target: TargetTriple.hostDefault(), optLevel: level,
                 debugInfo: debugInfo, includeStdlib: false
             )
             let context = CompilationContext(

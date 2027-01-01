@@ -37,7 +37,7 @@ expr e@10:35 int(5) type=Int
 expr e@10:16 call callee=e@10:16#1 args=[_:e@10:23,_:e@10:26,_:e@10:29,_:e@10:32,_:e@10:35] type=kotlin.collections.List<Int> call=kotlin.collections.listOf[kind=fun;params=*T0;ret=kotlin.collections.List<T0>;gen=1;vararg=[1];names=[elements]] targs=[Int]
 expr e@10:5 localDecl list mutable=0 type=_ init=e@10:16 type=Unit ref=__local_2.list[kind=local;type=kotlin.collections.List<Int>;origin=fixture]
 expr e@11:20 name(list) type=kotlin.collections.List<Int> ref=__local_2.list[kind=local;type=kotlin.collections.List<Int>;origin=fixture]
-expr e@11:20#1 memberCall recv=e@11:20 callee=asSequence args=[] type=kotlin.sequences.Sequence<out Int> call=kotlin.sequences.asSequence[kind=fun;recv=kotlin.collections.Iterable<T0>;params=;ret=kotlin.sequences.Sequence<T0>;gen=1] targs=[Int]
+expr e@11:20#1 memberCall recv=e@11:20 callee=asSequence args=[] type=kotlin.sequences.Sequence<out Int> call=kotlin.collections.asSequence[kind=fun;recv=kotlin.collections.Iterable<T0>;params=;ret=kotlin.sequences.Sequence<T0>;gen=1] targs=[Int]
 expr e@11:52 name(it) type=Int ref=s-1
 expr e@11:57 int(2) type=Int
 expr e@11:52#1 binary(modulo) lhs=e@11:52 rhs=e@11:57 type=Int

@@ -136,19 +136,16 @@ extension CallLowerer {
             )
         } else {
             let encoded = RuntimeTypeCheckToken.encode(type: classRefTargetType, sema: sema, interner: interner)
-            tokenExpr = arena.appendExpr(.intLiteral(encoded), type: intType)
-            instructions.append(.constValue(result: tokenExpr, value: .intLiteral(encoded)))
+            tokenExpr = emitConstant(.intLiteral(encoded), type: intType, arena: arena, into: &instructions)
         }
 
         let nameHintExpr: KIRExprID
         if let name = RuntimeTypeCheckToken.qualifiedName(of: classRefTargetType, sema: sema, interner: interner)
             ?? RuntimeTypeCheckToken.simpleName(of: classRefTargetType, sema: sema, interner: interner) {
             let internedName = interner.intern(name)
-            nameHintExpr = arena.appendExpr(.stringLiteral(internedName), type: stringType)
-            instructions.append(.constValue(result: nameHintExpr, value: .stringLiteral(internedName)))
+            nameHintExpr = emitConstant(.stringLiteral(internedName), type: stringType, arena: arena, into: &instructions)
         } else {
-            nameHintExpr = arena.appendExpr(.intLiteral(0), type: intType)
-            instructions.append(.constValue(result: nameHintExpr, value: .intLiteral(0)))
+            nameHintExpr = emitConstant(.intLiteral(0), type: intType, arena: arena, into: &instructions)
         }
 
         let kClassFallback = sema.types.makeKClassType(argument: classRefTargetType)
@@ -495,9 +492,7 @@ extension CallLowerer {
             case .typeParam, .intersection:
                 return "java.lang.Object"
             case let .functionType(functionType):
-                let arity = functionType.contextReceivers.count
-                    + (functionType.receiver == nil ? 0 : 1)
-                    + functionType.params.count
+                let arity = functionType.inputCount
                 let prefix = functionType.isSuspend ? "kotlin.coroutines.SuspendFunction" : "kotlin.jvm.functions.Function"
                 return "\(prefix)\(arity)"
             case .kClassType:
