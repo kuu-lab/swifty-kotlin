@@ -142,6 +142,7 @@ struct LoweringPassRegressionTests {
     func makeLoweringRewriteFixture() throws -> LoweringRewriteFixture {
         let interner = StringInterner()
         let arena = KIRArena()
+        let types = TypeSystem()
 
         let mainSym = SymbolID(rawValue: 10)
         let inlineSym = SymbolID(rawValue: 11)
@@ -158,7 +159,7 @@ struct LoweringPassRegressionTests {
             symbol: mainSym,
             name: interner.intern("main"),
             params: [],
-            returnType: TypeSystem().unitType,
+            returnType: types.unitType,
             body: [
                 .call(callee: interner.intern(RuntimeCall.rangeIterator.name), arguments: [v0], result: v3, canThrow: false),
                 .call(callee: interner.intern(CompilerCall.forLowered.name), arguments: [v3], result: v1, canThrow: false),
@@ -166,7 +167,7 @@ struct LoweringPassRegressionTests {
                 .jumpIfEqual(lhs: v0, rhs: vFalse, target: 800),
                 .jump(801),
                 .label(800),
-                .copy(from: v2, to: v1),
+                .copy(from: v3, to: v1),
                 .label(801),
                 .call(callee: interner.intern("get"), arguments: [v0], result: v1, canThrow: false),
                 .call(callee: interner.intern("set"), arguments: [v0], result: v1, canThrow: false),
@@ -182,7 +183,7 @@ struct LoweringPassRegressionTests {
             symbol: inlineSym,
             name: interner.intern("inlineTarget"),
             params: [],
-            returnType: TypeSystem().unitType,
+            returnType: types.unitType,
             body: [.returnUnit],
             isSuspend: false,
             isInline: true
@@ -191,7 +192,7 @@ struct LoweringPassRegressionTests {
             symbol: suspendSym,
             name: interner.intern("suspendTarget"),
             params: [],
-            returnType: TypeSystem().unitType,
+            returnType: types.unitType,
             body: [
                 .call(symbol: suspendSym, callee: interner.intern("suspendTarget"), arguments: [], result: v2, canThrow: false),
                 .returnValue(v2),
@@ -203,7 +204,7 @@ struct LoweringPassRegressionTests {
             symbol: emptySym,
             name: interner.intern("empty"),
             params: [],
-            returnType: TypeSystem().unitType,
+            returnType: types.unitType,
             body: [],
             isSuspend: false,
             isInline: false
@@ -213,7 +214,17 @@ struct LoweringPassRegressionTests {
         _ = arena.appendDecl(.function(inlineFn))
         _ = arena.appendDecl(.function(suspendFn))
         let emptyID = arena.appendDecl(.function(emptyFn))
-        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [mainID, emptyID])], arena: arena)
+        let accessors = ["get", "set"].enumerated().map { index, name in
+            arena.appendDecl(.function(KIRFunction(
+                symbol: SymbolID(rawValue: 14 + Int32(index)),
+                name: interner.intern(name),
+                params: [KIRParameter(symbol: SymbolID(rawValue: 16 + Int32(index)), type: types.anyType)],
+                returnType: types.unitType,
+                body: [.returnUnit], isSuspend: false, isInline: false
+            )))
+        }
+        let file = KIRFile(fileID: FileID(rawValue: 0), decls: [mainID, emptyID] + accessors)
+        let module = KIRModule(files: [file], arena: arena)
 
         try runLowering(module: module, interner: interner, moduleName: "Lowering")
 
@@ -248,7 +259,6 @@ struct LoweringPassRegressionTests {
             .union(RuntimeABISpec.compilerInternalNonThrowingCalleeNames)
             .union(RuntimeABISpec.compilerInternalBuiltinCalleeNames)
             .union(findAllKIRFunctions(in: fixture.module).map { fixture.interner.resolve($0.name) })
-            .union(["get", "set"])
         #expect(Set(callees).subtracting(declaredCallees).isEmpty, "Callees: \(callees)")
     }
 
