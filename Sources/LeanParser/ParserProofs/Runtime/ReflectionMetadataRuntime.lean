@@ -5,6 +5,7 @@ import ParserProofs.Runtime.WordReader
 import Std.Data.HashMap.Basic
 import Std.Data.HashSet.Basic
 import Batteries.Data.List.Basic
+import ParserProofs.Runtime.WordPlan
 
 namespace ParserProofs.Runtime.CompactIndexScalarDecode
 
@@ -122,12 +123,6 @@ def entryKeyFrom (rawKey canonicalStringLengthKey kind argumentCount : UInt64) :
     (decodeCalleeKind kind) argumentCount.toNat)
 
 
-@[extern "kswiftk_lean_word_plan_read_input"]
-opaque readInput (context : USize) (index : UInt64) : UInt64
-
-@[extern "kswiftk_lean_word_plan_write_output"]
-opaque writeOutput (context : USize) (index value : UInt64) : IO Unit
-
 structure Input where
   words : Array UInt64
 
@@ -160,12 +155,12 @@ def run (input : Input) : Result := Id.run do
 
 @[export kswiftk_lean_callee_max_argument_counts_compute]
 def computeMaxArgumentCounts (context : USize) (inputCount : UInt64) : IO UInt64 := do
-  let some maxima := argumentCounts inputCount.toNat (fun index => readInput context index.toUInt64)
+  let some maxima := argumentCounts inputCount.toNat (fun index => WordPlan.readWord context index.toUInt64)
     | throw (IO.userError "External callee argument counts expects complete call rows")
   let mut written : UInt64 := 0
   for (key, count) in maxima do
-    writeOutput context written (UInt64.ofNat key)
-    writeOutput context (written + 1) (UInt64.ofNat count)
+    WordPlan.writeWord context written (UInt64.ofNat key)
+    WordPlan.writeWord context (written + 1) (UInt64.ofNat count)
     written := written + 2
   return written
 
@@ -446,12 +441,6 @@ namespace ParserProofs.Runtime.LibraryManifestSchemaFFI
 
 open ParserProofs.LibraryManifestSchema
 
-@[extern "kswiftk_lean_word_plan_read_input"]
-opaque readInput (context : USize) (index : UInt64) : UInt64
-
-@[extern "kswiftk_lean_word_plan_write_output"]
-opaque writeOutput (context : USize) (index value : UInt64) : IO Unit
-
 private def missing : UInt64 := 0xffffffffffffffff
 
 private def readText (read : Nat → UInt64) (count start : Nat) : Except String (Option String × Nat) := do
@@ -529,12 +518,12 @@ private def words (read : Nat → UInt64) (inputCount : Nat) : Except String (Op
 
 @[export kswiftk_lean_library_manifest_schema_compute]
 def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
-  match words (fun index => readInput context index.toUInt64) inputCount.toNat with
+  match words (fun index => WordPlan.readWord context index.toUInt64) inputCount.toNat with
   | .error message => throw (IO.userError message)
   | .ok none => return missing
   | .ok (some result) =>
     for index in [:result.size] do
-      writeOutput context index.toUInt64 (result[index]?.getD 0)
+      WordPlan.writeWord context index.toUInt64 (result[index]?.getD 0)
     return result.size.toUInt64
 
 structure ScanInput where
