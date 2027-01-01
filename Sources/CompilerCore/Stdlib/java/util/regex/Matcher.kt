@@ -1,5 +1,6 @@
 package java.util.regex
 
+import kotlin.internal.KsPlatformType
 import kotlin.text.MatchResult
 import kotlin.text.Regex
 import kotlin.text.escapeReplacement
@@ -84,11 +85,11 @@ public class Matcher internal constructor(
 
     public fun groupCount(): Int = pattern.groupCount
 
-    public fun group(): String = currentMatch().value
+    public fun group(): @KsPlatformType String = currentMatch().value
 
-    public fun group(group: Int): String? = currentMatch().groups[group]?.value
+    public fun group(group: Int): @KsPlatformType String = currentMatch().groups[group]?.value
 
-    public fun group(name: String): String? = currentMatch().groups[name]?.value
+    public fun group(name: String): @KsPlatformType String = currentMatch().groups[name]?.value
 
     public fun start(group: Int): Int {
         val range = currentMatch().groups[group]?.range ?: return -1

@@ -202,6 +202,82 @@ extension WasmRuntimeHelpers {
         code.end()
     }
 
+    private static func emitUnboxInstantDuration(
+        _ code: inout WasmCode, ctx: WasmModuleContext, duration: Int
+    ) {
+        emitIsHeapObject(&code, ctx: ctx, valueLocal: duration)
+        code.openIf()
+        emitLoadAt(&code, baseLocal: duration, byteOffset: L.typeIDOffset)
+        code.i64Const(stableNominalTypeID("kotlin.time.Duration"))
+        code.op(WasmOpcode.i64Eq)
+        code.openIf()
+        emitLoadAt(&code, baseLocal: duration, byteOffset: L.metaOffset)
+        code.i64Const(3)
+        code.op(WasmOpcode.i64Ne)
+        emitLoadAt(&code, baseLocal: duration, byteOffset: L.valueClassBoxMarkerOffset)
+        code.i64Const(L.valueClassBoxMarker)
+        code.op(WasmOpcode.i64Ne)
+        code.op(WasmOpcode.i32And)
+        code.openIf()
+        code.op(WasmOpcode.unreachable)
+        code.end()
+        emitLoadAt(&code, baseLocal: duration, byteOffset: L.valueClassBoxPayloadOffset)
+        code.localSet(duration)
+        code.end()
+        code.end()
+    }
+
+    static func emitInstantDurationBody(
+        _ code: inout WasmCode, ctx: WasmModuleContext, subtract: Bool
+    ) {
+        let duration = 1, unitsPerSecond = 2
+        let nanosPerSecond: Int64 = 1_000_000_000
+        emitInstantReceiverGuard(&code, ctx: ctx, receiver: 0)
+        emitUnboxInstantDuration(&code, ctx: ctx, duration: duration)
+        for infinity in [Int64.max, -Int64.max + 2] {
+            code.localGet(duration)
+            code.i64Const(infinity)
+            code.op(WasmOpcode.i64Eq)
+            code.openIf()
+            code.i64Const((infinity > 0) != subtract ? Int64.max : Int64.min)
+            code.i64Const(0)
+            emitHelperCall(&code, ctx: ctx, "kk_instant_from_epoch_seconds", 2)
+            code.op(WasmOpcode.return)
+            code.end()
+        }
+
+        code.localGet(duration)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64And)
+        code.op(WasmOpcode.i64Eqz)
+        code.openIf(result: .i64)
+        code.i64Const(nanosPerSecond)
+        code.elseBranch()
+        code.i64Const(1_000)
+        code.end()
+        code.localSet(unitsPerSecond)
+        code.localGet(duration)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64ShrS)
+        code.localSet(duration)
+
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.instantEpochSecondsOffset)
+        code.localGet(duration)
+        code.localGet(unitsPerSecond)
+        code.op(WasmOpcode.i64DivS)
+        code.op(subtract ? WasmOpcode.i64Sub : WasmOpcode.i64Add)
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.instantNanoOfSecondOffset)
+        code.localGet(duration)
+        code.localGet(unitsPerSecond)
+        code.op(WasmOpcode.i64RemS)
+        code.i64Const(nanosPerSecond)
+        code.localGet(unitsPerSecond)
+        code.op(WasmOpcode.i64DivS)
+        code.op(WasmOpcode.i64Mul)
+        code.op(subtract ? WasmOpcode.i64Sub : WasmOpcode.i64Add)
+        emitHelperCall(&code, ctx: ctx, "kk_instant_from_epoch_seconds", 2)
+    }
+
     static func emitInstantDistantPredicateBody(
         _ code: inout WasmCode, ctx: WasmModuleContext, distantPast: Bool
     ) {

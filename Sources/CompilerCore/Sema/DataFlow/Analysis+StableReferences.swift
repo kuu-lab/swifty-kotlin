@@ -102,12 +102,14 @@ extension DataFlowAnalyzer {
     }
 
     private func localFlowSymbols(sema: SemaModule) -> Set<SymbolID> {
-        let all = sema.symbols.allSymbols()
-        if let cached = localFlowSymbolCache, cached.symbolCount == all.count {
+        let count = sema.symbols.count
+        if let cached = localFlowSymbolCache, cached.symbolCount == count {
             return cached.symbols
         }
-        let symbols = Set(all.filter { $0.kind == .local }.map(\.id))
-        localFlowSymbolCache = (all.count, symbols)
+        // The kind index already contains every local ID in symbol storage.
+        // Keep the existing symbol-count invalidation and avoid the full scan.
+        let symbols = Set(sema.symbols.symbols(ofKind: .local))
+        localFlowSymbolCache = (count, symbols)
         return symbols
     }
 

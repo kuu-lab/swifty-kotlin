@@ -1219,6 +1219,7 @@ extension DataFlowSemaPhase {
         let hasExplicitVisibility: Bool
         let isFunction: Bool
         let overrideRange: SourceRange?
+        let isRuntimeBridgeFunction: Bool
     }
 
     private func extractMemberMeta(
@@ -1256,7 +1257,8 @@ extension DataFlowSemaPhase {
                 visibility: explicitVisibility(fun.modifiers) ?? .public,
                 hasExplicitVisibility: explicitVisibility(fun.modifiers) != nil,
                 isFunction: true,
-                overrideRange: fun.overrideKeywordRange
+                overrideRange: fun.overrideKeywordRange,
+                isRuntimeBridgeFunction: hasCompilerAnnotation(.ksSymbolName, on: fun.annotations)
             )
         case let .propertyDecl(prop):
             return MemberMeta(
@@ -1271,7 +1273,8 @@ extension DataFlowSemaPhase {
                 visibility: explicitVisibility(prop.modifiers) ?? .public,
                 hasExplicitVisibility: explicitVisibility(prop.modifiers) != nil,
                 isFunction: false,
-                overrideRange: prop.overrideKeywordRange
+                overrideRange: prop.overrideKeywordRange,
+                isRuntimeBridgeFunction: false
             )
         default:
             return nil
@@ -1687,7 +1690,7 @@ extension DataFlowSemaPhase {
                 )
             }
 
-            if memberMeta.hasAbstract {
+            if memberMeta.hasAbstract, !memberMeta.isRuntimeBridgeFunction {
                 let ownerName = ownerSym.fqName.map { ctx.interner.resolve($0) }.joined(separator: ".")
                 ctx.diagnostics.warning(
                     "KSWIFTK-SEMA-REDUNDANT-MODIFIER",
@@ -2881,10 +2884,24 @@ extension DataFlowSemaPhase {
     ) {
         let name = ctx.interner.resolve(memberName)
 
+        let isFunction = ctx.symbols.symbol(memberSymbol)?.kind == .function
+        func matchesHidingSignature(_ parentMember: SymbolID) -> Bool {
+            guard isFunction else { return true }
+            guard ctx.symbols.symbol(parentMember)?.kind == .function else { return false }
+            return overrideFunctionSignatureMatches(
+                childMember: memberSymbol,
+                parentMember: parentMember,
+                childOwner: ownerSymbol,
+                allowSuspendMismatchForHiding: true,
+                ctx: ctx
+            )
+        }
+
         var allParentMembers = findAllInheritedMembers(
             named: memberName,
             for: ownerSymbol,
-            symbols: ctx.symbols
+            symbols: ctx.symbols,
+            matching: matchesHidingSignature
         )
 
         // Interfaces never list kotlin.Any in directSupertypes, so the walk
@@ -2897,7 +2914,7 @@ extension DataFlowSemaPhase {
         if ownerIsInterface {
             let knownMemberIDs = Set(allParentMembers.map(\.memberID))
             for anyMember in findAnyMembers(named: memberName, ctx: ctx)
-            where !knownMemberIDs.contains(anyMember.memberID) {
+            where !knownMemberIDs.contains(anyMember.memberID) && matchesHidingSignature(anyMember.memberID) {
                 allParentMembers.append(anyMember)
             }
         }
@@ -2912,51 +2929,16 @@ extension DataFlowSemaPhase {
         // above, matching kotlinc (KUU-4170).
         let hideableParents = allParentMembers.filter { parent in
             guard let parentSym = ctx.symbols.symbol(parent.memberID) else { return false }
-            let ownerFQName = parentSym.fqName.dropLast().map { ctx.interner.resolve($0) }.joined(separator: ".")
-            // JDK SequencedCollection members are callable through MutableList
-            // without becoming Kotlin supertype members for override syntax.
-            let isEnhancedMutableListEnd = ownerFQName == "kotlin.collections.MutableList"
-                && ["addFirst", "addLast", "removeFirst", "removeLast"].contains(ctx.interner.resolve(parentSym.name))
-            let isEnhancedMutableMapRemove = ownerFQName == "kotlin.collections.MutableMap"
-                && name == "remove"
-                && ctx.symbols.functionSignature(for: parent.memberID)?.parameterTypes.count == 2
             return parentSym.visibility != .private
                 && !parentSym.flags.contains(.extensionMemberAlias)
-                && !isEnhancedMutableListEnd && !isEnhancedMutableMapRemove
+                && !ctx.symbols.isJDKEnhancedMember(parent.memberID)
         }
 
         guard !hideableParents.isEmpty else { return }
 
-        // Match the inherited member against the declaration currently being
-        // validated. Looking at every child overload with this name makes an
-        // unrelated overload appear to implement the interface member (for
-        // example, StringBuilder.append(Int) after StringBuilder.append(Char)
-        // is declared as an Appendable override).
         let matchingParents: [OFOInheritedMember]
-        if ctx.symbols.functionSignature(for: memberSymbol) != nil {
-            // Kotlin hides on name + value-parameter signature; the return
-            // type is not part of the hiding check — kotlinc reports 'hides
-            // member' even when the returns are incompatible — and an
-            // expression body still carries the anyType placeholder at
-            // header time, so covariance must not gate the match (KUU-4170).
-            matchingParents = hideableParents.filter { parent in
-                guard let parentSymbol = ctx.symbols.symbol(parent.memberID),
-                      parentSymbol.kind == .function
-                else {
-                    return false
-                }
-                return overrideFunctionSignatureMatches(
-                    childMember: memberSymbol,
-                    parentMember: parent.memberID,
-                    childOwner: ownerSymbol,
-                    // A suspend mismatch still hides a source declaration. Keep
-                    // strict signature identity everywhere else, including ABI
-                    // matching. Varargs and named context parameters require
-                    // their own full physical-signature identity first.
-                    allowSuspendMismatchForHiding: true,
-                    ctx: ctx
-                )
-            }
+        if isFunction {
+            matchingParents = hideableParents
         } else if let childSymbol = ctx.symbols.symbol(memberSymbol), childSymbol.kind == .property {
             matchingParents = hideableParents.filter { parent in
                 guard let parentSymbol = ctx.symbols.symbol(parent.memberID),
@@ -3226,7 +3208,8 @@ extension DataFlowSemaPhase {
     private func findAllInheritedMembers(
         named memberName: InternedString,
         for classSymbol: SymbolID,
-        symbols: SymbolTable
+        symbols: SymbolTable,
+        matching: (SymbolID) -> Bool = { _ in true }
     ) -> [OFOInheritedMember] {
         var visited: Set<SymbolID> = [classSymbol]
         var queue = inheritedScanSupertypes(for: classSymbol, symbols: symbols)
@@ -3244,6 +3227,7 @@ extension DataFlowSemaPhase {
                 let isMatch = child.kind == .function || child.kind == .property
                 if isMatch, child.name == memberName {
                     let resolvedChildID = resolveInheritedMember(childID, symbols: symbols)
+                    guard matching(resolvedChildID) else { continue }
                     if !results.contains(where: { $0.memberID == resolvedChildID }) {
                         results.append(OFOInheritedMember(
                             memberID: resolvedChildID,

@@ -227,7 +227,7 @@ extension ControlFlowLowerer {
             )
         }
 
-        let boolType = sema.types.make(.primitive(.boolean, .nonNull))
+        let boolType = sema.types.booleanType
         let iterableID = driver.lowerExpr(
             iterableExpr,
             ast: ast,
@@ -536,8 +536,8 @@ extension ControlFlowLowerer {
         propertyConstantInitializers: [SymbolID: KIRExprKind],
         instructions: inout [KIRInstruction]
     ) -> KIRExprID {
-        let boolType = sema.types.make(.primitive(.boolean, .nonNull))
-        let intType = sema.types.make(.primitive(.int, .nonNull))
+        let boolType = sema.types.booleanType
+        let intType = sema.types.intType
         let firstID: KIRExprID
         let lastID: KIRExprID
         if case let .binary(.rangeTo, lhs, rhs, _) = ast.arena.expr(iterableExpr),
@@ -689,7 +689,7 @@ extension ControlFlowLowerer {
         propertyConstantInitializers: [SymbolID: KIRExprKind],
         instructions: inout [KIRInstruction]
     ) -> KIRExprID {
-        let boolType = sema.types.make(.primitive(.boolean, .nonNull))
+        let boolType = sema.types.booleanType
         let iterableID = driver.lowerExpr(
             iterableExpr,
             ast: ast,
@@ -763,8 +763,8 @@ extension ControlFlowLowerer {
         propertyConstantInitializers: [SymbolID: KIRExprKind],
         instructions: inout [KIRInstruction]
     ) -> KIRExprID {
-        let boolType = sema.types.make(.primitive(.boolean, .nonNull))
-        let intType = sema.types.make(.primitive(.int, .nonNull))
+        let boolType = sema.types.booleanType
+        let intType = sema.types.intType
         let iterableType = sema.bindings.exprTypes[iterableExpr] ?? sema.types.anyType
         let arrayType = sema.types.makeNonNullable(iterableType)
         let arrayElementType = TypeCheckHelpers().arrayElementType(
@@ -907,7 +907,7 @@ extension ControlFlowLowerer {
         propertyConstantInitializers: [SymbolID: KIRExprKind],
         instructions: inout [KIRInstruction]
     ) -> KIRExprID {
-        let boolType = sema.types.make(.primitive(.boolean, .nonNull))
+        let boolType = sema.types.booleanType
         let iterableID = driver.lowerExpr(
             iterableExpr,
             ast: ast,
@@ -998,7 +998,7 @@ extension ControlFlowLowerer {
         propertyConstantInitializers: [SymbolID: KIRExprKind],
         instructions: inout [KIRInstruction]
     ) -> (iteratorID: KIRExprID, nextOverride: String?, continueLabel: Int32, breakLabel: Int32) {
-        let boolType = sema.types.make(.primitive(.boolean, .nonNull))
+        let boolType = sema.types.booleanType
         let iterableID = driver.lowerExpr(
             iterableExpr,
             ast: ast,
@@ -1113,7 +1113,7 @@ extension ControlFlowLowerer {
         )
         let loopElementID: KIRExprID
         if let loopClaimType {
-            let tokenType = sema.types.make(.primitive(.int, .nonNull))
+            let tokenType = sema.types.intType
             let encoded = RuntimeTypeCheckToken.encode(
                 type: sema.types.makeNullable(loopClaimType), sema: sema, interner: interner
             )
@@ -1190,7 +1190,7 @@ extension ControlFlowLowerer {
                 instructions: &instructions
             )
         }
-        let boolType = sema.types.make(.primitive(.boolean, .nonNull))
+        let boolType = sema.types.booleanType
         let iterableID = driver.lowerExpr(
             iterableExpr,
             ast: ast,

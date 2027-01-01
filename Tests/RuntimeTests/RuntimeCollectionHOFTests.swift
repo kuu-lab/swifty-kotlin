@@ -379,7 +379,7 @@ struct RuntimeCollectionHOFTests {
 
     @Test
     func testSortedByWithStringKeyHandlesNonIntegerComparison() {
-        let source = runtimeTestMakeList([makeRuntimeStringRaw("b"), makeRuntimeStringRaw("a"), makeRuntimeStringRaw("c")])
+        let source = runtimeTestMakeList([runtimeTestStringRawWithNonemptyBuffer("b"), runtimeTestStringRawWithNonemptyBuffer("a"), runtimeTestStringRawWithNonemptyBuffer("c")])
 
         let sorted = kk_list_sortedBy(
             source,
@@ -726,13 +726,6 @@ struct RuntimeCollectionHOFTests {
         return keys
     }
 
-    private func makeRuntimeStringRaw(_ value: String) -> Int {
-        value.withCString { cstr in
-            cstr.withMemoryRebound(to: UInt8.self, capacity: max(1, value.utf8.count)) { ptr in
-                Int(bitPattern: kk_string_from_utf8(ptr, Int32(value.utf8.count)))
-            }
-        }
-    }
 
 
 }

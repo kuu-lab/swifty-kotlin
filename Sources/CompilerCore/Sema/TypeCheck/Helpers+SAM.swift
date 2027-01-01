@@ -199,11 +199,22 @@ extension TypeCheckHelpers {
         {
             receiverType = paramTypes.removeFirst()
         }
+        let returnType: TypeID
+        if isJavaMethod,
+           case let .typeParam(result) = sema.types.kind(of: signature.returnType),
+           result.nullability == .platformType,
+           let index = typeParamSymbols.firstIndex(of: result.symbol),
+           ownerArgs.indices.contains(index),
+           case let .out(upper) = ownerArgs[index] {
+            returnType = upper
+        } else {
+            returnType = substitute(signature.returnType)
+        }
         return FunctionType(
             contextReceivers: signature.contextReceiverTypes.map(substitute),
             receiver: receiverType,
             params: paramTypes,
-            returnType: substitute(signature.returnType),
+            returnType: returnType,
             isSuspend: signature.isSuspend,
             nullability: .nonNull
         )

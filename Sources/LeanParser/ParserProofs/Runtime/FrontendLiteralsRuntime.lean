@@ -146,6 +146,7 @@ def parseBracketElementAt (context : USize) (input : Input) (index : Nat) : IO B
 
 /-- Scan a bracket literal starting at `start` (the token after `[`).
 Encodes `(endIndex - start) * 2 + accepted`. -/
+-- @describe borrowedQueryScan TypeArguments.FFI.scanBracketLiteralFrom TypeArguments.FFI.parseBracketElement
 @[export kswiftk_lean_scan_bracket_literal]
 def scanBracketLiteralFrom (context count start : USize) : IO UInt64 := do
   let input := callbackInput context count
@@ -350,15 +351,6 @@ namespace ParserProofs.Runtime.ComparableCharCompareTo
 
 open ParserProofs.ComparableCharCompareTo
 
-structure CompareToScalarInput where
-  singleArgument : Bool
-  compareToName : Bool
-  knownComparableCallee : Bool
-  receiverShape : ReceiverShape
-  receiverNonEscaping : Bool
-  safeCall : Bool
-  receiverNullable : Bool
-
 structure CompareToScalarResult where
   route : RewriteRoute
   unwrapReceiver : Bool
@@ -366,16 +358,7 @@ structure CompareToScalarResult where
   deferArgument : Bool
 
 -- @describe scalar ParserProofs.Runtime.ComparableCharCompareTo.run
-def run (input : CompareToScalarInput) : CompareToScalarResult :=
-  let facts : Facts := {
-    singleArgument := input.singleArgument
-    compareToName := input.compareToName
-    knownComparableCallee := input.knownComparableCallee
-    receiverShape := input.receiverShape
-    receiverNonEscaping := input.receiverNonEscaping
-    safeCall := input.safeCall
-    receiverNullable := input.receiverNullable
-  }
+def run (facts : Facts) : CompareToScalarResult :=
   {
     route := route facts
     unwrapReceiver := unwrapReceiver facts
@@ -459,18 +442,13 @@ def run (input : ScanInput) : ScanResult := Id.run do
       parents := pNext
       badRoots := badRoots.insert root
 
-  let mut selected : Array Nat := #[]
+  let mut words : Array UInt64 := #[0]
   for i in [0:count] do
     let (root, pNext) := findRootCompressed parents i
     parents := pNext
     if !badRoots.contains root then
-      selected := selected.push i
-
-  let mut words : Array UInt64 := Array.mkEmpty (selected.size + 1)
-  words := words.push (UInt64.ofNat selected.size)
-  for idx in selected do
-    words := words.push (UInt64.ofNat idx)
-  return ⟨words⟩
+      words := words.push (UInt64.ofNat i)
+  return ⟨words.set! 0 (UInt64.ofNat (words.size - 1))⟩
 
 end ParserProofs.Runtime.ComparableCharComponents
 

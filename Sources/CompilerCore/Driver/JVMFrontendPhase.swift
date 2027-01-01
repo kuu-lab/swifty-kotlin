@@ -20,6 +20,8 @@ final class JVMPreparationPhase: CompilerPhase {
             guard flag.hasPrefix("assertions=") else { return true }
             return AssertionsMode(rawValue: String(flag.dropFirst("assertions=".count))) == nil
         }
+        let supportsOptimization = o.optLevel == .O0 ||
+            (o.optLevel == .O2 && !o.stdlibOnly && (o.emit == .jvmClass || o.emit == .jvmJar))
         guard (!o.inputs.isEmpty || o.stdlibOnly), o.stdlibLibraryPath == nil,
               o.searchPaths.isEmpty, o.libraryPaths.isEmpty, o.linkLibraries.isEmpty,
               o.entryPointFQName == nil, o.incrementalCachePath == nil,
@@ -29,10 +31,10 @@ final class JVMPreparationPhase: CompilerPhase {
                       || $0.hasPrefix("jobs=")
                       || $0 == CompilerOptions.legacyNonExhaustiveWhenFlag
               }),
-              o.irFlags.isEmpty, !hasUnsupportedRuntimeFlags, o.optLevel == .O0,
+              o.irFlags.isEmpty, !hasUnsupportedRuntimeFlags, supportsOptimization,
               !o.debugInfo, o.target == .hostDefault(),
               !ctx.sourceManager.containsFile(path: Self.consolePath) else {
-            ctx.diagnostics.error("KSWIFTK-JVM-0001", "JVM requires source files and does not support Native libraries/target triples, custom entry points, incremental compilation, optimization, debug info or unsupported feature flags.", range: nil)
+            ctx.diagnostics.error("KSWIFTK-JVM-0001", "JVM requires source files and does not support Native libraries/target triples, custom entry points, incremental compilation, unsupported optimization levels, debug info or unsupported feature flags.", range: nil)
             return
         }
         let imports: JVMClasspathIndex
@@ -41,7 +43,15 @@ final class JVMPreparationPhase: CompilerPhase {
             var classpath = o.jvmClasspath
             var lazyPaths: Set<String> = []
             var jdkClasspath: JVMJDKClasspath?
-            if !o.stdlibOnly && (o.emit == .jvmClass || o.emit == .jvmJar) {
+            if o.stdlibOnly {
+                let manifest = try JVMStdlibCatalog.manifest()
+                let common = Set(manifest.commonSources)
+                let classes = Set(manifest.declarations.filter { $0.commonSource == true && common.contains($0.path) }
+                    .flatMap { $0.requiredJDKClasses ?? [] })
+                if !classes.isEmpty {
+                    jdkClasspath = try JVMJDKClasspath.prepare(for: ctx, requiredClasses: classes)
+                }
+            } else if o.emit == .jvmClass || o.emit == .jvmJar {
                 lazyPaths.formUnion(o.jvmClasspath.map {
                     URL(fileURLWithPath: $0).standardizedFileURL.path
                 })
@@ -127,8 +137,6 @@ final class JVMPreparationPhase: CompilerPhase {
         if o.stdlibOnly {
             ctx.jvmRuntimeClassAliases = try JVMStdlibCatalog.manifest().runtimeClassAliases ?? [:]
             try injectJVMStdlibSources(ctx)
-            // The stdlib-only build has no JDK classpath, so the kotlin.io.path
-            // helpers need synthetic java.nio.file contracts.
             try imports.injectJDKPathPlatformDeclarations(into: ctx)
         }
         try JVMStdlibCatalog.injectDeclarations(into: ctx, selected: selectedCatalogDeclarations)

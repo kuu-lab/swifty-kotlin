@@ -669,8 +669,8 @@ extension JVMFunctionBuilder {
                collectionCallIsExtension(id) {
                 return nil
             }
-            if ["set", "add", "addAll", "addFirst", "addLast", "remove", "removeAll", "removeAt", "removeFirst", "removeLast", "put", "putIfAbsent", "putAll", "clear"].contains(member), owner != "java/util/ListIterator", !isIteratorRemove { try requireMutableCollection(receiverID, at: id) }
-            if ["set", "add", "addAll", "addFirst", "addLast", "put", "putIfAbsent", "putAll"].contains(member), owner != "java/util/ListIterator" { try requireWritableArguments(receiverID, at: id) }
+            if ["set", "add", "addAll", "addFirst", "addLast", "replaceAll", "remove", "removeAll", "removeAt", "removeFirst", "removeLast", "put", "putIfAbsent", "putAll", "clear"].contains(member), owner != "java/util/ListIterator", !isIteratorRemove { try requireMutableCollection(receiverID, at: id) }
+            if ["set", "add", "addAll", "addFirst", "addLast", "replaceAll", "put", "putIfAbsent", "putAll"].contains(member), owner != "java/util/ListIterator" { try requireWritableArguments(receiverID, at: id) }
             if ["getOrElse", "getOrPut"].contains(member), ["java/util/List", "java/util/Map"].contains(owner) {
                 return try collectionDefaultValueMember(receiverID, owner: owner, member: member, args: args, id: id)
             }
@@ -829,6 +829,8 @@ extension JVMFunctionBuilder {
                 if ["java/util/Iterator", "java/util/ListIterator"].contains(owner), args.isEmpty { parameters = []; returns = .unit }
                 else if owner == "java/util/Map", args.count == 2 { parameters = [object, object]; returns = .boolean }
                 else { parameters = [object]; returns = owner == "java/util/Map" ? object : .boolean }
+            case "replaceAll" where owner == "java/util/List":
+                actual = member; parameters = [.reference("java/util/function/UnaryOperator", nullable: false)]; returns = .unit
             case "addFirst", "addLast":
                 actual = member; parameters = [object]; returns = .unit
             case "removeFirst", "removeLast":

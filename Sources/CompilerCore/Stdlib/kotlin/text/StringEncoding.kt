@@ -124,8 +124,11 @@ public fun ByteArray.decodeToString(
     endIndex: Int,
     throwOnInvalidSequence: Boolean
 ): String {
-    if (startIndex < 0 || endIndex > this.size || startIndex > endIndex) {
+    if (startIndex < 0 || endIndex > this.size) {
         throw IndexOutOfBoundsException("startIndex: $startIndex, endIndex: $endIndex, size: ${this.size}")
+    }
+    if (startIndex > endIndex) {
+        throw IllegalArgumentException("startIndex: $startIndex > endIndex: $endIndex")
     }
     return this.__kk_bytearray_decodeToString_range_throw(startIndex, endIndex, throwOnInvalidSequence)
 }

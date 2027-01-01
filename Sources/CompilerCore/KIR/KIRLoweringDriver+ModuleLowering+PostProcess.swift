@@ -55,11 +55,7 @@ extension KIRLoweringDriver {
            })
         {
             var fullStorageMap = delegateStorageSymbolByPropertySymbol
-            for symbol in sema.symbols.allSymbols() where symbol.kind == .property {
-                if let storageSymbol = sema.symbols.delegateStorageSymbol(for: symbol.id) {
-                    fullStorageMap[symbol.id] = storageSymbol
-                }
-            }
+            sema.symbols.mergeDelegateStorageSymbols(into: &fullStorageMap)
             delegateStorage = (fullStorageMap, Set(fullStorageMap.values))
         } else {
             delegateStorage = nil

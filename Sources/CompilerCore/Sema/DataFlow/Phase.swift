@@ -354,9 +354,9 @@ final class DataFlowSemaPhase: CompilerPhase {
             symbols: symbols, types: types, interner: ctx.interner, sourceManager: ctx.sourceManager
         )
         // Validate before normalization erases projections in function aliases.
-        for alias in symbols.allSymbols() where alias.kind == .typeAlias
-            && !alias.flags.contains(.importedLibrary)
-        {
+        // Use the insertion-ordered kind snapshot without forcing alias bodies.
+        for alias in symbols.symbolRecords(ofKind: .typeAlias)
+        where !alias.flags.contains(.importedLibrary) {
             guard alias.declSite != nil,
                   let underlying = symbols.typeAliasUnderlyingType(for: alias.id) else { continue }
             TypeProjectionValidator(symbols: symbols, types: types, interner: ctx.interner,

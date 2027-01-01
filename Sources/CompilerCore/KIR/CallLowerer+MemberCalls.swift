@@ -59,8 +59,7 @@ extension CallLowerer {
 
         if let entrySymbol = sema.bindings.enumEntryInvokeReceiverSymbol(for: exprID) {
             let receiverType = sema.symbols.propertyType(for: entrySymbol) ?? sema.types.anyType
-            let entryValue = arena.appendExpr(.symbolRef(entrySymbol), type: receiverType)
-            instructions.instructions.append(.constValue(result: entryValue, value: .symbolRef(entrySymbol)))
+            let entryValue = emitConstant(.symbolRef(entrySymbol), type: receiverType, arena: arena, into: &instructions.instructions)
             return lowerMemberLikeCallExpr(
                 exprID,
                 receiverExpr: receiverExpr,

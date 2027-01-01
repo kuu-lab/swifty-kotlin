@@ -339,7 +339,7 @@ struct UncheckedCastDiagnosticTests {
     func bundledSuppressionDoesNotHideUserUncheckedCastWarnings() throws {
         let context = try semaContext(from: """
         fun cast(value: Any): List<String> = value as List<String>
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-UNCHECKED-CAST", atLeast: true)], includeStdlib: true)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-UNCHECKED-CAST", atLeast: true)], includeStdlib: true, checkBundledBodies: true)
         #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
 
         let warnings = context.diagnosticsWithCode("KSWIFTK-SEMA-UNCHECKED-CAST")

@@ -87,6 +87,8 @@ extension JVMClasspathIndex {
             }
         }
         arraysSource += "\n                }\n            }\n"
+        let treeMap = jdkInterfaceOverrides("java/util/NavigableMap", superclassInterface: "java/util/SortedMap")
+        let treeSet = jdkInterfaceOverrides("java/util/NavigableSet", superclassInterface: "java/util/SortedSet")
         var declarations: [(String, String, UInt16, String?, [JVMForeignMethod])] = [
             ("java/lang/Object", """
             package java.lang
@@ -579,7 +581,8 @@ extension JVMClasspathIndex {
             ]),
             ("java/util/TreeMap", """
             package java.util
-            open class TreeMap<K, V> : SortedMap<K, V> {
+            open class TreeMap<K, V> : \(Self.dottedTypeName(treeMap.parent))<K, V> {
+            \(treeMap.source)
                 constructor()
                 constructor(comparator: kotlin.Comparator<in K>?)
                 override fun comparator(): kotlin.Comparator<in K>? = null
@@ -602,9 +605,10 @@ extension JVMClasspathIndex {
                 override fun remove(key: K): V? = null
                 override fun clear() {}
             }
-            """, 0x0001, "java/util/AbstractMap", [
+            """, 0x0001, "java/util/AbstractMap", treeMap.methods + [
                 method("java/util/TreeMap", "<init>", [], .reference("java/util/TreeMap", nullable: false)),
                 method("java/util/TreeMap", "<init>", [.reference("java/util/Comparator", nullable: true)], .reference("java/util/TreeMap", nullable: false)),
+                method("java/util/TreeMap", "comparator", [], .reference("java/util/Comparator", nullable: true)),
                 method("java/util/TreeMap", "get", [object], object, preservesAuthoredSignature: true),
                 method("java/util/TreeMap", "put", [object, object], object),
                 method("java/util/TreeMap", "putAll", [.reference("java/util/Map", nullable: false)], .unit),
@@ -612,7 +616,8 @@ extension JVMClasspathIndex {
             ]),
             ("java/util/TreeSet", """
             package java.util
-            open class TreeSet<E> : SortedSet<E> {
+            open class TreeSet<E> : \(Self.dottedTypeName(treeSet.parent))<E> {
+            \(treeSet.source)
                 constructor()
                 constructor(comparator: kotlin.Comparator<in E>?)
                 override fun comparator(): kotlin.Comparator<in E>? = null
@@ -633,7 +638,7 @@ extension JVMClasspathIndex {
                 override fun retainAll(elements: kotlin.collections.Collection<out E>): Boolean = false
                 override fun clear() {}
             }
-            """, 0x0001, "java/util/AbstractSet", [
+            """, 0x0001, "java/util/AbstractSet", treeSet.methods + [
                 method("java/util/TreeSet", "<init>", [], .reference("java/util/TreeSet", nullable: false)),
                 method("java/util/TreeSet", "<init>", [.reference("java/util/Comparator", nullable: true)], .reference("java/util/TreeSet", nullable: false)),
                 method("java/util/TreeSet", "comparator", [], .reference("java/util/Comparator", nullable: true)),
@@ -819,7 +824,12 @@ extension JVMClasspathIndex {
             classes[printStreamName] = info
         }
         for (name, source, flags, superclass, methods) in declarations {
-            var info = JVMClassInfo(name: name, flags: flags, superclass: superclass, interfaces: [], methods: methods)
+            let interfaces: [String] = switch name {
+            case "java/util/TreeMap": [treeMap.parent]
+            case "java/util/TreeSet": [treeSet.parent]
+            default: []
+            }
+            var info = JVMClassInfo(name: name, flags: flags, superclass: superclass, interfaces: interfaces, methods: methods)
             if name == "java/lang/System" {
                 info.fields = ["out", "err"].map { JVMForeignField(name: $0, descriptor: "Ljava/io/PrintStream;", access: 0x19) }
             }

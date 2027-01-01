@@ -18,6 +18,25 @@ struct KotlinMetadataD1DecodeTests {
 }
 #endif
 
+private func metadataVarint(_ value: Int) -> [UInt8] {
+    var value = value
+    var bytes: [UInt8] = []
+    while value >= 128 {
+        bytes.append(UInt8(value & 127) | 128)
+        value >>= 7
+    }
+    bytes.append(UInt8(value))
+    return bytes
+}
+
+private func metadataInt(_ field: Int, _ value: Int) -> [UInt8] {
+    metadataVarint(field << 3) + metadataVarint(value)
+}
+
+private func metadataBytes(_ field: Int, _ bytes: [UInt8]) -> [UInt8] {
+    metadataVarint((field << 3) | 2) + metadataVarint(bytes.count) + bytes
+}
+
 @Suite
 struct JVMMetadataIndexedTypesTests {
     @Test
@@ -27,14 +46,14 @@ struct JVMMetadataIndexedTypesTests {
             "kotlin/ExtensionFunctionType", "kotlin/ContextFunctionTypeParams",
             "androidx/compose/runtime/Composable", "kotlin/coroutines/Continuation", "fixture/Result", "kotlin/Function2",
         ]
-        let annotations = message(100, integer(1, 5))
-            + message(100, integer(1, 6) + message(2, message(2, integer(2, 2))))
-            + message(100, integer(1, 7))
+        let annotations = metadataBytes(100, metadataInt(1, 5))
+            + metadataBytes(100, metadataInt(1, 6) + metadataBytes(2, metadataBytes(2, metadataInt(2, 2))))
+            + metadataBytes(100, metadataInt(1, 7))
         func outer(_ arguments: [[UInt8]], nullable: Bool = false) -> [UInt8] {
             named(4, arguments, nullable: nullable) + annotations
         }
         func nested(input: [UInt8], continuation: [UInt8], carrierResult: [UInt8]) -> [UInt8] {
-            named(10, [input, continuation, carrierResult], nullable: true) + integer(1, 1)
+            named(10, [input, continuation, carrierResult], nullable: true) + metadataInt(1, 1)
         }
         let indexedNested = nested(
             input: indexArgument(2), continuation: inlineArgument(named(8, [indexArgument(5)])),
@@ -42,7 +61,7 @@ struct JVMMetadataIndexedTypesTests {
         )
         let indexedOuter = outer([indexArgument(1), indexArgument(0), indexArgument(3), indexArgument(5)])
         let table = [named(1), named(2), named(3), indexedNested, indexedOuter, named(9)]
-        let indexed = try result(names: names, types: table, firstNullable: 4, resultFields: integer(7, 4))
+        let indexed = try result(names: names, types: table, firstNullable: 4, resultFields: metadataInt(7, 4))
         let inlineResult = named(9, nullable: true)
         let inlineNested = nested(
             input: inlineArgument(named(3)), continuation: inlineArgument(named(8, [inlineArgument(inlineResult)])),
@@ -52,7 +71,7 @@ struct JVMMetadataIndexedTypesTests {
             [inlineArgument(named(2)), inlineArgument(named(1)), inlineArgument(inlineNested), inlineArgument(inlineResult)],
             nullable: true
         )
-        let decodedInline = try result(names: names, resultFields: message(3, inline) + integer(7, 999))
+        let decodedInline = try result(names: names, resultFields: metadataBytes(3, inline) + metadataInt(7, 999))
         let indexedShape = TypeShape(indexed)
         #expect(indexedShape == TypeShape(decodedInline))
         let nestedShape = TypeShape.function(
@@ -69,13 +88,13 @@ struct JVMMetadataIndexedTypesTests {
     @Test
     func keepsFlexibleBoundsVarianceAndSharedReferences() throws {
         let names = ["produce", "fixture/Generic"]
-        let typeParameter = integer(7, 6)
-        let star = message(2, integer(1, 3))
+        let typeParameter = metadataInt(7, 6)
+        let star = metadataBytes(2, metadataInt(1, 3))
         let lower = named(1, [indexArgument(0, variance: 1), star, indexArgument(0)])
-            + integer(4, 0) + integer(8, 0)
+            + metadataInt(4, 0) + metadataInt(8, 0)
         let unusedCycle = named(1, [indexArgument(2)])
         let decoded = try result(names: names, types: [typeParameter, lower, unusedCycle],
-                                 resultFields: integer(7, 1))
+                                 resultFields: metadataInt(7, 1))
         let parameter = TypeShape.parameter(6, false, false)
         #expect(TypeShape(decoded) == .flexible(
             .named("fixture/Generic", [.init(variance: 1, type: parameter), .init(variance: 3, type: nil),
@@ -87,10 +106,10 @@ struct JVMMetadataIndexedTypesTests {
     @Test
     func functionParameterNamesResolveToIDsWithoutCapturingClassifiers() throws {
         let names = ["produce", "Element"]
-        let parameter = message(4, integer(1, 17) + integer(2, 1))
-        let byName = try result(names: names, resultFields: parameter + message(3, integer(9, 1) + integer(3, 1)))
-        let byID = try result(names: names, resultFields: parameter + message(3, integer(7, 17) + integer(3, 1)))
-        let nominal = try result(names: names, resultFields: parameter + message(3, named(1)))
+        let parameter = metadataBytes(4, metadataInt(1, 17) + metadataInt(2, 1))
+        let byName = try result(names: names, resultFields: parameter + metadataBytes(3, metadataInt(9, 1) + metadataInt(3, 1)))
+        let byID = try result(names: names, resultFields: parameter + metadataBytes(3, metadataInt(7, 17) + metadataInt(3, 1)))
+        let nominal = try result(names: names, resultFields: parameter + metadataBytes(3, named(1)))
         #expect(TypeShape(byName) == .parameter(17, true, false))
         #expect(TypeShape(byName) == TypeShape(byID))
         #expect(TypeShape(nominal) == .named("Element", [], false))
@@ -99,9 +118,9 @@ struct JVMMetadataIndexedTypesTests {
     @Test
     func functionLocalTypeTableHasItsOwnIndicesAndNullability() throws {
         let names = ["produce", "fixture/Global", "fixture/Local"]
-        let localTable = message(1, named(2)) + integer(2, 0)
+        let localTable = metadataBytes(1, named(2)) + metadataInt(2, 0)
         let decoded = try result(names: names, types: [named(1)],
-                                 resultFields: integer(7, 0) + message(30, localTable))
+                                 resultFields: metadataInt(7, 0) + metadataBytes(30, localTable))
         #expect(TypeShape(decoded) == .named("fixture/Local", [], true))
     }
 
@@ -110,14 +129,14 @@ struct JVMMetadataIndexedTypesTests {
         let names = ["produce", "fixture/Box"]
         let selfCycle = named(1, [indexArgument(0)])
         let throughInline = named(1, [inlineArgument(named(1, [indexArgument(1)]))])
-        let backThroughUpper = named(1) + integer(4, 0) + integer(8, 0)
+        let backThroughUpper = named(1) + metadataInt(4, 0) + metadataInt(8, 0)
         for types in [[selfCycle], [throughInline, backThroughUpper], []] {
             #expect(throws: JVMClassfileFormatError.self) {
-                try result(names: names, types: types, resultFields: integer(7, 0))
+                try result(names: names, types: types, resultFields: metadataInt(7, 0))
             }
         }
         #expect(throws: JVMClassfileFormatError.self) {
-            try result(names: names, types: [named(1, [indexArgument(128)])], resultFields: integer(7, 0))
+            try result(names: names, types: [named(1, [indexArgument(128)])], resultFields: metadataInt(7, 0))
         }
     }
 
@@ -132,10 +151,10 @@ struct JVMMetadataIndexedTypesTests {
                 let rootIndex = entries.count - 1
                 let tail = named(1, [indexArgument(rootIndex)])
                 let root = count.isMultiple(of: 2) ? tail : named(1, [inlineArgument(tail)])
-                return (entries, message(3, root))
+                return (entries, metadataBytes(3, root))
             }
             let entries = (0..<count).map { $0 == 0 ? named(1) : named(1, [indexArgument($0 - 1)]) }
-            return (entries, integer(7, count - 1))
+            return (entries, metadataInt(7, count - 1))
         }
         let limited = chain(64)
         var decoded = try result(names: names, types: limited.entries, resultFields: limited.root)
@@ -157,10 +176,10 @@ struct JVMMetadataIndexedTypesTests {
     private func result(
         names: [String], types: [[UInt8]] = [], firstNullable: Int? = nil, resultFields: [UInt8]
     ) throws -> JVMKotlinType {
-        var table = types.flatMap { message(1, $0) }
-        if let firstNullable { table += integer(2, firstNullable) }
-        let function = integer(2, 0) + resultFields
-        let payload = [UInt8(0), 0] + message(3, function) + message(30, table)
+        var table = types.flatMap { metadataBytes(1, $0) }
+        if let firstNullable { table += metadataInt(2, firstNullable) }
+        let function = metadataInt(2, 0) + resultFields
+        let payload = [UInt8(0), 0] + metadataBytes(3, function) + metadataBytes(30, table)
         let raw = String(decoding: payload.map(UInt16.init), as: UTF16.self)
         let annotation = JVMAnnotation(descriptor: "Lkotlin/Metadata;", values: [
             ("k", .constant(.int(2))),
@@ -172,34 +191,15 @@ struct JVMMetadataIndexedTypesTests {
     }
 
     private func named(_ name: Int, _ arguments: [[UInt8]] = [], nullable: Bool = false) -> [UInt8] {
-        integer(6, name) + arguments.flatMap { $0 } + (nullable ? integer(3, 1) : [])
+        metadataInt(6, name) + arguments.flatMap { $0 } + (nullable ? metadataInt(3, 1) : [])
     }
 
     private func inlineArgument(_ type: [UInt8]) -> [UInt8] {
-        message(2, message(2, type) + integer(3, 999))
+        metadataBytes(2, metadataBytes(2, type) + metadataInt(3, 999))
     }
 
     private func indexArgument(_ index: Int, variance: Int = 2) -> [UInt8] {
-        message(2, integer(1, variance) + integer(3, index))
-    }
-
-    private func message(_ field: Int, _ bytes: [UInt8]) -> [UInt8] {
-        varint((field << 3) | 2) + varint(bytes.count) + bytes
-    }
-
-    private func integer(_ field: Int, _ value: Int) -> [UInt8] {
-        varint(field << 3) + varint(value)
-    }
-
-    private func varint(_ value: Int) -> [UInt8] {
-        var value = value
-        var bytes: [UInt8] = []
-        while value >= 128 {
-            bytes.append(UInt8(value & 127) | 128)
-            value >>= 7
-        }
-        bytes.append(UInt8(value))
-        return bytes
+        metadataBytes(2, metadataInt(1, variance) + metadataInt(3, index))
     }
 
     private indirect enum TypeShape: Equatable {
@@ -235,22 +235,22 @@ struct JVMMetadataStringsTests {
     @Test
     func resolvesSourcesAndOperationsInMetadataOrder() throws {
         let records = [
-            integer(2, 8) + bytes(6, Array("xL雪@😀;z".utf8)) + integer(3, 2)
-                + bytes(4, [1, 7]) + integer(5, 64) + integer(5, 36),
-            integer(1, 2) + integer(2, 1),
-            integer(2, 44) + integer(3, 1),
-            bytes(4, [0, 1]),
-            bytes(6, []),
-            integer(3, 1),
-            integer(3, 99) + bytes(4, [3, 1]) + bytes(5, varint(65536) + [46]),
+            metadataInt(2, 8) + metadataBytes(6, Array("xL雪@😀;z".utf8)) + metadataInt(3, 2)
+                + metadataBytes(4, [1, 7]) + metadataInt(5, 64) + metadataInt(5, 36),
+            metadataInt(1, 2) + metadataInt(2, 1),
+            metadataInt(2, 44) + metadataInt(3, 1),
+            metadataBytes(4, [0, 1]),
+            metadataBytes(6, []),
+            metadataInt(3, 1),
+            metadataInt(3, 99) + metadataBytes(4, [3, 1]) + metadataBytes(5, metadataVarint(65536) + [46]),
         ]
         let strings = [
             "ignored", "ignored", "ignored", "pkg/A$B", "😀", "ignored", "$\u{0301}", "$", "末尾",
         ]
         let nestedSeparator = "$\u{0301}".replacingOccurrences(of: "$", with: ".")
         let expected = ["雪.😀", "kotlin/Nothing", "kotlin/Nothing", "pkg/A.B", "�", "", nestedSeparator, "$", "末尾"]
-        let functions = strings.indices.map { index in bytes(9, integer(2, index) + integer(7, 0)) }.flatMap { $0 }
-        let classMessage = functions + bytes(30, bytes(1, integer(6, 2)))
+        let functions = strings.indices.map { index in metadataBytes(9, metadataInt(2, index) + metadataInt(7, 0)) }.flatMap { $0 }
+        let classMessage = functions + metadataBytes(30, metadataBytes(1, metadataInt(6, 2)))
         let decoded = try JVMKotlinClassMetadata.read(annotation(records, strings, classMessage))
         let metadata = try #require(decoded)
         #expect(metadata.functions.map(\.name) == expected)
@@ -268,11 +268,11 @@ struct JVMMetadataStringsTests {
 
     @Test
     func predefinedIndexesTerminateEvenWhenRecordPositionsMatch() throws {
-        let records = [integer(2, 1), integer(2, 0), integer(2, 2)]
+        let records = [metadataInt(2, 1), metadataInt(2, 0), metadataInt(2, 2)]
         let strings = ["zero", "one", "two"]
         let expected = ["kotlin/Nothing", "kotlin/Any", "kotlin/Unit"]
         for index in strings.indices {
-            let decoded = try JVMKotlinClassMetadata.read(annotation(records, strings, integer(4, index)))
+            let decoded = try JVMKotlinClassMetadata.read(annotation(records, strings, metadataInt(4, index)))
             let metadata = try #require(decoded)
             #expect(metadata.companion == expected[index])
         }
@@ -280,19 +280,19 @@ struct JVMMetadataStringsTests {
 
     @Test(arguments: [[0xC0, 0xAF], [0xED, 0xA0, 0x80], [0xF4, 0x90, 0x80, 0x80], [0xE9, 0x9B]] as [[UInt8]])
     func rejectsInvalidLiteralUTF8EvenWithValidPredefinedIndex(_ invalid: [UInt8]) {
-        let record = bytes(6, invalid) + integer(2, 8)
+        let record = metadataBytes(6, invalid) + metadataInt(2, 8)
         #expect(throws: JVMClassfileFormatError.self) {
-            try JVMKotlinClassMetadata.read(annotation([record], ["fallback"], integer(4, 0)))
+            try JVMKotlinClassMetadata.read(annotation([record], ["fallback"], metadataInt(4, 0)))
         }
     }
 
     @Test
     func rejectsInvalidRangesAndNameIndexes() {
         let malformed = [
-            annotation([integer(1, 0)], ["text"], integer(4, 0)),
-            annotation([integer(1, 2)], ["text"], integer(4, 0)),
-            annotation([[], []], ["text"], integer(4, 0)),
-            annotation([], ["text"], integer(4, 1)),
+            annotation([metadataInt(1, 0)], ["text"], metadataInt(4, 0)),
+            annotation([metadataInt(1, 2)], ["text"], metadataInt(4, 0)),
+            annotation([[], []], ["text"], metadataInt(4, 0)),
+            annotation([], ["text"], metadataInt(4, 1)),
         ]
         for annotation in malformed {
             #expect(throws: JVMClassfileFormatError.self) {
@@ -318,8 +318,8 @@ struct JVMMetadataStringsTests {
     }
 
     private func annotation(_ records: [[UInt8]], _ strings: [String], _ message: [UInt8]) -> JVMAnnotation {
-        let table = records.flatMap { bytes(1, $0) }
-        let payload = [UInt8(0)] + varint(table.count) + table + message
+        let table = records.flatMap { metadataBytes(1, $0) }
+        let payload = [UInt8(0)] + metadataVarint(table.count) + table + message
         let d1 = String(decoding: payload.map(UInt16.init), as: UTF16.self)
         return JVMAnnotation(descriptor: "Lkotlin/Metadata;", values: [
             ("d1", .array([.constant(.string(d1))])),
@@ -327,24 +327,6 @@ struct JVMMetadataStringsTests {
         ])
     }
 
-    private func integer(_ field: Int, _ value: Int) -> [UInt8] {
-        varint(field << 3) + varint(value)
-    }
-
-    private func bytes(_ field: Int, _ value: [UInt8]) -> [UInt8] {
-        varint((field << 3) | 2) + varint(value.count) + value
-    }
-
-    private func varint(_ value: Int) -> [UInt8] {
-        var value = value
-        var result: [UInt8] = []
-        while value >= 128 {
-            result.append(UInt8(value & 127) | 128)
-            value >>= 7
-        }
-        result.append(UInt8(value))
-        return result
-    }
 }
 
 @Suite

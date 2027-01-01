@@ -6,6 +6,44 @@ import Testing
 
 @Suite
 struct ClosureMutationSmartCastTests {
+    @Test(arguments: [false, true], [0, 64])
+    func deferredWriteProofUsesAllLocalIDsAcrossUnrelatedAndNewLocals(unsafe: Bool, filler: Int) throws {
+        let extra = (0..<filler).map { "class Plain\($0) { fun value(): Int = 0 }" }.joined(separator: "\n")
+        let second = unsafe
+            ? """
+                var other: Buf? = null
+                other = Buf()
+                val update = { val snapshot = other; second = snapshot }
+                other = null
+              """
+            : "val update = { second = Buf() }"
+        let ctx = makeNullableCaptureContext("""
+            class Buf { fun write(c: Long) {} }
+            \(extra)
+            fun f() {
+                var first: Buf? = null
+                val firstFill = { first = Buf() }
+                firstFill()
+                if (first != null) first.write(1L)
+                val newlyIntroduced = 1
+                var second: Buf? = Buf()
+                \(second)
+                update()
+                if (second != null) { update(); second.write(2L) }
+            }
+            """)
+        try runSema(ctx)
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        if unsafe {
+            #expect(errors.map(\.code) == ["KSWIFTK-SEMA-0002"], "\(errors)")
+        } else {
+            #expect(errors.isEmpty, "\(errors)")
+        }
+        let sema = try #require(ctx.sema)
+        #expect(sema.symbols.symbols(ofKind: .local)
+            == sema.symbols.allSymbols().filter { $0.kind == .local }.map(\.id))
+    }
+
     @Test func narrowsBufferInSuspendFinallyBeforeAppend() throws {
         let ctx = try semaContext(from: """
         class Buf { fun readString(): String = "" }
