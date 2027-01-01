@@ -131,13 +131,22 @@ runs:
       env:
         KSWIFTK_FORBID_STDLIB_BUILD_IN_TESTS: "1"
       run: |
-        discovered="$(bash Scripts/swift_test.sh --skip-build --list-tests $SWIFT_XSWIFTC_FLAGS)"
+        # The test wrapper combines stderr with stdout for failure summaries.
+        # Use SwiftPM's discovery command directly so its warnings stay on stderr.
+        source Scripts/lib/common.sh
+        command=(swift test list --skip-build)
+        kswiftk_append_fast_build_flags command "$PWD"
+        kswiftk_append_build_system_flag command
+        kswiftk_append_testing_plugin_path command
+        kswiftk_setup_compile_cache_env "${command[@]}" $SWIFT_XSWIFTC_FLAGS
+        kswiftk_append_compile_cache_flags command
+        discovered="$("${command[@]}" -j "$SWIFT_TEST_BUILD_JOBS" $SWIFT_XSWIFTC_FLAGS)"
         [[ -n "$discovered" ]] || { echo "::error::Empty actual test discovery"; exit 1; }
         # Preserve all IDs and duplicates. Reject unrecognized stdout rather
         # than silently comparing a filtered subset of the test bundle.
         while IFS= read -r id; do
           [[ "$id" =~ ^[A-Za-z_][A-Za-z0-9_]*\.[^/]+/.+ ]] ||
-            { echo "::error::Unexpected actual test discovery output"; exit 1; }
+            { printf 'CAS-PAIR unexpected discovery stdout: %q\n' "$id"; echo "::error::Unexpected actual test discovery output"; exit 1; }
           printf 'CAS-PAIR discovered %s\n' "$id"
         done <<< "$discovered"
         canonical="$(printf '%s\n' "$discovered" | LC_ALL=C sort)"
