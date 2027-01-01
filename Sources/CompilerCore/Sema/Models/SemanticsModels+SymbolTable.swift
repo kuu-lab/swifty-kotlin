@@ -2357,6 +2357,17 @@ public final class SymbolTable {
         delegateStorageSymbols[property]
     }
 
+    /// Merge the same property records as the full-symbol snapshot, visiting only
+    /// registered delegate storage. No lazy lookups or overload reads are needed.
+    func mergeDelegateStorageSymbols(into storage: inout [SymbolID: SymbolID]) {
+        for (property, symbol) in delegateStorageSymbols {
+            let index = Int(property.rawValue)
+            guard symbolsStorage.indices.contains(index),
+                  symbolsStorage[index].kind == .property else { continue }
+            storage[property] = symbol
+        }
+    }
+
     public func delegateProperty(forStorageSymbol storage: SymbolID) -> SymbolID? {
         delegatePropertiesByStorageSymbol[storage]
     }
