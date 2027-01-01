@@ -109,8 +109,8 @@ extension CollectionDestinationResolutionTests {
             fun s(xs: Set<Int>, dest: MutableList<Int>, f:(\(params))->Int): String = xs.\(member)(dest,f)
             fun lambdaList(xs: List<Int>, dest: MutableList<Int>): MutableList<Int> =
                 xs.\(member)(dest) { \(lambdaParams) -> listOf(\(lambdaValue)) }
-            fun lambdaSet(xs: Set<Int>, dest: MutableList<Int>): MutableList<Int> =
-                xs.\(member)(dest) { \(lambdaParams) -> listOf(\(lambdaValue)) }
+            fun lambdaSet(xs: Set<Int>, dest: MutableList<Int>): String =
+                xs.\(member)(dest) { \(lambdaParams) -> \(lambdaValue) }
             """, includeStdlib: true)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -140,8 +140,8 @@ extension CollectionDestinationResolutionTests {
         #expect(literalCount == 2)
         #expect(targets.sorted() == [
             "kotlin.collections.\(member)", "kotlin.collections.\(member)",
-            "kotlin.collections.\(member)", "kotlin.collections.\(member)",
-            "probe.\(member)", "probe.\(member)",
+            "kotlin.collections.\(member)",
+            "probe.\(member)", "probe.\(member)", "probe.\(member)",
         ])
     }
 

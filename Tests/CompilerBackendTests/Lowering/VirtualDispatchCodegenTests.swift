@@ -8,7 +8,7 @@ import Testing
 
 private enum LLVMBackendProbe {
     nonisolated(unsafe) static let shared: LLVMBackend? = try? LLVMBackend(
-        target: defaultTargetTriple(),
+        target: CompilerTestSupport.defaultTargetTriple(),
         optLevel: .O0,
         debugInfo: false,
         diagnostics: DiagnosticEngine()
@@ -22,16 +22,17 @@ private func isLLVMBackendAvailable() -> Bool {
 @Suite
 struct VirtualDispatchCodegenTests {
 
+    private func makeFixtureStorage() -> (StringInterner, KIRArena, TypeSystem, SymbolTable) {
+        (StringInterner(), KIRArena(), TypeSystem(), SymbolTable())
+    }
+
     private func makeVtableFixture() -> (
         interner: StringInterner,
         types: TypeSystem,
         symbols: SymbolTable,
         module: KIRModule
     ) {
-        let interner = StringInterner()
-        let arena = KIRArena()
-        let types = TypeSystem()
-        let symbols = SymbolTable()
+        let (interner, arena, types, symbols) = makeFixtureStorage()
 
         let anyType = types.anyType
 
@@ -152,10 +153,7 @@ struct VirtualDispatchCodegenTests {
         symbols: SymbolTable,
         module: KIRModule
     ) {
-        let interner = StringInterner()
-        let arena = KIRArena()
-        let types = TypeSystem()
-        let symbols = SymbolTable()
+        let (interner, arena, types, symbols) = makeFixtureStorage()
 
         let anyType = types.anyType
 
@@ -270,7 +268,10 @@ struct VirtualDispatchCodegenTests {
         module: KIRModule
     ) -> CompilationContext {
         let sema = makeSemaModule(symbols: symbols, types: types, bindings: BindingTable(), diagnostics: DiagnosticEngine()).ctx
-        let ctx = makeCompilationContext(inputs: [], moduleName: moduleName, includeStdlib: true, interner: interner)
+        let ctx = CompilerTestSupport.makeCompilationContext(
+            inputs: [], moduleName: moduleName, includeStdlib: false,
+            interner: interner, allowDefaultStdlibLibrary: false
+        )
         ctx.kir = module
         ctx.sema = sema
         return ctx
@@ -283,10 +284,7 @@ struct VirtualDispatchCodegenTests {
 
     @Test
     func testABILoweringUnboxesReturnForVirtualCall() throws {
-        let interner = StringInterner()
-        let arena = KIRArena()
-        let types = TypeSystem()
-        let symbols = SymbolTable()
+        let (interner, arena, types, symbols) = makeFixtureStorage()
 
         let intType = types.make(.primitive(.int, .nonNull))
         let anyNullableType = types.make(.any(.nullable))
@@ -430,10 +428,7 @@ struct VirtualDispatchCodegenTests {
 
     @Test
     func testVirtualCallReceiverAppearsInKIRDump() {
-        let interner = StringInterner()
-        let arena = KIRArena()
-        let types = TypeSystem()
-        let symbols = SymbolTable()
+        let (interner, arena, types, symbols) = makeFixtureStorage()
 
         let anyType = types.anyType
 

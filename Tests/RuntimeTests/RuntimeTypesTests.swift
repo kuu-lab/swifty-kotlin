@@ -3,6 +3,15 @@ import Testing
 
 @Suite(.runtimeIsolation(.gcOnly))
 struct RuntimeTypesTests {
+    private func taggedValues(_ rows: [(Int, Int32)]) -> [RuntimeValue] {
+        rows.map { RuntimeValue(raw: $0.0, anyFallbackTag: $0.1) }
+    }
+
+    private func makeListIterator(_ list: RuntimeListBox) -> Int {
+        let listRaw = registerRuntimeObject(list, typeID: listRuntimeTypeID)
+        return kk_list_iterator(listRaw)
+    }
+
     // MARK: - RuntimeStringBox
 
     @Test
@@ -192,16 +201,10 @@ struct RuntimeTypesTests {
 
     @Test
     func runtimeListBoxSubscriptMapsThroughViews() {
-        let base = RuntimeListBox(values: [
-            RuntimeValue(raw: 10, anyFallbackTag: 9),
-            RuntimeValue(raw: 20, anyFallbackTag: 10),
-        ])
+        let base = RuntimeListBox(values: taggedValues([(10, 9), (20, 10)]))
         let reversed = RuntimeListBox(reversedViewOf: base)
         let array = RuntimeArrayBox(length: 2)
-        array.values = [
-            RuntimeValue(raw: 30, anyFallbackTag: 11),
-            RuntimeValue(raw: 40, anyFallbackTag: 12),
-        ]
+        array.values = taggedValues([(30, 11), (40, 12)])
         let arrayView = RuntimeListBox(arrayViewOf: array)
 
         #expect(reversed.count == 2)
@@ -217,12 +220,7 @@ struct RuntimeTypesTests {
 
     @Test
     func runtimeListBoxSubscriptMapsThroughSubList() {
-        let base = RuntimeListBox(values: [
-            RuntimeValue(raw: 10, anyFallbackTag: 9),
-            RuntimeValue(raw: 20, anyFallbackTag: 10),
-            RuntimeValue(raw: 30, anyFallbackTag: 11),
-            RuntimeValue(raw: 40, anyFallbackTag: 12),
-        ])
+        let base = RuntimeListBox(values: taggedValues([(10, 9), (20, 10), (30, 11), (40, 12)]))
         let subList = RuntimeListBox(subListOf: base, fromIndex: 1, toIndex: 3)
 
         #expect(subList.count == 2)
@@ -239,13 +237,8 @@ struct RuntimeTypesTests {
 
     @Test
     func runtimeListIteratorSetPreservesAnyFallbackTags() {
-        let list = RuntimeListBox(values: [
-            RuntimeValue(raw: 1, anyFallbackTag: 9),
-            RuntimeValue(raw: 2, anyFallbackTag: 10),
-            RuntimeValue(raw: 3, anyFallbackTag: 11),
-        ])
-        let listRaw = registerRuntimeObject(list, typeID: listRuntimeTypeID)
-        let iteratorRaw = kk_list_iterator(listRaw)
+        let list = RuntimeListBox(values: taggedValues([(1, 9), (2, 10), (3, 11)]))
+        let iteratorRaw = makeListIterator(list)
 
         while kk_list_iterator_hasNext(iteratorRaw) != 0 {
             _ = kk_list_iterator_next(iteratorRaw)
@@ -262,8 +255,7 @@ struct RuntimeTypesTests {
         let list = RuntimeListBox(values: (0..<count).map {
             RuntimeValue(raw: $0, anyFallbackTag: 10)
         })
-        let listRaw = registerRuntimeObject(list, typeID: listRuntimeTypeID)
-        let iteratorRaw = kk_list_iterator(listRaw)
+        let iteratorRaw = makeListIterator(list)
 
         while kk_list_iterator_hasNext(iteratorRaw) != 0 {
             _ = kk_list_iterator_next(iteratorRaw)
@@ -323,8 +315,7 @@ struct RuntimeTypesTests {
     @Test
     func kkListIteratorNextThrowsConcurrentModificationExceptionAfterExternalMutation() {
         let list = RuntimeListBox(elements: [1, 2, 3])
-        let listRaw = registerRuntimeObject(list, typeID: listRuntimeTypeID)
-        let iterRaw = kk_list_iterator(listRaw)
+        let iterRaw = makeListIterator(list)
 
         #expect(kk_list_iterator_hasNext(iterRaw) != 0)
         var outThrown: Int = 0
@@ -344,8 +335,7 @@ struct RuntimeTypesTests {
     @Test
     func kkListIteratorOwnRemoveDoesNotTriggerSpuriousComodification() {
         let list = RuntimeListBox(elements: [1, 2, 3])
-        let listRaw = registerRuntimeObject(list, typeID: listRuntimeTypeID)
-        let iterRaw = kk_list_iterator(listRaw)
+        let iterRaw = makeListIterator(list)
         guard let iter = runtimeListIteratorBox(from: iterRaw) else {
             Issue.record("expected a RuntimeListIteratorBox")
             return
@@ -384,8 +374,7 @@ struct RuntimeTypesTests {
     @Test
     func runtimeListIteratorRemoveThrowsIllegalStateExceptionBeforeNext() {
         let list = RuntimeListBox(elements: [1, 2, 3])
-        let listRaw = registerRuntimeObject(list, typeID: listRuntimeTypeID)
-        let iterRaw = kk_list_iterator(listRaw)
+        let iterRaw = makeListIterator(list)
 
         var outThrown: Int = 0
         _ = runtimeListIteratorRemove(iterRaw, &outThrown)
@@ -397,8 +386,7 @@ struct RuntimeTypesTests {
     @Test
     func runtimeListIteratorSetThrowsIllegalStateExceptionBeforeNext() {
         let list = RuntimeListBox(elements: [1, 2, 3])
-        let listRaw = registerRuntimeObject(list, typeID: listRuntimeTypeID)
-        let iterRaw = kk_list_iterator(listRaw)
+        let iterRaw = makeListIterator(list)
 
         var outThrown: Int = 0
         _ = runtimeListIteratorSet(iterRaw, 9, &outThrown)
@@ -408,8 +396,7 @@ struct RuntimeTypesTests {
     @Test
     func runtimeListIteratorRemoveThrowsIllegalStateExceptionRightAfterAdd() {
         let list = RuntimeListBox(elements: [1, 2, 3])
-        let listRaw = registerRuntimeObject(list, typeID: listRuntimeTypeID)
-        let iterRaw = kk_list_iterator(listRaw)
+        let iterRaw = makeListIterator(list)
         guard let iter = runtimeListIteratorBox(from: iterRaw) else {
             Issue.record("expected a RuntimeListIteratorBox")
             return
@@ -426,8 +413,7 @@ struct RuntimeTypesTests {
     @Test
     func runtimeListIteratorRemoveThrowsIllegalStateExceptionOnSecondCall() {
         let list = RuntimeListBox(elements: [1])
-        let listRaw = registerRuntimeObject(list, typeID: listRuntimeTypeID)
-        let iterRaw = kk_list_iterator(listRaw)
+        let iterRaw = makeListIterator(list)
 
         _ = kk_list_iterator_next(iterRaw)
         var outThrown: Int = 0

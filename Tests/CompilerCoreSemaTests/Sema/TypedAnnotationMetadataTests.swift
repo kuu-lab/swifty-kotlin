@@ -7,7 +7,7 @@ import Testing
 @Suite(.serialized)
 struct TypedAnnotationMetadataTests {
     @Test
-    func annotationEnumBootstrapPreservesEntryOrderAndExistingTypes() throws {
+    func bundledAnnotationEnumsPreserveEntryOrderAndTypes() throws {
         let rows: [(name: String, entries: [String])] = [
             ("AnnotationTarget", [
                 "CLASS", "ANNOTATION_CLASS", "TYPE_PARAMETER", "PROPERTY", "FIELD",
@@ -16,82 +16,30 @@ struct TypedAnnotationMetadataTests {
             ]),
             ("AnnotationRetention", ["SOURCE", "BINARY", "RUNTIME"]),
         ]
-        for existing in [false, true] {
-            for validPackage in [false, true] {
-                let phase = DataFlowSemaPhase()
-                let symbols = SymbolTable()
-                let types = TypeSystem()
-                let interner = StringInterner()
-                types.symbolTable = symbols
-                let packagePath = phase.ensurePackage(path: ["kotlin", "annotation"], symbols: symbols, interner: interner)
-                let packageID = try #require(symbols.lookup(fqName: packagePath))
-                let parent: SymbolID? = validPackage ? packageID : nil
-                for row in rows {
-                    let enumName = interner.intern(row.name)
-                    let enumPath = packagePath + [enumName]
-                    var existingEnum: SymbolID?
-                    var existingEntry: SymbolID?
-                    if existing {
-                        existingEnum = symbols.define(
-                            kind: .enumClass, name: enumName, fqName: enumPath,
-                            declSite: nil, visibility: .private, flags: []
-                        )
-                        let entryName = interner.intern(row.entries[0])
-                        let id = symbols.define(
-                            kind: .field, name: entryName, fqName: enumPath + [entryName],
-                            declSite: nil, visibility: .private, flags: []
-                        )
-                        symbols.setPropertyType(types.intType, for: id)
-                        existingEntry = id
-                    }
-                    var previousIDs: [SymbolID] = []
-                    for _ in 0 ..< 2 {
-                        if row.name == "AnnotationTarget" {
-                            phase.registerSyntheticAnnotationTargetEnum(
-                                packageFQName: packagePath, packageSymbol: parent ?? .invalid,
-                                symbols: symbols, types: types, interner: interner
-                            )
-                        } else {
-                            phase.registerSyntheticAnnotationRetentionEnum(
-                                packageFQName: packagePath, packageSymbol: parent ?? .invalid,
-                                symbols: symbols, types: types, interner: interner
-                            )
-                        }
-                        let enumIDs = symbols.lookupAll(fqName: enumPath)
-                        try #require(enumIDs.count == 1)
-                        let enumID = try #require(enumIDs.first)
-                        #expect(symbols.symbol(enumID)?.kind == .enumClass)
-                        #expect(symbols.parentSymbol(for: enumID) == parent)
-                        let expectedFlags: SymbolFlags = existing ? [] : [.synthetic]
-                        #expect(symbols.symbol(enumID)?.flags == expectedFlags)
-                        if let existingEnum {
-                            #expect(enumID == existingEnum)
-                        }
-                        let enumType = types.make(.classType(ClassType(
-                            classSymbol: enumID, args: [], nullability: .nonNull
-                        )))
-                        var ids: [SymbolID] = []
-                        for entry in row.entries {
-                            let path = enumPath + [interner.intern(entry)]
-                            let entryIDs = symbols.lookupAll(fqName: path)
-                            try #require(entryIDs.count == 1)
-                            let id = try #require(entryIDs.first)
-                            #expect(symbols.symbol(id)?.kind == .field)
-                            #expect(symbols.symbol(id)?.fqName == path)
-                            #expect(symbols.parentSymbol(for: id) == enumID)
-                            #expect(symbols.propertyType(for: id) == (id == existingEntry ? types.intType : enumType))
-                            ids.append(id)
-                        }
-                        if let existingEntry {
-                            #expect(ids.first == existingEntry)
-                        }
-                        #expect(ids.map(\.rawValue) == ids.map(\.rawValue).sorted())
-                        if !previousIDs.isEmpty {
-                            #expect(ids == previousIDs)
-                        }
-                        previousIDs = ids
-                    }
-                }
+        let ctx = try semaContext(
+            from: "fun target(): AnnotationTarget = AnnotationTarget.TYPEALIAS",
+            bundledStdlibFiles: ["kotlin/Annotation.kt", "kotlin/annotation/Annotations.kt"]
+        )
+        let sema = try #require(ctx.sema)
+        let symbols = sema.symbols
+        for row in rows {
+            let enumPath = ["kotlin", "annotation", row.name].map(ctx.interner.intern)
+            let enumIDs = symbols.lookupAll(fqName: enumPath)
+            try #require(enumIDs.count == 1)
+            let enumID = try #require(enumIDs.first)
+            #expect(symbols.symbol(enumID)?.kind == .enumClass)
+            #expect(!symbols.isSyntheticStubSymbol(enumID))
+            let enumType = sema.types.make(.classType(ClassType(
+                classSymbol: enumID, args: [], nullability: .nonNull
+            )))
+            let entries = symbols.allSymbols().filter {
+                $0.kind == .field && symbols.parentSymbol(for: $0.id) == enumID
+            }
+            #expect(entries.map { ctx.interner.resolve($0.name) } == row.entries)
+            for entry in entries {
+                #expect(symbols.lookupAll(fqName: enumPath + [entry.name]) == [entry.id])
+                #expect(!entry.flags.contains(.synthetic))
+                #expect(symbols.propertyType(for: entry.id) == enumType)
             }
         }
     }

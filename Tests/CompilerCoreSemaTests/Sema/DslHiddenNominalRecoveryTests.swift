@@ -103,25 +103,20 @@ struct DslHiddenNominalRecoveryTests {
     ]
 
     @Test(arguments: [false, true], [0, 1, 2, 3, 4, 5, 6, 9])
-    func nominalRecoveryRespectsActualDslMarker(bundled: Bool, scenarioIndex: Int) throws {
-        try verifyScenario(bundled: bundled, scenarioIndex: scenarioIndex)
+    func nominalRecoveryRespectsActualDslMarker(includeMetaAnnotations: Bool, scenarioIndex: Int) throws {
+        try verifyScenario(includeMetaAnnotations: includeMetaAnnotations, scenarioIndex: scenarioIndex)
     }
 
     @Test(arguments: [false, true], [7, 8, 10])
-    func canonicalMarkerPrecedenceRespectsResolvedIdentity(bundled: Bool, scenarioIndex: Int) throws {
-        try verifyScenario(bundled: bundled, scenarioIndex: scenarioIndex)
+    func canonicalMarkerPrecedenceRespectsResolvedIdentity(includeMetaAnnotations: Bool, scenarioIndex: Int) throws {
+        try verifyScenario(includeMetaAnnotations: includeMetaAnnotations, scenarioIndex: scenarioIndex)
     }
 
-    private func verifyScenario(bundled: Bool, scenarioIndex: Int) throws {
+    private func verifyScenario(includeMetaAnnotations: Bool, scenarioIndex: Int) throws {
         let scenario = Self.scenarios[scenarioIndex]
         let path = "/virtual/dsl-hidden-nominal.kt"
-        let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-        if bundled {
-            let file = try #require(BundledStdlib.collectBundledStdlibSources().first {
-                $0.path.hasSuffix("/DslMarker.kt")
-            })
-            _ = ctx.sourceManager.addFile(path: file.path, contents: file.contents, origin: .bundledStdlib)
-        }
+        let files = ["kotlin/DslMarker.kt"] + (includeMetaAnnotations ? ["kotlin/Annotation.kt", "kotlin/annotation/Annotations.kt"] : [])
+        let ctx = try makeCompilationContext(inputs: [path], bundledStdlibFiles: files)
         _ = ctx.sourceManager.addFile(path: path, contents: Data(scenario.source.utf8))
         try runSema(ctx)
         let diagnostics = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
@@ -129,7 +124,9 @@ struct DslHiddenNominalRecoveryTests {
         let marker = try #require(sema.symbols.lookup(fqName: ["kotlin", "DslMarker"].map(ctx.interner.intern)))
         let markerInfo = try #require(sema.symbols.symbol(marker))
         #expect(markerInfo.kind == .annotationClass)
-        #expect(markerInfo.flags.contains(.synthetic) == !bundled)
+        #expect(!markerInfo.flags.contains(.synthetic))
+        let markerFile = try #require(sema.symbols.sourceFileID(for: marker))
+        #expect(ctx.sourceManager.path(of: markerFile) == "__bundled_kotlin/DslMarker.kt")
         let userMarker = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("Marker")]))
         #expect(sema.symbols.annotations(for: userMarker).contains {
             $0.annotationFQName == KnownCompilerAnnotation.dslMarker.qualifiedName
@@ -184,7 +181,7 @@ struct DslHiddenDefaultImportExtensionTests {
             fun towerRoute(marker: Int, fallback: Int = 100): Int = fallback
             fun Far.probe(): Outer.() -> Inner.() -> Int = { { towerRoute(1) } }
             """,
-        ], expecting: [.error("KSWIFTK-SEMA-DSLMARKER")], includeStdlib: false)
+        ], expecting: [.error("KSWIFTK-SEMA-DSLMARKER")], bundledStdlibFiles: ["kotlin/DslMarker.kt"])
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
         let call = try #require(nameRefCallExprID(named: "towerRoute", in: ast, interner: ctx.interner))
@@ -234,7 +231,7 @@ struct DslHiddenDefaultImportExtensionTests {
         let fallback = scenario == .nearer ? "" : "fun towerRoute(marker: Int, fallback: Int = 100): Int = fallback"
         let ctx = try semaContext(from: [
             provider(extensions), consumerDeclarations + "\n" + fallback + "\n" + body,
-        ], includeStdlib: false)
+        ], bundledStdlibFiles: ["kotlin/DslMarker.kt"])
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
         let name = ctx.interner.intern("towerRoute")

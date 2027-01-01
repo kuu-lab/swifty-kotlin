@@ -113,7 +113,24 @@ extension JVMProgramBuilder {
             guard allowComposable, function.receiverType == nil, !function.isSuspend, !function.isInline, !function.isTailrec,
                   parameters.count <= 10, !unsigned,
                   !function.valueParams.contains(where: \.isVararg),
-                  !signature.valueParameterSymbols.contains(where: sema.composableFunctionParameters.contains)
+                  (
+                    !signature.valueParameterSymbols.contains(where: sema.composableFunctionParameters.contains)
+                    || (
+                        !member && function.contextReceivers.isEmpty && signature.contextParameterTypes.isEmpty &&
+                        signature.receiverType == nil && signature.typeParameterSymbols.isEmpty &&
+                        !function.valueParams.contains(where: \.hasDefaultValue) &&
+                        signature.valueParameterSymbols.enumerated().allSatisfy { index, symbol in
+                            guard sema.composableFunctionParameters.contains(symbol) else { return true }
+                            guard signature.parameterTypes.indices.contains(index),
+                                  case let .functionType(callback) = sema.types.kind(of: signature.parameterTypes[index]),
+                                  callback.params.isEmpty, callback.receiver == nil,
+                                  callback.nullability == .nonNull, !callback.isSuspend,
+                                  callback.contextReceivers.isEmpty,
+                                  case .unit = sema.types.kind(of: callback.returnType) else { return false }
+                            return composeCallbackCarrier(signature.parameterTypes[index]) != nil
+                        }
+                    )
+                  )
             else {
                 throw JVMFrontendError(message: "JVM @Composable supports ordinary top-level functions with at most ten parameters and without vararg parameters.", range: function.range)
             }
@@ -389,13 +406,13 @@ extension JVMProgramBuilder {
             let hasInterfaceCompanionJvmField = propertyIDs.contains { id in
                 guard case .propertyDecl = ast.arena.decl(id),
                       let symbol = sema.bindings.declSymbol(for: id) else { return false }
-                return sema.symbols.annotations(for: symbol).contains { $0.annotationFQName == KnownCompilerAnnotation.jvmField.qualifiedName }
+                return recordsContain(symbol, .jvmField)
             }
             if hasInterfaceCompanionJvmField {
                 for id in propertyIDs {
                     guard case let .propertyDecl(p) = ast.arena.decl(id),
                           let symbol = sema.bindings.declSymbol(for: id) else { continue }
-                    let exposedField = sema.symbols.annotations(for: symbol).contains { $0.annotationFQName == KnownCompilerAnnotation.jvmField.qualifiedName }
+                    let exposedField = recordsContain(symbol, .jvmField)
                     guard exposedField,
                           !p.isVar,
                           !p.modifiers.contains(.const),
@@ -460,7 +477,7 @@ extension JVMProgramBuilder {
                 case .internal: fieldModifiers.insert(.internal)
                 }
             }
-            let exposedField = sema.symbols.annotations(for: symbol).contains { $0.annotationFQName == KnownCompilerAnnotation.jvmField.qualifiedName }
+            let exposedField = recordsContain(symbol, .jvmField)
             guard !exposedField || (hasField && p.delegateExpression == nil) else {
                 throw JVMFrontendError(message: "JVM @JvmField property must have a backing field.", range: p.range)
             }
@@ -472,11 +489,9 @@ extension JVMProgramBuilder {
                 }
             let staticObjectField = exposedField && plan.isObject
             let ownerInitializedCompanion = plan.companionOwner != nil && interfaceCompanionStorage(plan) == nil
-            let interfaceCompanionFieldOwner = staticObjectField
-                && plan.companionOwner.flatMap({ classes[$0]?.isInterface }) == true
-                ? plan.companionOwner.flatMap { classes[$0]?.name }
-                : nil
-            let staticObjectFieldOwner = staticObjectField && (ownerInitializedCompanion || interfaceCompanionFieldOwner != nil) ? (plan.companionOwner.flatMap { classes[$0]?.name } ?? plan.name) : plan.name
+            let companionOwner = staticObjectField ? plan.companionOwner.flatMap { classes[$0] } : nil
+            let interfaceCompanionFieldOwner = companionOwner?.isInterface == true ? companionOwner?.name : nil
+            let staticObjectFieldOwner = staticObjectField && (ownerInitializedCompanion || interfaceCompanionFieldOwner != nil) ? (companionOwner?.name ?? plan.name) : plan.name
             let immutableField = !p.isVar && (!plan.isObject || staticObjectField)
             let propertyAnnotationRecords = try annotationRecords(for: symbol)
             let fieldAnnotations = propertyAnnotationRecords.filter { $0.useSiteTarget == nil || $0.useSiteTarget == "field" }

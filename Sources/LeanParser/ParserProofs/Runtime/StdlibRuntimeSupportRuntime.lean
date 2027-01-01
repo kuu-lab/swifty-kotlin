@@ -3,6 +3,7 @@ import BackendProofs.PhysicalValueClassPlans
 import ParserProofs.StdlibRuntimeSupport
 import ParserProofs.Runtime.DescriptionTransport
 import ParserProofs.Runtime.WordReader
+import ParserProofs.Runtime.WordPlan
 
 namespace ParserProofs.Runtime.BoxingDecision
 
@@ -336,12 +337,6 @@ namespace ParserProofs.Runtime.RuntimeObjectDiscoveryFFI
 
 open ParserProofs.RuntimeObjectDiscovery
 
-@[extern "kswiftk_lean_word_plan_read_input"]
-opaque rdReadInput (context : USize) (index : UInt64) : UInt64
-
-@[extern "kswiftk_lean_word_plan_write_output"]
-opaque rdWriteOutput (context : USize) (index value : UInt64) : IO Unit
-
 private def rdBytes : WordReader.Reader RDPath := do
   let count ← WordReader.nat
   let words ← read
@@ -409,12 +404,12 @@ def rdEncodePlan (paths : List RDPath) : List UInt64 :=
 def rdReadAll (context : USize) (count : Nat) : IO (Array UInt64) := do
   let mut words : Array UInt64 := #[]
   for index in [0:count] do
-    words := words.push (rdReadInput context index.toUInt64)
+    words := words.push (WordPlan.readWord context index.toUInt64)
   return words
 
 def rdWriteWords (context : USize) (words : List UInt64) : IO Unit := do
   for pair in words.zipIdx do
-    rdWriteOutput context (UInt64.ofNat pair.2) pair.1
+    WordPlan.writeWord context (UInt64.ofNat pair.2) pair.1
 
 structure Input where
   words : Array UInt64
@@ -561,12 +556,6 @@ namespace ParserProofs.Runtime.StdlibArtifactCompatibilityFFI
 
 open ParserProofs.StdlibArtifactCompatibility
 
-@[extern "kswiftk_lean_word_plan_read_input"]
-opaque readInput (context : USize) (index : UInt64) : UInt64
-
-@[extern "kswiftk_lean_word_plan_write_output"]
-opaque writeOutput (context : USize) (index value : UInt64) : IO Unit
-
 private def readUnits (read : UInt64 → UInt64) (start count : Nat) : Option (List Nat) := do
   let mut units : List Nat := []
   for index in List.range count do
@@ -613,9 +602,9 @@ private def decisionWords (decision : Decision) : UInt64 × UInt64 × UInt64 :=
 
 private def writeDecision (context : USize) (decision : Decision) : IO UInt64 := do
   let (code, version, profile) := decisionWords decision
-  writeOutput context 0 code
-  writeOutput context 1 version
-  writeOutput context 2 profile
+  WordPlan.writeWord context 0 code
+  WordPlan.writeWord context 1 version
+  WordPlan.writeWord context 2 profile
   return 3
 
 private def decodeDecision (read : UInt64 → UInt64) (count : Nat) : Option Decision := do
@@ -650,7 +639,7 @@ private def decodeDecision (read : UInt64 → UInt64) (count : Nat) : Option Dec
 -- Kept by the generated legacy word-plan wrapper for the original C ABI.
 @[export kswiftk_lean_stdlib_artifact_compatibility_compute]
 def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
-  let some decision := decodeDecision (readInput context) inputCount.toNat
+  let some decision := decodeDecision (WordPlan.readWord context) inputCount.toNat
     | return 18446744073709551615
   writeDecision context decision
 
@@ -677,22 +666,16 @@ namespace ParserProofs.Runtime.StdlibArtifactResolutionFFI
 
 open ParserProofs.StdlibArtifactResolution
 
-@[extern "kswiftk_lean_word_plan_read_input"]
-opaque readWord (context : USize) (index : UInt64) : UInt64
-
-@[extern "kswiftk_lean_word_plan_write_output"]
-opaque writeWord (context : USize) (index word : UInt64) : IO Unit
-
 def readAll (context : USize) (count : Nat) : IO (List UInt64) := do
   let mut words : Array UInt64 := #[]
   for index in [0:count] do
-    words := words.push (readWord context (UInt64.ofNat index))
+    words := words.push (WordPlan.readWord context (UInt64.ofNat index))
   return words.toList
 
 def writeWords (context : USize) : List UInt64 → Nat → IO Unit
   | [], _ => pure ()
   | word :: rest, index => do
-    writeWord context (UInt64.ofNat index) word
+    WordPlan.writeWord context (UInt64.ofNat index) word
     writeWords context rest (index + 1)
 
 def encodeString (value : String) : List UInt64 :=
@@ -754,7 +737,7 @@ private def resolutionWords (words : List UInt64) : Option (List UInt64) := do
 def candidatePathsCompute (context : USize) (inputCount : UInt64) : IO UInt64 := do
   let failure : UInt64 := 18446744073709551615
   if inputCount != 1 then return failure
-  let some encoded := candidatePathWords (readWord context 0) | return failure
+  let some encoded := candidatePathWords (WordPlan.readWord context 0) | return failure
   writeWords context encoded 0
   return UInt64.ofNat encoded.length
 

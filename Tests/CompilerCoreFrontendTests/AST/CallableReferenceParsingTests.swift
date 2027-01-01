@@ -9,6 +9,8 @@ struct CallableReferenceParsingTests {
     @Test(arguments: [
         "Array<Int>?::class", "Array<Int>? ::class", "BooleanArray?::contentToString",
         "BooleanArray? ::contentEquals", "kotlin.IntArray?::contentToString",
+        "String??::toString", "String? ?::toString", "String?\n::toString",
+        "String???::toString", "List<Int>??::toString", "kotlin.String? /*c*/ ?\n::toString",
     ])
     func nullableTypeReceiverPreservesQuestionMark(_ source: String) throws {
         let lexed = lex(source)
@@ -23,6 +25,49 @@ struct CallableReferenceParsingTests {
         #expect(nullable)
         #expect(parser.current() == nil)
         #expect(lexed.diagnostics.diagnostics.isEmpty)
+    }
+
+    @Test(arguments: ["String??::toString", "String? ?::toString", "String?\n::toString", "List<Int>??\n::toString"])
+    func nullableReferenceStaysInLocalInitializer(_ spelling: String) throws {
+        let source = "fun test() {\nval f = \(spelling)\nprintln(f.name)\n}"
+        let (ast, context) = try buildASTModule(from: source, includeStdlib: false)
+        #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+        let function = try #require(topLevelFunction(named: "test", in: ast, interner: context.interner))
+        guard case let .block(statements, _) = function.body, statements.count == 2,
+              case let .localDecl(_, _, _, initializer?, _, _, _) = ast.arena.expr(statements[0]),
+              case let .callableRef(receiver?, member, _) = ast.arena.expr(initializer)
+        else {
+            Issue.record("Expected a single callable reference followed by println")
+            return
+        }
+        #expect(context.interner.resolve(member) == "toString")
+        let type = try #require(ast.arena.callableRefReceiverTypeRef(for: initializer))
+        guard case let .named(_, _, nullable) = ast.arena.typeRef(type) else {
+            Issue.record("Expected a nullable named type")
+            return
+        }
+        #expect(nullable)
+        let range = try #require(ast.arena.exprRange(receiver))
+        let receiverText = spelling.prefix(while: { $0 != ":" }).trimmingCharacters(in: .whitespacesAndNewlines)
+        #expect(range.end.offset - range.start.offset == receiverText.utf8.count)
+    }
+
+    @Test(arguments: [
+        "val uninitialized: String?", "val typed = value as String?", "val safe = value as? kotlin.String?",
+        "val matches = value is List<*>?", "val ordinary = value",
+    ])
+    func nullableTypeUseDoesNotCaptureNextReference(_ declaration: String) throws {
+        let source = "fun test(value: Any) {\n\(declaration)\n::named\nprintln(value)\n}"
+        let (ast, context) = try buildASTModule(from: source, includeStdlib: false)
+        #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+        let function = try #require(topLevelFunction(named: "test", in: ast, interner: context.interner))
+        guard case let .block(statements, _) = function.body, statements.count == 3,
+              case let .callableRef(nil, member, _) = ast.arena.expr(statements[1])
+        else {
+            Issue.record("Expected a separate unbound callable reference after \(declaration)")
+            return
+        }
+        #expect(context.interner.resolve(member) == "named")
     }
 
     @Test(arguments: [

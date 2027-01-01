@@ -173,9 +173,7 @@ func deferredLocalCaptureCellSeedValue(
     instructions: inout [KIRInstruction]
 ) -> KIRExprID {
     let kind = defaultKIRStorageValueKind(for: type, sema: sema)
-    let exprID = arena.appendExpr(kind, type: type)
-    instructions.append(.constValue(result: exprID, value: kind))
-    return exprID
+    return emitConstant(kind, type: type, arena: arena, into: &instructions)
 }
 
 @discardableResult

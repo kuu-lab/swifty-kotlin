@@ -89,14 +89,12 @@ struct UnresolvedSupertypeDiagnosticTests {
     }
 
     @Test func annotatedUnresolvableSupertypeIsReported() throws {
-        try withSemaContext("""
+        _ = try semaContext(from: """
         @Target(AnnotationTarget.TYPE)
         annotation class Anno
         class C : @Anno NotExist()
-        """) { ctx in
-            #expect(errorCodes(ctx).contains("KSWIFTK-SEMA-0025"),
-                    "Expected KSWIFTK-SEMA-0025, got: \(ctx.diagnostics.diagnostics)")
-        }
+        """, expecting: [.error("KSWIFTK-SEMA-0025", containing: "NotExist")],
+            bundledStdlibFiles: ["kotlin/Annotation.kt", "kotlin/annotation/Annotations.kt"])
     }
 
     @Test func unresolvableSupertypeTypeArgumentIsReported() throws {
@@ -154,16 +152,13 @@ struct UnresolvedSupertypeDiagnosticTests {
     @Test func annotatedResolvableSupertypeBindsInheritedMembers() throws {
         // `@Anno Base()` previously dropped the edge entirely; member access
         // on the subtype proves the edge is bound.
-        try withSemaContext("""
+        _ = try semaContext(from: """
         @Target(AnnotationTarget.TYPE)
         annotation class Anno
         open class Base { fun f() = 42 }
         class C : @Anno Base()
         fun use(c: C) = c.f()
-        """) { ctx in
-            #expect(errorCodes(ctx).isEmpty,
-                    "Expected no errors, got: \(ctx.diagnostics.diagnostics)")
-        }
+        """, bundledStdlibFiles: ["kotlin/Annotation.kt", "kotlin/annotation/Annotations.kt"])
     }
 
     @Test func inheritedMemberClassifierResolvesAsSupertype() throws {

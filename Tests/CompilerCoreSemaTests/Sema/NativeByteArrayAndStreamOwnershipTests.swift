@@ -5,7 +5,15 @@ import Foundation
 
 @Suite
 struct NativeByteArrayDeclarationTests {
-    @Test(arguments: NativeStdlibOwnershipMode.allCases)
+    @Test(arguments: [
+        "fun get(array: ByteArray) = array.getIntAt(0)",
+        "fun set(array: ByteArray) { array.setDoubleAt(0, 1.0) }",
+    ])
+    func byteArrayAccessorsRequireStdlib(_ source: String) throws {
+        try NativeStdlibOwnershipMode.expectUnresolvedWithoutStdlib(source: source)
+    }
+
+    @Test(arguments: NativeStdlibOwnershipMode.sourceBackedCases)
     func byteArrayAccessorsKeepTheirDeclarationAndABI(mode: NativeStdlibOwnershipMode) throws {
         let names = ["Byte", "Short", "Int", "Long", "UByte", "UShort", "UInt", "ULong", "Char", "Float", "Double"]
         let body = names.map {
@@ -45,11 +53,9 @@ struct NativeByteArrayDeclarationTests {
                 #expect(signature.parameterTypes == (setter ? [sema.types.intType, valueType] : [sema.types.intType]))
                 #expect(signature.returnType == (setter ? sema.types.unitType : valueType))
                 #expect(!signature.canThrow)
-                if mode != .none {
-                    #expect(symbols.annotations(for: callee).contains {
-                        $0.annotationFQName == "kotlin.internal.KsSymbolName"
-                    })
-                }
+                #expect(symbols.annotations(for: callee).contains {
+                    $0.annotationFQName == "kotlin.internal.KsSymbolName"
+                })
             }
         }
     }

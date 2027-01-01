@@ -82,8 +82,16 @@ data class KTypeProjection(val variance: KVariance?, val type: KType?) {
         }
     }
 
+    override fun toString(): String = when (variance) {
+        null -> "*"
+        KVariance.INVARIANT -> type.toString()
+        KVariance.IN -> "in $type"
+        KVariance.OUT -> "out $type"
+    }
+
     companion object {
         @JvmField val STAR: KTypeProjection = KTypeProjection(null, null)
+        @JvmField @PublishedApi internal val star: KTypeProjection = STAR
         @JvmStatic fun invariant(type: KType): KTypeProjection = KTypeProjection(KVariance.INVARIANT, type)
         @JvmStatic fun contravariant(type: KType): KTypeProjection = KTypeProjection(KVariance.IN, type)
         @JvmStatic fun covariant(type: KType): KTypeProjection = KTypeProjection(KVariance.OUT, type)
@@ -92,6 +100,7 @@ data class KTypeProjection(val variance: KVariance?, val type: KType?) {
 
 interface KParameter: KAnnotatedElement {
     val name: String?
+    val type: KType
     val index: Int
     val isOptional: Boolean
     val isVararg: Boolean

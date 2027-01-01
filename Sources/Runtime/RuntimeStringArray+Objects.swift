@@ -27,13 +27,13 @@ public func kk_object_type_id(_ objectRaw: Int) -> Int {
     Int(runtimeObjectTypeID(rawValue: objectRaw) ?? 0)
 }
 
-@_cdecl("kk_type_register_super")
+@_cdecl("__kk_type_register_super")
 public func kk_type_register_super(_ childTypeId: Int, _ superTypeId: Int) -> Int {
     runtimeRegisterTypeEdge(childTypeID: Int64(childTypeId), parentTypeID: Int64(superTypeId))
     return 0
 }
 
-@_cdecl("kk_type_register_iface")
+@_cdecl("__kk_type_register_iface")
 public func kk_type_register_iface(_ childTypeId: Int, _ ifaceTypeId: Int) -> Int {
     runtimeRegisterTypeEdge(childTypeID: Int64(childTypeId), parentTypeID: Int64(ifaceTypeId))
     return 0

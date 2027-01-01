@@ -198,6 +198,10 @@ public enum TestStdlibCompilerIdentity {
     }
 
     private static let ignoredCompilerEnvironmentKeys: Set<String> = [
+        // Package.swift selects only test target sources. Compiler object
+        // identity (or the complete loaded image fallback) already covers any
+        // actual linked build change; no compiler phase reads this selector.
+        "KSWIFTK_CI_TEST_SOURCES_JSON",
         "KSWIFTK_DAEMON_SOCKET",
         "KSWIFTK_GOLDEN_SHARD_COUNT",
         "KSWIFTK_GOLDEN_SHARD_INDEX",

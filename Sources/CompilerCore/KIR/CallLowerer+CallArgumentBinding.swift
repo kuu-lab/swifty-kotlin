@@ -63,9 +63,9 @@ extension CallLowerer {
 
         let indices = signature.reifiedTypeParameterIndices.sorted()
         var facts: [UInt64] = []
-        var sourceTypeParameters: [TypeParamType?] = []
+        var plannedSourceTypes: [(concrete: TypeID, parameter: TypeParamType?)] = []
         facts.reserveCapacity(indices.count * 3)
-        sourceTypeParameters.reserveCapacity(indices.count)
+        plannedSourceTypes.reserveCapacity(indices.count)
         for index in indices {
             let concreteType = index < callBinding.substitutedTypeArguments.count
                 ? callBinding.substitutedTypeArguments[index]
@@ -96,7 +96,7 @@ extension CallLowerer {
             facts.append(sourceParameter.flatMap { sema.symbols.symbol($0.symbol) }?
                 .flags.contains(.reifiedTypeParameter) == true ? 1 : 0)
             facts.append(sourceParameter?.nullability == .nullable ? 1 : 0)
-            sourceTypeParameters.append(sourceParameter)
+            plannedSourceTypes.append((concreteType, sourceParameter))
         }
 
         let plan = requireLeanResult(LeanParser.runScan(ReifiedCallTokenPlanInput(
@@ -106,11 +106,9 @@ extension CallLowerer {
         precondition(plan.count == indices.count * 2, "Invalid Lean reified call token plan")
 
         let intType = sema.types.make(.primitive(.int, .nonNull))
-        for (position, index) in indices.enumerated() {
-            let concreteType = index < callBinding.substitutedTypeArguments.count
-                ? callBinding.substitutedTypeArguments[index]
-                : sema.types.anyType
-            let sourceParameter = sourceTypeParameters[position]
+        for (position, source) in plannedSourceTypes.enumerated() {
+            let concreteType = source.concrete
+            let sourceParameter = source.parameter
             guard let tokenAction = ReifiedCallTokenAction(rawValue: plan[position * 2]),
                   let componentAction = ReifiedCallComponentAction(rawValue: plan[position * 2 + 1])
             else {

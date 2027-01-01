@@ -267,6 +267,7 @@ extension JVMClasspathIndex {
             package java.lang
             class Character private constructor() {
                 companion object {
+                    external fun getType(value: Char): Int
                     external fun isDigit(value: Char): Boolean
                     external fun isDigit(value: Int): Boolean
                     external fun isDefined(value: Char): Boolean
@@ -277,6 +278,7 @@ extension JVMClasspathIndex {
                     external fun isLowerCase(value: Char): Boolean
                     external fun isLowerCase(value: Int): Boolean
                     external fun isSurrogate(value: Char): Boolean
+                    external fun isTitleCase(value: Char): Boolean
                     external fun isUpperCase(value: Char): Boolean
                     external fun isUpperCase(value: Int): Boolean
                     external fun toLowerCase(value: Char): Char
@@ -286,6 +288,7 @@ extension JVMClasspathIndex {
                 }
             }
             """, 0x0011, "java/lang/Object", [
+                method("java/lang/Character", "getType", [.char], .int, staticMember: true),
                 method("java/lang/Character", "isDigit", [.char], .boolean, staticMember: true),
                 method("java/lang/Character", "isDigit", [.int], .boolean, staticMember: true),
                 method("java/lang/Character", "isDefined", [.char], .boolean, staticMember: true),
@@ -296,6 +299,7 @@ extension JVMClasspathIndex {
                 method("java/lang/Character", "isLowerCase", [.char], .boolean, staticMember: true),
                 method("java/lang/Character", "isLowerCase", [.int], .boolean, staticMember: true),
                 method("java/lang/Character", "isSurrogate", [.char], .boolean, staticMember: true),
+                method("java/lang/Character", "isTitleCase", [.char], .boolean, staticMember: true),
                 method("java/lang/Character", "isUpperCase", [.char], .boolean, staticMember: true),
                 method("java/lang/Character", "isUpperCase", [.int], .boolean, staticMember: true),
                 method("java/lang/Character", "toLowerCase", [.char], .char, staticMember: true),
@@ -694,13 +698,23 @@ extension JVMClasspathIndex {
             package java.lang.reflect
             abstract class Executable private constructor() {
                 abstract fun getParameterTypes(): Array<java.lang.Class<*>>
+                external fun getParameters(): Array<Parameter>
                 abstract fun getParameterAnnotations(): Array<Array<Annotation>>
                 abstract fun getModifiers(): Int
             }
             """, 0x0401, "java/lang/reflect/AccessibleObject", [
                 method("java/lang/reflect/Executable", "getParameterTypes", [], .reference("[Ljava/lang/Class;", nullable: false)),
+                method("java/lang/reflect/Executable", "getParameters", [], .reference("[Ljava/lang/reflect/Parameter;", nullable: false)),
                 method("java/lang/reflect/Executable", "getParameterAnnotations", [], .reference("[[Ljava/lang/annotation/Annotation;", nullable: false)),
                 method("java/lang/reflect/Executable", "getModifiers", [], .int),
+            ]),
+            ("java/lang/reflect/Parameter", """
+            package java.lang.reflect
+            class Parameter private constructor() {
+                external fun getParameterizedType(): Type
+            }
+            """, 0x0031, "java/lang/Object", [
+                method("java/lang/reflect/Parameter", "getParameterizedType", [], .reference("java/lang/reflect/Type", nullable: false)),
             ]),
             ("java/security/InvalidParameterException", """
             package java.security
@@ -836,6 +850,7 @@ extension JVMClasspathIndex {
             method(className, "getDeclaredClasses", [], .reference("[Ljava/lang/Class;", nullable: false)),
             method(className, "getDeclaringClass", [], .reference("java/lang/Class", nullable: true)),
             method(className, "getSuperclass", [], .reference("java/lang/Class", nullable: true)),
+            method(className, "getTypeParameters", [], .reference("[Ljava/lang/reflect/TypeVariable;", nullable: false)),
             method(className, "getGenericSuperclass", [], .reference("java/lang/reflect/Type", nullable: true)),
             method(className, "getInterfaces", [], .reference("[Ljava/lang/Class;", nullable: false)),
             method(className, "getGenericInterfaces", [], .reference("[Ljava/lang/reflect/Type;", nullable: false)),
