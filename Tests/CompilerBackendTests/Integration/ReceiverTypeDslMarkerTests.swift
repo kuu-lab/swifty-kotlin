@@ -1,10 +1,12 @@
 @testable import CompilerCore
+import CompilerBackend
 @testable import CompilerTestSupport
 import Foundation
 import Testing
 
 @Suite
 struct ReceiverTypeDslMarkerTests {
+    private static let bundledFiles = ["kotlin/Annotation.kt", "kotlin/annotation/Annotations.kt", "kotlin/DslMarker.kt"]
     private static let provider = """
         package adapters
         @DslMarker
@@ -76,17 +78,23 @@ struct ReceiverTypeDslMarkerTests {
     @Test
     func callbackMarkersBelongToTheSelectedReceiverOccurrence() throws {
         try checkClients { source, errors in
-            try semaContext(from: [Self.provider, source], expecting: errors)
+            try semaContext(from: [Self.provider, source], expecting: errors, bundledStdlibFiles: Self.bundledFiles)
         }
     }
 
     @Test
     func libraryPreservesTheMarkerAtTheOriginalParameterPosition() throws {
-        try withCompiledLibrary(
-            source: Self.provider, moduleName: "ReceiverDslProvider",
-            includeStdlib: false, allowDefaultStdlibLibrary: false
-        ) { library in
-            let metadata = URL(fileURLWithPath: library).appendingPathComponent("metadata.bin")
+        try withTemporaryFile(contents: Self.provider) { path in
+            let producer = try makeCompilationContext(inputs: [path],
+                bundledStdlibFiles: Self.bundledFiles, moduleName: "ReceiverDslProvider", emit: .library)
+            let library = URL(fileURLWithPath: producer.options.outputPath + ".kklib")
+            defer { try? FileManager.default.removeItem(at: library) }
+            try runToKIR(producer)
+            try #require(!producer.diagnostics.hasError, "\(producer.errorDiagnostics)")
+            try LoweringPhase().run(producer)
+            try CodegenPhase().run(producer)
+            try #require(!producer.diagnostics.hasError, "\(producer.errorDiagnostics)")
+            let metadata = library.appendingPathComponent("metadata.bin")
             let records = MetadataDecoder().decode(try Data(contentsOf: metadata))
             let marked = try #require(records.first { $0.fqName == "adapters.fixedInner" })
             let plain = try #require(records.first { $0.fqName == "adapters.fixedPlain" })
@@ -99,9 +107,8 @@ struct ReceiverTypeDslMarkerTests {
             }
             try checkClients { source, errors in
                 try withTemporaryFile(contents: source) { input in
-                    let ctx = makeCompilationContext(
-                        inputs: [input], searchPaths: [library],
-                        includeStdlib: false, allowDefaultStdlibLibrary: false
+                    let ctx = try makeCompilationContext(
+                        inputs: [input], bundledStdlibFiles: Self.bundledFiles, searchPaths: [library.path]
                     )
                     try runSema(ctx)
                     assertExpectedDiagnostics(errors, in: ctx)

@@ -544,33 +544,6 @@ extension DataFlowSemaPhase {
     }
 }
 
-func registerSyntheticAnnotationClass(
-    named name: String,
-    packageFQName: [InternedString],
-    packageSymbol: SymbolID,
-    symbols: SymbolTable,
-    interner: StringInterner
-) {
-    let className = interner.intern(name)
-    let classFQName = packageFQName + [className]
-    let classSymbol: SymbolID
-    if let existing = symbols.lookup(fqName: classFQName) {
-        classSymbol = existing
-    } else {
-        classSymbol = symbols.define(
-            kind: .annotationClass,
-            name: className,
-            fqName: classFQName,
-            declSite: nil,
-            visibility: .public,
-            flags: [.synthetic]
-        )
-    }
-    if packageSymbol != .invalid {
-        symbols.setParentSymbol(packageSymbol, for: classSymbol)
-    }
-}
-
 /// One-line rows for member stubs that share an owner, symbol table and
 /// interner. Each row forwards to its family's own registration wrapper, so
 /// that wrapper's dedup and overwrite rules apply unchanged; rows run in

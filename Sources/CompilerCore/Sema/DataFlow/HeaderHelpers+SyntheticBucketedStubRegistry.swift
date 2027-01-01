@@ -90,9 +90,6 @@ private func delegateStubRegistryEntries() -> [SyntheticDelegateStubRegistryEntr
         SyntheticDelegateStubRegistryEntry(name: "Duration") { phase, symbols, types, interner, _ in
             phase.registerSyntheticDurationStubs(symbols: symbols, interner: interner)
         },
-        SyntheticDelegateStubRegistryEntry(name: "ExperimentalTimeAnchors") { phase, symbols, types, interner, context in
-            phase.registerSyntheticExperimentalTimeStubs(symbols: symbols, types: types, interner: interner, bundledIndex: context.bundledIndex)
-        },
         SyntheticDelegateStubRegistryEntry(name: "FunctionTypes") { phase, symbols, types, interner, _ in
             phase.registerSyntheticFunctionTypes(symbols: symbols, types: types, interner: interner)
         },
@@ -133,9 +130,6 @@ private func extendedStdlibRegistryEntries(isJVMTarget: Bool) -> [SyntheticStubR
         },
         SyntheticStubRegistryEntry(name: "Atomic") { phase, symbols, types, interner in
             phase.registerSyntheticAtomicResidualStubs(symbols: symbols, types: types, interner: interner, isJVMTarget: isJVMTarget)
-        },
-        SyntheticStubRegistryEntry(name: "KotlinAnnotation") { phase, symbols, types, interner in
-            phase.registerSyntheticKotlinAnnotationStubs(symbols: symbols, types: types, interner: interner)
         },
         SyntheticStubRegistryEntry(name: "NativeInterop") { phase, symbols, types, interner in
             phase.registerSyntheticNativeInteropStubs(symbols: symbols, types: types, interner: interner)

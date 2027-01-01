@@ -25,7 +25,7 @@ struct JsExportDeclarationPlanTests {
         @JsExport fun mixed(f: (Long) -> Char): Long = 1L
         @JsExport fun rejected(x: Array<Char>): Array<Char> = x
         @JsExport fun unsigned(x: ULong): ULong = x
-        """], includeStdlib: false)
+        """], bundledStdlibFiles: ["kotlin/Annotation.kt", "kotlin/annotation/Annotations.kt"])
 
         let mixed = try declarationRange(["jsplan", "mixed"], in: ctx)
         let rejected = try declarationRange(["jsplan", "rejected"], in: ctx)
@@ -52,7 +52,7 @@ struct JsExportDeclarationPlanTests {
         private suspend fun Hidden.fileExported(first: \(type), second: Hidden): Hidden = this
         """], expecting: [
             .error("KSWIFTK-SEMA-JS-EXPORT-WRONG-DECLARATION", containing: "'fileExported'"),
-        ], includeStdlib: false)
+        ], bundledStdlibFiles: ["kotlin/Annotation.kt", "kotlin/annotation/Annotations.kt"])
 
         let diagnostics = ctx.diagnostics.diagnostics.filter {
             $0.code == "KSWIFTK-SEMA-JS-EXPORT-WRONG-DECLARATION" ||
@@ -110,7 +110,7 @@ struct JsExportDeclarationPlanTests {
 
         typealias Alias = \(type)
         val topLevelProperty: \(type) = \(zero)
-        """], includeStdlib: false)
+        """], bundledStdlibFiles: ["kotlin/Annotation.kt", "kotlin/annotation/Annotations.kt"])
 
         let apiConstructor = try declarationRange(["jsplan", "Api", "<init>"], in: ctx)
         let publicMember = try declarationRange(["jsplan", "Api", "publicMember"], in: ctx)
@@ -167,7 +167,7 @@ struct JsExportDeclarationPlanTests {
         @JsExport fun namesake(x: List<Int>) {}
         @JsExport fun mutable(x: kotlin.collections.MutableList<Int>) {}
         @JsExport fun other(x: kotlin.collections.Set<Int>) {}
-        """], includeStdlib: false)
+        """], bundledStdlibFiles: ["kotlin/Annotation.kt", "kotlin/annotation/Annotations.kt"])
 
         let sema = try #require(ctx.sema)
         let names = KnownCompilerNames(interner: ctx.interner)

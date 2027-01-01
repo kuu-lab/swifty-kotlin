@@ -42,6 +42,48 @@ struct TypeSystemTests {
     }
 
     @Test
+    func importedStarSubtypeUsesExactOwnerSlotNotSharedBinder() {
+        let types = TypeSystem()
+        let symbols = SymbolTable()
+        let interner = StringInterner()
+        types.symbolTable = symbols
+        let binder = SymbolID(rawValue: -1002883)
+        func owner(_ name: String, _ bounds: [[TypeID]]?) -> SymbolID {
+            let id = interner.intern(name)
+            let symbol = symbols.define(kind: .class, name: id, fqName: [id],
+                                        declSite: nil, visibility: .public, flags: [.importedLibrary])
+            types.setNominalTypeParameterSymbols([binder], for: symbol)
+            types.setNominalTypeParameterVariances([.invariant], for: symbol)
+            if let bounds { types.setNominalTypeParameterUpperBounds(bounds, for: symbol) }
+            return symbol
+        }
+        let left = owner("Left", [[types.booleanType]])
+        let right = owner("Right", [[types.byteType]])
+        let empty = owner("Empty", [[]])
+        let missing = owner("Missing", nil)
+        func applied(_ owner: SymbolID, _ argument: TypeArg) -> TypeID {
+            types.make(.classType(ClassType(classSymbol: owner, args: [argument])))
+        }
+        // Deliberately pollute the shared producer-local symbol with another bound.
+        symbols.setTypeParameterUpperBounds([types.longType], for: binder)
+        for (o, upper, wrong) in [(left, types.booleanType, types.byteType),
+                                 (right, types.byteType, types.booleanType)] {
+            let star = applied(o, .star)
+            #expect(types.isSubtype(star, applied(o, .out(upper))))
+            #expect(!types.isSubtype(star, applied(o, .out(wrong))))
+            #expect(!types.isSubtype(star, applied(o, .out(types.longType))))
+            #expect(!types.isSubtype(star, applied(o, .invariant(upper))))
+            #expect(!types.isSubtype(star, applied(o, .out(types.nothingType))))
+        }
+        for o in [empty, missing] {
+            let star = applied(o, .star)
+            #expect(types.isSubtype(star, applied(o, .out(types.nullableAnyType))))
+            #expect(!types.isSubtype(star, applied(o, .out(types.longType))))
+        }
+        #expect(symbols.typeParameterUpperBounds(for: binder) == [types.longType])
+    }
+
+    @Test
     func testStarProjectionWithNullableAnyUpperBoundUsesNullableAny() {
         let types = TypeSystem()
         let symbols = SymbolTable()

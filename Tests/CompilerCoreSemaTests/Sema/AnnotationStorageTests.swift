@@ -22,7 +22,7 @@ struct FieldAnnotationStorageTests {
                     set(value) { field = value }
             }
             """,
-            includeStdlib: false
+            bundledStdlibFiles: ["kotlin/Annotation.kt", "kotlin/annotation/Annotations.kt"]
         )
     }
 
@@ -209,10 +209,8 @@ struct FieldAnnotationStorageTests {
     }
 
     private func frontend(_ source: String) throws -> CompilationContext {
-        // The annotation registry supplies Target/FIELD without bundled stdlib.
-        // Source/artifact routes are checked separately by the compile-only matrix.
         let path = "/tmp/field-annotation-storage-\(UUID().uuidString).kt"
-        let context = makeCompilationContext(inputs: [path], includeStdlib: false)
+        let context = try makeCompilationContext(inputs: [path], bundledStdlibFiles: ["kotlin/Annotation.kt", "kotlin/annotation/Annotations.kt"])
         _ = context.sourceManager.addFile(path: path, contents: Data(source.utf8))
         do {
             try runSema(context)
@@ -487,7 +485,8 @@ struct IntroducedAtVersionOverloadingTests {
 
         try withTemporaryFile(contents: source) { path in
             let ctx = try makeCompilationContext(
-                inputs: [path], bundledStdlibFiles: ["kotlin/ExperimentalVersionOverloading.kt"]
+                inputs: [path],
+                bundledStdlibFiles: ["kotlin/IntroducedAt.kt", "kotlin/ExperimentalVersionOverloading.kt"]
             )
             try runSema(ctx)
 
