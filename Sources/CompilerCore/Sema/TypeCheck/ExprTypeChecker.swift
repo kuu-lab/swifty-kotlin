@@ -443,6 +443,13 @@ final class ExprTypeChecker {
                     locals: locals,
                     expectedType: expectedType
                 ) {
+                    if case .primitive(.boolean, .platformType) = sema.types.kind(of: operandType) {
+                        driver.recordPlatformNullAssertion(
+                            operandID,
+                            sourceType: operandType,
+                            targetType: sema.types.makeNonNullable(operandType)
+                        )
+                    }
                     return overloadedType
                 }
                 driver.emitSubtypeConstraint(
