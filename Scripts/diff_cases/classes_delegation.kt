@@ -1,6 +1,7 @@
 // DIFF_EXPECT_STDERR_EMPTY
 import ConstructorMark as constructor
 import kotlin.properties.Delegates
+import kotlin.reflect.KClass
 import kotlin.reflect.KProperty
 import kotlin.reflect.KFunction
 
@@ -3367,7 +3368,19 @@ private fun caseErasedStructuralEqualityThrows() {
     println(b.calls)
 }
 
+private class StringClassDelegate(base: KClass<String>) : KClass<String> by base
+
+private fun takeStringClass(value: KClass<String>) = "taken"
+
+private fun caseDelegatedKClassArgument() {
+    println(takeStringClass(StringClassDelegate(String::class)))
+    val k: KClass<String> = StringClassDelegate(String::class)
+    println(takeStringClass(k))
+}
+
 fun main() {
+    println("[delegated_kclass_argument]")
+    caseDelegatedKClassArgument()
     println("[erased_structural_equality_throws]")
     caseErasedStructuralEqualityThrows()
     println("[inherited_to_string_virtual_call]")

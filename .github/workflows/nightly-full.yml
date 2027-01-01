@@ -696,7 +696,7 @@ jobs:
     name: kotlinc Diff (${{ matrix.optimization }})
     needs: build-release-kswiftc
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: ${{ matrix.outer_run && 300 || 90 }}
     strategy:
       fail-fast: false
       max-parallel: 2
@@ -706,6 +706,9 @@ jobs:
             optimization_flags: ""
           - optimization: O2
             optimization_flags: "-O2"
+          # Keep the two slow source compiles at each level on one runner.
+          - optimization: Native anonymous object O0 and O2
+            outer_run: true
     env:
       KOTLIN_VERSION: "2.4.20"
       KOTLIN_COMPILER_SHA256: "59e9ca74c7904ef2c122b12114937673ccce68de820a663f0ed66ccf8799e0b7"
@@ -761,6 +764,7 @@ jobs:
           kotlinc -version
           "$KSWIFTC" --version || true
       - name: Run kotlinc E2E diff
+        if: matrix.outer_run != true
         env:
           DIFF_COMPILE_TIMEOUT: "300"
           DIFF_STDLIB_COMPILE_TIMEOUT: "1800"
@@ -769,6 +773,13 @@ jobs:
           KSWIFTK_KIR_VERIFY: "1"
           DIFF_KSWIFTC_FLAGS: "${{ matrix.optimization_flags }} --no-incremental"
         run: bash Scripts/diff_kotlinc.sh Scripts/diff_cases
+      - name: Compare anonymous object captures with artifact and source stdlib
+        if: matrix.outer_run
+        env:
+          KSWIFTK_KIR_VERIFY: "1"
+        run: |
+          bash Scripts/diff_native_anonymous_object_outer_run.sh O0
+          bash Scripts/diff_native_anonymous_object_outer_run.sh O2
 
   # JVM backend lane: the same kotlinc reference outputs are compared against
   # kswiftc --emit jar artifacts executed with `java -Xverify:all -cp` on top

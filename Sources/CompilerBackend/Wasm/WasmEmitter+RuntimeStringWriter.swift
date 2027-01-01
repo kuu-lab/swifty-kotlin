@@ -82,7 +82,7 @@ extension WasmRuntimeHelpers {
         {
             code.i64Const(stableNominalTypeID(child))
             code.i64Const(stableNominalTypeID(parent))
-            emitHelperCall(&code, ctx: ctx, "kk_type_register_super", 2)
+            emitHelperCall(&code, ctx: ctx, "__kk_type_register_super", 2)
             code.op(WasmOpcode.drop)
         }
         for (slot, helper, arity) in [

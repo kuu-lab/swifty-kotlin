@@ -57,11 +57,30 @@ extension OverloadResolver {
         return nil
     }
 
+    // A reified T::class has type KClass<T> even when T may be nullable.
+    // Keep T itself for type inference and runtime tokens. Only KClass's own
+    // dispatch parameter gets this exception, never a generic extension's T.
+    func reifiedKClassReceiverArgument(
+        _ receiver: TypeID?, owner: SymbolID?, ctx: SemaModule
+    ) -> TypeID? {
+        guard let owner, owner == ctx.types.kClassInterfaceSymbol, let receiver else { return nil }
+        let nominal = ctx.types.nominalKClassReceiverType(receiver) ?? receiver
+        guard case let .classType(reference) = ctx.types.kind(of: nominal),
+              reference.classSymbol == owner,
+              case let .invariant(argument)? = reference.args.first,
+              case let .typeParam(parameter) = ctx.types.kind(of: argument),
+              parameter.capture == nil, parameter.nullability == .nonNull,
+              ctx.symbols.symbol(parameter.symbol)?.flags.contains(.reifiedTypeParameter) == true
+        else { return nil }
+        return argument
+    }
+
     func checkTypeParameterBounds(
         signature: FunctionSignature,
         substitution: [TypeVarID: TypeID],
         typeVarBySymbol: [SymbolID: TypeVarID],
         starProjectedReceiverParameters: Set<SymbolID> = [],
+        reifiedKClassArgument: TypeID? = nil,
         range: SourceRange,
         ctx: SemaModule
     ) -> Diagnostic? {
@@ -103,6 +122,10 @@ extension OverloadResolver {
                     substitution: substitution,
                     typeVarBySymbol: typeVarBySymbol
                 )
+                if index == 0, signature.classTypeParameterCount == 1,
+                   substitutedType == reifiedKClassArgument, substitutedBound == ctx.types.anyType {
+                    continue
+                }
                 if !ctx.types.isSubtype(substitutedType, substitutedBound),
                    !ctx.diagnostics.isSuppressed(code: "KSWIFTK-SEMA-BOUND", range: range)
                 {

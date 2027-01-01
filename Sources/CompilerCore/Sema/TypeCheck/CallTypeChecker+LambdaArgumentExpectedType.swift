@@ -571,7 +571,7 @@ extension CallTypeChecker {
             isSuspend: functionType.isSuspend,
             isCallableReference: functionType.isCallableReference,
             nullability: functionType.nullability,
-            throws: functionType.throws
+            throws: functionType.throws, receiverDslMarkers: functionType.receiverDslMarkers
         )))
     }
 
@@ -823,17 +823,29 @@ extension CallTypeChecker {
                     knownParameterTypes[parameterIndex] = type
                 }
             }
-            let parameterType = contextualCallableParameterType(
-                signature.parameterTypes[parameterIndex],
-                signature: signature,
-                candidate: candidate,
-                explicitTypeArgs: explicitTypeArgs,
-                receiverType: receiverType,
-                inferredNonLambdaArgTypes: knownParameterTypes,
-                resolver: resolver,
-                sema: sema
-            )
+            func contextualType() -> TypeID {
+                contextualCallableParameterType(
+                    signature.parameterTypes[parameterIndex],
+                    signature: signature,
+                    candidate: candidate,
+                    explicitTypeArgs: explicitTypeArgs,
+                    receiverType: receiverType,
+                    inferredNonLambdaArgTypes: knownParameterTypes,
+                    resolver: resolver,
+                    sema: sema
+                )
+            }
+            let parameterType = contextualType()
             if candidates.count == 1 {
+                if explicitTypeArgs.isEmpty, args.indices.contains(index),
+                   let witness = callableReferenceWitness(
+                       for: args[index].expr, parameter: signature.parameterTypes[parameterIndex],
+                       provisionalType: parameterType, signature: signature,
+                       knownArguments: knownParameterTypes, ctx: ctx
+                   ) {
+                    knownParameterTypes[parameterIndex] = witness
+                    return contextualType()
+                }
                 return parameterType
             }
             if case .functionType = sema.types.kind(of: parameterType) {
@@ -1179,7 +1191,8 @@ extension CallTypeChecker {
             params: first.functionType.params,
             returnType: types.nullableAnyType,
             isSuspend: first.functionType.isSuspend,
-            nullability: first.functionType.nullability
+            nullability: first.functionType.nullability,
+            receiverDslMarkers: first.functionType.receiverDslMarkers
         )))
     }
 
@@ -1189,7 +1202,7 @@ extension CallTypeChecker {
     ) -> Bool {
         guard lhs.isSuspend == rhs.isSuspend,
               lhs.params.count == rhs.params.count,
-              lhs.receiver == rhs.receiver
+              lhs.receiver == rhs.receiver, lhs.receiverDslMarkers == rhs.receiverDslMarkers
         else {
             return false
         }

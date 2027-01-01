@@ -57,7 +57,7 @@ func collectInheritedAbstractMembers(
                 guard let abstractOwner = symbols.parentSymbol(for: abstractMember) else {
                     return true
                 }
-                return !isNominalSubtypeViaDirectSupertypes(
+                return !TypeCheckHelpers.isNominalSubtype(
                     abstractOwner,
                     of: concreteOwner,
                     symbols: symbols
@@ -69,28 +69,6 @@ func collectInheritedAbstractMembers(
         }
     }
     return (result.sorted(by: { $0.rawValue < $1.rawValue }), visited)
-}
-
-private func isNominalSubtypeViaDirectSupertypes(
-    _ candidate: SymbolID,
-    of base: SymbolID,
-    symbols: SymbolTable
-) -> Bool {
-    if candidate == base {
-        return true
-    }
-    var visited: Set<SymbolID> = [candidate]
-    var queue = symbols.directSupertypes(for: candidate)
-    while !queue.isEmpty {
-        let current = queue.removeFirst()
-        if current == base {
-            return true
-        }
-        if visited.insert(current).inserted {
-            queue.append(contentsOf: symbols.directSupertypes(for: current))
-        }
-    }
-    return false
 }
 
 private struct DelegatedProvidedMember {

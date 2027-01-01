@@ -57,7 +57,7 @@ import Testing
                     .error("KSWIFTK-SEMA-ANNOTATION-TARGET", containing: "'kotlin.js.ExperimentalJsFileName' is not applicable"),
                     .error("KSWIFTK-SEMA-ANNOTATION-ARGUMENT-CONST", containing: "must be a compile-time constant."),
                 ],
-                includeStdlib: false
+                bundledStdlibFiles: ["kotlin/Annotation.kt", "kotlin/annotation/Annotations.kt"]
             ).errorDiagnostics
 
             #expect(Set(diagnostics.map(\.message)) == [

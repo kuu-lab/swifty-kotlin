@@ -4,6 +4,40 @@ import Testing
 @testable import CompilerTestSupport
 
 extension OverloadResolverTests {
+    // P5-85: fun <T> listOf(vararg elements: T): List<T> – infer T = Int from listOf(1, 2, 3)
+    @Test func testUnifiedInference_VarargUniformElementType() {
+        let (resolver, types, symbols, interner, ctx) = makeEnv()
+        let intType = types.make(.primitive(.int, .nonNull))
+        let tSym = defineSymbol(kind: .typeParameter, name: "T", suffix: "uva_T", symbols: symbols, interner: interner)
+        let tType = types.make(.typeParam(TypeParamType(symbol: tSym)))
+        let listClassSym = defineSymbol(kind: .class, name: "List", suffix: "uva_List", symbols: symbols, interner: interner)
+        let listOfT = types.make(.classType(ClassType(classSymbol: listClassSym, args: [.invariant(tType)])))
+        let fn = defineSymbol(kind: .function, name: "listOf", suffix: "uva_listOf", symbols: symbols, interner: interner)
+        let paramSym = defineSymbol(kind: .valueParameter, name: "elements", suffix: "uva_elements", symbols: symbols, interner: interner)
+        symbols.setFunctionSignature(
+            FunctionSignature(
+                parameterTypes: [tType],
+                returnType: listOfT,
+                valueParameterSymbols: [paramSym],
+                valueParameterIsVararg: [true],
+                typeParameterSymbols: [tSym]
+            ),
+            for: fn
+        )
+
+        // listOf(1, 2, 3)
+        let call = CallExpr(
+            range: makeRange(start: 5020, end: 5030),
+            calleeName: interner.intern("listOf"),
+            args: [CallArg(type: intType), CallArg(type: intType), CallArg(type: intType)]
+        )
+        let resolved = resolver.resolveCall(candidates: [fn], call: call, expectedType: nil, ctx: ctx)
+
+        #expect(resolved.chosenCallee == fn)
+        #expect(resolved.diagnostic == nil)
+        #expect(resolved.substitutedTypeArguments[TypeVarID(rawValue: 0)] == intType)
+    }
+
     private func makeArrayVarargContext(
         types: TypeSystem, symbols: SymbolTable, interner: StringInterner, base: SemaModule
     ) -> (SemaModule, SymbolID) {

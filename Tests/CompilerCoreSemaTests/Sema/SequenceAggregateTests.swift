@@ -23,15 +23,17 @@ struct SequenceAggregateReceiverTypeTests {
         class Sequence<T>(val item: T) {
             fun first(): String = "own"
         }
+        fun kotlin.sequences.Sequence<Int>.first(): Int = 7
         fun probe(s: Sequence<Int>): String = s.first()
         fun genuine(s: kotlin.sequences.Sequence<Int>): Int = s.first()
         """, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError)
         let sema = try #require(ctx.sema)
         let own = ["shadows", "Sequence", "first"].map(ctx.interner.intern)
-        #expect(sema.bindings.callBindings.values.contains {
-            sema.symbols.symbol($0.chosenCallee)?.fqName == own
-        })
+        let extensionName = ["shadows", "first"].map(ctx.interner.intern)
+        let selected = sema.bindings.callBindings.values.compactMap { sema.symbols.symbol($0.chosenCallee)?.fqName }
+        #expect(selected.contains(own))
+        #expect(selected.contains(extensionName))
     }
 
 

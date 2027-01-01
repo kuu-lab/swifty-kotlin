@@ -14,6 +14,8 @@ public interface Clock {
     public object System : Clock {
         override fun now(): Instant = __kk_clock_system_now()
     }
+
+    public companion object {}
 }
 
 @KsSymbolName("kk_clock_system_now")

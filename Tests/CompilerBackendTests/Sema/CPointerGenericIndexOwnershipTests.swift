@@ -35,25 +35,73 @@ struct CPointerGenericIndexOwnershipTests {
         _ = ctx.sourceManager.addFile(path: authored.path, contents: contents, origin: .bundledStdlib)
     }
 
+    private func makeLibraryIfNeeded(in directory: URL, mode: Mode) throws -> String? {
+        guard mode.importsArtifact else { return nil }
+        let library = directory.appendingPathComponent("PointerIndices.kklib")
+        let producer = makeCompilationContext(
+            inputs: [], moduleName: "PointerIndices", emit: .library,
+            outputPath: library.path, includeStdlib: false, stdlibOnly: true
+        )
+        try addFixtures(to: producer, mode: mode)
+        try runToLowering(producer)
+        try #require(!producer.diagnostics.hasError, "\(producer.diagnostics.diagnostics)")
+        try CodegenPhase().run(producer)
+        return library.path
+    }
+
+    @Test(arguments: [Mode.bare, .fullSource, .fullArtifact])
+    func pointerReadRequiresTheOperatorImportEvenWhenAnAliasIsVisible(mode: Mode) throws {
+        let directory = try makeBackendTestTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let library = try makeLibraryIfNeeded(in: directory, mode: mode)
+        let ctx = try semaContext(from: [
+            """
+            @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+            package consumer
+            import kotlinx.cinterop.CPointer
+            import kotlinx.cinterop.IntVar
+            import kotlinx.cinterop.get as readElement
+
+            fun alias(pointer: CPointer<IntVar>): IntVar = pointer.readElement(0)
+            fun noOperator(pointer: CPointer<IntVar>): IntVar = pointer[0]
+            fun noDirect(pointer: CPointer<IntVar>): IntVar = pointer.get(0)
+            """,
+            """
+            @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+            package consumer
+            import kotlinx.cinterop.*
+
+            fun wrongIndex(pointer: CPointer<IntVar>): IntVar = pointer["x"]
+            fun wrongArgument(pointer: CPointer<IntVar>): IntVar = pointer.get(0.3)
+            """,
+        ], expecting: [
+            .error("KSWIFTK-SEMA-0024", containing: "get", count: 2),
+            .error("KSWIFTK-SEMA-0002", containing: "No viable overload"),
+            .error("KSWIFTK-SEMA-0473", containing: "Argument type mismatch"),
+        ], bundledStdlibFiles: mode == .fullSource
+            ? ["kotlin/internal/Annotations.kt", "kotlinx/cinterop/CPointerElements.kt"] : [],
+            stdlibLibraryPath: library)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let call = try #require(firstExprID(in: ast) { _, expr in
+            guard case let .memberCall(_, name, _, _, _) = expr else { return false }
+            return name == ctx.interner.intern("readElement")
+        })
+        let selected = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+        #expect(sema.symbols.externalLinkName(for: selected) == "kk_cpointer_get")
+        #expect(sema.symbols.functionSignature(for: selected)?.parameterTypes == [sema.types.intType])
+        #expect(sema.symbols.symbol(selected)?.flags.contains(.importedLibrary) == mode.importsArtifact)
+    }
+
     @Test(arguments: Mode.allCases, [false, true])
     func narrowerIntSourceDoesNotClaimWideGenericIndex(mode: Mode, singleImport: Bool) throws {
         let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
-        let library = directory.appendingPathComponent("PointerIndices.kklib")
-        if mode.importsArtifact {
-            let producer = makeCompilationContext(
-                inputs: [], moduleName: "PointerIndices", emit: .library,
-                outputPath: library.path, includeStdlib: false, stdlibOnly: true
-            )
-            try addFixtures(to: producer, mode: mode)
-            try runToLowering(producer)
-            try #require(!producer.diagnostics.hasError, "\(producer.diagnostics.diagnostics)")
-            try CodegenPhase().run(producer)
-        }
+        let library = try makeLibraryIfNeeded(in: directory, mode: mode)
         let path = "/virtual/wide-pointer-indices.kt"
         let ctx = makeCompilationContext(
             inputs: [path], includeStdlib: false,
-            stdlibLibraryPath: mode.importsArtifact ? library.path : nil
+            stdlibLibraryPath: library
         )
         let imports = singleImport ? """
             import kotlinx.cinterop.CPointed
@@ -84,6 +132,10 @@ struct CPointerGenericIndexOwnershipTests {
         let fqName = ["kotlinx", "cinterop", "get"].map(ctx.interner.intern)
         let candidates = sema.symbols.lookupAll(fqName: fqName).filter {
             sema.symbols.externalLinkName(for: $0) == "kk_cpointer_get"
+        }
+        let pointer = try #require(ctx.symbol("kotlinx.cinterop.CPointer"))
+        for candidate in candidates {
+            #expect(sema.symbols.parentSymbol(for: candidate) != pointer)
         }
         let allSignatures = candidates.compactMap { id in
             sema.symbols.functionSignature(for: id).map { (id, $0) }
@@ -231,6 +283,10 @@ extension CPointerGenericIndexOwnershipTests {
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let pointer = try #require(ctx.symbol("Ptr"))
+        let extensions = sema.symbols.lookupAll(fqName: [ctx.interner.intern("get")])
+        #expect(extensions.count == 2)
+        #expect(extensions.allSatisfy { sema.symbols.parentSymbol(for: $0) != pointer })
         let pointed = try #require(ctx.symbol("Pointed"))
         let variable = try #require(ctx.symbol("Variable"))
         let pointedType = sema.types.make(.classType(ClassType(classSymbol: pointed, args: [], nullability: .nonNull)))
