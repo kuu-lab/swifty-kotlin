@@ -4,6 +4,83 @@ import Testing
 @testable import CompilerTestSupport
 
 struct InlineExpansionIndexTests {
+    @Test(arguments: ["emitted", "acyclic", "explicit", "auto", "unbound", "wide", "imported"], [false, true])
+    func retainRecursiveAutoInlineBodiesPreservesOnlyEligibleDeclarations(mode: String, recording: Bool) throws {
+        let (sema, symbols, types, interner) = makeSemaModule()
+        let name = interner.intern("primary")
+        let primary = symbols.define(
+            kind: .function, name: name, fqName: [name], declSite: nil,
+            visibility: .public, flags: mode == "explicit" ? [.inlineFunction] : []
+        )
+        let otherName = interner.intern("other")
+        let other = symbols.define(
+            kind: .function, name: otherName, fqName: [otherName], declSite: nil,
+            visibility: .public, flags: [.inlineFunction]
+        )
+        if mode != "unbound" {
+            sema.bindings.bindDecl(DeclID(rawValue: 0), symbol: primary)
+        }
+        sema.bindings.bindDecl(DeclID(rawValue: 1), symbol: other)
+        let body: [KIRInstruction] = mode == "acyclic" ? [.returnUnit] : [
+            makeInlineFixtureCall(to: mode == "wide" ? other : primary,
+                                  callee: mode == "wide" ? "other" : "primary", interner: interner),
+        ]
+        let primaryFunction = makeInlineFixtureFunction(
+            "primary", symbol: primary.rawValue, interner: interner, types: types,
+            body: body, isInline: mode != "imported", isInlineOnly: mode != "emitted" && mode != "imported"
+        )
+        var functions = [primaryFunction]
+        if mode == "wide" {
+            functions.append(makeInlineFixtureFunction(
+                "other", symbol: other.rawValue, interner: interner, types: types,
+                body: [makeInlineFixtureCall(to: primary, callee: "primary", interner: interner)],
+                isInline: true, isInlineOnly: false
+            ))
+        }
+        let module = makeInlineFixtureModule(functions)
+        let imported = mode == "imported" ? ImportedInlineFunctionStore(functions: [primary: makeInlineFixtureFunction(
+            "primary", symbol: primary.rawValue, interner: interner, types: types,
+            body: body, isInline: true, isInlineOnly: true
+        )]) : ImportedInlineFunctionStore()
+        let index = InlineExpansionIndex(module: module, importedInlineFunctions: imported)
+        func retain() { index.retainRecursiveAutoInlineBodies(module: module, sema: sema) }
+        if recording {
+            let (_, deps) = symbols.collectOverloadReads { retain() }
+            #expect((deps.symbolVersions[primary] != nil) == (mode != "acyclic" && mode != "unbound" && mode != "imported"))
+        } else {
+            retain()
+        }
+        let result = try #require(index.allFunctionsBySymbol[primary])
+        let mustRetain = mode == "auto" || mode == "wide"
+        #expect(result.isInline == (!mustRetain && mode != "imported"))
+        #expect(result.isInlineOnly == (mode != "emitted" && mode != "imported" && !mustRetain))
+        #expect((index.inlineFunctionsBySymbol[primary] == nil) == mustRetain)
+        #expect(module.arena.declarations.compactMap(\.function).map(\.symbol) == functions.map(\.symbol))
+        if mode == "wide" {
+            #expect(index.allFunctionsBySymbol[other]?.isInline == true)
+            #expect(index.allFunctionsBySymbol[other]?.isInlineOnly == false)
+        }
+    }
+
+    @Test
+    func emittedInlineSourceNeedsNoRecursiveAutoBodyRetention() throws {
+        let context = try kirContext(from: """
+        inline fun emitted(value: Int): Int = value + 1
+        fun caller(value: Int): Int = emitted(value)
+        """, includeStdlib: false, allowDefaultStdlibLibrary: false)
+        let sema = try #require(context.sema)
+        let module = try #require(context.kir)
+        let function = try #require(findAllKIRFunctions(in: module).first {
+            context.interner.resolve($0.name) == "emitted"
+        })
+        #expect(function.isInline && !function.isInlineOnly)
+        let before = module.dump(interner: context.interner, symbols: sema.symbols)
+        let index = InlineExpansionIndex(module: module, importedInlineFunctions: ImportedInlineFunctionStore())
+        index.retainRecursiveAutoInlineBodies(module: module, sema: sema)
+        #expect(module.dump(interner: context.interner, symbols: sema.symbols) == before)
+        #expect(index.inlineFunctionsBySymbol[function.symbol]?.isInline == true)
+    }
+
     // MARK: - Classification
 
     @Test

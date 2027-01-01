@@ -143,8 +143,19 @@ final class InlineExpansionIndex {
 
     func retainRecursiveAutoInlineBodies(module: KIRModule, sema: SemaModule?) {
         guard let sema else { return }
+        // A retained body must be a module-owned inline-only declaration.
+        // Skip the wide graph when no such function can exist; preserve
+        // explicit symbol-read recording on the original route.
+        if !sema.symbols.isRecordingOverloadReads,
+           !inlineFunctionsBySymbol.keys.contains(where: {
+               origins[$0] == .module && allFunctionsBySymbol[$0]?.isInlineOnly == true
+           }) {
+            return
+        }
+        let recursive = recursiveBodylessCallees(includingEmittedInlineFunctions: true)
+        guard !recursive.isEmpty else { return }
         let declaredSymbols = Set(sema.bindings.declSymbols.values)
-        let retained = recursiveBodylessCallees(includingEmittedInlineFunctions: true).filter { symbol in
+        let retained = recursive.filter { symbol in
             guard origins[symbol] == .module,
                   declaredSymbols.contains(symbol),
                   let declaration = sema.symbols.symbol(symbol),
