@@ -1040,16 +1040,11 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private typealias ScanSecondaryConstructorDelegation = @convention(c) (
-        UnsafeMutableRawPointer, ReadToken, Int, Int,
-        UnsafeMutablePointer<Int>, UnsafeMutablePointer<Int>, UnsafeMutablePointer<Int>
-    ) -> UInt64
-
-    private static let secondaryConstructorDelegationEntry = featureSymbol(
-        "kswiftk_lean_parser_secondary_constructor_delegation", as: ScanSecondaryConstructorDelegation.self
+    private static let secondaryConstructorDelegationEntry = SecondaryConstructorDelegationBorrowedScan(
+        resolve: resolveFeatureSymbol
     )
 
-    private static let readSecondaryConstructorDelegationToken: ReadToken = { state, index in
+    private static let readSecondaryConstructorDelegationToken: SecondaryConstructorDelegationBorrowedScan.Reader = { state, index in
         let tokens = state.assumingMemoryBound(to: UnsafeBufferPointer<Token>.self).pointee
         guard tokens.indices.contains(index) else { return TokenCode.eof.rawValue }
         return switch tokens[index].kind {
@@ -1072,33 +1067,25 @@ extension LeanParser {
             reportUnavailable(diagnostics, at: tokens[parameterOpen].range)
             return nil
         }
-        var keywordIndex = 0
-        var argumentsStart = 0
-        var argumentsEnd = 0
         let result = tokens.withUnsafeBufferPointer { buffer in
             withUnsafePointer(to: buffer) { state in
-                scan(
+                scan.call(
                     UnsafeMutableRawPointer(mutating: state), readSecondaryConstructorDelegationToken,
-                    buffer.count, parameterOpen, &keywordIndex, &argumentsStart, &argumentsEnd
+                    buffer.count, parameterOpen
                 )
             }
         }
-        if result == 0 { return nil }
-        let hasArguments = argumentsStart != 0
-        guard (result == 1 || result == 2),
-              tokens.indices.contains(keywordIndex), keywordIndex > parameterOpen,
-              hasArguments
-                  ? argumentsStart == keywordIndex + 2 && argumentsStart <= argumentsEnd && argumentsEnd <= tokens.count
-                  : argumentsEnd == 0
-        else {
+        switch result {
+        case .absent:
+            return nil
+        case .unavailable:
             reportUnavailable(diagnostics, at: tokens[parameterOpen].range)
             return nil
+        case let .found(kind, keywordIndex, arguments):
+            return SecondaryConstructorDelegationScan(
+                kind: kind == .this ? .this : .super_, keywordIndex: keywordIndex, arguments: arguments
+            )
         }
-        return SecondaryConstructorDelegationScan(
-            kind: result == 1 ? .this : .super_,
-            keywordIndex: keywordIndex,
-            arguments: hasArguments ? argumentsStart ..< argumentsEnd : nil
-        )
     }
 }
 

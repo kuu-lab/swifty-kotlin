@@ -1898,6 +1898,79 @@ def borrowed_byte_query(op, emit_adapter):
                                    {key: f"_ {key}: {ty}" for key, ty in types.items()}, swift_result)
 
 
+def borrowed_constructor_delegation_scan(op):
+    function = op["function"]
+    if (set(op) != {"abi", "function", "parameters", "result", "callback"}
+            or op["parameters"] != ["USize"] * 3 or op["result"] != "IO UInt64"):
+        raise ValueError(f"unsupported borrowedQueryScan signature: {function}")
+    if op["callback"] != {
+        "function": "ParserProofs.Runtime.SecondaryConstructorDelegation.emitScan",
+        "parameters": ["USize"] * 4, "result": "IO Unit",
+    }:
+        raise ValueError(f"unsupported borrowedQueryScan callback signature: {function}")
+    entry = "kswiftk_lean_parser_secondary_constructor_delegation_scan"
+    context = "kswiftk_constructor_delegation_context"
+    c = [
+        "",
+        "typedef struct {",
+        "    parser_callbacks tokens;",
+        "    void *output;",
+        "    void (*emit)(void *, size_t, size_t, size_t);",
+        f"}} {context};",
+        *borrowed_event_callback(
+            "kswiftk_lean_emit_secondary_constructor_delegation", context,
+            [("size_t", field) for field in ("keyword", "start", "end")], "output", "emit"),
+        f"uint64_t {entry}(void *state, read_token_fn read_token, size_t count, size_t start,",
+        "    void *output, void (*emit)(void *, size_t, size_t, size_t)) {",
+        "    if (!kswiftk_lean_bridge_prepare_thread()) { return UINT64_MAX; }",
+        f"    {context} io = {{",
+        "        .tokens = {.state = state, .read_token = read_token}, .output = output, .emit = emit,",
+        "    };",
+        "    return kswiftk_lean_bridge_unpack_uint64(",
+        "        kswiftk_lean_secondary_constructor_delegation((size_t)&io, count, start));",
+        "}",
+    ]
+    swift = [
+        "struct SecondaryConstructorDelegationBorrowedScan: Sendable {",
+        "    enum Kind: Sendable { case this, super_ }",
+        "    enum Result: Equatable, Sendable {",
+        "        case absent, unavailable",
+        "        case found(Kind, keywordIndex: Int, arguments: Range<Int>?)",
+        "    }",
+        "    private struct Span { let keyword, start, end: Int }",
+        "    typealias Reader = @convention(c) (UnsafeMutableRawPointer, Int) -> UInt32",
+        "    private typealias Emit = @convention(c) (UnsafeMutableRawPointer, Int, Int, Int) -> Void",
+        "    private typealias Entry = @convention(c) (UnsafeMutableRawPointer, Reader, Int, Int, UnsafeMutableRawPointer, Emit) -> UInt64",
+        "    private let entry: Entry",
+        "    init?(resolve: (String) -> UnsafeMutableRawPointer?) {",
+        f'        guard let address = resolve("{entry}") else {{ return nil }}',
+        "        entry = unsafeBitCast(address, to: Entry.self)",
+        "    }",
+        "    func call(_ state: UnsafeMutableRawPointer, _ reader: Reader, _ count: Int, _ start: Int) -> Result {",
+        "        var span: Span?",
+        "        let status = withUnsafeMutablePointer(to: &span) { output in",
+        "            entry(state, reader, count, start, output) { raw, keyword, first, end in",
+        "                raw.assumingMemoryBound(to: Span?.self).pointee = Span(keyword: keyword, start: first, end: end)",
+        "            }",
+        "        }",
+        "        if status == 0 { return .absent }",
+        "        guard status == 1 || status == 2, let span, span.keyword > start,",
+        "              span.keyword >= 0, span.keyword < count else { return .unavailable }",
+        "        let arguments: Range<Int>?",
+        "        if span.start == 0 && span.end == 0 {",
+        "            arguments = nil",
+        "        } else {",
+        "            guard span.keyword + 1 < count, span.start == span.keyword + 2,",
+        "                  span.start <= span.end, span.end <= count else { return .unavailable }",
+        "            arguments = span.start ..< span.end",
+        "        }",
+        "        return .found(status == 1 ? .this : .super_, keywordIndex: span.keyword, arguments: arguments)",
+        "    }",
+        "}",
+    ]
+    return c, swift
+
+
 def borrowed_query_scans(operations):
     alias_names = {"ParserProofs.Runtime.ActualTypeAlias.member", "ParserProofs.Runtime.ActualTypeAlias.target"}
     aliases = [op for op in operations if op["function"] in alias_names]
@@ -1915,6 +1988,8 @@ def borrowed_query_scans(operations):
                 emit_adapter=op["function"] == min(alias_names))
         elif op["function"] in BORROWED_BYTE_QUERY_EXPORTS:
             emitted[op["function"]] = borrowed_byte_query(op, emit_adapter=op["function"] == min(BORROWED_BYTE_QUERY_EXPORTS))
+        elif op["function"] == "ParserProofs.Runtime.SecondaryConstructorDelegation.scanFrom":
+            emitted[op["function"]] = borrowed_constructor_delegation_scan(op)
         elif op["function"] in BORROWED_ARRAY_QUERY_EXPORTS:
             emitted[op["function"]] = borrowed_array_query(op)
         else:

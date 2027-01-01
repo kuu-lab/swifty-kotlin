@@ -469,6 +469,33 @@ for key, value in (("parameters", ["USize", "UInt64"]),
     else:
         raise AssertionError(f"accepted invalid borrowed scalar event shape: {key}={value}")
 
+delegation_op = {
+    "module": "ParserProofs.Runtime.BorrowedTokenTests",
+    "signature": {"abi": "borrowedQueryScan",
+                  "function": "ParserProofs.Runtime.SecondaryConstructorDelegation.scanFrom",
+                  "parameters": ["USize"] * 3, "result": "IO UInt64",
+                  "callback": {"function": "ParserProofs.Runtime.SecondaryConstructorDelegation.emitScan",
+                               "parameters": ["USize"] * 4, "result": "IO Unit"}},
+}
+Generate.generate([delegation_op], out)
+dispatch = (out / "TypedDispatch.c").read_text()
+swift = (out / "Generated.swift").read_text()
+assert "kswiftk_lean_parser_secondary_constructor_delegation_scan(void *state, read_token_fn read_token" in dispatch
+assert "kswiftk_lean_secondary_constructor_delegation((size_t)&io, count, start)" in dispatch
+assert "case found(Kind, keywordIndex: Int, arguments: Range<Int>?)" in swift
+for keys in [("parameters",), ("callback", "parameters")]:
+    bad = json.loads(json.dumps(delegation_op))
+    target = bad["signature"]
+    for key in keys:
+        target = target[key]
+    target[-1] = "UInt32"
+    try:
+        Generate.generate([bad], out)
+    except ValueError as error:
+        assert "unsupported borrowedQueryScan" in str(error)
+    else:
+        raise AssertionError("accepted a narrowed delegation scan index")
+
 borrowed_query_op = {
     "module": "ParserProofs.Runtime.BorrowedTokenTests",
     "signature": {"abi": "borrowedQueryScan",
@@ -1878,6 +1905,23 @@ def scanFFI (ctx count : USize) : IO UInt64 :=
   else pure ((ParserProofs.Runtime.BorrowedTokenTests.read ctx 0).toUInt64 * 8 + 1)
 end ParserProofs.Runtime.CompoundAssignmentFFI
 
+namespace ParserProofs.Runtime.SecondaryConstructorDelegation
+@[extern "kswiftk_lean_emit_secondary_constructor_delegation"]
+opaque emitScan (context keywordIndex argumentsStart argumentsEnd : USize) : IO Unit
+@[export kswiftk_lean_secondary_constructor_delegation]
+def scanFrom (ctx count start : USize) : IO UInt64 := do
+  if count == 0 then return 0
+  if count == 1 then throw (IO.userError "test delegation IO failure")
+  if count == 2 then return 1
+  let keyword := start + 1
+  if count == 3 then emitScan ctx keyword 0 0
+  else if count == 4 then emitScan ctx keyword (start + 3) (start + 3)
+  else if count == 5 then emitScan ctx keyword (start + 2) count
+  else if count == 6 then emitScan ctx keyword 0 count
+  else emitScan ctx keyword (start + 3) count
+  return (ParserProofs.Runtime.BorrowedTokenTests.read ctx start).toUInt64
+end ParserProofs.Runtime.SecondaryConstructorDelegation
+
 namespace TypeArguments.FFI
 private def testStart (ctx count start : USize) (bias : UInt64) : IO UInt64 :=
   if start > count then pure 0
@@ -2705,6 +2749,7 @@ echo "PASS: Describe.lean rejected all unsupported inductive/Option/callback for
 #describe scalar ParserProofs.Runtime.ScalarOptU32.run
 #describe borrowedTokenScan ParserProofs.Runtime.AnonymousFunctionStartFFI.contextParameterFunctionOffsetFrom
 #describe borrowedTokenScan ParserProofs.Runtime.CompoundAssignmentFFI.scanFFI
+#describe borrowedQueryScan ParserProofs.Runtime.SecondaryConstructorDelegation.scanFrom ParserProofs.Runtime.SecondaryConstructorDelegation.emitScan
 #describe borrowedTokenScan TypeArguments.FFI.annotationTypeArgumentEndFrom
 #describe borrowedTokenScan TypeArguments.FFI.delegateSemicolonSpanFFI
 #describe borrowedTokenScan TypeArguments.FFI.constructorArgumentEndFFI
@@ -2826,6 +2871,7 @@ typedef uint32_t (*read_token_fn)(void *, size_t);
 typedef struct { void *state; read_token_fn read_token; } parser_callbacks;
 extern lean_object *kswiftk_lean_context_parameter_function_offset(size_t, size_t);
 extern lean_object *kswiftk_lean_compound_assignment_scan(size_t, size_t);
+extern lean_object *kswiftk_lean_secondary_constructor_delegation(size_t, size_t, size_t);
 extern lean_object *kswiftk_lean_annotation_type_argument_end(size_t, size_t, size_t);
 extern lean_object *kswiftk_lean_delegate_semicolon_span(size_t, size_t, size_t);
 extern lean_object *kswiftk_lean_supertype_constructor_argument_end(size_t, size_t, size_t);
@@ -3232,6 +3278,28 @@ let startScans = [
 precondition(BorrowedTokenStartScan.topLevelSemicolonSpan(resolve: { _ in nil }) == nil)
 typealias FailPreparation = @convention(c) (UInt8) -> Void
 let failPreparation = LeanParser.featureSymbol("kswiftk_test_fail_preparation", as: FailPreparation.self)!
+let delegationScan = SecondaryConstructorDelegationBorrowedScan(resolve: LeanParser.resolve)!
+precondition(SecondaryConstructorDelegationBorrowedScan(resolve: { _ in nil }) == nil)
+var delegationState = BorrowedStartState(index: 0, value: 1)
+withUnsafeMutablePointer(to: &delegationState) { state in
+    failPreparation(1)
+    precondition(delegationScan.call(state, startReader, 3, 0) == .unavailable)
+    failPreparation(0)
+    precondition(delegationScan.call(state, startReader, 0, 0) == .absent)
+    precondition(delegationScan.call(state, startReader, 1, 0) == .unavailable)
+    precondition(delegationScan.call(state, startReader, 2, 0) == .unavailable)
+    precondition(state.pointee.reads == 0)
+    precondition(delegationScan.call(state, startReader, 3, 0) == .found(.this, keywordIndex: 1, arguments: nil))
+    precondition(delegationScan.call(state, startReader, 4, 0) == .found(.this, keywordIndex: 1, arguments: 3 ..< 3))
+    precondition(delegationScan.call(state, startReader, 5, 0) == .unavailable)
+    precondition(delegationScan.call(state, startReader, 6, 0) == .unavailable)
+    state.pointee.value = 3
+    precondition(delegationScan.call(state, startReader, 7, 0) == .unavailable)
+    state.pointee = BorrowedStartState(index: Int.max - 4, value: 2)
+    let match = delegationScan.call(state, startReader, Int.max, Int.max - 4)
+    precondition(match == .found(.super_, keywordIndex: Int.max - 3, arguments: (Int.max - 1) ..< Int.max))
+    precondition(state.pointee.reads == 1)
+}
 var startState = BorrowedStartState(index: 999_999, value: 42)
 withUnsafeMutablePointer(to: &startState) { state in
     let raw = UnsafeMutableRawPointer(state)
