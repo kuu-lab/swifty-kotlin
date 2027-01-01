@@ -88,12 +88,21 @@ public struct TypeParamType: Hashable, Sendable, Codable {
     public let symbol: SymbolID
     public let nullability: Nullability
     public let capture: CapturedTypeBounds?
+    public let isMarkedNullableCapture: Bool
 
-    public init(symbol: SymbolID, nullability: Nullability = .nonNull, capture: CapturedTypeBounds? = nil) {
+    public init(
+        symbol: SymbolID, nullability: Nullability = .nonNull,
+        capture: CapturedTypeBounds? = nil, isMarkedNullableCapture: Bool = false
+    ) {
         self.symbol = symbol
         self.nullability = nullability
         self.capture = capture
+        self.isMarkedNullableCapture = isMarkedNullableCapture
     }
+}
+
+public enum CapturedTypeOriginRole: String, Hashable, Sendable, Codable {
+    case openedCallbackReceiver
 }
 
 public struct CapturedTypeOrigin: Hashable, Sendable, Codable {
@@ -101,17 +110,22 @@ public struct CapturedTypeOrigin: Hashable, Sendable, Codable {
     public let receiverDeclaration: SymbolID?
     public let parameter: SymbolID
     public let argumentIndex: Int
+    /// Present only for a callback receiver deliberately opened by the call checker.
+    /// Ordinary property projections retain the existing nil origin role.
+    public let role: CapturedTypeOriginRole?
 
     public init(
         receiverType: TypeID,
         receiverDeclaration: SymbolID? = nil,
         parameter: SymbolID,
-        argumentIndex: Int
+        argumentIndex: Int,
+        role: CapturedTypeOriginRole? = nil
     ) {
         self.receiverType = receiverType
         self.receiverDeclaration = receiverDeclaration
         self.parameter = parameter
         self.argumentIndex = argumentIndex
+        self.role = role
     }
 }
 
@@ -236,7 +250,8 @@ extension TypeKind {
                     receiverType: transform($0.receiverType),
                     receiverDeclaration: $0.receiverDeclaration.map(symbols),
                     parameter: symbols($0.parameter),
-                    argumentIndex: $0.argumentIndex
+                    argumentIndex: $0.argumentIndex,
+                    role: $0.role
                 )
             }
             return .typeParam(TypeParamType(
@@ -248,7 +263,8 @@ extension TypeKind {
                     upper: transform(capture.upper),
                     writeForbidden: capture.writeForbidden,
                     origin: origin
-                )
+                ),
+                isMarkedNullableCapture: type.isMarkedNullableCapture
             ))
         case let .classType(type):
             return .classType(ClassType(

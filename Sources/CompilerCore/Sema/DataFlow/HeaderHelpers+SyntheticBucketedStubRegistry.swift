@@ -90,11 +90,6 @@ private func delegateStubRegistryEntries() -> [SyntheticDelegateStubRegistryEntr
         SyntheticDelegateStubRegistryEntry(name: "Duration") { phase, symbols, types, interner, _ in
             phase.registerSyntheticDurationStubs(symbols: symbols, interner: interner)
         },
-        SyntheticDelegateStubRegistryEntry(name: "InstantRuntimeBridges") { phase, symbols, types, interner, _ in
-            phase.registerSyntheticInstantStubs(
-                symbols: symbols, types: types, interner: interner
-            )
-        },
         SyntheticDelegateStubRegistryEntry(name: "ExperimentalTimeAnchors") { phase, symbols, types, interner, context in
             phase.registerSyntheticExperimentalTimeStubs(symbols: symbols, types: types, interner: interner, bundledIndex: context.bundledIndex)
         },
@@ -121,7 +116,8 @@ private func delegateStubRegistryEntries() -> [SyntheticDelegateStubRegistryEntr
                 symbols: symbols,
                 types: types,
                 interner: interner,
-                nativeSourceIndex: context.nativeSourceIndex
+                nativeSourceIndex: context.nativeSourceIndex,
+                jvmSourceIndex: context.isJVMTarget ? context.bundledIndex : .empty
             )
         },
         SyntheticDelegateStubRegistryEntry(name: "ExtendedStdlibBuckets") { phase, symbols, types, interner, context in
@@ -146,9 +142,6 @@ private func extendedStdlibRegistryEntries(isJVMTarget: Bool) -> [SyntheticStubR
         },
         SyntheticStubRegistryEntry(name: "NativeConcurrent") { phase, symbols, types, interner in
             phase.registerSyntheticNativeConcurrentStubs(symbols: symbols, types: types, interner: interner)
-        },
-        SyntheticStubRegistryEntry(name: "ExperimentalMarker") { phase, symbols, _, interner in
-            phase.registerSyntheticExperimentalMarkerStubs(symbols: symbols, interner: interner)
         },
     ]
 }

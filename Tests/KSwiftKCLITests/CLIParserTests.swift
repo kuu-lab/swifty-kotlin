@@ -4,10 +4,7 @@ import CompilerBackend
 @testable import KSwiftKCLI
 import Testing
 
-// .serialized: parsesStdlibFlags() and
-// defaultEmitModesHonorProcessDefaultStdlibLibrary() both mutate the
-// process-wide CompilerOptions.defaultStdlibLibraryPath; running this
-// suite's tests concurrently races on that global.
+// Tests that exercise the process-wide stdlib fallback temporarily replace it.
 @Suite("CLI.Parser", .serialized)
 struct CLIParserTests {
     @Test(arguments: [
@@ -458,21 +455,6 @@ struct CLIParserTests {
 
     @Test
     func parsesStdlibFlags() throws {
-        // CompilerOptions.init (CompilerTypes.swift) reads the process-wide
-        // CompilerOptions.defaultStdlibLibraryPath whenever
-        // shouldUseDefaultStdlib(...) holds, which is exactly the CLI
-        // default for the "--stdlib"/plain-args cases below (no
-        // --stdlib-library, includeStdlib == true,
-        // allowDefaultStdlibLibrary == true). If another test in this
-        // process already published a path there (e.g. via
-        // TestStdlibCache.shared.prepare(), as several CompilerCoreTests/
-        // CompilerBackendTests helpers do), CLIParser.parse would silently
-        // resolve stdlibLibraryPath from that global and flip includeStdlib
-        // to false out from under us — see
-        // defaultEmitModesHonorProcessDefaultStdlibLibrary below,
-        // which pins that behavior as an intentional contract. Isolate from
-        // that shared state so this test's result depends only on the CLI
-        // flags being parsed.
         let savedDefaultStdlibLibraryPath = CompilerOptions.defaultStdlibLibraryPath
         defer { CompilerOptions.defaultStdlibLibraryPath = savedDefaultStdlibLibraryPath }
         CompilerOptions.defaultStdlibLibraryPath = nil
@@ -489,13 +471,6 @@ struct CLIParserTests {
 
     @Test
     func defaultEmitModesHonorProcessDefaultStdlibLibrary() throws {
-        // Pins the main.swift two-phase parse contract: after resolving or
-        // building a prebuilt stdlib artifact and publishing its path to
-        // CompilerOptions.defaultStdlibLibraryPath, main.swift re-parses the
-        // same args so CompilerOptions.init picks that path up as
-        // stdlibLibraryPath and turns off source-injection stdlib
-        // inclusion. This is why parsesStdlibFlags() above must isolate
-        // itself from this same global.
         let saved = CompilerOptions.defaultStdlibLibraryPath
         defer { CompilerOptions.defaultStdlibLibraryPath = saved }
         CompilerOptions.defaultStdlibLibraryPath = "/tmp/KSwiftKStdlib.kklib"

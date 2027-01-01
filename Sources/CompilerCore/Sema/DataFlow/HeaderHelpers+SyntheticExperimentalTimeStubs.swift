@@ -11,10 +11,6 @@ extension DataFlowSemaPhase {
             interner: interner
         )
 
-        // Clock.kt owns now() and the System object (including its itable).
-        // Keep the nominal interface and Companion bootstrap anchors, before
-        // the rest of the time surface, without re-registering Instant (the
-        // preceding Instant bucket already owns that anchor).
         let clockSymbol = ensureInterfaceSymbol(
             named: "Clock",
             in: kotlinTimePkg,
@@ -53,22 +49,6 @@ extension DataFlowSemaPhase {
             )
         }
 
-        let instantSymbol = ensureClassSymbol(
-            named: "Instant",
-            in: kotlinTimePkg,
-            symbols: symbols,
-            interner: interner
-        )
-        let instantType = types.make(.classType(ClassType(
-            classSymbol: instantSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
-        let clockType = types.make(.classType(ClassType(
-            classSymbol: clockSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
         let timeMarkSymbol = ensureInterfaceSymbol(
             named: "TimeMark",
             in: kotlinTimePkg,
@@ -115,18 +95,6 @@ extension DataFlowSemaPhase {
                 ownerType: timeSourceType,
                 parameters: [],
                 returnType: timeMarkType,
-                symbols: symbols,
-                interner: interner
-            )
-        }
-        if !bundledIndex.contains(ownerFQName: timeSourceFQName, name: interner.intern("asClock"), arity: 1) {
-            registerExperimentalTimeExtensionFunction(
-                named: "asClock",
-                externalLinkName: "__kk_time_source_as_clock",
-                packageFQName: kotlinTimePkg,
-                receiverType: timeSourceType,
-                parameters: [(name: "origin", type: instantType)],
-                returnType: clockType,
                 symbols: symbols,
                 interner: interner
             )
@@ -327,87 +295,6 @@ extension DataFlowSemaPhase {
                 valueParameterIsVararg: []
             ),
             for: constructorSymbol
-        )
-    }
-
-    private func registerExperimentalTimeExtensionFunction(
-        named name: String,
-        externalLinkName: String,
-        packageFQName: [InternedString],
-        receiverType: TypeID,
-        parameters: [(name: String, type: TypeID)],
-        returnType: TypeID,
-        symbols: SymbolTable,
-        interner: StringInterner
-    ) {
-        let functionName = interner.intern(name)
-        let functionFQName = packageFQName + [functionName]
-        let desiredParameterTypes = parameters.map { $0.type }
-        if symbols.deferWorkUntilImportedMemberMaterializes(at: functionFQName, work: { [self] in
-            registerExperimentalTimeExtensionFunction(
-                named: name,
-                externalLinkName: externalLinkName,
-                packageFQName: packageFQName,
-                receiverType: receiverType,
-                parameters: parameters,
-                returnType: returnType,
-                symbols: symbols,
-                interner: interner
-            )
-        }) {
-            return
-        }
-        if let existing = symbols.lookupAll(fqName: functionFQName).first(where: { symbolID in
-            guard let signature = symbols.functionSignature(for: symbolID) else {
-                return false
-            }
-            return signature.receiverType == receiverType &&
-                signature.parameterTypes == desiredParameterTypes &&
-                signature.returnType == returnType
-        }) {
-            symbols.setExternalLinkName(externalLinkName, for: existing)
-            return
-        }
-
-        let functionSymbol = symbols.define(
-            kind: .function,
-            name: functionName,
-            fqName: functionFQName,
-            declSite: nil,
-            visibility: .public,
-            flags: [.synthetic]
-        )
-        if let packageSymbol = symbols.lookup(fqName: packageFQName) {
-            symbols.setParentSymbol(packageSymbol, for: functionSymbol)
-        }
-        symbols.setExternalLinkName(externalLinkName, for: functionSymbol)
-
-        var valueParameterSymbols: [SymbolID] = []
-        for parameter in parameters {
-            let parameterName = interner.intern(parameter.name)
-            let parameterSymbol = symbols.define(
-                kind: .valueParameter,
-                name: parameterName,
-                fqName: functionFQName + [parameterName],
-                declSite: nil,
-                visibility: .private,
-                flags: [.synthetic]
-            )
-            symbols.setParentSymbol(functionSymbol, for: parameterSymbol)
-            valueParameterSymbols.append(parameterSymbol)
-        }
-
-        symbols.setFunctionSignature(
-            FunctionSignature(
-                receiverType: receiverType,
-                parameterTypes: desiredParameterTypes,
-                returnType: returnType,
-                isSuspend: false,
-                valueParameterSymbols: valueParameterSymbols,
-                valueParameterHasDefaultValues: Array(repeating: false, count: valueParameterSymbols.count),
-                valueParameterIsVararg: Array(repeating: false, count: valueParameterSymbols.count)
-            ),
-            for: functionSymbol
         )
     }
 

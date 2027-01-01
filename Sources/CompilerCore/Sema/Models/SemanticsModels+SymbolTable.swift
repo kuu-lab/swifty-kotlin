@@ -2961,6 +2961,9 @@ public final class SymbolTable {
         guard symbol.flags.contains(.importedLibrary) else { return true }
         return isImportedStdlibSymbol(symbolID)
             && (externalLinkName(for: symbolID)?.isEmpty ?? true)
+            && (extensionPropertyReceiverType(for: symbolID) == nil
+                || (extensionPropertyGetterAccessor(for: symbolID)
+                    .flatMap { externalLinkName(for: $0) }?.isEmpty ?? true))
     }
 }
 

@@ -13,6 +13,7 @@ extension TypeSystem {
            capture.isSameProjectedCapture(as: rightCapture)
         {
             return nullabilitySubtype(left.nullability, right.nullability)
+                && (!left.isMarkedNullableCapture || right.isMarkedNullableCapture || canHoldNull(capture.lower))
         }
         if case let .typeParam(parameter) = rhs, let capture = parameter.capture {
             // The opened parameter inherits the upper bound's nullability
@@ -26,10 +27,8 @@ extension TypeSystem {
                }) {
                 return true
             }
-            let lower = capture.isDeclarationBoundProjection
-                ? capture.lower : withNullability(parameter.nullability, for: capture.lower)
             return nullabilitySubtype(nullability(of: subtype), parameter.nullability)
-                && isSubtype(subtype, lower)
+                && isSubtype(subtype, capturedWritableLowerBound(of: supertype))
         }
         if case let .typeParam(parameter) = lhs, let capture = parameter.capture {
             return isSubtype(withNullability(parameter.nullability, for: capture.upper), supertype)

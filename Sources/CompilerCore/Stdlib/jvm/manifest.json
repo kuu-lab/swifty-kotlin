@@ -403,6 +403,30 @@
       "runtimeFacade": "kotlin/NumbersKt"
     },
     {
+      "path": "kotlin/UByte.kt",
+      "virtualPath": "<kswiftk-jvm>/ubyte-conversions.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/UByteKt"
+    },
+    {
+      "path": "kotlin/UShort.kt",
+      "virtualPath": "<kswiftk-jvm>/ushort-conversions.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/UShortKt"
+    },
+    {
+      "path": "kotlin/UInt.kt",
+      "virtualPath": "<kswiftk-jvm>/uint-conversions.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/UIntKt"
+    },
+    {
+      "path": "kotlin/ULong.kt",
+      "virtualPath": "<kswiftk-jvm>/ulong-conversions.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/ULongKt"
+    },
+    {
       "path": "kotlin/Enum.kt",
       "virtualPath": "<kswiftk-jvm>/enum-values.kt",
       "excludeFromStdlibBuild": true,
