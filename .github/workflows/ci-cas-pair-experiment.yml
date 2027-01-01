@@ -26,6 +26,10 @@ on:
         description: "Optional compiler cache remarks and complete test discovery (diagnostic timings are separate)"
         type: boolean
         default: false
+      sample_disk_highwater:
+        description: "Optional whole-arm disk high-water sampling (250ms nominal interval)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -123,6 +127,7 @@ jobs:
           mode: ${{ inputs.order == 'restore-first' && 'restore' || 'cold' }}
           measure-cas-layout: ${{ inputs.measure_cas_layout }}
           capture-cache-diagnostics: ${{ inputs.capture_cache_diagnostics }}
+          sample-disk-highwater: ${{ inputs.sample_disk_highwater }}
       - name: Second arm
         id: second
         uses: ./.github/actions/ci-cas-experiment-arm
@@ -130,6 +135,7 @@ jobs:
           mode: ${{ inputs.order == 'restore-first' && 'cold' || 'restore' }}
           measure-cas-layout: ${{ inputs.measure_cas_layout }}
           capture-cache-diagnostics: ${{ inputs.capture_cache_diagnostics }}
+          sample-disk-highwater: ${{ inputs.sample_disk_highwater }}
       - name: Validate same selected workload
         env:
           FIRST_SELECTION: ${{ steps.first.outputs.selection }}
