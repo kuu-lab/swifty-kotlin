@@ -176,13 +176,17 @@ navigation and other Java interop remain in `java_interop.kt`.
 
 ## Standalone exceptions
 
-- [Native time](../diff_source_cases/time.kt) groups Duration cases
-  that need the bundled stdlib compiled in-module.
-  The artifact lane has a distinct DurationUnit ordinal path. Nightly selects
-  only this domain at O0 and O2 with `DIFF_NATIVE_STDLIB_MODE=source`, outside
-  the cached corpus. Both programs must exit zero and reproduce the adjacent
-  `.out` exactly. To run one level locally, use
-  `env -u DIFF_STDLIB_LIBRARY DIFF_NATIVE_STDLIB_MODE=source DIFF_KSWIFTC_FLAGS=-O0 bash Scripts/diff_kotlinc.sh Scripts/diff_source_cases/time.kt`.
+Nightly runs [the Native source domains](../diff_source_cases) at O0 and O2
+with the stdlib compiled in-module. Each program and its Kotlin reference
+must exit successfully and reproduce the adjacent `.out` exactly. The
+artifact corpus in this directory runs separately. To run one domain locally,
+use `env -u DIFF_STDLIB_LIBRARY DIFF_NATIVE_STDLIB_MODE=source DIFF_KSWIFTC_FLAGS=-O0 bash Scripts/diff_kotlinc.sh Scripts/diff_source_cases/time.kt`.
+
+- [Time](../diff_source_cases/time.kt) checks Duration operations, including
+  a DurationUnit ordinal path that differs in the compiled library.
+- [Collection views](../diff_source_cases/collection_views.kt) checks inferred
+  and erased view types and backing-list mutation. The cached counterpart
+  stays in `collection_views.kt`.
 
 The system_output_close.kt case irreversibly closes System.out; a shared
 executable would suppress every subsequent case. Keep this one process distinct.

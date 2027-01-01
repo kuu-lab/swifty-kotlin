@@ -124,10 +124,13 @@ printf 'wrong\n' > "$domain/probe.out"
 run 'both producers disagree with domain oracle' 1 'differs from fixed Native source stdout' "$domain/probe.kt" \
   DIFF_NATIVE_STDLIB_MODE=source
 printf '1.0\n1.0\n1.0\n[1, s, 1.0]\n' > "$domain/probe.out"
+cp "$domain/probe.kt" "$domain/second.kt"
+cp "$domain/probe.out" "$domain/second.out"
 for opt in O0 O2; do
-  run "domain $opt" 0 'Summary: total=1 failed=0 passed=1' "$domain/probe.kt" \
+  run "domain $opt" 0 'Summary: total=2 failed=0 passed=2' "$domain" \
     DIFF_NATIVE_STDLIB_MODE=source DIFF_KSWIFTC_FLAGS="-$opt --no-incremental"
   trace_line "candidate --stdlib-from-source -$opt --no-incremental $domain/probe.kt"
+  trace_line "candidate --stdlib-from-source -$opt --no-incremental $domain/second.kt"
   no_trace 'producer '; no_trace ' --stdlib-library '; no_trace ' --no-stdlib '
 done
 run 'candidate adds a carriage return' 1 'differs from fixed Native source stdout' "$domain/probe.kt" \

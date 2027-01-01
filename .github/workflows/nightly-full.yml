@@ -781,14 +781,14 @@ jobs:
         run: |
           bash Scripts/diff_native_anonymous_object_outer_run.sh O0
           bash Scripts/diff_native_anonymous_object_outer_run.sh O2
-      - name: Run Native time parity with the stdlib from source
+      - name: Run Native parity domains with the stdlib from source
         if: ${{ !cancelled() && matrix.outer_run != true && steps.native-diff-setup.outcome == 'success' }}
         env:
           DIFF_NATIVE_STDLIB_MODE: source
           DIFF_KSWIFTC_FLAGS: "-${{ matrix.optimization }} --no-incremental"
           DIFF_COMPILE_TIMEOUT: "300"
           KSWIFTK_KIR_VERIFY: "1"
-        run: env -u DIFF_STDLIB_LIBRARY bash Scripts/diff_kotlinc.sh Scripts/diff_source_cases/time.kt
+        run: env -u DIFF_STDLIB_LIBRARY bash Scripts/diff_kotlinc.sh Scripts/diff_source_cases
 
   # JVM backend lane: the same kotlinc reference outputs are compared against
   # kswiftc --emit jar artifacts executed with `java -Xverify:all -cp` on top
