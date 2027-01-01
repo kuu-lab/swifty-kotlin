@@ -1082,6 +1082,12 @@
       "legacyInlineBodyOnly": true
     },
     {
+      "path": "kotlin/collections/PrimitiveArrayHigherOrderFunctions.kt.tmpl",
+      "virtualPath": "<kswiftk-jvm>/m20-primitive-array-higher-order-inline.kt",
+      "excludeFromStdlibBuild": true,
+      "legacyInlineBodyOnly": true
+    },
+    {
       "path": "declarations/IterableIdentity.kt",
       "virtualPath": "<kswiftk-jvm>/iterable-identity.kt",
       "excludeFromStdlibBuild": true,
