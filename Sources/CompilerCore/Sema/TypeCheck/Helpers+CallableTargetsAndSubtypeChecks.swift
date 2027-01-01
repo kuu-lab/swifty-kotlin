@@ -253,7 +253,8 @@ extension TypeCheckHelpers {
                     {
                         let projectedCapture = types.capturedTypeForStarProjection(
                             parameter: classTypeParameters[index],
-                            ownerTypeParameters: classTypeParameters
+                            ownerTypeParameters: classTypeParameters,
+                            owner: expectedClass.classSymbol, argumentIndex: index
                         )
                         let upperBound = types.capturedReadableUpperBound(of: projectedCapture)
                         let capture = types.makeCapturedType(
