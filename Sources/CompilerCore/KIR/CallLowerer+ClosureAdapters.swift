@@ -201,7 +201,6 @@ extension CallLowerer {
     }
 
     func makeClosureThunkExpandedArguments(
-        prefixArguments: [KIRExprID] = [],
         loweredArgID: KIRExprID,
         argExprID: ExprID,
         returnsErasedValue: Bool = false,
@@ -210,7 +209,6 @@ extension CallLowerer {
         interner: StringInterner,
         instructions: inout [KIRInstruction]
     ) -> [KIRExprID] {
-        var finalArgs = prefixArguments
         var lambdaID = loweredArgID
         var resolvedCallableInfo = driver.ctx.callableValueInfo(for: lambdaID)
         if returnsErasedValue || resolvedCallableInfo.map({ !$0.hasClosureParam }) == true,
@@ -254,21 +252,18 @@ extension CallLowerer {
                 result: closureRawResult,
                 canThrow: false
             ))
-            finalArgs.append(fnPtrResult)
-            finalArgs.append(closureRawResult)
-            return finalArgs
+            return [fnPtrResult, closureRawResult]
         }
         let fnPtrExpr = arena.appendExpr(.symbolRef(callableInfo.symbol), type: sema.types.intType)
         instructions.append(.constValue(result: fnPtrExpr, value: .symbolRef(callableInfo.symbol)))
-        finalArgs.append(fnPtrExpr)
-        finalArgs.append(makeClosureRawOrBoxedArgument(
+        let closureRaw = makeClosureRawOrBoxedArgument(
             callableInfo: callableInfo,
             sema: sema,
             arena: arena,
             interner: interner,
             instructions: &instructions
-        ))
-        return finalArgs
+        )
+        return [fnPtrExpr, closureRaw]
     }
 
     func makeCollectionHOFExpandedArguments(
@@ -1405,8 +1400,7 @@ extension CallLowerer {
         }
 
         if externalLinkName == "__kk_synchronized", loweredArguments.count == 2 {
-            return makeClosureThunkExpandedArguments(
-                prefixArguments: [loweredArguments[0]],
+            return [loweredArguments[0]] + makeClosureThunkExpandedArguments(
                 loweredArgID: loweredArguments[1],
                 argExprID: originalArgs[1].expr,
                 sema: sema,
