@@ -126,6 +126,30 @@ extension ExprTypeChecker {
         return resolved.contains(where: { $0 != nil }) ? resolved : nil
     }
 
+    /// Inside the callback a stable reference to the original receiver
+    /// exposes the same captured argument as the lambda parameter. Keep
+    /// that substitution in the lambda's local scope only.
+    private func bindCapturedCallbackReceiver(
+        _ callback: FunctionType?, sema: SemaModule, locals: inout LocalBindings
+    ) {
+        guard let callback, callback.params == [callback.returnType],
+              case let .typeParam(parameter) = sema.types.kind(of: callback.returnType),
+              let capture = parameter.capture, capture.isDeclarationBoundProjection,
+              let origin = capture.origin, let receiver = origin.receiverDeclaration,
+              let name = sema.symbols.symbol(receiver)?.name, let binding = locals[name],
+              binding.symbol == receiver, binding.type == origin.receiverType,
+              !binding.isMutable, !locals.delegatedLocalSymbols.contains(receiver),
+              case let .classType(owner) = sema.types.kind(of: binding.type)
+        else { return }
+        var arguments = sema.types.allTypeArguments(for: owner)
+        guard arguments.indices.contains(origin.argumentIndex) else { return }
+        arguments[origin.argumentIndex] = .invariant(callback.returnType)
+        let scoped = sema.types.make(.classType(sema.types.classType(
+            for: owner.classSymbol, arguments: arguments, nullability: owner.nullability
+        )))
+        locals[name] = (scoped, receiver, binding.isMutable, binding.isInitialized)
+    }
+
     func inferLambdaLiteralExpr(
         _ id: ExprID,
         params: [InternedString],
@@ -185,6 +209,7 @@ extension ExprTypeChecker {
         }
 
         var lambdaLocals = locals
+        bindCapturedCallbackReceiver(expectedFunctionType, sema: sema, locals: &lambdaLocals)
         lambdaLocals.preservesShadowedBindings = true
         if ctx.callArgumentExprBeingInferred == id {
             let initializedSymbols = Set(sema.bindings.contractCallsInPlaceInitializedSymbols(for: id))
