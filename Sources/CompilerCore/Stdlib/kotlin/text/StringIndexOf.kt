@@ -47,7 +47,22 @@ private fun stringMatchesAt(
     if (pos < 0 || pos > size - needleLength) return false
     var offset = 0
     while (offset < needleLength) {
-        if (!__kkCharsEqual(selfChars[pos + offset], needleChars[offset], ignoreCase)) return false
+        val a = selfChars[pos + offset]
+        val b = needleChars[offset]
+        // Only the actual String folded path reaches this matcher. A pair
+        // must fit within both candidate spans; lone units still use Char.
+        if (ignoreCase && offset + 1 < needleLength && a.isHighSurrogate() && b.isHighSurrogate()) {
+            val lowA = selfChars[pos + offset + 1]
+            val lowB = needleChars[offset + 1]
+            if (lowA.isLowSurrogate() && lowB.isLowSurrogate()) {
+                val pointA = __kkSupplementaryCodePoint(a, lowA)
+                val pointB = __kkSupplementaryCodePoint(b, lowB)
+                if (__kkFoldedCodePointCompare(pointA, pointB) != 0) return false
+                offset += 2
+                continue
+            }
+        }
+        if (!__kkCharsEqual(a, b, ignoreCase)) return false
         offset++
     }
     return true
