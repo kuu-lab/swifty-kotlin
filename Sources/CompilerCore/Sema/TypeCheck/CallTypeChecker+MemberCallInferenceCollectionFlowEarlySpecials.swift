@@ -145,8 +145,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 didReturnNil = true
                 return nil
             }
-            if !safeCall,
-               receiverClassifier.isArrayLikeType(nonNullOtherType),
+            if receiverClassifier.isArrayLikeType(nonNullOtherType),
                hasDeclaredBundledExtensionForRecovery(locals: locals)
             {
                 // An actual declaration resolver distinguishes Array<out R>
