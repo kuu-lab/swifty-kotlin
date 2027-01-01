@@ -496,6 +496,44 @@ for keys in [("parameters",), ("callback", "parameters")]:
     else:
         raise AssertionError("accepted a narrowed delegation scan index")
 
+def token_callback_fixture(spec, signature):
+    from unittest.mock import patch
+    with patch.dict(Generate.BORROWED_TOKEN_CALLBACKS, {signature["function"]: spec}):
+        Generate.generate([{"module": "ParserProofs.Runtime.BorrowedTokenTests", "signature": signature}], out)
+    return (out / "TypedDispatch.c").read_text(), (out / "Generated.swift").read_text()
+
+
+callback_scan = Generate.TokenCallback(
+    "FeedbackScan", "test_feedback", "test_scan", (("USize", "start"),),
+    "ParserProofs.Runtime.BorrowedTokenTests.feedback", "test_feedback_callback",
+    (("USize", "index"),), callback_result="IO UInt64",
+)
+callback_shape = {
+    "abi": "borrowedQueryScan", "function": "ParserProofs.Runtime.BorrowedTokenTests.scan",
+    "parameters": ["USize"] * 3, "result": "IO UInt64",
+    "callback": {"function": callback_scan.callback, "parameters": ["USize"] * 2, "result": "IO UInt64"},
+}
+dispatch, swift = token_callback_fixture(callback_scan, callback_shape)
+assert "uint64_t (*callback)(void *, size_t), size_t count, size_t start" in dispatch
+assert "lean_box_uint64(callbacks->callback(callbacks->state, index))" in dispatch
+assert "typealias Callback = @convention(c) (UnsafeMutableRawPointer, Int) -> UInt64" in swift
+assert "entry(state, reader, callback, count, start)" in swift
+assert "withUnsafeMutablePointer" not in swift[swift.index("struct FeedbackScan:"):].split("\n}", 1)[0]
+event_scan = callback_scan._replace(fields=(("UInt8", "kind"),) + tuple(
+    ("USize", f"index{i}") for i in range(5)
+), callback_result="IO Unit")
+event_shape = json.loads(json.dumps(callback_shape))
+event_shape["callback"].update(parameters=["USize", "UInt8"] + ["USize"] * 5, result="IO Unit")
+dispatch, swift = token_callback_fixture(event_scan, event_shape)
+assert "void (*callback)(void *, uint8_t, size_t, size_t, size_t, size_t, size_t)" in dispatch
+assert "typealias Callback = @convention(c) (UnsafeMutableRawPointer, UInt8, Int, Int, Int, Int, Int) -> Void" in swift
+try:
+    token_callback_fixture(event_scan._replace(decode=Generate.secondary_constructor_result), event_shape)
+except ValueError as error:
+    assert "expected a fixed index result" in str(error)
+else:
+    raise AssertionError("accepted a tagged event as an untagged span")
+
 borrowed_query_op = {
     "module": "ParserProofs.Runtime.BorrowedTokenTests",
     "signature": {"abi": "borrowedQueryScan",

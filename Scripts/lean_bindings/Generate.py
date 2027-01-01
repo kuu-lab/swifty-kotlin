@@ -5,6 +5,7 @@ import json
 import re
 import sys
 from pathlib import Path
+from typing import Callable, NamedTuple, Optional
 
 from FieldTypes import (
     collect_enums,
@@ -1898,61 +1899,27 @@ def borrowed_byte_query(op, emit_adapter):
                                    {key: f"_ {key}: {ty}" for key, ty in types.items()}, swift_result)
 
 
-def borrowed_constructor_delegation_scan(op):
-    function = op["function"]
-    if (set(op) != {"abi", "function", "parameters", "result", "callback"}
-            or op["parameters"] != ["USize"] * 3 or op["result"] != "IO UInt64"):
-        raise ValueError(f"unsupported borrowedQueryScan signature: {function}")
-    if op["callback"] != {
-        "function": "ParserProofs.Runtime.SecondaryConstructorDelegation.emitScan",
-        "parameters": ["USize"] * 4, "result": "IO Unit",
-    }:
-        raise ValueError(f"unsupported borrowedQueryScan callback signature: {function}")
-    entry = "kswiftk_lean_parser_secondary_constructor_delegation_scan"
-    context = "kswiftk_constructor_delegation_context"
-    c = [
-        "",
-        "typedef struct {",
-        "    parser_callbacks tokens;",
-        "    void *output;",
-        "    void (*emit)(void *, size_t, size_t, size_t);",
-        f"}} {context};",
-        *borrowed_event_callback(
-            "kswiftk_lean_emit_secondary_constructor_delegation", context,
-            [("size_t", field) for field in ("keyword", "start", "end")], "output", "emit"),
-        f"uint64_t {entry}(void *state, read_token_fn read_token, size_t count, size_t start,",
-        "    void *output, void (*emit)(void *, size_t, size_t, size_t)) {",
-        "    if (!kswiftk_lean_bridge_prepare_thread()) { return UINT64_MAX; }",
-        f"    {context} io = {{",
-        "        .tokens = {.state = state, .read_token = read_token}, .output = output, .emit = emit,",
-        "    };",
-        "    return kswiftk_lean_bridge_unpack_uint64(",
-        "        kswiftk_lean_secondary_constructor_delegation((size_t)&io, count, start));",
-        "}",
-    ]
-    swift = [
-        "struct SecondaryConstructorDelegationBorrowedScan: Sendable {",
+class TokenCallback(NamedTuple):
+    name: str
+    entry: str
+    compute: str
+    extra: tuple
+    callback: str
+    symbol: str
+    fields: tuple
+    callback_result: str = "IO Unit"
+    decode: Optional[Callable] = None
+    check_start: bool = False
+
+
+def secondary_constructor_result():
+    return [
         "    enum Kind: Sendable { case this, super_ }",
         "    enum Result: Equatable, Sendable {",
         "        case absent, unavailable",
         "        case found(Kind, keywordIndex: Int, arguments: Range<Int>?)",
         "    }",
-        "    private struct Span { let keyword, start, end: Int }",
-        "    typealias Reader = @convention(c) (UnsafeMutableRawPointer, Int) -> UInt32",
-        "    private typealias Emit = @convention(c) (UnsafeMutableRawPointer, Int, Int, Int) -> Void",
-        "    private typealias Entry = @convention(c) (UnsafeMutableRawPointer, Reader, Int, Int, UnsafeMutableRawPointer, Emit) -> UInt64",
-        "    private let entry: Entry",
-        "    init?(resolve: (String) -> UnsafeMutableRawPointer?) {",
-        f'        guard let address = resolve("{entry}") else {{ return nil }}',
-        "        entry = unsafeBitCast(address, to: Entry.self)",
-        "    }",
-        "    func call(_ state: UnsafeMutableRawPointer, _ reader: Reader, _ count: Int, _ start: Int) -> Result {",
-        "        var span: Span?",
-        "        let status = withUnsafeMutablePointer(to: &span) { output in",
-        "            entry(state, reader, count, start, output) { raw, keyword, first, end in",
-        "                raw.assumingMemoryBound(to: Span?.self).pointee = Span(keyword: keyword, start: first, end: end)",
-        "            }",
-        "        }",
+    ], "Result", [
         "        if status == 0 { return .absent }",
         "        guard status == 1 || status == 2, let span, span.keyword > start,",
         "              span.keyword >= 0, span.keyword < count else { return .unavailable }",
@@ -1965,10 +1932,104 @@ def borrowed_constructor_delegation_scan(op):
         "            arguments = span.start ..< span.end",
         "        }",
         "        return .found(status == 1 ? .this : .super_, keywordIndex: span.keyword, arguments: arguments)",
+    ]
+
+
+BORROWED_TOKEN_CALLBACKS = {
+    "ParserProofs.Runtime.SecondaryConstructorDelegation.scanFrom": TokenCallback(
+        "SecondaryConstructorDelegationBorrowedScan", "kswiftk_lean_parser_secondary_constructor_delegation_scan",
+        "kswiftk_lean_secondary_constructor_delegation", (("USize", "start"),),
+        "ParserProofs.Runtime.SecondaryConstructorDelegation.emitScan", "kswiftk_lean_emit_secondary_constructor_delegation",
+        (("USize", "keyword"), ("USize", "start"), ("USize", "end")), decode=secondary_constructor_result,
+    ),
+}
+
+
+def borrowed_token_result_swift(spec, reader, callback):
+    declarations, result, decode = spec.decode()
+    fields = [field for _, field in spec.fields]
+    params = ["state", "reader", "count"] + [name for _, name in spec.extra]
+    types = ["UnsafeMutableRawPointer", "Reader", "Int"] + [QUERY_SWIFT_TYPES[ty] for ty, _ in spec.extra]
+    args = ", ".join(f"_ {field}: {ty}" for field, ty in zip(params, types))
+    values = [f"value{i}" for i in range(len(fields))]
+    init = ", ".join(f"{field}: {value}" for field, value in zip(fields, values))
+    return [
+        f"struct {spec.name}: Sendable {{",
+        *declarations,
+        f"    private struct Span {{ let {', '.join(fields)}: Int }}",
+        reader,
+        f"    private typealias Emit = {callback}",
+        f"    private typealias Entry = @convention(c) ({', '.join(types)}, UnsafeMutableRawPointer, Emit) -> UInt64",
+        "    private let entry: Entry",
+        "    init?(resolve: (String) -> UnsafeMutableRawPointer?) {",
+        f'        guard let address = resolve("{spec.entry}") else {{ return nil }}',
+        "        entry = unsafeBitCast(address, to: Entry.self)",
+        "    }",
+        f"    func call({args}) -> {result} {{",
+        "        var span: Span?",
+        "        let status = withUnsafeMutablePointer(to: &span) { output in",
+        f"            entry({', '.join(params)}, output) {{ raw, {', '.join(values)} in",
+        f"                raw.assumingMemoryBound(to: Span?.self).pointee = Span({init})",
+        "            }",
+        "        }",
+        *decode,
         "    }",
         "}",
     ]
-    return c, swift
+
+
+def borrowed_token_callback_scan(op):
+    function = op["function"]
+    spec = BORROWED_TOKEN_CALLBACKS[function]
+    inputs = ["USize", "USize"] + [ty for ty, _ in spec.extra]
+    fields = [ty for ty, _ in spec.fields]
+    if (set(op) != {"abi", "function", "parameters", "result", "callback"}
+            or op["parameters"] != inputs or op["result"] != "IO UInt64"):
+        raise ValueError(f"unsupported borrowedQueryScan signature: {function}")
+    if op["callback"] != {
+        "function": spec.callback, "parameters": ["USize"] + fields, "result": spec.callback_result,
+    }:
+        raise ValueError(f"unsupported borrowedQueryScan callback signature: {function}")
+    if spec.decode and (spec.callback_result != "IO Unit" or any(ty != "USize" for ty in fields)):
+        raise ValueError(f"expected a fixed index result: {function}")
+    context = f"kswiftk_{spec.name}_context"
+    c_result, swift_result, _ = QUERY_RESULTS[spec.callback_result]
+    callback_types = "".join(f", {QUERY_C_TYPES[ty]}" for ty in fields)
+    callback = f"{c_result} (*callback)(void *{callback_types})"
+    inputs_c = ["size_t count"] + [f"{QUERY_C_TYPES[ty]} {name}" for ty, name in spec.extra]
+    args = ", ".join(["count"] + [name for _, name in spec.extra])
+    tail = inputs_c + ["void *output", callback] if spec.decode else [callback] + inputs_c
+    guard = "start > count || " if spec.check_start else ""
+    # The token reader receives the initial parser_callbacks member. Fixed
+    # results have a separate borrowed destination for this invocation only.
+    c = [
+        "",
+        "typedef struct {",
+        "    parser_callbacks tokens;",
+        "    void *state;",
+        f"    {callback};",
+        f"}} {context};",
+        *borrowed_query_callback(context, spec.symbol, "callback", spec.fields, spec.callback_result),
+        f"uint64_t {spec.entry}(void *state, read_token_fn read_token, {', '.join(tail)}) {{",
+        f"    if ({guard}!kswiftk_lean_bridge_prepare_thread()) {{ return UINT64_MAX; }}",
+        f"    {context} io = {{",
+        "        .tokens = {.state = state, .read_token = read_token},",
+        f"        .state = {'output' if spec.decode else 'state'}, .callback = callback,",
+        "    };",
+        "    return kswiftk_lean_bridge_unpack_uint64(",
+        f"        {spec.compute}((size_t)&io, {args}));",
+        "}",
+    ]
+    reader = "    typealias Reader = @convention(c) (UnsafeMutableRawPointer, Int) -> UInt32"
+    swift_fields = "".join(f", {QUERY_SWIFT_TYPES[ty]}" for ty in fields)
+    signature = f"@convention(c) (UnsafeMutableRawPointer{swift_fields}) -> {swift_result}"
+    if spec.decode:
+        return c, borrowed_token_result_swift(spec, reader, signature)
+    aliases = [reader, f"    typealias Callback = {signature}"]
+    types = {"state": "UnsafeMutableRawPointer", "reader": "Reader", "callback": "Callback", "count": "Int"}
+    types.update({name: QUERY_SWIFT_TYPES[ty] for ty, name in spec.extra})
+    return c, borrowed_entry_swift(spec.name, spec.entry, aliases, list(types), types,
+                                   {key: f"_ {key}: {ty}" for key, ty in types.items()}, "UInt64")
 
 
 def borrowed_query_scans(operations):
@@ -1988,8 +2049,8 @@ def borrowed_query_scans(operations):
                 emit_adapter=op["function"] == min(alias_names))
         elif op["function"] in BORROWED_BYTE_QUERY_EXPORTS:
             emitted[op["function"]] = borrowed_byte_query(op, emit_adapter=op["function"] == min(BORROWED_BYTE_QUERY_EXPORTS))
-        elif op["function"] == "ParserProofs.Runtime.SecondaryConstructorDelegation.scanFrom":
-            emitted[op["function"]] = borrowed_constructor_delegation_scan(op)
+        elif op["function"] in BORROWED_TOKEN_CALLBACKS:
+            emitted[op["function"]] = borrowed_token_callback_scan(op)
         elif op["function"] in BORROWED_ARRAY_QUERY_EXPORTS:
             emitted[op["function"]] = borrowed_array_query(op)
         else:

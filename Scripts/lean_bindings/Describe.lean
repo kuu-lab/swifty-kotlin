@@ -123,6 +123,17 @@ private def describeBorrowedMachineFunction (type : Expr) : MetaM (List String �
     return (parameters, "IO (USize × USize)")
   | _ => throwError "borrowed scan requires a bounded machine-width result"
 
+private def isBorrowedTokenCallback (parameters : List String) (result : String)
+    (callback : List String) (callbackResult : String) : Bool :=
+  let indices := fun n => List.replicate n "USize"
+  result == "IO UInt64" && (
+    (parameters == indices 2 && callback == indices 5 && callbackResult == "IO Unit") ||
+    (parameters == indices 3 && (
+      (callback == indices 2 && callbackResult == "IO UInt64") ||
+      ((callback == indices 4 || callback == ["USize", "UInt8"] ++ indices 5) && callbackResult == "IO Unit"))) ||
+    (parameters == indices 3 ++ ["UInt8"] && (callback == indices 2 || callback == indices 5) &&
+      callbackResult == "IO Unit"))
+
 elab "#describe " "borrowedQueryScan" fn:ident callback:ident : command => liftTermElabM do
   let name ← realizeGlobalConstNoOverloadWithInfo fn
   let callbackName ← realizeGlobalConstNoOverloadWithInfo callback
@@ -152,8 +163,7 @@ elab "#describe " "borrowedQueryScan" fn:ident callback:ident : command => liftT
       ((parameters == ["USize", "UInt8", "USize", "USize"] || parameters == ["USize", "USize", "UInt8", "UInt8"]) &&
       result == "IO UInt64" &&
       queryParameters == ["USize", "UInt8", "USize"] && queryResult == "IO UInt8") ||
-      (parameters == ["USize", "USize", "USize"] && result == "IO UInt64" &&
-      queryParameters == ["USize", "USize", "USize", "USize"] && queryResult == "IO Unit") ||
+      isBorrowedTokenCallback parameters result queryParameters queryResult ||
       (parameters == ["USize", "USize", "USize", "USize", "Bool", "Bool"] && result == "IO UInt64" &&
       queryParameters == ["USize", "UInt8", "USize", "USize"] && queryResult == "IO UInt64") ||
       (parameters == ["USize", "Bool", "UInt32", "UInt32"] && result == "Bool" &&
