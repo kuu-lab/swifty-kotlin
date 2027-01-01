@@ -13,8 +13,29 @@ import kotlin.math.ulp
 import kotlin.math.IEEErem
 import kotlin.system.measureTimeMillis
 import kotlin.system.measureNanoTime
-import kotlin.time.measureTime
-import kotlin.time.measureTimedValue
+import kotlin.time.*
+
+private fun printInstantDifference(from: Instant, to: Instant) {
+    val difference = to - from
+    println(difference.inWholeNanoseconds)
+    println(difference.toString())
+}
+
+private fun caseInstantDifferences() {
+    println("[wasm_instant_difference]")
+    val early = Instant.fromEpochSeconds(3L, 999_999_999L)
+    val late = Instant.fromEpochSeconds(4L, 1L)
+    printInstantDifference(early, early)
+    printInstantDifference(early, late)
+    printInstantDifference(late, early)
+    val epoch = Instant.fromEpochSeconds(0L, 0L)
+    printInstantDifference(epoch, Instant.fromEpochSeconds(4_611_686_018L, 426_999_999L))
+    printInstantDifference(epoch, Instant.fromEpochSeconds(4_611_686_018L, 427_000_000L))
+    val past = Instant.fromEpochSeconds(Long.MIN_VALUE, 0L)
+    val future = Instant.fromEpochSeconds(Long.MAX_VALUE, 0L)
+    printInstantDifference(past, future)
+    printInstantDifference(future, past)
+}
 
 private fun caseSystemTiming() {
     println("[system_timing]")
@@ -1726,6 +1747,7 @@ private fun runGenericStringOrderingDomain() {
 
 fun main() {
     runExistingNumericABIDomain()
+    caseInstantDifferences()
     val duplicatePairs = arrayOf(1 to 10, 2 to 20, 1 to 30)
     val readOnlyMap = mapOf(*duplicatePairs)
     println(readOnlyMap.size)
