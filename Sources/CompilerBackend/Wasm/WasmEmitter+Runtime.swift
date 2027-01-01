@@ -631,6 +631,9 @@ enum WasmRuntimeHelpers {
         "__kk_buffered_writer_flush": 1,
         "__kk_buffered_writer_close_throwing": 1,
         "__kk_string_toIntOrNull": 1,
+        "__kk_string_first_flat": 1,
+        "__kk_string_last_flat": 1,
+        "__kk_string_single_flat": 1,
         "__kk_wasm_int_array_min_or_null": 1,
         "__kk_wasm_int_array_max_or_null": 1,
         "__kk_wasm_long_array_min_or_null": 1,
@@ -1707,6 +1710,34 @@ enum WasmRuntimeHelpers {
         case "__kk_string_equals_flat":
             extraLocals = 4
             emitStringEqualsFlatBody(&code, ctx: ctx)
+        case "__kk_string_first_flat", "__kk_string_last_flat", "__kk_string_single_flat":
+            extraLocals = 1
+            code.localGet(0)
+            emitHelperCall(&code, ctx: ctx, "kk_string_length", 1)
+            code.localTee(1)
+            code.op(WasmOpcode.i64Eqz)
+            code.openIf()
+            emitLiteralString(&code, ctx: ctx, "Char sequence is empty.")
+            emitThrow(&code, ctx: ctx, ctorName: "__kk_no_such_element_exception_new_message")
+            code.end()
+            if name == "__kk_string_single_flat" {
+                code.localGet(1)
+                code.i64Const(1)
+                code.op(WasmOpcode.i64Ne)
+                code.openIf()
+                emitLiteralString(&code, ctx: ctx, "Char sequence has more than one element.")
+                emitThrow(&code, ctx: ctx, ctorName: "__kk_illegal_argument_exception_new_message")
+                code.end()
+            }
+            code.localGet(0)
+            if name == "__kk_string_last_flat" {
+                code.localGet(1)
+                code.i64Const(1)
+                code.op(WasmOpcode.i64Sub)
+            } else {
+                code.i64Const(0)
+            }
+            emitHelperCall(&code, ctx: ctx, "kk_string_get", 2)
         case "kk_string_compareTo_flat", "__kk_string_compareTo_member":
             extraLocals = 5
             emitStringCompareUTF16Body(&code, ctx: ctx, argumentCount: argumentCount)
