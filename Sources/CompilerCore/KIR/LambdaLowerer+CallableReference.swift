@@ -1821,8 +1821,7 @@ extension LambdaLowerer {
         instructions: inout [KIRInstruction]
     ) -> KIRExprID {
         let callableType = boundType ?? sema.types.anyType
-        let callableExpr = arena.appendExpr(.symbolRef(callableSymbol), type: callableType)
-        instructions.append(.constValue(result: callableExpr, value: .symbolRef(callableSymbol)))
+        let callableExpr = emitConstant(.symbolRef(callableSymbol), type: callableType, arena: arena, into: &instructions)
         driver.ctx.registerCallableValue(
             callableExpr,
             symbol: callableSymbol,
