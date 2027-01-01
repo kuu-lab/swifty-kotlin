@@ -2709,6 +2709,13 @@ extension DataFlowSemaPhase {
               let child = symbols.symbol(childMember),
               let parent = symbols.symbol(parentMember),
               child.flags.contains(.memberExtension) == parent.flags.contains(.memberExtension),
+              // A vararg stores its element type, so (vararg Int) and (Int)
+              // have identical parameterTypes but do not override each other.
+              OverloadResolver.normalizeFlags(
+                  childSignature.valueParameterIsVararg, count: childSignature.parameterTypes.count
+              ) == OverloadResolver.normalizeFlags(
+                  parentSignature.valueParameterIsVararg, count: parentSignature.parameterTypes.count
+              ),
               childSignature.isSuspend == parentSignature.isSuspend
                   || (allowSuspendMismatchForHiding
                       && child.declSite != nil && parent.declSite != nil

@@ -207,6 +207,7 @@ enum WasmRuntimeHelpers {
         "kk_list_iterator",
         "__kk_set_iterator_checked",
         "__kk_list_iterator_checked",
+        "__kk_list_listIterator_checked",
         "kk_list_iterator_hasNext",
         "kk_list_iterator_next",
         "__kk_wasm_elem_eq",
@@ -596,6 +597,7 @@ enum WasmRuntimeHelpers {
 
     private static let fixedArityHelpers: [String: Int] = [
         "__kk_array_list_new_checked": 1,
+        "__kk_collection_isEmpty_checked": 1,
         "__kk_throwable_captureStackTrace": 1,
         "__kk_array_new_same_component": 2,
         "__kk_type_register_super": 2,
@@ -603,6 +605,9 @@ enum WasmRuntimeHelpers {
         "kk_array_op_cast": 3,
         "kk_array_op_safe_cast": 3,
         "$__kk_wasm_trunc_remainder": 2,
+        "__kk_uuid_fromLongs": 2,
+        "__kk_uuid_lexicalOrder": 0,
+        "__kk_wasm_uuid_compare": 2,
         "__kk_ktypeprojection_create_checked": 2,
         "__kk_kcallable_set_visibility": 2,
         "__kk_string_codePointCount": 1,
@@ -1012,6 +1017,15 @@ enum WasmRuntimeHelpers {
         case "__kk_hash_map_storage":
             extraLocals = 1
             emitHashMapStorageBody(&code, ctx: ctx)
+        case "__kk_uuid_fromLongs":
+            extraLocals = 2
+            emitUuidFromLongsBody(&code, ctx: ctx)
+        case "__kk_uuid_lexicalOrder":
+            extraLocals = 1
+            emitComparatorFactoryBody(&code, ctx: ctx, descending: false, argumentCount: argumentCount)
+        case "__kk_wasm_uuid_compare":
+            extraLocals = 0
+            emitUuidCompareBody(&code, ctx: ctx)
         case "kk_non_cancellable_instance":
             // Native returns a preallocated immortal handle; the wasm object
             // model allocates the singleton box lazily and caches it in a
@@ -1810,6 +1824,9 @@ enum WasmRuntimeHelpers {
         case "__kk_list_iterator_checked":
             extraLocals = 1
             emitCheckedListIteratorBody(&code, ctx: ctx, argumentCount: argumentCount)
+        case "__kk_list_listIterator_checked":
+            extraLocals = 1
+            emitCheckedListIteratorFromStartBody(&code, ctx: ctx, argumentCount: argumentCount)
         case "kk_list_iterator":
             // Iterator box: slot2 = list, slot3 = index, slot4 = expected
             // modCount (concurrent-modification sentinel). Five slots —
@@ -3070,9 +3087,9 @@ enum WasmRuntimeHelpers {
         case "kk_iterable_iterator":
             extraLocals = 1
             emitIterableIteratorBody(&code, ctx: ctx)
-        case "__kk_collection_size", "__kk_collection_size_checked":
+        case "__kk_collection_size", "__kk_collection_size_checked", "__kk_collection_isEmpty_checked":
             extraLocals = 2
-            emitCollectionSizeBody(&code, ctx: ctx)
+            emitCollectionSizeOrEmptyBody(&code, ctx: ctx, isEmpty: name == "__kk_collection_isEmpty_checked")
         case "kk_char_code":
             // The Wasm Char ABI carries a raw UTF-16 unit even through its
             // primitive boxing lane. No text decoding or heap read is needed.

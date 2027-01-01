@@ -24,6 +24,20 @@ final class RuntimeCoroutineScope: @unchecked Sendable {
     var name: String?
 
     private var testSchedulerHandle = 0
+    private var isTestBackgroundRoot = false
+
+    var isTestBackgroundWork: Bool {
+        isTestBackgroundRoot || parent?.isTestBackgroundWork == true
+    }
+
+    convenience init(testBackgroundContext: RuntimeCoroutineContext, scheduler: Int, supervisor: RuntimeJobHandle) {
+        self.init(isSupervisor: true, context: testBackgroundContext)
+        testSchedulerHandle = scheduler
+        isTestBackgroundRoot = true
+        // installJob attaches to the ambient foreground job, which would wait
+        // for perpetual background work before runTest could cancel it.
+        adoptJob(supervisor)
+    }
 
     func schedulerForTest() -> Int {
         lock.lock()
@@ -802,7 +816,7 @@ private func runtimeScopeAsync(
         } else if context.dispatcher != 0 {
             runtimeResolveDispatcher(from: context.dispatcher).dispatchAsync(execute: work)
         } else if let scheduler = scope.testSchedulerIfPresent() {
-            scheduler.schedule(after: 0, action: work)
+            scheduler.schedule(after: 0, scope: scope, action: work)
         } else {
             KxMiniRuntime.launch(work)
         }

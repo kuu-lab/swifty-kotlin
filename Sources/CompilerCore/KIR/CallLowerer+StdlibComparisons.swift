@@ -126,23 +126,20 @@ extension CallLowerer {
             )
             // The primitive vararg plan consumes operands after evaluating
             // every argument, so a later mutation must not alter an earlier value.
-            guard freezesVarargOperands,
-                  argumentIndex + 1 < args.count,
-                  !sema.symbols.isRecordingOverloadReads,
-                  needsEvaluationOrderFreeze(argument.expr, ast: ast, sema: sema),
-                  anyExpressionMayMutateState(args.dropFirst(argumentIndex + 1).lazy.map(\.expr), ast: ast),
-                  let parameterIndex = callBinding.parameterMapping[argumentIndex],
-                  signature.parameterTypes.indices.contains(parameterIndex),
-                  let argumentType = sema.bindings.exprTypes[argument.expr],
-                  signature.parameterTypes[parameterIndex] == argumentType,
-                  arena.exprType(raw) == argumentType,
-                  case .primitive(_, .nonNull) = sema.types.kind(of: argumentType),
-                  driver.ctx.callableValueInfo(for: raw) == nil,
-                  arena.callableValueInfo(for: raw) == nil,
-                  arena.platformNullAssertMessages[raw] == nil,
-                  !driver.ctx.runtimeCoroutineScopeReceiverExprIDs.contains(raw)
-            else { return raw }
-            return freezeEvaluationOrderOperand(raw, arena: arena, instructions: &instructions)
+            guard freezesVarargOperands else { return raw }
+            return freezeComparisonOperandIfNeeded(
+                raw, operand: argument.expr, index: argumentIndex, args: args,
+                ast: ast, sema: sema, arena: arena,
+                argumentType: {
+                    guard let parameterIndex = callBinding.parameterMapping[argumentIndex],
+                          signature.parameterTypes.indices.contains(parameterIndex),
+                          let argumentType = sema.bindings.exprTypes[argument.expr],
+                          signature.parameterTypes[parameterIndex] == argumentType
+                    else { return nil }
+                    return argumentType
+                },
+                instructions: &instructions
+            )
         }
 
         var comparisonArgIndices = Array(args.indices)
@@ -252,17 +249,11 @@ extension CallLowerer {
                 ))
                 comparisonOperands = (compareResultExpr, zeroExpr)
             }
-            let conditionExpr = arena.appendTemporary(type: boolType)
-            instructions.append(.binary(
-                op: plan.predicate,
-                lhs: comparisonOperands.lhs,
-                rhs: comparisonOperands.rhs,
-                result: conditionExpr
-            ))
             currentExpr = selectComparisonCandidate(
                 lhs: plan.foldFromRight ? currentExpr : candidateExpr,
                 rhs: plan.foldFromRight ? candidateExpr : currentExpr,
-                conditionExpr: conditionExpr, falseExpr: falseExpr,
+                comparisonOperands: comparisonOperands, comparisonOp: plan.predicate,
+                boolType: boolType, falseExpr: falseExpr,
                 resultType: resultType, arena: arena, instructions: &instructions
             )
         }
@@ -319,12 +310,21 @@ extension CallLowerer {
     private func selectComparisonCandidate(
         lhs: KIRExprID,
         rhs: KIRExprID,
-        conditionExpr: KIRExprID,
+        comparisonOperands: (lhs: KIRExprID, rhs: KIRExprID),
+        comparisonOp: KIRBinaryOp,
+        boolType: TypeID,
         falseExpr: KIRExprID,
         resultType: TypeID,
         arena: KIRArena,
         instructions: inout [KIRInstruction]
     ) -> KIRExprID {
+        let conditionExpr = arena.appendTemporary(type: boolType)
+        instructions.append(.binary(
+            op: comparisonOp,
+            lhs: comparisonOperands.lhs,
+            rhs: comparisonOperands.rhs,
+            result: conditionExpr
+        ))
         let useRightLabel = driver.ctx.makeLoopLabel()
         let endLabel = driver.ctx.makeLoopLabel()
         let resultExpr = arena.appendTemporary(type: resultType)
@@ -336,6 +336,26 @@ extension CallLowerer {
         instructions.append(.copy(from: rhs, to: resultExpr))
         instructions.append(.label(endLabel))
         return resultExpr
+    }
+
+    private func freezeComparisonOperandIfNeeded(
+        _ raw: KIRExprID, operand: ExprID, index: Int, args: [CallArgument],
+        ast: ASTModule, sema: SemaModule, arena: KIRArena,
+        argumentType: () -> TypeID?, instructions: inout [KIRInstruction]
+    ) -> KIRExprID {
+        guard index + 1 < args.count,
+              !sema.symbols.isRecordingOverloadReads,
+              needsEvaluationOrderFreeze(operand, ast: ast, sema: sema),
+              anyExpressionMayMutateState(args.dropFirst(index + 1).lazy.map(\.expr), ast: ast),
+              let type = argumentType(),
+              arena.exprType(raw) == type,
+              case .primitive(_, .nonNull) = sema.types.kind(of: type),
+              driver.ctx.callableValueInfo(for: raw) == nil,
+              arena.callableValueInfo(for: raw) == nil,
+              arena.platformNullAssertMessages[raw] == nil,
+              !driver.ctx.runtimeCoroutineScopeReceiverExprIDs.contains(raw)
+        else { return raw }
+        return freezeEvaluationOrderOperand(raw, arena: arena, instructions: &instructions)
     }
 
     private func lowerFixedComparison(
@@ -365,19 +385,12 @@ extension CallLowerer {
             // The fixed comparison evaluates all operands before selecting a
             // value. Preserve an earlier mutable primitive local across later
             // argument effects, just as ordinary call argument lowering does.
-            guard index + 1 < args.count,
-                  !sema.symbols.isRecordingOverloadReads,
-                  needsEvaluationOrderFreeze(operand, ast: ast, sema: sema),
-                  anyExpressionMayMutateState(args.dropFirst(index + 1).lazy.map(\.expr), ast: ast),
-                  let argumentType = sema.bindings.exprTypes[operand],
-                  arena.exprType(raw) == argumentType,
-                  case .primitive(_, .nonNull) = sema.types.kind(of: argumentType),
-                  driver.ctx.callableValueInfo(for: raw) == nil,
-                  arena.callableValueInfo(for: raw) == nil,
-                  arena.platformNullAssertMessages[raw] == nil,
-                  !driver.ctx.runtimeCoroutineScopeReceiverExprIDs.contains(raw)
-            else { return raw }
-            return freezeEvaluationOrderOperand(raw, arena: arena, instructions: &instructions)
+            return freezeComparisonOperandIfNeeded(
+                raw, operand: operand, index: index, args: args,
+                ast: ast, sema: sema, arena: arena,
+                argumentType: { sema.bindings.exprTypes[operand] },
+                instructions: &instructions
+            )
         }
 
         let lhsExpr = lowerOperand(0, into: &instructions)
@@ -412,25 +425,16 @@ extension CallLowerer {
 
         let falseExpr = emitConstant(.boolLiteral(false), type: boolType, arena: arena, into: &instructions)
 
-        let conditionExpr = arena.appendTemporary(type: boolType)
-        instructions.append(.binary(
-            op: comparisonOp,
-            lhs: lhsExpr,
-            rhs: rhsExpr,
-            result: conditionExpr
-        ))
+        func select(_ lhs: KIRExprID, _ rhs: KIRExprID, into instructions: inout [KIRInstruction]) -> KIRExprID {
+            selectComparisonCandidate(
+                lhs: lhs, rhs: rhs, comparisonOperands: (lhs, rhs), comparisonOp: comparisonOp,
+                boolType: boolType, falseExpr: falseExpr,
+                resultType: resultType, arena: arena, instructions: &instructions
+            )
+        }
 
-        let selected = selectComparisonCandidate(
-            lhs: lhsExpr, rhs: rhsExpr, conditionExpr: conditionExpr, falseExpr: falseExpr,
-            resultType: resultType, arena: arena, instructions: &instructions
-        )
+        let selected = select(lhsExpr, rhsExpr, into: &instructions)
         guard let thirdExpr else { return selected }
-
-        let secondCondition = arena.appendTemporary(type: boolType)
-        instructions.append(.binary(op: comparisonOp, lhs: selected, rhs: thirdExpr, result: secondCondition))
-        return selectComparisonCandidate(
-            lhs: selected, rhs: thirdExpr, conditionExpr: secondCondition, falseExpr: falseExpr,
-            resultType: resultType, arena: arena, instructions: &instructions
-        )
+        return select(selected, thirdExpr, into: &instructions)
     }
 }

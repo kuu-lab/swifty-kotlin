@@ -163,19 +163,17 @@ struct RuntimeMathTests {
 
     @Test func testRoundDouble() {
         // kotlin.math.round uses half-to-even (banker's rounding)
-        #expect(doubleFromBits(__kk_math_round(doubleToBits(2.3))) == 2.0)
-        #expect(doubleFromBits(__kk_math_round(doubleToBits(2.5))) == 2.0)
-        #expect(doubleFromBits(__kk_math_round(doubleToBits(3.5))) == 4.0)
-        #expect(doubleFromBits(__kk_math_round(doubleToBits(-0.5))) == 0.0)
+        for (value, expected) in [(2.3, 2.0), (2.5, 2.0), (3.5, 4.0), (-0.5, 0.0)] as [(Double, Double)] {
+            #expect(doubleFromBits(__kk_math_round(doubleToBits(value))) == expected)
+        }
         #expect(doubleFromBits(__kk_math_round(doubleToBits(Double.nan))).isNaN)
     }
 
     @Test func testRoundFloat() {
         // kotlin.math.round(Float) also uses half-to-even
-        #expect(floatFromBits(__kk_math_round_float(floatToBits(2.3))) == Float(2.0))
-        #expect(floatFromBits(__kk_math_round_float(floatToBits(2.5))) == Float(2.0))
-        #expect(floatFromBits(__kk_math_round_float(floatToBits(3.5))) == Float(4.0))
-        #expect(floatFromBits(__kk_math_round_float(floatToBits(-0.5))) == Float(0.0))
+        for (value, expected) in [(2.3, Float(2.0)), (2.5, Float(2.0)), (3.5, Float(4.0)), (-0.5, Float(0.0))] as [(Float, Float)] {
+            #expect(floatFromBits(__kk_math_round_float(floatToBits(value))) == expected)
+        }
         #expect(floatFromBits(__kk_math_round_float(floatToBits(Float.nan))).isNaN)
     }
 
@@ -188,17 +186,10 @@ struct RuntimeMathTests {
         #expect(__kk_float_roundToInt(floatToBits(Float.infinity), &thrown) == Int(Int32.max))
         #expect(thrown == 0, "roundToInt(+Inf) must saturate, not throw")
         #expect(__kk_float_roundToInt(floatToBits(-Float.infinity), nil) == Int(Int32.min))
-        #expect(__kk_float_roundToInt(floatToBits(-1.5), nil) == -1)
-        #expect(__kk_float_roundToInt(floatToBits(-2.5), nil) == -2)
-        #expect(__kk_float_roundToInt(floatToBits(-0.5), nil) == 0)
-        #expect(__kk_float_roundToInt(floatToBits(0.5), nil) == 1)
-        #expect(__kk_float_roundToInt(floatToBits(1.5), nil) == 2)
-        #expect(__kk_float_roundToInt(floatToBits(2.5), nil) == 3)
-        #expect(__kk_float_roundToInt(floatToBits(3.5), nil) == 4)
-        #expect(__kk_float_roundToInt(floatToBits(2.3), nil) == 2)
-        #expect(__kk_float_roundToInt(floatToBits(-2.3), nil) == -2)
-        #expect(__kk_float_roundToInt(floatToBits(Float(3e9)), nil) == Int(Int32.max))
-        #expect(__kk_float_roundToInt(floatToBits(Float(-3e9)), nil) == Int(Int32.min))
+        checkRoundingCases([
+            (-1.5, -1), (-2.5, -2), (-0.5, 0), (0.5, 1), (1.5, 2), (2.5, 3),
+            (3.5, 4), (2.3, 2), (-2.3, -2), (Float(3e9), Int(Int32.max)), (Float(-3e9), Int(Int32.min)),
+        ], bits: floatToBits, apply: __kk_float_roundToInt)
     }
 
     @Test func testDoubleRoundToIntEdgeCases() {
@@ -209,16 +200,10 @@ struct RuntimeMathTests {
         #expect(__kk_double_roundToInt(doubleToBits(Double.infinity), &thrown) == Int(Int32.max))
         #expect(thrown == 0, "roundToInt(+Inf) must saturate, not throw")
         #expect(__kk_double_roundToInt(doubleToBits(-Double.infinity), nil) == Int(Int32.min))
-        #expect(__kk_double_roundToInt(doubleToBits(-1.5), nil) == -1)
-        #expect(__kk_double_roundToInt(doubleToBits(-2.5), nil) == -2)
-        #expect(__kk_double_roundToInt(doubleToBits(-0.5), nil) == 0)
-        #expect(__kk_double_roundToInt(doubleToBits(0.5), nil) == 1)
-        #expect(__kk_double_roundToInt(doubleToBits(1.5), nil) == 2)
-        #expect(__kk_double_roundToInt(doubleToBits(2.5), nil) == 3)
-        #expect(__kk_double_roundToInt(doubleToBits(3.5), nil) == 4)
-        #expect(__kk_double_roundToInt(doubleToBits(0.49999999999999994), nil) == 0)
-        #expect(__kk_double_roundToInt(doubleToBits(3e9), nil) == Int(Int32.max))
-        #expect(__kk_double_roundToInt(doubleToBits(-3e9), nil) == Int(Int32.min))
+        checkRoundingCases([
+            (-1.5, -1), (-2.5, -2), (-0.5, 0), (0.5, 1), (1.5, 2),
+            (2.5, 3), (3.5, 4), (0.49999999999999994, 0), (3e9, Int(Int32.max)), (-3e9, Int(Int32.min)),
+        ], bits: doubleToBits, apply: __kk_double_roundToInt)
     }
 
     @Test func testFloatRoundToLongEdgeCases() {
@@ -229,13 +214,10 @@ struct RuntimeMathTests {
         let rawMin = __kk_float_roundToLong(floatToBits(-Float.infinity), nil)
         #expect(rawMin == Int(Int64.min))
         #expect(kk_unbox_long(rawMin) == Int(Int64.min), "-Inf.roundToLong() must unbox to Long.MIN_VALUE")
-        #expect(__kk_float_roundToLong(floatToBits(-1.5), nil) == -1)
-        #expect(__kk_float_roundToLong(floatToBits(-2.5), nil) == -2)
-        #expect(__kk_float_roundToLong(floatToBits(-0.5), nil) == 0)
-        #expect(__kk_float_roundToLong(floatToBits(0.5), nil) == 1)
-        #expect(__kk_float_roundToLong(floatToBits(2.5), nil) == 3)
-        #expect(__kk_float_roundToLong(floatToBits(Float(1e19)), nil) == Int(Int64.max))
-        #expect(__kk_float_roundToLong(floatToBits(Float(-1e19)), nil) == Int(Int64.min))
+        checkRoundingCases([
+            (-1.5, -1), (-2.5, -2), (-0.5, 0), (0.5, 1),
+            (2.5, 3), (Float(1e19), Int(Int64.max)), (Float(-1e19), Int(Int64.min)),
+        ], bits: floatToBits, apply: __kk_float_roundToLong)
     }
 
     @Test func testDoubleRoundToLongEdgeCases() {
@@ -248,14 +230,10 @@ struct RuntimeMathTests {
         let rawMin = __kk_double_roundToLong(doubleToBits(-Double.infinity), nil)
         #expect(rawMin == Int(Int64.min))
         #expect(kk_unbox_long(rawMin) == Int(Int64.min), "-Inf.roundToLong() must unbox to Long.MIN_VALUE")
-        #expect(__kk_double_roundToLong(doubleToBits(-1.5), nil) == -1)
-        #expect(__kk_double_roundToLong(doubleToBits(-2.5), nil) == -2)
-        #expect(__kk_double_roundToLong(doubleToBits(-0.5), nil) == 0)
-        #expect(__kk_double_roundToLong(doubleToBits(0.5), nil) == 1)
-        #expect(__kk_double_roundToLong(doubleToBits(2.5), nil) == 3)
-        #expect(__kk_double_roundToLong(doubleToBits(0.49999999999999994), nil) == 0)
-        #expect(__kk_double_roundToLong(doubleToBits(1e19), nil) == Int(Int64.max))
-        #expect(__kk_double_roundToLong(doubleToBits(-1e19), nil) == Int(Int64.min))
+        checkRoundingCases([
+            (-1.5, -1), (-2.5, -2), (-0.5, 0), (0.5, 1),
+            (2.5, 3), (0.49999999999999994, 0), (1e19, Int(Int64.max)), (-1e19, Int(Int64.min)),
+        ], bits: doubleToBits, apply: __kk_double_roundToLong)
     }
 
     @Test(arguments: Array(0..<4))
@@ -283,27 +261,24 @@ struct RuntimeMathTests {
     }
 
     @Test func testLogRejectsInvalidDomain() {
-        #expect(doubleFromBits(__kk_math_log(doubleToBits(-1.0), doubleToBits(2.0))).isNaN)
-        #expect(doubleFromBits(__kk_math_log(doubleToBits(4.0), doubleToBits(-2.0))).isNaN)
-        #expect(doubleFromBits(__kk_math_log(doubleToBits(4.0), doubleToBits(0.0))).isNaN)
-        #expect(doubleFromBits(__kk_math_log(doubleToBits(1.0), doubleToBits(1.0))).isNaN)
-        #expect(doubleFromBits(__kk_math_log(doubleToBits(2.0), doubleToBits(1.0))).isNaN)
-        #expect(doubleFromBits(__kk_math_log(doubleToBits(.nan), doubleToBits(2.0))).isNaN)
-        #expect(doubleFromBits(__kk_math_log(doubleToBits(4.0), doubleToBits(.nan))).isNaN)
-        #expect(doubleFromBits(__kk_math_log(doubleToBits(.infinity), doubleToBits(.infinity))).isNaN)
+        for (value, base) in [
+            (-1.0, 2.0), (4.0, -2.0), (4.0, 0.0), (1.0, 1.0),
+            (2.0, 1.0), (.nan, 2.0), (4.0, .nan), (.infinity, .infinity),
+        ] as [(Double, Double)] {
+            #expect(doubleFromBits(__kk_math_log(doubleToBits(value), doubleToBits(base))).isNaN)
+        }
         #expect(doubleFromBits(__kk_math_log(doubleToBits(0.0), doubleToBits(2.0))) == -.infinity)
         #expect(doubleFromBits(__kk_math_log(doubleToBits(0.0), doubleToBits(0.5))) == .infinity)
         #expect(doubleFromBits(__kk_math_log(doubleToBits(.infinity), doubleToBits(2.0))) == .infinity)
         #expect(doubleFromBits(__kk_math_log(doubleToBits(.infinity), doubleToBits(0.5))) == -.infinity)
         #expect(abs(doubleFromBits(__kk_math_log(doubleToBits(8.0), doubleToBits(2.0))) - 3.0) <= 1e-12)
 
-        #expect(floatFromBits(__kk_math_log_float(floatToBits(-1.0), floatToBits(2.0))).isNaN)
-        #expect(floatFromBits(__kk_math_log_float(floatToBits(4.0), floatToBits(-2.0))).isNaN)
-        #expect(floatFromBits(__kk_math_log_float(floatToBits(4.0), floatToBits(0.0))).isNaN)
-        #expect(floatFromBits(__kk_math_log_float(floatToBits(1.0), floatToBits(1.0))).isNaN)
-        #expect(floatFromBits(__kk_math_log_float(floatToBits(.nan), floatToBits(2.0))).isNaN)
-        #expect(floatFromBits(__kk_math_log_float(floatToBits(4.0), floatToBits(.nan))).isNaN)
-        #expect(floatFromBits(__kk_math_log_float(floatToBits(.infinity), floatToBits(.infinity))).isNaN)
+        for (value, base) in [
+            (-1.0, 2.0), (4.0, -2.0), (4.0, 0.0), (1.0, 1.0),
+            (.nan, 2.0), (4.0, .nan), (.infinity, .infinity),
+        ] as [(Float, Float)] {
+            #expect(floatFromBits(__kk_math_log_float(floatToBits(value), floatToBits(base))).isNaN)
+        }
         #expect(floatFromBits(__kk_math_log_float(floatToBits(0.0), floatToBits(2.0))) == -.infinity)
         #expect(floatFromBits(__kk_math_log_float(floatToBits(0.0), floatToBits(0.5))) == .infinity)
         #expect(floatFromBits(__kk_math_log_float(floatToBits(.infinity), floatToBits(2.0))) == .infinity)
@@ -380,17 +355,15 @@ struct RuntimeMathTests {
     }
 
     @Test func testIntToByteConversion() {
-        #expect(kk_int_to_byte(42) == 42)
-        #expect(kk_int_to_byte(127) == 127)
-        #expect(kk_int_to_byte(300) == 44)
-        #expect(kk_int_to_byte(-129) == 127)
+        for (value, expected) in [(42, 42), (127, 127), (300, 44), (-129, 127)] as [(Int, Int)] {
+            #expect(kk_int_to_byte(value) == expected)
+        }
     }
 
     @Test func testIntToShortConversion() {
-        #expect(kk_int_to_short(42) == 42)
-        #expect(kk_int_to_short(32767) == 32767)
-        #expect(kk_int_to_short(32768) == -32768)
-        #expect(kk_int_to_short(70000) == 4464)
+        for (value, expected) in [(42, 42), (32767, 32767), (32768, -32768), (70000, 4464)] as [(Int, Int)] {
+            #expect(kk_int_to_short(value) == expected)
+        }
     }
 
     @Test func testIntegerAndFloatingConversionEdgeCases() {
@@ -419,6 +392,14 @@ struct RuntimeMathTests {
         #expect(__kk_double_to_long(doubleToBits(.nan)) == 0)
         #expect(__kk_double_to_long(doubleToBits(.infinity)) == Int(Int64.max))
         #expect(__kk_double_to_long(doubleToBits(-.infinity)) == Int(Int64.min))
+    }
+
+    private func checkRoundingCases<T>(
+        _ cases: [(T, Int)], bits: (T) -> Int, apply: (Int, UnsafeMutablePointer<Int>?) -> Int
+    ) {
+        for (value, expected) in cases {
+            #expect(apply(bits(value), nil) == expected, "input=\(value)")
+        }
     }
 
     private func doubleToBits(_ value: Double) -> Int {
