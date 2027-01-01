@@ -537,11 +537,27 @@ extension CallTypeChecker {
         {
             let knownNames = KnownCompilerNames(interner: interner)
             if (calleeName == knownNames.compareBy || calleeName == knownNames.compareByDescending),
-               sourceOrSyntheticStdlibFunctionSymbol(
+               let declaration = sourceOrSyntheticStdlibFunctionSymbol(
                    calleeName,
                    fqComponents: ["kotlin", "comparisons", interner.resolve(calleeName)],
                    ctx: ctx
-               ) != nil {
+               ) {
+                // JVM source signatures return the expanded Comparator alias.
+                // The ordinary selector overload owns its type and applicability.
+                if sema.requiresResolvedLibraryCalls,
+                   sema.symbols.isSourceBackedSymbol(declaration),
+                   !sema.symbols.isSyntheticStubSymbol(declaration),
+                   ctx.filterByVisibility([declaration]).visible.contains(declaration),
+                   let signature = sema.symbols.functionSignature(for: declaration),
+                   signature.receiverType == nil,
+                   signature.typeParameterSymbols.count == 1,
+                   signature.parameterTypes.count == 1,
+                   signature.valueParameterIsVararg == [false],
+                   case let .functionType(selector) = sema.types.kind(of: signature.parameterTypes[0]),
+                   selector.params.count == 1,
+                   !selector.isSuspend {
+                    return nil
+                }
                 let elementType = comparisonElementType(
                     explicitTypeArgs: explicitTypeArgs, expectedType: expectedType, sema: sema
                 )
@@ -597,11 +613,23 @@ extension CallTypeChecker {
         {
             let calleeNameStr = interner.resolve(calleeName)
             if (calleeNameStr == "naturalOrder" || calleeNameStr == "reverseOrder"),
-               sourceOrSyntheticStdlibFunctionSymbol(
+               let declaration = sourceOrSyntheticStdlibFunctionSymbol(
                    calleeName,
                    fqComponents: ["kotlin", "comparisons", calleeNameStr],
                    ctx: ctx
-               ) != nil {
+               ) {
+                // The JVM declaration's return type expands kotlin.Comparator
+                // to java.util.Comparator. Let ordinary overload resolution
+                // own that type, its bounds, and explicit argument arity.
+                if sema.requiresResolvedLibraryCalls,
+                   sema.symbols.isSourceBackedSymbol(declaration),
+                   !sema.symbols.isSyntheticStubSymbol(declaration),
+                   let signature = sema.symbols.functionSignature(for: declaration),
+                   signature.receiverType == nil,
+                   signature.parameterTypes.isEmpty,
+                   signature.typeParameterSymbols.count == 1 {
+                    return nil
+                }
                 let elementType = comparisonElementType(
                     explicitTypeArgs: explicitTypeArgs, expectedType: expectedType, sema: sema
                 )

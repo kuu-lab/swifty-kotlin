@@ -111,8 +111,8 @@ private class ThenFunctionComparator<T>(
     }
 }
 
-public fun <T> compareValuesBy(a: T, b: T, selector: (T) -> Comparable<*>?): Int =
-    compareNullable(selector(a), selector(b))
+public inline fun <T> compareValuesBy(a: T, b: T, selector: (T) -> Comparable<*>?): Int =
+    compareValues(selector(a), selector(b))
 
 public fun <T> compareValuesBy(
     a: T,
@@ -148,8 +148,10 @@ public fun <T> compareValuesBy(a: T, b: T, vararg selectors: (T) -> Comparable<*
 public fun <T, K> compareValuesBy(a: T, b: T, comparator: Comparator<in K>, selector: (T) -> K): Int =
     comparator.compare(selector(a), selector(b))
 
-public fun <T> compareBy(selector: (T) -> Comparable<*>?): Comparator<T> =
-    ComparisonSelector(selector)
+public inline fun <T> compareBy(crossinline selector: (T) -> Comparable<*>?): Comparator<T> =
+    object : java.util.Comparator<T> {
+        override fun compare(a: T, b: T): Int = compareValues(selector(a), selector(b))
+    }
 
 public fun <T, K> compareBy(comparator: Comparator<in K>, selector: (T) -> K): Comparator<T> =
     ComparisonSelectorWithComparator(selector, comparator)
@@ -203,8 +205,15 @@ public fun <T : Comparable<T>> nullsLast(): Comparator<T?> {
 
 public fun <T> Comparator<T>.reversed(): Comparator<T> = ReversedComparator(this)
 
-public fun <T> Comparator<T>.thenBy(selector: (T) -> Comparable<*>?): Comparator<T> =
-    ThenByComparator(this, selector)
+public inline fun <T> Comparator<T>.thenBy(crossinline selector: (T) -> Comparable<*>?): Comparator<T> {
+    val first = this
+    return object : java.util.Comparator<T> {
+        override fun compare(a: T, b: T): Int {
+            val result = first.compare(a, b)
+            return if (result != 0) result else compareValues(selector(a), selector(b))
+        }
+    }
+}
 
 public fun <T, K> Comparator<T>.thenBy(comparator: Comparator<in K>, selector: (T) -> K): Comparator<T> =
     ThenByWithComparator(this, selector, comparator)

@@ -1,5 +1,6 @@
 @testable import CompilerCore
 import Foundation
+import Testing
 
 func makeSemaModule(
     symbols: SymbolTable = SymbolTable(),
@@ -286,7 +287,9 @@ func runLowering(
     moduleName: String,
     emit: EmitMode = .kirDump,
     sema: SemaModule? = nil,
-    diagnostics: DiagnosticEngine = DiagnosticEngine()
+    diagnostics: DiagnosticEngine = DiagnosticEngine(),
+    expecting expected: [ExpectedDiagnostic] = [],
+    sourceLocation: Testing.SourceLocation = #_sourceLocation
 ) throws -> CompilationContext {
     let ctx = makeCompilationContext(
         inputs: [],
@@ -300,5 +303,6 @@ func runLowering(
     ctx.kir = module
     ctx.sema = sema
     try LoweringPhase().run(ctx)
+    assertExpectedDiagnostics(expected, in: ctx, sourceLocation: sourceLocation)
     return ctx
 }

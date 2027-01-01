@@ -76,17 +76,13 @@ struct CharIdentifierIgnorableSourceTests {
         })
     }
 
-    @Test func directionalityKeepsDeclarationFreeFacade() throws {
-        let ctx = try semaContext(from: """
-            fun direct(value: Char): CharDirectionality = value.directionality
-            """, includeStdlib: false)
+    @Test func directionalityRequiresStdlibAndBooleanOperatorsRemainAvailable() throws {
+        let ctx = makeContextFromSource("fun direct(value: Char) = value.directionality")
+        try runSema(ctx)
+        #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0024" })
         let sema = try #require(ctx.sema)
-        let declarations = sema.symbols.lookupAll(fqName: ["kotlin", "text", "directionality"].map(ctx.interner.intern))
-        let facades = declarations.filter { sema.symbols.functionSignature(for: $0)?.receiverType == sema.types.charType }
-        #expect(facades.count == 1)
-        let facade = try #require(facades.first)
-        #expect(sema.symbols.isSyntheticStubSymbol(facade))
-        #expect(sema.symbols.symbol(facade)?.visibility == .public)
+        #expect(ctx.symbol("kotlin.text.CharDirectionality") == nil)
+        #expect(ctx.symbol("kotlin.text.directionality") == nil)
 
         let booleanOwner = try #require(sema.symbols.lookupNominal(fqName: ["kotlin", "Boolean"].map(ctx.interner.intern)))
         let booleanOperators: [(String, [TypeID])] = [

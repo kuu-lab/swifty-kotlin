@@ -1,5 +1,6 @@
 import ParserProofs.Android
 import ParserProofs.Runtime.DescriptionTransport
+import ParserProofs.Runtime.WordPlan
 
 set_option warningAsError true
 
@@ -96,12 +97,6 @@ namespace ParserProofs.Runtime.AndroidSDKPlatformFFI
 open ParserProofs.AndroidSDKVersion
 open ParserProofs.AndroidSDKPlatform
 
-@[extern "kswiftk_lean_word_plan_read_input"]
-opaque avReadInput (context : USize) (index : UInt64) : UInt64
-
-@[extern "kswiftk_lean_word_plan_write_output"]
-opaque avWriteOutput (context : USize) (index value : UInt64) : IO Unit
-
 private def readBytes (wordAt : Nat → Option UInt64) (start count : Nat) : Option AVBytes := do
   let mut bytes : Array UInt8 := #[]
   for offset in [0:count] do
@@ -155,11 +150,11 @@ def run (input : Input) : Result :=
 def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
   let count := inputCount.toNat
   let some result := plan count (fun index =>
-    if index < count then some (avReadInput context index.toUInt64) else none)
+    if index < count then some (WordPlan.readWord context index.toUInt64) else none)
     | return 18446744073709551615
-  avWriteOutput context 0 (UInt64.ofNat result.tag.toNat)
+  WordPlan.writeWord context 0 (UInt64.ofNat result.tag.toNat)
   for index in [:result.indices.size] do
-    avWriteOutput context (index + 1).toUInt64 (result.indices.getD index 0)
+    WordPlan.writeWord context (index + 1).toUInt64 (result.indices.getD index 0)
   return (result.indices.size + 1).toUInt64
 
 end ParserProofs.Runtime.AndroidSDKPlatformFFI
@@ -268,12 +263,6 @@ namespace ParserProofs.Runtime.AndroidXMLAttributeOrderFFI
 
 open ParserProofs.AndroidXMLAttributeOrder
 
-@[extern "kswiftk_lean_word_plan_read_input"]
-private opaque readInput (context : USize) (index : UInt64) : UInt64
-
-@[extern "kswiftk_lean_word_plan_write_output"]
-private opaque writeOutput (context : USize) (index value : UInt64) : IO Unit
-
 structure Input where
   words : Array UInt64
 
@@ -313,10 +302,10 @@ def run (input : Input) : Result :=
 def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
   let count := inputCount.toNat
   let some indices := plan count (fun index =>
-    if index < count then some (readInput context index.toUInt64) else none)
+    if index < count then some (WordPlan.readWord context index.toUInt64) else none)
     | return 18446744073709551615
   for position in [:indices.size] do
-    writeOutput context position.toUInt64 (indices.getD position 0)
+    WordPlan.writeWord context position.toUInt64 (indices.getD position 0)
   return indices.size.toUInt64
 
 end ParserProofs.Runtime.AndroidXMLAttributeOrderFFI

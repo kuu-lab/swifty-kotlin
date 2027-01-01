@@ -44,6 +44,32 @@ extension ParserControlFlowBoundaryTests {
     }
 
     @Test(arguments: [
+        "run { 6 }",
+        "try { 6 } catch (e: Exception) { 7 }",
+        "try { 6 } finally { cleanup() }",
+        "if (ok) { 6 } else { 7 }",
+        "when (x) { else -> 6 }",
+    ])
+    func byCallStartsANewStatementAfterBlockInitializer(initializer: String) throws {
+        let source = "fun test() {\nval y = \(initializer)\nby(y)\n}"
+        let (ast, context) = try buildASTModule(from: source, includeStdlib: false)
+        let function = try #require(topLevelFunction(named: "test", in: ast, interner: context.interner))
+        guard case let .block(statements, _) = function.body else {
+            Issue.record("Expected a block body")
+            return
+        }
+        try #require(statements.count == 2)
+        guard case let .call(callee, _, arguments, _) = ast.arena.expr(statements[1]),
+              case let .nameRef(name, _) = ast.arena.expr(callee)
+        else {
+            Issue.record("Expected a call after the property initializer")
+            return
+        }
+        #expect(context.interner.resolve(name) == "by")
+        #expect(arguments.count == 1)
+    }
+
+    @Test(arguments: [
         ("while (ready())\n    work()\n    after()", true),
         ("do { work() } while (ready())\n    after()", false),
         ("loop@ do { work() } while (ready())\n    after()", false),

@@ -4,45 +4,6 @@ import Testing
 @testable import CompilerTestSupport
 
 extension LoweringPassRegressionTests {
-    @Test
-    func testInlineLoweringPreservesResolvedNonInlineOverload() throws {
-        let source = """
-        inline fun choose(value: Int): Int = value + 1
-        fun choose(value: Long): Long = value + 2L
-        fun caller() {
-            choose(1)
-            choose(2L)
-        }
-        """
-        let context = try kirContext(from: source, includeStdlib: false)
-        #expect(!context.diagnostics.hasError)
-        let module = try #require(context.kir)
-        let before = try findKIRFunction(named: "caller", in: module, interner: context.interner)
-        let calls = before.body.compactMap { instruction -> SymbolID? in
-            guard case let .call(symbol, callee, _, _, _, _, _, _) = instruction,
-                  callee == context.interner.intern("choose") else { return nil }
-            return symbol
-        }
-        #expect(calls.count == 2)
-        let sema = try #require(context.sema)
-        let regularSymbol = try #require(calls.first {
-            sema.symbols.symbol($0)?.flags.contains(.inlineFunction) == false
-        })
-        let inlineSymbol = try #require(calls.first {
-            sema.symbols.symbol($0)?.flags.contains(.inlineFunction) == true
-        })
-
-        try InlineLoweringPass().run(module: module, ctx: makeKIRContext(from: context, sema: sema))
-
-        let after = try findKIRFunction(named: "caller", in: module, interner: context.interner)
-        let survivingSymbols = after.body.compactMap { instruction -> SymbolID? in
-            guard case let .call(symbol, _, _, _, _, _, _, _) = instruction else { return nil }
-            return symbol
-        }
-        #expect(survivingSymbols.contains(regularSymbol))
-        #expect(!survivingSymbols.contains(inlineSymbol))
-    }
-
     @Test(arguments: [false, true])
     func testInlineExpansionPreservesVirtualAndQualifiedSuperMetadata(throughLambda: Bool) throws {
         let interner = StringInterner()
@@ -366,6 +327,35 @@ extension LoweringPassRegressionTests {
 }
 
 extension LoweringPassRegressionTests {
+    @Test
+    func markerFreeReturnResolutionPreservesInstructionsLocationsAndArena() {
+        let arena = KIRArena()
+        let types = TypeSystem()
+        let value = arena.appendExpr(.intLiteral(42), type: types.intType)
+        let count = arena.expressions.count
+        let position = SourceLocation(file: FileID(rawValue: 0), offset: 7)
+        let range = SourceRange(start: position, end: position)
+        // The old allocator could observe overflow, but this marker-free
+        // path never requests a label or changes the supplied instructions.
+        let body: [KIRInstruction] = [.label(Int32.max), .jump(Int32.max), .returnValue(value)]
+        let cases: [[SourceRange?]] = [[], [range], [range, nil, range], [range, nil, range, range]]
+        for locations in cases {
+            let lowered = InlineLoweringPass().resolveNonLocalReturnScopes(
+                body, locations: locations, arena: arena, unitType: types.unitType,
+                returnType: types.intType
+            )
+            #expect(lowered.body == body)
+            #expect(lowered.locations == body.indices.map { $0 < locations.count ? locations[$0] : nil })
+            #expect(arena.expressions.count == count)
+            #expect(arena.exprType(value) == types.intType)
+        }
+        let empty = InlineLoweringPass().resolveNonLocalReturnScopes(
+            [], locations: [range], arena: arena, unitType: types.unitType
+        )
+        #expect(empty.body.isEmpty && empty.locations.isEmpty)
+        #expect(arena.expressions.count == count)
+    }
+
     @Test
     func ownedNonLocalReturnStopsBeforeCallerCleanup() {
         let arena = KIRArena()

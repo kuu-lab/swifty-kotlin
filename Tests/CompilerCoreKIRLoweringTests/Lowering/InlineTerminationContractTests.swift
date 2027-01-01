@@ -742,6 +742,72 @@ struct InlineTerminationContractTests {
         #expect(!budget.enter(empty, arena: module.arena))
     }
 
+    @Test(arguments: ["none", "clean", "unknown", "known"])
+    func testMandatoryResidueCauseDependsOnlyOnActualResidualBinding(scenario: String) {
+        let interner = StringInterner()
+        let types = TypeSystem()
+        let regular = makeInlineFixtureFunction(
+            "regular", symbol: 1, interner: interner, types: types, isInline: true
+        )
+        let mandatory = makeInlineFixtureFunction(
+            "mandatory", symbol: 2, interner: interner, types: types,
+            isInline: true, isInlineOnly: true
+        )
+        let cycle = makeInlineFixtureFunction(
+            "cycle", symbol: 3, interner: interner, types: types,
+            body: [makeInlineFixtureCall(to: SymbolID(rawValue: 3), callee: "cycle", interner: interner)],
+            isInline: true, isInlineOnly: true
+        )
+        var functions = [regular]
+        if scenario != "none" { functions.append(mandatory) }
+        if scenario == "known" { functions.append(cycle) }
+        var calls = [
+            makeInlineFixtureCall(to: regular.symbol, callee: "regular", interner: interner),
+            makeInlineFixtureCall(to: nil, callee: "regular", interner: interner),
+            makeInlineFixtureCall(to: SymbolID(rawValue: 99), callee: "mandatory", interner: interner),
+            makeInlineFixtureCall(to: mandatory.symbol, callee: "renamed", interner: interner),
+        ]
+        if scenario == "unknown" {
+            calls.append(makeInlineFixtureCall(to: nil, callee: "mandatory", interner: interner))
+        }
+        if scenario == "known" {
+            calls += [
+                makeInlineFixtureCall(to: nil, callee: "cycle", interner: interner),
+                makeInlineFixtureCall(to: cycle.symbol, callee: "cycle", interner: interner),
+                makeInlineFixtureCall(to: cycle.symbol, callee: "cycle", interner: interner),
+                makeInlineFixtureCall(to: mandatory.symbol, callee: "mandatory", interner: interner),
+            ]
+        }
+        functions.append(makeInlineFixtureFunction(
+            "caller", symbol: 4, interner: interner, types: types, body: calls
+        ))
+        let module = makeInlineFixtureModule(functions)
+        let index = InlineExpansionIndex(module: module, importedInlineFunctions: ImportedInlineFunctionStore())
+        let diagnostics = DiagnosticEngine()
+        let ctx = makeContext(diagnostics: diagnostics, interner: interner)
+        InlineLoweringPass().diagnoseMandatoryInlineResidue(module: module, index: index, ctx: ctx)
+        func message(callee: String, caller: String, recursive: Bool) -> String {
+            let cause = recursive ? "the callee is recursive, so inline expansion cannot terminate" : "inline expansion reached its limit"
+            return "call to '\(callee)' in '\(caller)' was not expanded: \(cause); the callee has no emitted body"
+        }
+        let expected: [String]
+        switch scenario {
+        case "unknown":
+            expected = [message(callee: "mandatory", caller: "caller", recursive: false)]
+        case "known":
+            expected = [
+                message(callee: "cycle", caller: "cycle", recursive: true),
+                message(callee: "cycle", caller: "caller", recursive: false),
+                // Identical caller/callee/no-range diagnostics are deduplicated.
+                message(callee: "cycle", caller: "caller", recursive: true),
+                message(callee: "mandatory", caller: "caller", recursive: false),
+            ]
+        default: expected = []
+        }
+        #expect(diagnostics.diagnostics.map(\.message) == expected)
+        #expect(diagnostics.diagnostics.allSatisfy { $0.code == "KSWIFTK-INL-0001" && $0.severity == .error })
+    }
+
     /// A leftover call to a non-bodyless expansion target or to a function
     /// outside the index entirely is legal: it resolves to an emitted body
     /// at link time, so the residue scan must not flag it.

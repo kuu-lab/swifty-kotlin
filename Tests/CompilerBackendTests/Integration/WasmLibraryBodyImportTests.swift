@@ -367,7 +367,7 @@ struct WasmLibraryBodyImportTests {
         #expect(wasm.range(of: Data("$stub_kk_fn_value".utf8)) == nil)
     }
 
-    private func compileWasmLibrary(moduleName: String, source: String) throws -> String {
+    func compileWasmLibrary(moduleName: String, source: String) throws -> String {
         let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let sourcePath = directory.appendingPathComponent("Library.kt")
@@ -391,7 +391,7 @@ struct WasmLibraryBodyImportTests {
         return persistedPath.path
     }
 
-    private func compileWasmConsumer(moduleName: String, source: String, libraryPath: String? = nil) throws -> Data {
+    func compileWasmConsumer(moduleName: String, source: String, libraryPath: String? = nil) throws -> Data {
         let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let sourcePath = directory.appendingPathComponent("Main.kt")

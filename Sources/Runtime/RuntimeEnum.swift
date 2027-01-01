@@ -140,7 +140,7 @@ private func runtimeRegisterEnumValuesArray(_ box: RuntimeArrayBox, classifier: 
     return raw
 }
 
-@_cdecl("kk_enum_make_values_array")
+@_cdecl("__kk_enum_make_values_array")
 public func kk_enum_make_values_array(_ valuesRaw: Int, _ count: Int, _ classID: Int) -> Int {
     let classifier = classID != 0 ? runtimeNominalTypeToken(Int64(classID)) : 0
     guard let values = runtimeArrayBox(from: valuesRaw) else {
@@ -153,7 +153,7 @@ public func kk_enum_make_values_array(_ valuesRaw: Int, _ count: Int, _ classID:
     return runtimeRegisterEnumValuesArray(box, classifier: classifier)
 }
 
-@_cdecl("kk_enum_register_values")
+@_cdecl("__kk_enum_register_values")
 public func kk_enum_register_values(_ typeToken: Int, _ valuesRaw: Int, _ count: Int) -> Int {
     guard let values = runtimeArrayBox(from: valuesRaw) else {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: kk_enum_register_values received an invalid array")
@@ -175,7 +175,7 @@ public func kk_enum_register_values(_ typeToken: Int, _ valuesRaw: Int, _ count:
     return 0
 }
 
-@_cdecl("kk_enum_values_for_token")
+@_cdecl("__kk_enum_values_for_token")
 public func kk_enum_values_for_token(_ typeToken: Int) -> Int {
     guard let values = runtimeStorage.withMetadataLock({ $0.enumValuesByTypeToken[Int64(typeToken)] }) else {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: enumValues received an unregistered enum type token \(typeToken)")
@@ -188,7 +188,7 @@ public func kk_enum_values_for_token(_ typeToken: Int) -> Int {
     return runtimeRegisterEnumValuesArray(box, classifier: typeToken)
 }
 
-@_cdecl("kk_enum_make_entries_list")
+@_cdecl("__kk_enum_make_entries_list")
 public func kk_enum_make_entries_list(_ valuesRaw: Int, _ count: Int) -> Int {
     guard let values = runtimeArrayBox(from: valuesRaw) else {
         return registerRuntimeObject(RuntimeListBox(elements: []))
@@ -198,7 +198,7 @@ public func kk_enum_make_entries_list(_ valuesRaw: Int, _ count: Int) -> Int {
     return registerRuntimeObject(RuntimeListBox(elements: Array(values.elements.prefix(safeCount))))
 }
 
-@_cdecl("kk_enum_make_entries_list_cached")
+@_cdecl("__kk_enum_make_entries_list_cached")
 public func kk_enum_make_entries_list_cached(_ valuesRaw: Int, _ count: Int, _ classID: Int) -> Int {
     guard classID != 0 else {
         return kk_enum_make_entries_list(valuesRaw, count)

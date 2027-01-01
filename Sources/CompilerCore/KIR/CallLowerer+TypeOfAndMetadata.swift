@@ -101,9 +101,7 @@ extension CallLowerer {
         instructions: inout [KIRInstruction]
     ) {
         func constant(_ value: KIRExprKind) -> KIRExprID {
-            let result = arena.appendExpr(value, type: sema.types.intType)
-            instructions.append(.constValue(result: result, value: value))
-            return result
+            emitConstant(value, type: sema.types.intType, arena: arena, into: &instructions)
         }
 
         let classSymbol = symbol.id

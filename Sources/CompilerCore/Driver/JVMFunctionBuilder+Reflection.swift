@@ -383,11 +383,16 @@ extension JVMFunctionBuilder {
             return try inlinedReference(id, symbol: symbol, receiver: receiver, unbound: unbound)
         }
         if let text = try textReference(id, symbol: symbol, receiver: receiver, unbound: unbound) { return text }
-        if let binding = program.sema.bindings.callableReferenceBinding(for: id), let function = functionType(id),
+        let binding = program.sema.bindings.callableReferenceBinding(for: id)
+        let enumReference = isEnumFunctionReference(symbol)
+        if binding != nil || enumReference, let function = functionType(id),
            let signature = program.sema.symbols.functionSignature(for: symbol) {
             let unitConversion = try program.type(function.returnType) == .unit && program.type(signature.returnType) != .unit
-            if binding.isCallableReferenceAdapter || function.isSuspend != signature.isSuspend || unitConversion {
-                return try adaptedReference(id, symbol: symbol, receiver: receiver, unbound: unbound)
+            let adapted = binding?.isCallableReferenceAdapter == true || function.isSuspend != signature.isSuspend || unitConversion
+            if adapted || enumReference {
+                return try adaptedReference(
+                    id, symbol: symbol, receiver: receiver, unbound: unbound, isAdapted: adapted
+                )
             }
         }
         let sourceBacked = program.textLibraryMethods[symbol].flatMap { $0.adaptation == nil ? $0 : nil }
@@ -421,6 +426,24 @@ extension JVMFunctionBuilder {
            )
         {
             return direct
+        }
+        if let ref, !suspended, bound == nil, ref.parameters.count == arity,
+           let expected = program.sema.bindings.nominalFunctionExpectedTypes[id],
+           case let .classType(nominal) = program.sema.types.kind(of: expected),
+           try JVMClasspathIndex.callableReferenceSupertype(nominal, sema: program.sema, ctx: context) != nil {
+            let generated = program.facadeName + "$Reference" + String(program.nextClosure)
+            program.nextClosure += 1
+            var direct = try program.closureClass(
+                generated, captures: [], inputs: ref.parameters, result: ref.result,
+                helper: ref, superclass: "kotlin/jvm/internal/FunctionReferenceImpl"
+            )
+            try initializeReferenceSuperclass(
+                &direct, arity: arity, bound: nil, sourceOwner: ownerName, sourceName: name,
+                signatureName: targetName, sourceDescriptor: ref.descriptor, flags: 1
+            )
+            program.functionArities.insert(arity)
+            program.closureClasses.append(direct)
+            return try constructJDK(generated, parameters: [], arguments: [])
         }
         let signature = try value(.string)
         instructions.append(.callableSignature(ownerName, targetName, ref?.descriptor ?? method!.descriptor, signature))
@@ -649,6 +672,29 @@ extension JVMFunctionBuilder {
             return JVMIntrinsicResult(value: try jdkCall("kotlin/reflect/KCallable", "callBy", [mapType], object, receiver: convert(receiver, to: .reference("kotlin/reflect/KCallable", nullable: false)), arguments: [arguments], interface: true, resolved: resultType))
         }
         let propertyOwner = ownerName.hasPrefix("kotlin/reflect/KMutableProperty") ? ownerName : (ownerName.hasPrefix("kotlin/reflect/KProperty") ? ownerName : nil)
+        if propertyOwner != nil, name == "getDelegate", !args.isEmpty, arena.isExplicitCall(id),
+           !context.options.stdlibOnly {
+            let sema = program.sema
+            let binding = sema.bindings.callBinding(for: id)
+            guard let selected = binding?.chosenCallee ?? sema.bindings.identifierSymbol(for: id),
+                  let method = sema.symbols.symbol(selected), method.kind == .function,
+                  method.name == context.interner.intern(name),
+                  let file = method.declSite?.start.file, context.jvmStdlibDeclarationFiles.contains(file),
+                  let parent = sema.symbols.parentSymbol(for: selected),
+                  let nominal = sema.symbols.symbol(parent), nominal.kind == .interface, nominal.declSite?.start.file == file,
+                  let signature = sema.symbols.functionSignature(for: selected),
+                  signature.parameterTypes.count == args.count, signature.returnType == sema.types.nullableAnyType
+            else { return nil }
+            let owner = try program.className(parent)
+            guard context.jvmImports?.hasClassFile(owner) != true else { return nil }
+            let parameters = try signature.parameterTypes.map(program.erasedType)
+            let receiver = try convert(requireValue(receiverID), to: .reference(owner, nullable: false))
+            let values = try arguments(args, binding: binding, parameters: parameters, declarations: nil, id: id)
+            return JVMIntrinsicResult(value: try jdkCall(
+                owner, name, parameters, object, receiver: receiver, arguments: values.values,
+                interface: true, resolved: program.expressionType(id)
+            ))
+        }
         if let propertyOwner, name == "getDelegate", args.isEmpty, arena.isExplicitCall(id),
            ["kotlin/reflect/KProperty0", "kotlin/reflect/KMutableProperty0"].contains(propertyOwner) {
             let type = JVMValueType.reference("kotlin/reflect/KProperty0", nullable: false)

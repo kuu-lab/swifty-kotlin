@@ -250,9 +250,7 @@ extension DataFlowSemaPhase {
             // abstract/open/sealed flags are lost for source-backed types such
             // as kotlin.random.Random.
             symbols.insertFlags(declaration.flags, for: symbol)
-            if shouldRestoreDeclSiteForReusableSyntheticSymbol(fqName: fqName, interner: interner) {
-                symbols.setDeclSite(declaration.range, for: symbol)
-            }
+            symbols.setDeclSite(declaration.range, for: symbol)
         } else {
             symbol = symbols.define(
                 kind: declaration.kind,
@@ -302,13 +300,6 @@ extension DataFlowSemaPhase {
             guard let symbol = symbols.symbol(symbolID) else { return false }
             return symbol.kind == kind && symbol.flags.contains(.synthetic)
         }
-    }
-
-    func shouldRestoreDeclSiteForReusableSyntheticSymbol(
-        fqName: [InternedString],
-        interner: StringInterner
-    ) -> Bool {
-        return KnownCompilerNames(interner: interner).reusableSyntheticSourceBackedFQNames.contains(fqName)
     }
 
     func registerNominalTypeParameters(

@@ -641,8 +641,8 @@ extension LeanParser {
     /// Decodes Lean `@IntroducedAt` overload plans. The input uses three bytes
     /// per value parameter: flags bit 0 = versioned, bit 1 = has default,
     /// bit 2 = vararg, followed by the little-endian sorted version rank + 1.
-    /// Remaining input bytes are ignored padding that reserves enough scan
-    /// output capacity for the quadratic wrapper-index stream.
+    /// Reserve the quadratic wrapper-index output capacity explicitly; Lean
+    /// reads only these three logical bytes per parameter.
     static func introducedAtOverloadPlans(
         parameters: [(versionRank: Int?, hasDefault: Bool, isVararg: Bool)],
         versionCount: Int,
@@ -650,8 +650,13 @@ extension LeanParser {
     ) -> [(indices: [Int], preservesDefaultValues: Bool)]? {
         let parameterCount = parameters.count
         guard versionCount >= 0, versionCount <= UInt16.max - 1 else { return nil }
+        let (logicalCount, logicalOverflow) = parameterCount.multipliedReportingOverflow(by: 3)
+        let (paddingFactor, factorOverflow) = parameterCount.multipliedReportingOverflow(by: 16)
+        let (paddingWidth, widthOverflow) = parameterCount.addingReportingOverflow(2)
+        let (paddedCount, paddingOverflow) = paddingFactor.multipliedReportingOverflow(by: paddingWidth)
+        guard !logicalOverflow, !factorOverflow, !widthOverflow, !paddingOverflow else { return nil }
         var bytes: [UInt8] = []
-        bytes.reserveCapacity(parameterCount * 3)
+        bytes.reserveCapacity(logicalCount)
         for parameter in parameters {
             var flags: UInt8 = 0
             if parameter.versionRank != nil { flags |= 1 }
@@ -664,17 +669,16 @@ extension LeanParser {
             bytes.append(UInt8((versionCode >> 8) & 0xff))
         }
 
-        let paddedCount = max(bytes.count, 16 * parameterCount * (parameterCount + 2))
-        if paddedCount > bytes.count {
-            bytes.append(contentsOf: repeatElement(0, count: paddedCount - bytes.count))
-        }
-
+        // Match the former padded wire's packed word count. paddedCount
+        // is a multiple of 16, so only the logical payload needs rounding.
+        let logicalWords = logicalCount / 8 + (logicalCount % 8 == 0 ? 0 : 1)
+        let previousWords = max(logicalWords, paddedCount / 8)
         guard let result = runScan(IntroducedAtPlansInput(
             bytes: bytes,
             parameterCount: UInt64(parameterCount),
             versionCount: UInt64(versionCount),
             hasJvmOverloads: hasJvmOverloads ? 1 : 0
-        )), let planCountWord = result.words.first,
+        ), capacityBoost: previousWords - logicalWords), let planCountWord = result.words.first,
               planCountWord <= UInt64(Int.max)
         else { return nil }
 

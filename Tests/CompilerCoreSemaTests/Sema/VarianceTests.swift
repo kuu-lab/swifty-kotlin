@@ -5,6 +5,17 @@ import Testing
 
 @Suite
 struct VarianceCheckTests {
+    private func expectVarianceDiagnostics(
+        _ source: String, count: Int, sourceLocation: Testing.SourceLocation = #_sourceLocation
+    ) throws {
+        let ctx = try semaContext(
+            from: [source], expecting: count == 0 ? [] : [.anySeverity("KSWIFTK-SEMA-VARIANCE", atLeast: true)],
+            includeStdlib: false, sourceLocation: sourceLocation)
+        let errors = ctx.errorDiagnostics
+        #expect(errors.count == count, "\(errors)", sourceLocation: sourceLocation)
+        #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-VARIANCE" }, sourceLocation: sourceLocation)
+    }
+
     @Test
     func projectedWriteViolationKeepsFirstParameterAndGroupedArgumentChecks() {
         let types = TypeSystem()
@@ -122,10 +133,10 @@ struct VarianceCheckTests {
         #expect(extra.writeForbiddenSymbols == full.writeForbiddenSymbols)
 
         let before = types.captureAllocationCount
-        #expect(types.capturedTypeForStarProjection(parameter: parameters[0], ownerTypeParameters: parameters) == types.nullableAnyType)
+        #expect(types.capturedTypeForStarProjection(parameter: parameters[0], ownerTypeParameters: parameters, owner: owner, argumentIndex: 0) == types.nullableAnyType)
         #expect(types.captureAllocationCount == before)
-        let single = types.capturedTypeForStarProjection(parameter: parameters[2], ownerTypeParameters: parameters)
-        let multiple = types.capturedTypeForStarProjection(parameter: parameters[3], ownerTypeParameters: parameters)
+        let single = types.capturedTypeForStarProjection(parameter: parameters[2], ownerTypeParameters: parameters, owner: owner, argumentIndex: 2)
+        let multiple = types.capturedTypeForStarProjection(parameter: parameters[3], ownerTypeParameters: parameters, owner: owner, argumentIndex: 3)
         guard case let .typeParam(singleParameter) = types.kind(of: single),
               case let .typeParam(multipleParameter) = types.kind(of: multiple)
         else {
@@ -213,10 +224,7 @@ struct VarianceCheckTests {
             \(member)
         }
         """
-        let ctx = try semaContext(from: [source], expecting: expectedViolations == 0 ? [] : [.anySeverity("KSWIFTK-SEMA-VARIANCE", atLeast: true)], includeStdlib: false)
-        let errors = ctx.errorDiagnostics
-        #expect(errors.count == expectedViolations, "\(errors)")
-        #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-VARIANCE" })
+        try expectVarianceDiagnostics(source, count: expectedViolations)
     }
 
     @Test
@@ -278,10 +286,7 @@ struct VarianceCheckTests {
             val value: Alias<T>
         }
         """
-        let ctx = try semaContext(from: [source], expecting: expectedViolations == 0 ? [] : [.anySeverity("KSWIFTK-SEMA-VARIANCE", atLeast: true)], includeStdlib: false)
-        let errors = ctx.errorDiagnostics
-        #expect(errors.count == expectedViolations, "\(errors)")
-        #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-VARIANCE" })
+        try expectVarianceDiagnostics(source, count: expectedViolations)
     }
 
     @Test(arguments: [
@@ -308,10 +313,7 @@ struct VarianceCheckTests {
         interface Subject<\(variance) T> : \(supertype)
         abstract class SubjectClass<\(variance) T> : \(supertype)
         """
-        let ctx = try semaContext(from: [source], expecting: expectedViolations == 0 ? [] : [.anySeverity("KSWIFTK-SEMA-VARIANCE", atLeast: true)], includeStdlib: false)
-        let errors = ctx.errorDiagnostics
-        #expect(errors.count == expectedViolations * 2, "\(errors)")
-        #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-VARIANCE" })
+        try expectVarianceDiagnostics(source, count: expectedViolations * 2)
     }
 
     @Test(arguments: [
@@ -328,10 +330,7 @@ struct VarianceCheckTests {
         interface Cell<E>
         class Subject<\(variance) T : \(bound)>
         """
-        let ctx = try semaContext(from: [source], expecting: expectedViolations == 0 ? [] : [.anySeverity("KSWIFTK-SEMA-VARIANCE", atLeast: true)], includeStdlib: false)
-        let errors = ctx.errorDiagnostics
-        #expect(errors.count == expectedViolations, "\(errors)")
-        #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-VARIANCE" })
+        try expectVarianceDiagnostics(source, count: expectedViolations)
     }
 
     @Test
@@ -344,12 +343,9 @@ struct VarianceCheckTests {
             }
         }
         """
-        let ctx = try semaContext(from: [source], expecting: [.anySeverity("KSWIFTK-SEMA-VARIANCE", atLeast: true)], includeStdlib: false)
         // `Sink<T>` in the supertype and `T` in the consume() parameter are
         // both `in` positions for `out T` — two violations, matching kotlinc.
-        let errors = ctx.errorDiagnostics
-        #expect(errors.count == 2, "\(errors)")
-        #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-VARIANCE" })
+        try expectVarianceDiagnostics(source, count: 2)
     }
 
     @Test
@@ -415,10 +411,7 @@ struct VarianceCheckTests {
             \(member)
         }
         """
-        let ctx = try semaContext(from: [source], expecting: expectedViolations == 0 ? [] : [.anySeverity("KSWIFTK-SEMA-VARIANCE", atLeast: true)], includeStdlib: false)
-        let errors = ctx.errorDiagnostics
-        #expect(errors.count == expectedViolations, "\(errors)")
-        #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-VARIANCE" })
+        try expectVarianceDiagnostics(source, count: expectedViolations)
     }
 
     @Test
@@ -465,10 +458,7 @@ struct VarianceCheckTests {
             }
         }
         """
-        let ctx = try semaContext(from: [source], expecting: [.anySeverity("KSWIFTK-SEMA-VARIANCE", atLeast: true)], includeStdlib: false)
-        let errors = ctx.errorDiagnostics
-        #expect(errors.count == 1, "\(errors)")
-        #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-VARIANCE" })
+        try expectVarianceDiagnostics(source, count: 1)
     }
 
     // kotlin.UnsafeVariance targets AnnotationTarget.TYPE in Kotlin 2.3.10, so
