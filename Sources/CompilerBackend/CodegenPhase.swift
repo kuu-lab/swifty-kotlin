@@ -154,7 +154,8 @@ public final class CodegenPhase: CompilerPhase {
             target: ctx.options.target,
             diagnostics: ctx.diagnostics,
             assertionsMode: ctx.options.assertionsMode,
-            jsClocks: Set(ctx.options.runtimeFlags.compactMap(WasmJSClock.init(rawValue:)))
+            jsClocks: Set(ctx.options.runtimeFlags.compactMap(WasmJSClock.init(rawValue:))),
+            jsRandomSeed: ctx.options.runtimeFlags.contains("wasm-js-random-seed")
         )
         guard result.directlyReachedStubs.isEmpty else {
             ctx.diagnostics.error(

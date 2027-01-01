@@ -1388,14 +1388,17 @@ final class WasmModuleContext {
         return procExitImport
     }
 
-    func registerHostBridgeImports(for functions: [KIRFunction], jsClocks: Set<WasmJSClock>) {
-        guard isWASI || (target.isWasmJS && !jsClocks.isEmpty) else { return }
+    func registerHostBridgeImports(
+        for functions: [KIRFunction], jsClocks: Set<WasmJSClock>, jsRandomSeed: Bool
+    ) {
+        guard isWASI || (target.isWasmJS && (!jsClocks.isEmpty || jsRandomSeed)) else { return }
         let clocks = WasmRuntimeHelpers.clockBridges
+        let randomName = WasmRuntimeHelpers.randomSeedBridge
         func usedRuntimeBridges(in names: Set<String>) -> Set<String> {
             let lookup = Dictionary(uniqueKeysWithValues: names.map { (interner.intern($0), $0) })
             var used: Set<String> = []
             func record(_ name: String, arity: Int? = nil) {
-                if let arity, let clock = clocks[name], clock.arity != arity { return }
+                if let arity, !WasmRuntimeHelpers.isEmittedHelperName(name, argumentCount: arity) { return }
                 used.insert(name)
             }
             func recordLink(_ symbol: SymbolID?, arity: Int? = nil) {
@@ -1432,19 +1435,23 @@ final class WasmModuleContext {
             return used
         }
         if !isWASI {
-            let names = Set(clocks.compactMap { name, bridge -> String? in
+            var names = Set(clocks.compactMap { name, bridge -> String? in
                 jsClocks.contains(bridge.jsClock.requiredClock) ? name : nil
             })
-            let imports = Set(usedRuntimeBridges(in: names).compactMap { clocks[$0]?.jsClock })
+            if jsRandomSeed { names.insert(randomName) }
+            let used = usedRuntimeBridges(in: names)
+            let imports = Set(used.compactMap { clocks[$0]?.jsClock })
             for clock in WasmJSClockImport.allCases where imports.contains(clock) {
                 jsClockImports[clock] = module.addImportFunction(
                     module: "kswiftk", name: clock.rawValue, type: clock.type
                 )
             }
+            if used.contains(randomName) {
+                randomGetImport = module.addImportFunction(module: "kswiftk", name: "random_seed", type: .i64Signature(0))
+            }
             return
         }
         let clockNames = Set(clocks.keys)
-        let randomName = WasmRuntimeHelpers.wasiRandomSeedBridge
         let closeName = WasmRuntimeHelpers.wasiCloseBridge
         let readName = WasmRuntimeHelpers.wasiReadBridge
         let used = usedRuntimeBridges(in: clockNames.union([randomName, closeName, readName]))
@@ -1526,7 +1533,7 @@ final class WasmModuleContext {
             requirement = (1, true)
         } else {
             switch name {
-            case WasmRuntimeHelpers.wasiRandomSeedBridge:
+            case WasmRuntimeHelpers.randomSeedBridge:
                 requirement = (0, randomGetImport != nil)
             case WasmRuntimeHelpers.wasiCloseBridge:
                 requirement = (1, fdCloseImport != nil)
@@ -1635,7 +1642,8 @@ public struct WasmEmitter {
         target: TargetTriple,
         diagnostics: DiagnosticEngine?,
         assertionsMode: AssertionsMode = .jvm,
-        jsClocks: Set<WasmJSClock> = []
+        jsClocks: Set<WasmJSClock> = [],
+        jsRandomSeed: Bool = false
     ) throws -> WasmEmissionResult {
         let ctx = WasmModuleContext(
             kir: kir,
@@ -1651,7 +1659,7 @@ public struct WasmEmitter {
             _ = ctx.wasmImportFDWrite()
             _ = ctx.wasmImportProcExit()
         }
-        ctx.registerHostBridgeImports(for: functions, jsClocks: jsClocks)
+        ctx.registerHostBridgeImports(for: functions, jsClocks: jsClocks, jsRandomSeed: jsRandomSeed)
 
         // Reserve funcref table slot 0 for a dispatch-error thunk. Vtable and
         // itable memory is zero-initialised, so an unwritten slot reads back

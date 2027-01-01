@@ -5,7 +5,7 @@ import RuntimeABI
 enum WasmRuntimeHelpers {
     typealias L = WasmModuleContext.WasmLayout
 
-    static let wasiRandomSeedBridge = "__kk_random_seed_entropy"
+    static let randomSeedBridge = "__kk_random_seed_entropy"
     static let wasiCloseBridge = "__kk_io_fs_close"
     static let wasiReadBridge = "__kk_io_fs_read"
     static let wasiWriteBridge = "__kk_io_fs_write"
@@ -814,7 +814,7 @@ enum WasmRuntimeHelpers {
         fixedArityHelpers[name] != nil || kclassMetadataFlagMasks[name] != nil
             || kfunctionModifierFlagMasks[name] != nil || name == "kk_callable_ref_tag_kproperty"
             || functionCalleeNames.contains(name) || clockBridges[name] != nil
-            || name == wasiRandomSeedBridge || name == wasiCloseBridge || name == wasiReadBridge || name == wasiWriteBridge
+            || name == randomSeedBridge || name == wasiCloseBridge || name == wasiReadBridge || name == wasiWriteBridge
             || noOpRuntimeCallees.contains(name)
             || channelResultHelperArities[name] != nil
             || instantAccessorOffsets[name] != nil
@@ -829,6 +829,7 @@ enum WasmRuntimeHelpers {
         if kclassMetadataFlagMasks[name] != nil { return argumentCount == 1 }
         if let arity = fixedArityHelpers[name] { return argumentCount == arity }
         if let bridge = clockBridges[name] { return argumentCount == bridge.arity }
+        if name == randomSeedBridge { return argumentCount == 0 }
         if ktypeParameterNameGetters.contains(name) { return argumentCount == 1 }
         if name == "__kk_ktypeparameter_set_upper_bounds" { return argumentCount == 2 }
         if kfunctionModifierFlagMasks[name] != nil { return argumentCount == 1 }
@@ -2320,10 +2321,15 @@ enum WasmRuntimeHelpers {
             }
             extraLocals = 5
             emitWASIFileWriteBody(&code, ctx: ctx, fdWriteImport: ctx.fdWriteImport)
-        case wasiRandomSeedBridge:
+        case randomSeedBridge:
             guard let randomGetImport = ctx.randomGetImport, argumentCount == 0 else {
                 failureReason = argumentCount != 0 ? .invalidArity : ctx.unavailableHostReason
                 return nil
+            }
+            if !ctx.isWASI {
+                extraLocals = 0
+                code.call(randomGetImport)
+                break
             }
             extraLocals = 1
             // Preview 1 accepts an unaligned byte buffer and fills exactly eight bytes.
