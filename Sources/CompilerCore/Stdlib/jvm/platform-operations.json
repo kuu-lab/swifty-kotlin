@@ -343,6 +343,34 @@
     "kind": "static"
   },
   {
+    "symbol": "__jvmFloatToRawIntBits",
+    "owner": "java/lang/Float",
+    "name": "floatToRawIntBits",
+    "descriptor": "(F)I",
+    "kind": "static"
+  },
+  {
+    "symbol": "__jvmFloatToIntBits",
+    "owner": "java/lang/Float",
+    "name": "floatToIntBits",
+    "descriptor": "(F)I",
+    "kind": "static"
+  },
+  {
+    "symbol": "__jvmDoubleToRawLongBits",
+    "owner": "java/lang/Double",
+    "name": "doubleToRawLongBits",
+    "descriptor": "(D)J",
+    "kind": "static"
+  },
+  {
+    "symbol": "__jvmDoubleToLongBits",
+    "owner": "java/lang/Double",
+    "name": "doubleToLongBits",
+    "descriptor": "(D)J",
+    "kind": "static"
+  },
+  {
     "symbol": "__jvmUpperChar",
     "owner": "java/lang/Character",
     "name": "toUpperCase",

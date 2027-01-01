@@ -17,7 +17,6 @@ extension DataFlowSemaPhase {
             jvmImports: jvmImports
         )
         registerCoroutinePackageTree(context: &context)
-        registerRestrictsSuspensionResidual(context: &context)
         registerChannelAndFlowPackages(context: &context)
         registerCoreCoroutineTypes(context: &context)
         registerCoroutineNominalTypes(context: &context)

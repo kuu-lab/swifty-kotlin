@@ -158,18 +158,9 @@ package enum LeanJVMClassfileAccess {
         descriptor: String
     ) -> Decision? {
         var payload: [UInt8] = []
-        func appendUInt64LE(_ value: UInt64) {
-            for shift in stride(from: 0, through: 56, by: 8) {
-                payload.append(UInt8(truncatingIfNeeded: value >> UInt64(shift)))
-            }
-        }
-        func appendString(_ value: String) {
-            appendUInt64LE(UInt64(value.utf8.count))
-            payload.append(contentsOf: value.utf8)
-        }
-        appendString(owner)
-        appendString(name)
-        appendString(descriptor)
+        LeanParser.appendFramed(owner.utf8, to: &payload)
+        LeanParser.appendFramed(name.utf8, to: &payload)
+        LeanParser.appendFramed(descriptor.utf8, to: &payload)
         let flags = (hasKotlinMetadata ? 1 : 0) | (hasMetroAnnotation ? 2 : 0)
         guard let result = LeanParser.runScan(
             JVMClassfileAccessInput(bytes: payload, access: UInt64(access), flags: UInt64(flags)),

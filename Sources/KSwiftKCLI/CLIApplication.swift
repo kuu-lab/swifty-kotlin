@@ -19,7 +19,7 @@ enum BatchMode {
         KklibSemaSession.isEnabled = true
         for job in LeanBatchManifestJob.parse(text) {
             guard runJob(stdout: job.stdout, stderr: job.stderr, exitPath: job.exitCode, {
-                CLICompilerService.shared.run(args: job.arguments, reuseJVMClasspath: true)
+                CLICompilerService.shared.run(args: job.arguments, invocation: .batch)
             }) else {
                 FileHandle.standardError.write(Data("Cannot safely write batch outputs.\n".utf8))
                 return 1
@@ -83,28 +83,10 @@ enum BatchMode {
             guard fchmod(fd, mode_t(0o600)) == 0 else { return false }
         }
         guard ftruncate(outFD, 0) == 0, ftruncate(errFD, 0) == 0 else { return false }
-        guard let exitCode = withRedirectedOutput(outFD: outFD, errFD: errFD, body) else { return false }
+        guard let exitCode = withRedirectedCompilerOutput(outFD: outFD, errFD: errFD, body) else { return false }
         published = publishExitCode(exitCode, path: exitPath, originalFD: exitFD,
                                     statusFD: statusFD, temporary: temporary)
         return published
-    }
-
-    private static func withRedirectedOutput(outFD: Int32, errFD: Int32, _ body: () -> Int32) -> Int32? {
-        fflush(nil)
-        let savedOut = fcntl(STDOUT_FILENO, F_DUPFD_CLOEXEC, 3)
-        guard savedOut >= 0 else { return nil }
-        defer { close(savedOut) }
-        let savedErr = fcntl(STDERR_FILENO, F_DUPFD_CLOEXEC, 3)
-        guard savedErr >= 0 else { return nil }
-        defer { close(savedErr) }
-        defer {
-            fflush(nil)
-            dup2(savedOut, STDOUT_FILENO)
-            dup2(savedErr, STDERR_FILENO)
-        }
-        guard dup2(outFD, STDOUT_FILENO) >= 0,
-              dup2(errFD, STDERR_FILENO) >= 0 else { return nil }
-        return body()
     }
 
     // Keep status publication atomic: write a private same-directory file,
@@ -139,6 +121,24 @@ enum BatchMode {
         }
         return rename(temporary, path) == 0
     }
+}
+
+func withRedirectedCompilerOutput(outFD: Int32, errFD: Int32, _ body: () -> Int32) -> Int32? {
+    fflush(nil)
+    let savedOut = fcntl(STDOUT_FILENO, F_DUPFD_CLOEXEC, 3)
+    guard savedOut >= 0 else { return nil }
+    defer { close(savedOut) }
+    let savedErr = fcntl(STDERR_FILENO, F_DUPFD_CLOEXEC, 3)
+    guard savedErr >= 0 else { return nil }
+    defer { close(savedErr) }
+    defer {
+        fflush(nil)
+        dup2(savedOut, STDOUT_FILENO)
+        dup2(savedErr, STDERR_FILENO)
+    }
+    guard dup2(outFD, STDOUT_FILENO) >= 0,
+          dup2(errFD, STDERR_FILENO) >= 0 else { return nil }
+    return body()
 }
 
 func printUsage() {
@@ -253,33 +253,24 @@ final class CLICompilerService: @unchecked Sendable {
         )
     }
 
-    func run(args: [String], reuseJVMClasspath: Bool = false, allowOperatorPluginOptIn: Bool = true) -> Int32 {
+    enum Invocation {
+        case direct, batch, daemon
+    }
+
+    func run(args: [String], invocation: Invocation = .direct) -> Int32 {
         lock.lock()
         defer { lock.unlock() }
-        if reuseJVMClasspath { driver.enableJVMClasspathCache() }
+        if invocation != .direct { driver.enableJVMClasspathCache() }
 
         do {
-            let parsedOptions = try CLIParser.parse(args: args, allowOperatorPluginOptIn: allowOperatorPluginOptIn)
-            if CompilerOptions.shouldUseDefaultStdlib(
-                allowDefaultStdlibLibrary: parsedOptions.allowDefaultStdlibLibrary,
-                includeStdlib: parsedOptions.includeStdlib,
-                stdlibOnly: parsedOptions.stdlibOnly,
-                stdlibLibraryPath: parsedOptions.stdlibLibraryPath,
-                emit: parsedOptions.emit
-            ) {
-                do {
-                    CompilerOptions.defaultStdlibLibraryPath = try StdlibArtifactCache.resolveOrBuild(
-                        target: parsedOptions.target,
-                        profile: parsedOptions.stdlibProfile
-                    )
-                } catch {
-                    let message = "KSWIFTK-LIB-0023: Cannot prepare the default bundled stdlib artifact: \(error)\n"
-                    FileHandle.standardError.write(Data(message.utf8))
-                    return 1
-                }
+            var options = try CLIParser.parse(args: args, allowOperatorPluginOptIn: invocation != .daemon)
+            do {
+                try options.resolveDefaultStdlib(using: StdlibArtifactCache.resolveOrBuild)
+            } catch {
+                let message = "KSWIFTK-LIB-0023: Cannot prepare the default bundled stdlib artifact: \(error)\n"
+                FileHandle.standardError.write(Data(message.utf8))
+                return 1
             }
-
-            let options = try CLIParser.parse(args: args, allowOperatorPluginOptIn: allowOperatorPluginOptIn)
             IncrementalCompilationCache.environmentFingerprintProvider = { options in
                 incrementalEnvironmentFingerprint(for: options)
             }

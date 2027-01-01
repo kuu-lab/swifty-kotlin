@@ -5,23 +5,16 @@ import Testing
 
 @Suite
 struct CharDoubleConversionOwnershipTests {
-    @Test(arguments: [false, true])
-    func bundledCharDoubleConversionPreservesTypeAndRoute(hasBundledSource: Bool) throws {
+    @Test func bundledCharDoubleConversionPreservesTypeAndRoute() throws {
         let path = "char-double-probe.kt"
-        let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
+        let ctx = try makeCompilationContext(
+            inputs: [path],
+            bundledStdlibFiles: ["kotlin/text/CharCodeUnitConversions.kt"]
+        )
         let caller = """
         fun asDouble(value: Char): Double = value.toDouble()
         """
         _ = ctx.sourceManager.addFile(path: path, contents: Data(caller.utf8))
-        if hasBundledSource {
-            let root = (0..<4).reduce(URL(fileURLWithPath: #filePath)) { path, _ in
-                path.deletingLastPathComponent()
-            }
-            let source = try Data(contentsOf: root.appendingPathComponent(
-                "Sources/CompilerCore/Stdlib/kotlin/text/CharCodeUnitConversions.kt"
-            ))
-            _ = ctx.sourceManager.addFile(path: "char-double-bundled.kt", contents: source, origin: .bundledStdlib)
-        }
         try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         #expect(!ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0102" })
@@ -33,7 +26,7 @@ struct CharDoubleConversionOwnershipTests {
         }
         #expect(matching.count == 1)
         let chosen = try #require(matching.first)
-        #expect(sema.symbols.isSourceBackedSymbol(chosen) == hasBundledSource)
+        #expect(sema.symbols.isSourceBackedSymbol(chosen))
         #expect(sema.symbols.functionSignature(for: chosen)?.returnType == sema.types.doubleType)
         #expect(sema.bindings.callBindings.values.contains { $0.chosenCallee == chosen })
         let body = try findKIRFunctionBody(named: "asDouble", in: module, interner: ctx.interner)
@@ -46,24 +39,31 @@ struct CharDoubleConversionOwnershipTests {
 
 @Suite
 struct CharNullableConversionOwnershipTests {
-    @Test(arguments: [false, true])
-    func bundledCharNullableConversionsPreserveTypesAndRoute(hasBundledSource: Bool) throws {
+    @Test(arguments: ["toDouble", "toIntOrNull", "toDoubleOrNull"])
+    func conversionsRequireStdlib(name: String) throws {
+        let ctx = makeContextFromSource("fun convert(c: Char) = c.\(name)()")
+        try runSema(ctx)
+        #expect(ctx.diagnostics.diagnostics.contains {
+            $0.code == "KSWIFTK-SEMA-0024" && $0.message.contains(name)
+        })
+        let sema = try #require(ctx.sema)
+        let fqName = ["kotlin", "text", name].map(ctx.interner.intern)
+        #expect(!sema.symbols.lookupAll(fqName: fqName).contains {
+            sema.symbols.functionSignature(for: $0)?.receiverType == sema.types.charType
+        })
+    }
+
+    @Test func bundledCharNullableConversionsPreserveTypesAndRoute() throws {
         let path = "char-nullable-probe.kt"
-        let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
+        let ctx = try makeCompilationContext(
+            inputs: [path],
+            bundledStdlibFiles: ["kotlin/text/CharNullableConversions.kt"]
+        )
         let caller = """
         fun asInt(value: Char): Int? = value.toIntOrNull()
         fun asDouble(value: Char): Double? = value.toDoubleOrNull()
         """
         _ = ctx.sourceManager.addFile(path: path, contents: Data(caller.utf8))
-        if hasBundledSource {
-            let root = (0..<4).reduce(URL(fileURLWithPath: #filePath)) { path, _ in
-                path.deletingLastPathComponent()
-            }
-            let source = try Data(contentsOf: root.appendingPathComponent(
-                "Sources/CompilerCore/Stdlib/kotlin/text/CharNullableConversions.kt"
-            ))
-            _ = ctx.sourceManager.addFile(path: "char-nullable-bundled.kt", contents: source, origin: .bundledStdlib)
-        }
         try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         #expect(!ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0102" })
@@ -79,7 +79,7 @@ struct CharNullableConversionOwnershipTests {
             }
             #expect(matching.count == 1)
             let chosen = try #require(matching.first)
-            #expect(sema.symbols.isSourceBackedSymbol(chosen) == hasBundledSource)
+            #expect(sema.symbols.isSourceBackedSymbol(chosen))
             #expect(sema.symbols.functionSignature(for: chosen)?.returnType == sema.types.makeNullable(primitive))
             #expect(sema.bindings.callBindings.values.contains { $0.chosenCallee == chosen })
             let body = try findKIRFunctionBody(named: function, in: module, interner: ctx.interner)

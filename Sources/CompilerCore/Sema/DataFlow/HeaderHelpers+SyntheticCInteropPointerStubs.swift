@@ -79,7 +79,8 @@ extension DataFlowSemaPhase {
                 typeParameterSymbols: [typeParameter],
                 typeParameterUpperBoundsList: [[pointedType]],
                 externalLinkName: "kk_cpointer_get",
-                flags: [.synthetic, .operatorFunction],
+                flags: [.synthetic, .operatorFunction, .requiresLexicalExtensionScope],
+                reuseOnlyMatchingSyntheticFallback: true,
                 symbols: symbols,
                 interner: interner
             )

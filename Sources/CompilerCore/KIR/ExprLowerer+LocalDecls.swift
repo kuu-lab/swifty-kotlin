@@ -14,6 +14,9 @@ extension ExprLowerer {
         instructions: inout [KIRInstruction]
     ) -> KIRExprID {
         if let symbol = sema.bindings.identifierSymbols[exprID] {
+            if let link = sema.symbols.externalLinkNameIfKnown(for: symbol), !link.isEmpty {
+                return emitConstant(.unit, type: sema.types.unitType, arena: arena, into: &instructions)
+            }
             let sig = sema.symbols.functionSignature(for: symbol)
             let funType: TypeID = if let sig {
                 sema.types.make(.functionType(FunctionType(
@@ -414,8 +417,6 @@ extension ExprLowerer {
             }
             localFunBodyInstructions.append(.endBlock)
 
-            let isTailrec = ast.arena.isLocalTailrecFunction(exprID)
-            if isTailrec { driver.ctx.markTailrecFunction(symbol) }
             let isLocalInline = ast.arena.isLocalInlineFunction(exprID)
             let bodyRequiresInlining = hasNonLocalLoopJump || (isLocalInline && localFunBodyInstructions.contains { instruction in
                 switch instruction {
@@ -760,43 +761,23 @@ extension ExprLowerer {
             guard let name else {
                 continue
             }
-            let componentIndex = index + 1
-            let componentName = interner.intern("component\(componentIndex)")
-
-            // Sema's chosen callee wins: `componentN` is an overloaded name across
-            // Pair/Triple, user extensions and bundled stdlib extensions, so the
-            // symbol has to travel to codegen instead of being re-resolved by name.
-            let chosenCallee = sema.bindings.destructuringComponentCallee(
-                for: exprID,
-                index: index
-            ) ?? TypeCheckHelpers().collectMemberFunctionCandidates(
-                named: componentName,
+            let resolved = resolveDestructuringComponentCallee(
+                componentName: interner.intern("component\(index + 1)"),
                 receiverType: nonNullRhsType,
+                semaChosen: sema.bindings.destructuringComponentCallee(for: exprID, index: index),
                 sema: sema,
                 interner: interner
-            ).first
-            let calleeName: InternedString = if let chosenCallee,
-                                                let linkName = sema.symbols.externalLinkName(for: chosenCallee),
-                                                !linkName.isEmpty
-            {
-                interner.intern(linkName)
-            } else {
-                componentName
-            }
-
+            )
             let candidates = sema.symbols.lookupAll(fqName: [
                 interner.intern("__destructuring_\(exprID.rawValue)"),
                 name,
             ])
             let componentType = candidates.first.flatMap { sema.symbols.propertyType(for: $0) } ?? sema.types.anyType
             let componentResult = arena.appendTemporary(type: componentType)
-            let calleeSymbol: SymbolID? = chosenCallee.flatMap { callee in
-                sema.symbols.isSourceBackedSymbol(callee) ? callee : nil
-            }
             driver.callLowerer.emitDestructuringComponentCall(
-                candidate: chosenCallee,
-                symbol: calleeSymbol,
-                callee: calleeName,
+                candidate: resolved.candidate,
+                symbol: resolved.symbol,
+                callee: resolved.callee,
                 receiverExpr: initializer,
                 receiverID: rhsID,
                 result: componentResult,

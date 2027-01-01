@@ -422,6 +422,43 @@ struct EmptyDoWhileBodyTests {
         #expect(counts.whiles == whiles + 1, "\(code)")
     }
 
+    @Test(arguments: ["LOOPS", "run { LOOPS }", "when (n) { 0 -> { LOOPS } }", "fun local() { LOOPS }"])
+    func expressionBlocksRetainTheParsedWhileRoles(_ body: String) throws {
+        let loops = "do { n++ }\nwhile (n < 2)\nwhile (n < 3)\nn++"
+        let source = "fun demo() { var n = 0\n\(body.replacingOccurrences(of: "LOOPS", with: loops))\n}"
+        let lexed = lex(source)
+        let parser = KotlinParser(tokens: lexed.tokens, interner: lexed.interner, diagnostics: lexed.diagnostics)
+        let syntax = parser.parseFile().arena.makeSnapshotCopy()
+        let start = try #require(lexed.tokens.first { $0.kind == .keyword(.do) })
+        let whiles = lexed.tokens.filter { $0.kind == .keyword(.while) }
+        try #require(whiles.count == 2)
+        #expect(syntax.loops.conditionByDo == [start.range.start: whiles[0].range.start])
+        let header = try #require(lexed.tokens.last { $0.kind == .symbol(.rParen) })
+        #expect(syntax.loops.whileHeaderEnds == [header.range.end])
+
+        var recoveries = 0
+        func continues(before token: Token) throws -> Bool {
+            let index = try #require(lexed.tokens.firstIndex(of: token))
+            let first = try #require(lexed.tokens.firstIndex(of: start))
+            return BuildASTPhase.isContinuationBoundary(
+                previousTail: lexed.tokens[first ..< index], nextHead: lexed.tokens[index...],
+                loops: syntax.loops, recover: {
+                    recoveries += 1
+                    return nil
+                }
+            )
+        }
+        #expect(try continues(before: whiles[0]))
+        #expect(try !continues(before: whiles[1]))
+        #expect(recoveries == 0)
+
+        let (ast, context) = try buildASTModule(from: source, includeStdlib: false)
+        #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+        let counts = loopCounts(in: ast)
+        #expect(counts.doWhiles == 1)
+        #expect(counts.whiles == 1)
+    }
+
     private func loopCounts(in ast: ASTModule) -> (doWhiles: Int, whiles: Int) {
         var doWhiles: Set<String> = []
         var whiles: Set<String> = []

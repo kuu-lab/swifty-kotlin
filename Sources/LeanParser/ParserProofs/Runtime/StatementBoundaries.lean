@@ -805,20 +805,23 @@ theorem recoverFromNestingLimitDoesNotConsumeEOF
 
 def continuesAfterBlockAcrossNewline (sawTry : Bool) : Kind → Bool
   | .catchKeyword | .finallyKeyword => sawTry
-  | .plus | .minus => false
+  -- A leading `by` can start a call. A trailing `by` still continues a
+  -- delegate expression through continuesExpressionAfterNewline.
+  | .plus | .minus | .byKeyword => false
   | kind => continuesExpressionAfterNewline kind
 
 def continuesAfterBlock (input : Input) (index : Nat) (sawTry : Bool) : Bool :=
   let token := input.get index
   continuesAfterBlockAcrossNewline sawTry token.kind ||
     (!token.newline &&
-      (token.kind == .plus || token.kind == .minus || token.kind == .openParen ||
+      (token.kind == .plus || token.kind == .minus || token.kind == .byKeyword ||
+        token.kind == .openParen ||
         isTrailingLambdaOperatorContinuation input index))
 
 theorem continuesAfterBlockAcrossNewlineIff :
     continuesAfterBlockAcrossNewline sawTry kind = true ↔
       (sawTry = true ∧ (kind = .catchKeyword ∨ kind = .finallyKeyword)) ∨
-      (continuesExpressionAfterNewline kind = true ∧ kind ≠ .plus ∧ kind ≠ .minus) := by
+      (continuesExpressionAfterNewline kind = true ∧ kind ≠ .plus ∧ kind ≠ .minus ∧ kind ≠ .byKeyword) := by
   cases kind <;> simp [continuesAfterBlockAcrossNewline, continuesExpressionAfterNewline]
 
 theorem continuesAfterBlockWithNewlineIff
@@ -832,7 +835,7 @@ theorem continuesAfterBlockOnSameLineIff
     continuesAfterBlock input index sawTry = true ↔
       continuesAfterBlockAcrossNewline sawTry (input.get index).kind = true ∨
         (input.get index).kind = .plus ∨ (input.get index).kind = .minus ∨
-        (input.get index).kind = .openParen ∨
+        (input.get index).kind = .byKeyword ∨ (input.get index).kind = .openParen ∨
         isTrailingLambdaOperatorContinuation input index = true := by
   simp [continuesAfterBlock, newline, or_assoc]
 
@@ -841,7 +844,7 @@ theorem stopsAfterBlockIff :
       continuesAfterBlockAcrossNewline sawTry (input.get index).kind = false ∧
         ((input.get index).newline = true ∨
           ((input.get index).kind ≠ .plus ∧ (input.get index).kind ≠ .minus ∧
-            (input.get index).kind ≠ .openParen ∧
+            (input.get index).kind ≠ .byKeyword ∧ (input.get index).kind ≠ .openParen ∧
             isTrailingLambdaOperatorContinuation input index = false)) := by
   cases newline : (input.get index).newline <;>
     simp [continuesAfterBlock, newline, and_assoc]

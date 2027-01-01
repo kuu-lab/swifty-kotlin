@@ -216,63 +216,6 @@ extension CompilerCoreTests {
     }
 
 
-    @Test func testBuildASTParsesExtensionFunctionReceiverType() throws {
-        let source = """
-        fun String.echo(): String = this
-        """
-        let ctx = makeContextFromSource(source, includeStdlib: false)
-        try runFrontend(ctx)
-
-        let ast = try #require(ctx.ast)
-        let firstFile = try #require(ast.files.first)
-        let firstDeclID = try #require(firstFile.topLevelDecls.first)
-        let decl = try #require(ast.arena.decl(firstDeclID))
-        guard case let .funDecl(funDecl) = decl else {
-            Issue.record("Expected function declaration")
-            return
-        }
-
-        #expect(funDecl.name != .invalid)
-        let receiverTypeID = try #require(funDecl.receiverType)
-        let receiverType = try #require(ast.arena.typeRef(receiverTypeID))
-        if case let .named(path, _, nullable) = receiverType {
-            #expect(!(nullable))
-            #expect(path.count == 1)
-            #expect(path == [KnownCompilerNames(interner: ctx.interner).string])
-        } else {
-            Issue.record("Expected named receiver type")
-        }
-    }
-
-
-    @Test func testBuildASTParsesNullableExtensionFunctionReceiverType() throws {
-        let source = """
-        fun String?.echoNullable(): String = this ?: ""
-        """
-        let ctx = makeContextFromSource(source, includeStdlib: false)
-        try runFrontend(ctx)
-
-        let ast = try #require(ctx.ast)
-        let firstFile = try #require(ast.files.first)
-        let firstDeclID = try #require(firstFile.topLevelDecls.first)
-        let decl = try #require(ast.arena.decl(firstDeclID))
-        guard case let .funDecl(funDecl) = decl else {
-            Issue.record("Expected function declaration")
-            return
-        }
-
-        let receiverTypeID = try #require(funDecl.receiverType)
-        let receiverType = try #require(ast.arena.typeRef(receiverTypeID))
-        if case let .named(path, _, nullable) = receiverType {
-            #expect(nullable)
-            #expect(path.count == 1)
-            #expect(path == [KnownCompilerNames(interner: ctx.interner).string])
-        } else {
-            Issue.record("Expected named receiver type")
-        }
-    }
-
-
     @Test func testBuildASTParsesClassTypeParameterVariance() throws {
         let source = """
         class Box<out T, in U, V>

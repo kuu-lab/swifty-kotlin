@@ -30,7 +30,12 @@ private func declaredStarProjectionUpperBound(
 ) -> TypeID? {
     let parameters = typeSystem.allTypeParameterSymbols(for: classSymbol)
     guard parameters.indices.contains(argumentIndex) else { return nil }
-    let bounds = typeSystem.declaredUpperBounds(for: parameters[argumentIndex])
+    let bounds = typeSystem.declaredUpperBounds(
+        forNominal: classSymbol,
+        parameter: parameters[argumentIndex],
+        parameterIndex: argumentIndex,
+        includeEnclosingParameters: true
+    )
     return bounds.isEmpty ? nil : typeSystem.glb(bounds)
 }
 
@@ -385,8 +390,8 @@ extension OverloadResolver {
             if case let .typeParam(parameter) = typeSystem.kind(of: actualArg) {
                 // A rigid, unmarked lexical parameter isn't proven to be
                 // non-null by its spelling. Leave it to ordinary inference.
-                guard let capture = parameter.capture else { return nil }
-                lowerBound = capture.lower
+                guard parameter.capture != nil else { return nil }
+                lowerBound = typeSystem.capturedWritableLowerBound(of: actualArg)
             } else {
                 lowerBound = actualArg
             }

@@ -6,6 +6,7 @@ import java.lang.Runnable
 import kotlinx.atomicfu.locks.ParkingHandle
 import kotlinx.atomicfu.locks.ParkingSupport
 import kotlinx.atomicfu.locks.SynchronizedObject
+import kotlinx.atomicfu.locks.synchronized
 
 public class CyclicBarrier(
     public val parties: Int,
@@ -28,24 +29,10 @@ public class CyclicBarrier(
     }
 
     public val numberWaiting: Int
-        get() {
-            guard.lock()
-            try {
-                return waiters.size
-            } finally {
-                guard.unlock()
-            }
-        }
+        get() = synchronized(guard) { waiters.size }
 
     public val isBroken: Boolean
-        get() {
-            guard.lock()
-            try {
-                return generation.broken
-            } finally {
-                guard.unlock()
-            }
-        }
+        get() = synchronized(guard) { generation.broken }
 
     public fun await(): Int = awaitNanos(-1L)
 
@@ -53,12 +40,9 @@ public class CyclicBarrier(
         awaitNanos(unit.toNanos(timeout))
 
     public fun reset() {
-        guard.lock()
-        try {
+        synchronized(guard) {
             breakBarrier()
             generation = Generation()
-        } finally {
-            guard.unlock()
         }
     }
 
@@ -119,12 +103,7 @@ public class CyclicBarrier(
                 jucPark(if (deadline < 0L) -1L else left)
             }
         } finally {
-            guard.lock()
-            try {
-                waiters.remove(handle)
-            } finally {
-                guard.unlock()
-            }
+            synchronized(guard) { waiters.remove(handle) }
         }
     }
 }

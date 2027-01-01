@@ -11,13 +11,19 @@ import Testing
 @Suite
 struct NativePlatformBridgeTests {
 
-    @Test(arguments: [true, false])
-    func nativeIdentityHashCodeResolvesWithOrWithoutBundledSource(includeStdlib: Bool) throws {
-        let ctx = try semaContext(from: """
+    @Test
+    func nativeIdentityHashCodeRequiresStdlib() throws {
+        try NativeStdlibOwnershipMode.expectUnresolvedWithoutStdlib(
+            source: "fun probe(value: Any?): Int = value.identityHashCode()"
+        )
+    }
+
+    @Test(arguments: NativeStdlibOwnershipMode.sourceBackedCases)
+    func nativeIdentityHashCodeResolvesFromDeclaration(mode: NativeStdlibOwnershipMode) throws {
+        let ctx = try mode.context(for: """
         @OptIn(kotlin.experimental.ExperimentalNativeApi::class)
         fun probe(value: Any?): Int = value.identityHashCode()
-        """, includeStdlib: includeStdlib, allowDefaultStdlibLibrary: false)
-        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        """)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
         let fqName = ["kotlin", "native", "identityHashCode"].map(ctx.interner.intern)
@@ -32,8 +38,7 @@ struct NativePlatformBridgeTests {
         let signature = try #require(sema.symbols.functionSignature(for: chosen))
         #expect(sema.symbols.lookupAll(fqName: fqName).count == 1)
         #expect(declaration.visibility == .public)
-        #expect(declaration.flags.contains(.synthetic) == !includeStdlib)
-        #expect(sema.symbols.isSourceBackedSymbol(chosen) == includeStdlib)
+        #expect(mode.matchesOrigin(of: chosen, in: ctx))
         #expect(signature.receiverType == sema.types.makeNullable(sema.types.anyType))
         #expect(signature.parameterTypes.isEmpty)
         #expect(signature.returnType == sema.types.intType)

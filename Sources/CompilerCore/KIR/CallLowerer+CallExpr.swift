@@ -76,7 +76,8 @@ extension CallLowerer {
         callBinding: CallBinding?, chosen: SymbolID?, freezesMutableOperands: Bool,
         ast: ASTModule, sema: SemaModule, arena: KIRArena, interner: StringInterner,
         propertyConstantInitializers: [SymbolID: KIRExprKind],
-        instructions: inout [KIRInstruction]
+        instructions: inout [KIRInstruction],
+        canFreezeOperand: (_ argumentIndex: Int, _ raw: KIRExprID) -> Bool = { _, _ in true }
     ) -> [KIRExprID] {
         var lastMutatingArgumentIndex: Int?
         return args.enumerated().map { argumentIndex, argument in
@@ -116,6 +117,7 @@ extension CallLowerer {
                     after: argumentIndex, args: args, ast: ast,
                     lastMutatingArgumentIndex: &lastMutatingArgumentIndex
                 )
+                && canFreezeOperand(argumentIndex, rawArgID)
                 ? freezeEvaluationOrderOperand(rawArgID, arena: arena, instructions: &instructions)
                 : rawArgID
         }
