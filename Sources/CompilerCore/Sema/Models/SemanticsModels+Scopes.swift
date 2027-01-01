@@ -228,6 +228,7 @@ class PackageMembersScope: BaseScope {
     /// memo still reflects the symbol table (KUU-4021).
     private struct DeferredResult {
         let versions: [(fqName: [InternedString], version: Int)]
+        let validatedVersion: UInt64
         let candidates: [SymbolID]
     }
 
@@ -265,8 +266,23 @@ class PackageMembersScope: BaseScope {
             deferredCacheLock.unlock()
             if let cached,
                cached.versions.count == sourceCount,
-               symbols.fqNameListVersionsMatch(cached.versions)
+               let validated = symbols.validatedFQNameListVersion(
+                   cached.versions, previouslyValidated: cached.validatedVersion
+               )
             {
+                if validated != cached.validatedVersion {
+                    deferredCacheLock.lock()
+                    // Do not overwrite a newer memo or an appended source list.
+                    if memberSources.count == sourceCount,
+                       deferredResults[name]?.validatedVersion == cached.validatedVersion
+                    {
+                        deferredResults[name] = DeferredResult(
+                            versions: cached.versions, validatedVersion: validated,
+                            candidates: cached.candidates
+                        )
+                    }
+                    deferredCacheLock.unlock()
+                }
                 return cached.candidates
             }
 
@@ -289,13 +305,19 @@ class PackageMembersScope: BaseScope {
                     result.append(symbol)
                 }
             }
-            deferredCacheLock.lock()
-            // A source appended mid-computation is picked up by the next query —
-            // count mismatches are never stored.
-            if memberSources.count == sources.count {
-                deferredResults[name] = DeferredResult(versions: versions, candidates: result)
+            // The walk may itself materialize metadata and change a name read
+            // earlier. Only stamp a vector that survived the entire walk.
+            if let validated = symbols.validatedFQNameListVersion(versions) {
+                deferredCacheLock.lock()
+                // A source appended mid-computation is picked up by the next query —
+                // count mismatches are never stored.
+                if memberSources.count == sources.count {
+                    deferredResults[name] = DeferredResult(
+                        versions: versions, validatedVersion: validated, candidates: result
+                    )
+                }
+                deferredCacheLock.unlock()
             }
-            deferredCacheLock.unlock()
             return result
         }
     }

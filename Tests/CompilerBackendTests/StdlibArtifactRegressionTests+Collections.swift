@@ -209,7 +209,7 @@ extension StdlibArtifactRegressionTests {
 
     @Test
     func testFilterIsInstanceSharedPath() throws {
-        let artifactPath = try Self.buildStdlibArtifact()
+        let artifactPath = try Self.ordinaryStdlibArtifact()
 
         let source = """
         fun main() {
@@ -247,7 +247,7 @@ extension StdlibArtifactRegressionTests {
 
     @Test
     func testArrayDequeThroughSharedStdlibArtifact() throws {
-        let artifactPath = try Self.buildStdlibArtifact()
+        let artifactPath = try Self.ordinaryStdlibArtifact()
 
         let source = """
         fun main() {
@@ -287,7 +287,7 @@ extension StdlibArtifactRegressionTests {
 
     @Test
     func testInlineStdlibFunctionReadingBundledClassPropertySharedPath() throws {
-        let artifactPath = try Self.buildStdlibArtifact()
+        let artifactPath = try Self.ordinaryStdlibArtifact()
 
         let source = """
         fun main() {

@@ -8,6 +8,26 @@ import Testing
 struct KotlinxIOSinkRawSinkDeclarationTests {
     // IO_API_VALIDATION_PROBE: probe:KUU-2612:sink-rawsink-native-declarations
 
+    // Both tests consume the same fresh full host artifact without mutating it.
+    // The first selected test produces it; each consumer keeps its own scratch.
+    private static let freshStdlib: Result<(path: String, target: TargetTriple), Error> = Result {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("kuu2612-stdlib-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        do {
+            let target = CompilerTestSupport.defaultTargetTriple()
+            let path = try StdlibArtifactBuilder.build(
+                outputBase: directory.appendingPathComponent("fresh-stdlib").path,
+                target: target
+            )
+            TestProcessArtifacts.shared.removeAtExit(directory.path)
+            return (path, target)
+        } catch {
+            try? FileManager.default.removeItem(at: directory)
+            throw error
+        }
+    }
+
     private let expectedOutput = """
     sink.sealed=true
     rawSink.sealed=false
@@ -131,9 +151,7 @@ struct KotlinxIOSinkRawSinkDeclarationTests {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
 
-        let target = CompilerTestSupport.defaultTargetTriple()
-        let stdlibBase = directory.appendingPathComponent("fresh-stdlib").path
-        let stdlib = try StdlibArtifactBuilder.build(outputBase: stdlibBase, target: target)
+        let (stdlib, target) = try Self.freshStdlib.get()
         try assertFreshKlibDeclarationMetadata(at: stdlib)
 
         let level = OptimizationLevel.O0
@@ -172,11 +190,7 @@ struct KotlinxIOSinkRawSinkDeclarationTests {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
 
-        let target = CompilerTestSupport.defaultTargetTriple()
-        let stdlib = try StdlibArtifactBuilder.build(
-            outputBase: directory.appendingPathComponent("fresh-stdlib").path,
-            target: target
-        )
+        let (stdlib, target) = try Self.freshStdlib.get()
 
         for (name, stdlibPath, includeStdlib) in [
             ("source", Optional<String>.none, true),

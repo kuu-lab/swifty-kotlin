@@ -614,6 +614,7 @@ enum WasmRuntimeHelpers {
         "__kk_ktypeprojection_create_checked": 2,
         "__kk_kcallable_set_visibility": 2,
         "__kk_kcallable_is_runtime": 1,
+        "__kk_kcallable_get_name": 1,
         "__kk_string_codePointCount": 1,
         "__kk_system_exitProcess": 1,
         "__kk_wasm_prim_array_sum_uint": 1,
@@ -631,6 +632,9 @@ enum WasmRuntimeHelpers {
         "__kk_buffered_writer_flush": 1,
         "__kk_buffered_writer_close_throwing": 1,
         "__kk_string_toIntOrNull": 1,
+        "__kk_string_first_flat": 1,
+        "__kk_string_last_flat": 1,
+        "__kk_string_single_flat": 1,
         "__kk_wasm_int_array_min_or_null": 1,
         "__kk_wasm_int_array_max_or_null": 1,
         "__kk_wasm_long_array_min_or_null": 1,
@@ -724,6 +728,9 @@ enum WasmRuntimeHelpers {
         "__kk_input_stream_close_throwing": 1,
         "kk_char_toDoubleOrNull": 1,
         "kk_string_compareTo_flat": 2,
+        "__kk_string_toByteArray_flat": 1,
+        "__kk_string_encodeToByteArray_flat": 1,
+        "__kk_string_toByteArray_charset_flat": 2,
         "__kk_string_encodeToByteArray_range_flat": 3,
         "__kk_builder_list_new": 1,
         "__kk_reader_read": 2,
@@ -738,6 +745,8 @@ enum WasmRuntimeHelpers {
         "kk_instant_from_epoch_millis": 1,
         "kk_instant_compare": 2,
         "kk_instant_until": 2,
+        "kk_instant_plus_duration": 2,
+        "kk_instant_minus_duration": 2,
         "kk_instant_is_distant_past": 1,
         "kk_instant_is_distant_future": 1,
         "kk_atomic_ref_array_of": 1,
@@ -762,6 +771,8 @@ enum WasmRuntimeHelpers {
         "__kk_atomic_int_array_compareAndExchange": 4,
         "__kk_atomic_int_array_fetchAndAdd": 3,
         "__kk_atomic_int_array_addAndFetch": 3,
+        "__kk_bytearray_decodeToString": 1,
+        "__kk_bytearray_decodeToString_range": 3,
         "__kk_bytearray_decodeToString_range_throw": 4,
         "kk_native_identityHashCode": 1,
         "__kk_bytearray_decodeToString_charset": 2,
@@ -1592,6 +1603,21 @@ enum WasmRuntimeHelpers {
         case "__kk_string_copy_into_chararray":
             extraLocals = 4
             emitStringCopyIntoCharArrayBody(&code, ctx: ctx)
+        case "__kk_bytearray_decodeToString":
+            extraLocals = 0
+            code.localGet(0)
+            code.i64Const(0)
+            code.localGet(0)
+            emitHelperCall(&code, ctx: ctx, "kk_array_size", 1)
+            code.i64Const(0)
+            emitHelperCall(&code, ctx: ctx, "__kk_bytearray_decodeToString_range_throw", 4)
+        case "__kk_bytearray_decodeToString_range":
+            extraLocals = 0
+            code.localGet(0)
+            code.localGet(1)
+            code.localGet(2)
+            code.i64Const(0)
+            emitHelperCall(&code, ctx: ctx, "__kk_bytearray_decodeToString_range_throw", 4)
         case "__kk_bytearray_decodeToString_range_throw":
             extraLocals = 13
             emitByteArrayDecodeBody(&code, ctx: ctx)
@@ -1698,15 +1724,51 @@ enum WasmRuntimeHelpers {
         case "__kk_string_concat_flat":
             extraLocals = 9
             emitConcatFlatBody(&code, ctx: ctx)
+        case "__kk_string_toByteArray_flat", "__kk_string_encodeToByteArray_flat":
+            extraLocals = 0
+            // The native aliases encode the complete logical UTF-16 span.
+            code.localGet(0)
+            code.i64Const(0)
+            code.localGet(0)
+            emitHelperCall(&code, ctx: ctx, "kk_string_length", 1)
+            emitHelperCall(&code, ctx: ctx, "__kk_string_encodeToByteArray_range_flat", 3)
         case "__kk_string_encodeToByteArray_range_flat":
             extraLocals = 12
             emitStringEncodeUTF16SpanBody(&code, ctx: ctx)
-        case "__kk_string_encodeToByteArray_charset_flat":
+        case "__kk_string_encodeToByteArray_charset_flat", "__kk_string_toByteArray_charset_flat":
             extraLocals = 14
             emitStringEncodeUTF16SpanBody(&code, ctx: ctx, explicitCharset: true)
         case "__kk_string_equals_flat":
             extraLocals = 4
             emitStringEqualsFlatBody(&code, ctx: ctx)
+        case "__kk_string_first_flat", "__kk_string_last_flat", "__kk_string_single_flat":
+            extraLocals = 1
+            code.localGet(0)
+            emitHelperCall(&code, ctx: ctx, "kk_string_length", 1)
+            code.localTee(1)
+            code.op(WasmOpcode.i64Eqz)
+            code.openIf()
+            emitLiteralString(&code, ctx: ctx, "Char sequence is empty.")
+            emitThrow(&code, ctx: ctx, ctorName: "__kk_no_such_element_exception_new_message")
+            code.end()
+            if name == "__kk_string_single_flat" {
+                code.localGet(1)
+                code.i64Const(1)
+                code.op(WasmOpcode.i64Ne)
+                code.openIf()
+                emitLiteralString(&code, ctx: ctx, "Char sequence has more than one element.")
+                emitThrow(&code, ctx: ctx, ctorName: "__kk_illegal_argument_exception_new_message")
+                code.end()
+            }
+            code.localGet(0)
+            if name == "__kk_string_last_flat" {
+                code.localGet(1)
+                code.i64Const(1)
+                code.op(WasmOpcode.i64Sub)
+            } else {
+                code.i64Const(0)
+            }
+            emitHelperCall(&code, ctx: ctx, "kk_string_get", 2)
         case "kk_string_compareTo_flat", "__kk_string_compareTo_member":
             extraLocals = 5
             emitStringCompareUTF16Body(&code, ctx: ctx, argumentCount: argumentCount)
@@ -2356,6 +2418,9 @@ enum WasmRuntimeHelpers {
         case "kk_instant_until":
             extraLocals = 2
             emitInstantUntilBody(&code, ctx: ctx)
+        case "kk_instant_plus_duration", "kk_instant_minus_duration":
+            extraLocals = 1
+            emitInstantDurationBody(&code, ctx: ctx, subtract: name == "kk_instant_minus_duration")
         case "kk_instant_is_distant_past", "kk_instant_is_distant_future":
             extraLocals = 0
             emitInstantDistantPredicateBody(
@@ -2512,6 +2577,9 @@ enum WasmRuntimeHelpers {
                 &code, ctx: ctx, typeID: L.kpropertyStubTypeID, slots: 4,
                 fields: [16: 0, 24: 1], boxLocal: argumentCount
             )
+        case "__kk_kcallable_get_name":
+            extraLocals = 1
+            emitKCallableNameBody(&code, ctx: ctx)
         case "__kk_kcallable_is_runtime":
             extraLocals = 1
             emitKCallableRuntimePredicateBody(&code, ctx: ctx)
