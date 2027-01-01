@@ -819,11 +819,14 @@ public enum StdlibArtifactBuilder {
             driverArguments: linker.linkerDriverArgs(for: target),
             cacheDirectory: runtime.linkerCacheDirectory
         ) else { return }
+        let leases = MacOSPrelinkedObjects.Leases()
+        defer { leases.release() }
         guard let prelinked = MacOSPrelinkedObjects.resolve(
             inputs: runtime.objects + stdlibObjects,
             cacheDirectory: runtime.linkerCacheDirectory.appendingPathComponent("stdlib-prelinked", isDirectory: true),
             driver: plan.executable,
-            target: linker.linkerTargetTriple(target)
+            target: linker.linkerTargetTriple(target),
+            leases: leases
         ) else { return }
 
         let relativePath = "objects/KSwiftKStdlibRuntime_prelinked.o"

@@ -24,6 +24,83 @@ struct MacOSPrelinkedObjectsTests {
         return driver.path
     }
 
+    private func makeAgedFile(_ name: String, in directory: URL, age: TimeInterval) throws {
+        let url = directory.appendingPathComponent(name)
+        try Data("merged".utf8).write(to: url)
+        try FileManager.default.setAttributes(
+            [.modificationDate: Date(timeIntervalSinceNow: -age)], ofItemAtPath: url.path
+        )
+    }
+
+    private func resolveNewEntry(in cache: URL, limit: String) throws -> String {
+        let directory = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let path = try #require(MacOSPrelinkedObjects.resolve(
+            inputs: try makeInputs(3, in: directory), cacheDirectory: cache,
+            driver: try makeDriver(in: directory), target: "arm64-apple-macosx11.0",
+            environment: ["KSWIFTK_PRELINK_CACHE_LIMIT_BYTES": limit]
+        ) { _, _, temporary in
+            try Data("merged".utf8).write(to: temporary)
+        })
+        return URL(fileURLWithPath: path).lastPathComponent
+    }
+
+    @Test
+    func removesOldestOwnEntriesOverTheLimitAndKeepsTheNewestTwo() throws {
+        let cache = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: cache) }
+        try makeAgedFile("prelinked-a1.o", in: cache, age: 7200)
+        try makeAgedFile("prelinked-b2.o", in: cache, age: 10800)
+        try makeAgedFile("prelinked-c3.o", in: cache, age: 14400)
+        try makeAgedFile("prelinked-d4-00000000-0000-0000-0000-000000000000.tmp.o", in: cache, age: 14400)
+        try makeAgedFile("other.o", in: cache, age: 14400)
+        let nested = cache.appendingPathComponent("nested", isDirectory: true)
+        try FileManager.default.createDirectory(at: nested, withIntermediateDirectories: true)
+        try makeAgedFile("prelinked-e5.o", in: nested, age: 14400)
+        try FileManager.default.createSymbolicLink(
+            at: cache.appendingPathComponent("prelinked-f6.o"),
+            withDestinationURL: nested.appendingPathComponent("prelinked-e5.o")
+        )
+
+        let created = try resolveNewEntry(in: cache, limit: "1")
+
+        #expect(try FileManager.default.contentsOfDirectory(atPath: cache.path).sorted()
+            == [created, "nested", "other.o", "prelinked-a1.o", "prelinked-f6.o"].sorted())
+        #expect(try FileManager.default.contentsOfDirectory(atPath: nested.path) == ["prelinked-e5.o"])
+    }
+
+    @Test
+    func zeroLimitKeepsEveryEntry() throws {
+        let cache = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: cache) }
+        for name in ["prelinked-a1.o", "prelinked-b2.o", "prelinked-c3.o"] {
+            try makeAgedFile(name, in: cache, age: 7200)
+        }
+
+        _ = try resolveNewEntry(in: cache, limit: "0")
+
+        #expect(try FileManager.default.contentsOfDirectory(atPath: cache.path).count == 4)
+    }
+
+    @Test
+    func keepsAnOldEntryThatALinkStillHolds() throws {
+        let cache = try makeDirectory()
+        defer { try? FileManager.default.removeItem(at: cache) }
+        try makeAgedFile("prelinked-a1.o", in: cache, age: 7200)
+        try makeAgedFile("prelinked-b2.o", in: cache, age: 10800)
+        let held = cache.appendingPathComponent("prelinked-b2.o").path
+        let leases = MacOSPrelinkedObjects.Leases()
+        defer { leases.release() }
+        #expect(leases.hold(held))
+        try FileManager.default.setAttributes(
+            [.modificationDate: Date(timeIntervalSinceNow: -10800)], ofItemAtPath: held
+        )
+
+        _ = try resolveNewEntry(in: cache, limit: "1")
+
+        #expect(FileManager.default.fileExists(atPath: held))
+    }
+
     @Test
     func skipsInputSetsThatCannotShrink() throws {
         let directory = try makeDirectory()

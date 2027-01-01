@@ -150,6 +150,8 @@ final class LinkPhase: CompilerPhase {
                 var finalInputs = linkInputs
                 let forceLoadPaths = plan.forceLoadedPaths ?? []
                 var dropForceLoads = false
+                let leases = MacOSPrelinkedObjects.Leases()
+                defer { leases.release() }
                 let prelinked = withSubPhaseTiming("prelinkedObjects", timer: ctx.phaseTimer) {
                     MacOSPrelinkedObjects.resolve(
                         inputs: Array(linkInputs.dropFirst(objectPaths.count + 1)),
@@ -158,7 +160,8 @@ final class LinkPhase: CompilerPhase {
                             .appendingPathComponent("prelinked", isDirectory: true),
                         driver: plan.executable,
                         target: linkerTargetTriple(ctx.options.target),
-                        phaseTimer: ctx.phaseTimer
+                        phaseTimer: ctx.phaseTimer,
+                        leases: leases
                     )
                 }
                 if let prelinked {
