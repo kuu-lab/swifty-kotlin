@@ -260,6 +260,37 @@ internal fun boxResult(value: Any?, metadata: RuntimeMetadata, type: Proto): Any
     for (method in (klass as java.lang.Class<*>).getDeclaredMethods()) if ((method as java.lang.reflect.Method).getName() == "box-impl") return invokeMethod(method, null, arrayOf(value))
     return value
 }
+internal fun kotlinVisibility(flags: Int): KVisibility? = when ((flags and 14) ushr 1) {
+    0 -> KVisibility.INTERNAL
+    1, 4 -> KVisibility.PRIVATE
+    2 -> KVisibility.PROTECTED
+    3 -> KVisibility.PUBLIC
+    else -> null
+}
+
+internal fun javaVisibility(modifiers: Int): KVisibility? = when {
+    (modifiers and 1) != 0 -> KVisibility.PUBLIC
+    (modifiers and 2) != 0 -> KVisibility.PRIVATE
+    (modifiers and 4) != 0 -> KVisibility.PROTECTED
+    else -> null
+}
+
+internal class RuntimeCallableModifiers(
+    val visibility: KVisibility?, val isFinal: Boolean, val isOpen: Boolean, val isAbstract: Boolean
+)
+
+internal fun kotlinCallableModifiers(flags: Int, constructor: Boolean): RuntimeCallableModifiers {
+    val modality = if (constructor) 0 else flags and 48
+    return RuntimeCallableModifiers(kotlinVisibility(flags), modality == 0, modality == 16, modality == 32)
+}
+
+internal fun javaCallableModifiers(modifiers: Int, constructor: Boolean): RuntimeCallableModifiers {
+    val isAbstract = (modifiers and 1024) != 0
+    val isFinal = constructor || (modifiers and 16) != 0
+    val visibility = if ((modifiers and 4) != 0) null else javaVisibility(modifiers)
+    return RuntimeCallableModifiers(visibility, isFinal, !isFinal && !isAbstract, isAbstract)
+}
+
 open class RuntimeCallable(
     protected open val ownerClass: Any,
     private val displayName: String,
@@ -285,6 +316,29 @@ open class RuntimeCallable(
     private fun annotationsAt(annotations: Array<Array<Annotation>>, index: Int): List<Annotation> =
         if (index < annotations.size) expandAnnotations(annotations[index]) else emptyList()
 
+    internal open fun callableModifiers(): RuntimeCallableModifiers {
+        var declaring: Any? = ownerClass
+        while (declaring != null) {
+            val current = declaring!! as java.lang.Class<*>
+            val declaration = RuntimeMetadata(current).callableOrNull(signatureString)
+            if (declaration != null) {
+                val flags = if (constructor) declaration.number(1, 6)
+                    else declaration.number(9, declaration.number(1, 6))
+                return kotlinCallableModifiers(flags, constructor)
+            }
+            val physical = if (constructor) method else declaredMethodOrNull(current, signatureString)
+            if (physical != null) {
+                return javaCallableModifiers((physical as java.lang.reflect.Executable).getModifiers(), constructor)
+            }
+            declaring = current.getSuperclass()
+        }
+        throw IllegalStateException("Missing reflected callable: $signatureString")
+    }
+
+    override val visibility: KVisibility? get() = callableModifiers().visibility
+    override val isFinal: Boolean get() = callableModifiers().isFinal
+    override val isOpen: Boolean get() = callableModifiers().isOpen
+    override val isAbstract: Boolean get() = callableModifiers().isAbstract
     override val name: String get() = displayName
     override val isSuspend: Boolean get() = (node.number(9) and 8192) != 0
     override val returnType: KType get() {
