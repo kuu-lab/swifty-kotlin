@@ -104,7 +104,7 @@ extension CollectionVirtualCallRewriteLoweringPass {
         }
 
         switch (callee, arguments.count) {
-        case (lookup.forEachName, 1):
+        case (lookup.forEachName, 1) where !state.contains(.list, receiver):
             return emitRangeHOF(
                 isCharRange ? lookup.kkCharRangeForEachName
                     : (isUIntRange ? interner.intern("__kk_uint_range_forEach") : lookup.kkRangeForEachName)

@@ -25,6 +25,79 @@ struct GCRootClearanceCodegenTests {
         }
     }
 
+    @Test(arguments: [true, false], [true, false])
+    func functionValuePairRequiresTheSameAdjacentInput(sameInput: Bool, adjacent: Bool) throws {
+        let interner = StringInterner()
+        let types = TypeSystem()
+        let arena = KIRArena()
+        let callback = arena.appendTemporary(type: types.anyType)
+        let other = arena.appendTemporary(type: types.anyType)
+        let pointer = arena.appendTemporary(type: types.intType)
+        let environment = arena.appendTemporary(type: types.intType)
+        let sum = arena.appendTemporary(type: types.intType)
+        let first = SymbolID(rawValue: 7150)
+        let second = SymbolID(rawValue: 7151)
+        var body: [KIRInstruction] = [
+            .constValue(result: callback, value: .symbolRef(first)),
+            .constValue(result: other, value: .symbolRef(second)),
+            .call(callee: interner.intern("kk_function_value_fn_ptr"), arguments: [callback], result: pointer, canThrow: false),
+            .call(callee: interner.intern("kk_function_value_closure_raw"), arguments: [sameInput ? callback : other],
+                  result: environment, canThrow: false),
+            .binary(op: .add, lhs: pointer, rhs: environment, result: sum),
+            .returnValue(sum),
+        ]
+        if !adjacent {
+            let scratch = arena.appendTemporary(type: types.intType)
+            body.insert(.constValue(result: scratch, value: .intLiteral(0)), at: 3)
+        }
+        let function = KIRFunction(
+            symbol: SymbolID(rawValue: 7152), name: interner.intern("extractCallback"),
+            params: [KIRParameter(symbol: first, type: types.anyType), KIRParameter(symbol: second, type: types.anyType)],
+            returnType: types.intType,
+            body: body,
+            isSuspend: false, isInline: false
+        )
+        let ir = try emitIR(function: function, arena: arena, types: types, interner: interner)
+        let fused = sameInput && adjacent
+        #expect(ir.contains("call i64 @kk_function_value_pair(") == fused)
+        #expect(ir.contains("call i64 @kk_function_value_fn_ptr(") == !fused)
+        #expect(ir.contains("call i64 @kk_function_value_closure_raw(") == !fused)
+        #expect(storeCount(toRoot: callback, in: ir) == 3)
+    }
+
+    @Test
+    func functionValuePairExpandsCallbacksAtRuntimeBoundaries() throws {
+        let interner = StringInterner()
+        let types = TypeSystem()
+        let arena = KIRArena()
+        let callbackType = types.make(.functionType(FunctionType(params: [types.intType], returnType: types.intType)))
+        let input = arena.appendTemporary(type: types.anyType)
+        let callback = arena.appendTemporary(type: callbackType)
+        let result = arena.appendTemporary(type: types.anyType)
+        let first = SymbolID(rawValue: 7153)
+        let second = SymbolID(rawValue: 7154)
+        let function = KIRFunction(
+            symbol: SymbolID(rawValue: 7155), name: interner.intern("expandCallback"),
+            params: [KIRParameter(symbol: first, type: types.anyType), KIRParameter(symbol: second, type: callbackType)],
+            returnType: types.anyType,
+            body: [
+                .constValue(result: input, value: .symbolRef(first)),
+                .constValue(result: callback, value: .symbolRef(second)),
+                .call(callee: interner.intern("kk_sequence_map"), arguments: [input, callback], result: result, canThrow: false),
+                .returnValue(result),
+            ],
+            isSuspend: false, isInline: false
+        )
+        let ir = try emitIR(function: function, arena: arena, types: types, interner: interner)
+        let lines = ir.split(separator: "\n")
+        #expect(lines.count { $0.contains("call i64 @kk_function_value_pair(") } == 1)
+        let call = try #require(lines.first { $0.contains("call i64 @kk_sequence_map(") })
+        #expect(call.contains("function_pointer_"))
+        #expect(call.contains("function_environment_"))
+        #expect(!ir.contains("@kk_function_value_fn_ptr("))
+        #expect(!ir.contains("@kk_function_value_closure_raw("))
+    }
+
     @Test
     func rootIsClearedAfterLastUseInStraightLineIR() throws {
         let interner = StringInterner()

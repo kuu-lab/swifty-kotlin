@@ -388,7 +388,11 @@ public fun <T> Sequence<T>.joinToString(
     postfix: CharSequence = "",
     limit: Int = -1,
     truncated: CharSequence = "..."
-): String = appendJoinToAppendablePlain(this.iterator(), StringBuilder(), separator, prefix, postfix, limit, truncated).toString()
+): String {
+    val buffer = StringBuilder()
+    buffer.append(prefix)
+    return appendJoinToAppendablePlain(this.iterator(), buffer, separator, postfix, limit, truncated).toString()
+}
 
 public fun <T> Sequence<T>.joinToString(
     separator: CharSequence = ", ",
@@ -397,7 +401,11 @@ public fun <T> Sequence<T>.joinToString(
     limit: Int = -1,
     truncated: CharSequence = "...",
     transform: (T) -> CharSequence
-): String = appendJoinToAppendableTransform(this.iterator(), StringBuilder(), separator, prefix, postfix, limit, truncated, transform).toString()
+): String {
+    val buffer = StringBuilder()
+    buffer.append(prefix)
+    return appendJoinToAppendableTransform(this.iterator(), buffer, separator, postfix, limit, truncated, transform).toString()
+}
 // KSP-442: Sequence terminal operations migrated to Kotlin source.
 // Migration source: Sources/Runtime/RuntimeSequence.swift
 

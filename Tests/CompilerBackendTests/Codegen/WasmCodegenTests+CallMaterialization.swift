@@ -403,7 +403,7 @@ extension WasmCodegenTests {
 struct WasmArtifactStubBoundaryTests {
     @Test(
         arguments: [(false, false), (false, true), (true, false), (true, true)],
-        ["unknown", "wrongArity", "console", "noop"]
+        ["unknown", "wrongArity", "highInvoke", "highFactory", "suspendInvoke", "console", "noop"]
     )
     func unsupportedExecutableIsNotPublished(mode: (Bool, Bool), fixture: String) throws {
         let (isWASI, existingOutput) = mode
@@ -426,6 +426,15 @@ struct WasmArtifactStubBoundaryTests {
         case "wrongArity":
             callee = "__kk_kclass_register_cast_name"
             args = [value]
+        case "highInvoke":
+            callee = "kk_function_invoke_7"
+            args = Array(repeating: value, count: 8)
+        case "highFactory":
+            callee = "kk_function_create_high_arity"
+            args = Array(repeating: value, count: 3)
+        case "suspendInvoke":
+            callee = "kk_suspend_function_invoke_6"
+            args = Array(repeating: value, count: 8)
         case "console":
             callee = "__kk_println_raw"
             args = [value]
@@ -461,7 +470,7 @@ struct WasmArtifactStubBoundaryTests {
             module: module, interner: interner, symbols: nil, types: nil,
             entrySymbol: nil, target: target, diagnostics: inspectionDiagnostics
         )
-        let unsupported = fixture == "unknown" || fixture == "wrongArity" || (fixture == "console" && !isWASI)
+        let unsupported = fixture != "noop" && !(fixture == "console" && isWASI)
         #expect(!inspectionDiagnostics.hasError)
         #expect(inspection.stubbedCallees == (unsupported ? [callee] : []))
         if unsupported {

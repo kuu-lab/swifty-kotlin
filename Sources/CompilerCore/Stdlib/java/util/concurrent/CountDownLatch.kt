@@ -3,8 +3,8 @@
 package java.util.concurrent
 
 import kotlinx.atomicfu.locks.ParkingHandle
-import kotlinx.atomicfu.locks.ParkingSupport
 import kotlinx.atomicfu.locks.SynchronizedObject
+import kotlinx.atomicfu.locks.synchronized
 import kotlin.concurrent.Volatile
 
 public class CountDownLatch(count: Int) {
@@ -23,16 +23,11 @@ public class CountDownLatch(count: Int) {
         get() = remaining.toLong()
 
     public fun countDown() {
-        val release: List<ParkingHandle>
-        guard.lock()
-        try {
+        val release = synchronized(guard) {
             if (remaining == 0) return
             remaining -= 1
             if (remaining != 0) return
-            release = ArrayList(waiters)
-            waiters.clear()
-        } finally {
-            guard.unlock()
+            jucDrainWaiters(waiters)
         }
         jucUnparkAll(release)
     }
@@ -44,33 +39,8 @@ public class CountDownLatch(count: Int) {
     public fun await(timeout: Long, unit: TimeUnit): Boolean =
         awaitNanos(unit.toNanos(timeout))
 
-    private fun awaitNanos(nanos: Long): Boolean {
-        if (remaining == 0) return true
-        val handle = ParkingSupport.currentThreadHandle()
-        guard.lock()
-        try {
-            if (remaining == 0) return true
-            waiters.add(handle)
-        } finally {
-            guard.unlock()
-        }
-        val deadline = jucDeadlineNanos(nanos)
-        try {
-            while (true) {
-                if (remaining == 0) return true
-                val left = jucNanosLeft(deadline)
-                if (left <= 0L) return false
-                jucPark(if (deadline < 0L) -1L else left)
-            }
-        } finally {
-            guard.lock()
-            try {
-                waiters.remove(handle)
-            } finally {
-                guard.unlock()
-            }
-        }
-    }
+    private fun awaitNanos(nanos: Long): Boolean =
+        remaining == 0 || jucAwait(guard, waiters, nanos) { remaining == 0 }
 
     override fun toString(): String =
         "CountDownLatch[count = $remaining]"

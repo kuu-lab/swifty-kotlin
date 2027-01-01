@@ -99,6 +99,28 @@ extension LeanParser {
         }
     }
 
+    static func appendFramed(_ payload: some Collection<UInt8>, to bytes: inout [UInt8]) {
+        appendUInt64LE(&bytes, UInt64(payload.count))
+        bytes.append(contentsOf: payload)
+    }
+
+    static func readUInt64LE(_ bytes: [UInt8], at index: Int) -> UInt64? {
+        guard index >= 0, index <= bytes.count - 8 else { return nil }
+        var value: UInt64 = 0
+        for offset in 0 ..< 8 {
+            value |= UInt64(bytes[index + offset]) << UInt64(offset * 8)
+        }
+        return value
+    }
+
+    static func readFramedString(_ bytes: [UInt8], at index: Int) -> (String, Int)? {
+        guard let count = readUInt64LE(bytes, at: index) else { return nil }
+        let start = index + 8
+        guard count <= UInt64(bytes.count - start) else { return nil }
+        let end = start + Int(count)
+        return (String(decoding: bytes[start ..< end], as: UTF8.self), end)
+    }
+
     /// Runs one batch of rows of a single word-ABI operation through the
     /// generated typed dispatch. Returns nil when the binding or the
     /// operation is unavailable; individual rows are otherwise decoded in

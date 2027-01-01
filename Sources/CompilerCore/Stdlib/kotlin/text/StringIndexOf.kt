@@ -1,5 +1,10 @@
 package kotlin.text
 
+import kotlin.internal.KsSymbolName
+
+@KsSymbolName("__kk_string_search_flat")
+private external fun String.__kkStringSearch(needle: String, startIndex: Int, backwards: Boolean): Int
+
 // ignoreCase=false and ignoreCase=true diverge on kotlinc for one specific shape: an
 // empty String needle combined with an out-of-range startIndex. ignoreCase=false mirrors
 // the JVM native fast path (clamps startIndex into range and still reports a trivial
@@ -186,6 +191,7 @@ public fun CharSequence.contains(char: Char, ignoreCase: Boolean): Boolean {
 
 public fun CharSequence.indexOf(string: String, startIndex: Int = 0, ignoreCase: Boolean = false): Int {
     if (this !is String) return indexOfStringIndexed(this, string, startIndex, ignoreCase)
+    if (!ignoreCase) return this.__kkStringSearch(string, startIndex, false)
     val selfChars: CharSequence = this
     val needleChars: CharSequence = string
     val size = selfChars.length
@@ -226,6 +232,7 @@ public fun CharSequence.lastIndexOf(string: String, ignoreCase: Boolean = false)
         val startIndex = this.length - 1
         return lastIndexOfStringIndexed(this, string, startIndex, ignoreCase)
     }
+    if (!ignoreCase) return this.__kkStringSearch(string, this.length - 1, true)
     return lastIndexOfStringImpl(this, string, null, ignoreCase)
 }
 
@@ -233,6 +240,7 @@ public fun CharSequence.lastIndexOf(string: String, startIndex: Int, ignoreCase:
     if (this !is String) {
         return lastIndexOfStringIndexed(this, string, startIndex, ignoreCase)
     }
+    if (!ignoreCase) return this.__kkStringSearch(string, startIndex, true)
     return lastIndexOfStringImpl(this, string, startIndex, ignoreCase)
 }
 

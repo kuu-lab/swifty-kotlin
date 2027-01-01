@@ -3,6 +3,13 @@
 import Testing
 
 private final class RuntimeArrayLoadOverrideProbe: RuntimeArrayBox {
+    private(set) var countReads = 0
+
+    override var count: Int {
+        countReads += 1
+        return super.count
+    }
+
     override var values: [RuntimeValue] {
         get { [RuntimeValue(raw: 456)] }
         set { super.values = newValue }
@@ -65,6 +72,33 @@ struct RuntimeNativeByteArrayAccessorsTests {
         #expect(array[0] == 42)
         #expect(array.legacyRawValueIfInBounds(0) == 42)
         #expect(array.legacyRawValueIfInBounds(1) == nil)
+    }
+
+    @Test
+    func checkedReadsAvoidSeparateLengthLookupAndPreserveNativeBytes() throws {
+        let array = RuntimeArrayLoadOverrideProbe(length: 1)
+        array[0] = 255
+        let raw = registerRuntimeObject(array)
+        let countReads = array.countReads
+        var thrown = -1
+        #expect(kk_array_get(raw, 0, &thrown) == 255)
+        #expect(thrown == 0)
+
+        let bytes = try #require(array.nativeByteAddress(at: 0))
+        #expect(kk_array_get(raw, 0, nil) == -1)
+        bytes.pointee = 0x80
+        #expect(kk_array_get(raw, 0, &thrown) == -128)
+        #expect(thrown == 0)
+        #expect(array.countReads == countReads)
+
+        for index in [-1, 1, Int.max] {
+            #expect(kk_array_get(raw, index, &thrown) == 0)
+            let error = try #require(runtimeThrowableBox(from: thrown))
+            #expect(runtimeThrowableBoxHasExactType(error, RuntimeArrayIndexOutOfBoundsExceptionBox.self))
+            #expect(error.message == "Index \(index) out of bounds for length 1")
+            #expect(kk_array_get(raw, 0, &thrown) == -128)
+            #expect(thrown == 0)
+        }
     }
 
     @Test

@@ -764,9 +764,9 @@ public enum KxMiniRuntime {
     }
 
     public static func launch(workItem: DispatchWorkItem) {
-        if let scheduler = RuntimeCoroutineScope.current?.testSchedulerIfPresent() {
+        if let scope = RuntimeCoroutineScope.current, let scheduler = scope.testSchedulerIfPresent() {
             let boxedWorkItem = RuntimeWorkItemBox(workItem)
-            scheduler.schedule(after: 0) {
+            scheduler.schedule(after: 0, scope: scope) {
                 boxedWorkItem.performUnlessCancelled()
             }
             return

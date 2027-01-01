@@ -3,6 +3,10 @@ import Testing
 
 @Suite(.serialized, .runtimeIsolation(.all))
 struct RuntimeJvmClassMappingTests {
+    private func registerList(elements: [Int], typeID: Int64) -> Int {
+        registerRuntimeObject(RuntimeListBox(elements: elements), typeID: typeID)
+    }
+
     @Test func nominalTokenEncodingPreservesBitsAndLegacyWordTruncation() {
         let payloadMask = (UInt64(1) << 55) - 1
         let ids: [Int64] = [
@@ -185,18 +189,9 @@ struct RuntimeJvmClassMappingTests {
         // `listOf(e1, e2)` is `java.util.Arrays$ArrayList` and `listOf(e)`
         // `java.util.Collections$SingletonList` on the JVM, so `kk_list_of`
         // tags the boxes differently and they must not share a Class handle.
-        let twoElementListA = registerRuntimeObject(
-            RuntimeListBox(elements: [kk_box_int(1), kk_box_int(2)]),
-            typeID: arraysBackedListRuntimeTypeID
-        )
-        let twoElementListB = registerRuntimeObject(
-            RuntimeListBox(elements: [kk_box_int(3), kk_box_int(4)]),
-            typeID: arraysBackedListRuntimeTypeID
-        )
-        let oneElementList = registerRuntimeObject(
-            RuntimeListBox(elements: [kk_box_int(5)]),
-            typeID: singletonListRuntimeTypeID
-        )
+        let twoElementListA = registerList(elements: [kk_box_int(1), kk_box_int(2)], typeID: arraysBackedListRuntimeTypeID)
+        let twoElementListB = registerList(elements: [kk_box_int(3), kk_box_int(4)], typeID: arraysBackedListRuntimeTypeID)
+        let oneElementList = registerList(elements: [kk_box_int(5)], typeID: singletonListRuntimeTypeID)
         let twoElementListClassA = __kk_any_javaClass(twoElementListA)
         let twoElementListClassB = __kk_any_javaClass(twoElementListB)
         let oneElementListClass = __kk_any_javaClass(oneElementList)
@@ -206,14 +201,8 @@ struct RuntimeJvmClassMappingTests {
         // Generic/mutable list boxes reflect `java.util.ArrayList` at every
         // size (`mutableListOf(1).javaClass == mutableListOf(1, 2).javaClass`
         // on the JVM), so element count does not partition the shared handle.
-        let genericOneElementList = registerRuntimeObject(
-            RuntimeListBox(elements: [kk_box_int(6)]),
-            typeID: listRuntimeTypeID
-        )
-        let genericTwoElementList = registerRuntimeObject(
-            RuntimeListBox(elements: [kk_box_int(7), kk_box_int(8)]),
-            typeID: listRuntimeTypeID
-        )
+        let genericOneElementList = registerList(elements: [kk_box_int(6)], typeID: listRuntimeTypeID)
+        let genericTwoElementList = registerList(elements: [kk_box_int(7), kk_box_int(8)], typeID: listRuntimeTypeID)
         #expect(__kk_any_javaClass(genericOneElementList) == __kk_any_javaClass(genericTwoElementList))
 
         let arrayTypeID = runtimeStableNominalTypeID(fqName: "kotlin.Array")
@@ -420,15 +409,9 @@ struct RuntimeJvmClassMappingTests {
         let set = registerRuntimeObject(RuntimeSetBox(elements: elements))
         // `listOf(e1, e2, e3)` is `java.util.Arrays$ArrayList` on the JVM; the
         // arrays-backed tag carries that reflected identity (KUU-3963).
-        let list = registerRuntimeObject(
-            RuntimeListBox(elements: elements),
-            typeID: arraysBackedListRuntimeTypeID
-        )
+        let list = registerList(elements: elements, typeID: arraysBackedListRuntimeTypeID)
         // Generic/mutable list boxes are `java.util.ArrayList` at any size.
-        let mutableList = registerRuntimeObject(
-            RuntimeListBox(elements: [kk_box_int(2)]),
-            typeID: mutableListRuntimeTypeID
-        )
+        let mutableList = registerList(elements: [kk_box_int(2)], typeID: mutableListRuntimeTypeID)
         let map = registerRuntimeObject(RuntimeMapBox(keys: elements, values: elements))
         defer {
             _ = runtimeReleaseObject(set)
