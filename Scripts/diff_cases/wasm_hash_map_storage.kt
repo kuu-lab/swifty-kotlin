@@ -125,6 +125,12 @@ fun main() {
     println(HashMap<String, Int>(mapOf("a" to 1, "b" to 2).toMutableMap()))
     println(HashMap(listOf("a", "b").groupBy { it }))
     println(HashMap(listOf("a", "b").associate { it to it.length }))
+    println(HashMap<String, Int>(Fixed()))
+    println(LinkedHashMap<String, Int>(Fixed()))
+    println(HashMap<String, Int>(tagged))
+    println(LinkedHashMap<String, Int>(tagged))
+    val widened: Map<String, Int> = Fixed()
+    println(HashMap<String, Int>(widened))
 
     val copied = Copied(mapOf("a" to 1, "b" to 2))
     println("${copied.tag} $copied ${copied.size}")

@@ -52,6 +52,57 @@ struct CollectionLiteralLoweringTests {
         }
     }
 
+    @Test(arguments: ["HashMap", "LinkedHashMap"], ["subtype", "map", "capacity", "unrelated"])
+    func mapConstructorsCopyOnlyMapArguments(name: String, source: String) throws {
+        let interner = StringInterner()
+        let arena = KIRArena()
+        let (ctx, types, symbols) = makeKIRContextWithSema(interner: interner)
+        func nominal(_ symbol: SymbolID) -> TypeID {
+            types.make(.classType(ClassType(classSymbol: symbol, args: [], nullability: .nonNull)))
+        }
+        let map = defineNominalSymbol(name: "Map", interner: interner, symbols: symbols)
+        let owner = defineNominalSymbol(name: name, interner: interner, symbols: symbols)
+        let argumentType: TypeID
+        switch source {
+        case "subtype":
+            let base = defineNominalSymbol(name: "AbstractMap", interner: interner, symbols: symbols)
+            let user = defineNominalSymbol(
+                name: "Fixed", interner: interner, symbols: symbols, fqNameComponents: ["user", "Fixed"]
+            )
+            types.setNominalDirectSupertypes([map], for: base)
+            types.setNominalDirectSupertypes([base], for: user)
+            argumentType = nominal(user)
+        case "map":
+            argumentType = nominal(map)
+        case "capacity":
+            argumentType = types.intType
+        default:
+            argumentType = nominal(defineNominalSymbol(
+                name: "Map", interner: interner, symbols: symbols, fqNameComponents: ["user", "Map"]
+            ))
+        }
+        let argument = arena.appendTemporary(type: argumentType)
+        let result = arena.appendTemporary(type: nominal(owner))
+        let thrown = arena.appendTemporary(type: types.nullableAnyType)
+        let (module, declID) = makeModule(body: [
+            .call(callee: interner.intern(name), arguments: [argument], result: result, canThrow: true, thrownResult: thrown),
+            .returnUnit,
+        ], interner: interner, arena: arena)
+        try runPass(module: module, kirCtx: ctx)
+        let body = bodyInDecl(declID, module: module)
+        let factory = try loweringRuntimeABI(name == "HashMap" ? "hash_map_of" : "linked_hash_map_of")
+        let allocation = try requireLoweringRuntimeCall(factory, in: body, interner: interner)
+        #expect(allocation.result == result)
+        let putAll = try loweringRuntimeABI("mutable_map_putAll")
+        if source == "subtype" || source == "map" {
+            let copy = try requireLoweringRuntimeCall(putAll, in: body, interner: interner)
+            #expect(copy.arguments == [result, argument])
+            #expect(copy.thrownResult == thrown)
+        } else {
+            #expect(!loweringCalls(in: body).contains { $0.callee == interner.intern(putAll.name) })
+        }
+    }
+
     @Test(arguments: [false, true])
     func treeSetCollectionFactoryPreservesThrownResult(sorted: Bool) throws {
         let interner = StringInterner()

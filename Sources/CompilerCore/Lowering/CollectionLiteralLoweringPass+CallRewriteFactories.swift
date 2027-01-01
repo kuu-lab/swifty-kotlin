@@ -298,6 +298,7 @@ extension CollectionLiteralConstructionLoweringPass {
             let nullExpr2 = module.arena.appendExpr(.intLiteral(0), type: nil)
             loweredBody.append(.constValue(result: nullExpr2, value: .intLiteral(0)))
 
+            let mapFQName = ["kotlin", "collections", "Map"].map(ctx.interner.intern)
             let candidate: KIRExprID?
             var parameterIsMap = false
             if let symbol,
@@ -305,7 +306,6 @@ extension CollectionLiteralConstructionLoweringPass {
                let signature = ctx.sema?.symbols.functionSignature(for: symbol) {
                 candidate = signature.parameterTypes.count == 1 ? arguments.last : nil
                 if candidate != nil, let sema = ctx.sema {
-                    let mapFQName = ["kotlin", "collections", "Map"].map { ctx.interner.intern($0) }
                     parameterIsMap = resolveClassTypeSymbol(
                         signature.parameterTypes[0], sema: sema
                     )?.symbol.fqName == mapFQName
@@ -313,8 +313,16 @@ extension CollectionLiteralConstructionLoweringPass {
             } else {
                 candidate = arguments.count == 1 ? arguments[0] : nil
             }
-            let copyArgument = candidate.flatMap {
-                parameterIsMap || state.mapExprIDs.contains($0.rawValue) ? $0 : nil
+            let copyArgument = candidate.flatMap { argument -> KIRExprID? in
+                if parameterIsMap || state.mapExprIDs.contains(argument.rawValue) {
+                    return argument
+                }
+                guard let sema = ctx.sema,
+                      let type = module.arena.exprType(argument),
+                      let source = resolveClassType(type, sema: sema),
+                      let map = sema.symbols.lookup(fqName: mapFQName)
+                else { return nil }
+                return sema.types.isNominalSubtypeSymbol(source.classSymbol, of: map) ? argument : nil
             }
             loweredBody.append(.call(callee: constructorCallee, arguments: [nullExpr, nullExpr2, zeroExpr], result: result, canThrow: false))
             if let copyArgument {
