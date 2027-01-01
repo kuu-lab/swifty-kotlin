@@ -592,6 +592,11 @@ enum WasmRuntimeHelpers {
     private static let fixedArityHelpers: [String: Int] = [
         "__kk_array_list_new_checked": 1,
         "__kk_collection_isEmpty_checked": 1,
+        "__kk_list_listIterator": 1,
+        "kk_list_iterator_hasPrevious": 1,
+        "kk_list_iterator_previous": 1,
+        "kk_list_iterator_nextIndex": 1,
+        "kk_list_iterator_previousIndex": 1,
         "__kk_throwable_captureStackTrace": 1,
         "__kk_array_copyOf": 1,
         "__kk_wasm_prim_array_copy": 1,
@@ -1827,6 +1832,12 @@ enum WasmRuntimeHelpers {
                 nextHelper: "kk_list_iterator_next"
             )
             code.localGet(argumentCount)
+        case "__kk_list_listIterator":
+            extraLocals = 1
+            emitReadOnlyListIteratorBody(&code, ctx: ctx)
+        case "kk_list_iterator_hasPrevious", "kk_list_iterator_nextIndex", "kk_list_iterator_previousIndex":
+            extraLocals = 0
+            emitListIteratorCursorQuery(&code, ctx: ctx, name: name)
         case "kk_list_iterator_hasNext":
             extraLocals = 1
             emitLoadAt(&code, baseLocal: 0, byteOffset: L.listArrayOffset)
@@ -1835,9 +1846,11 @@ enum WasmRuntimeHelpers {
             emitLoadAt(&code, baseLocal: argumentCount, byteOffset: L.listCountOffset)
             code.op(WasmOpcode.i64LtS)
             code.i64ExtendFromComparison()
-        case "kk_list_iterator_next":
+        case "kk_list_iterator_next", "kk_list_iterator_previous":
             extraLocals = 3
-            emitListIteratorNextBody(&code, ctx: ctx, argumentCount: argumentCount)
+            emitListIteratorStepBody(
+                &code, ctx: ctx, argumentCount: argumentCount, backward: name == "kk_list_iterator_previous"
+            )
         case "__kk_wasm_elem_eq":
             extraLocals = 12
             emitElemEqBody(&code, ctx: ctx)

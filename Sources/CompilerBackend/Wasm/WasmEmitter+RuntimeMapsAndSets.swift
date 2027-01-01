@@ -328,7 +328,7 @@ extension WasmRuntimeHelpers {
             &code, ctx: ctx, methodLocal: argumentCount,
             interfaceName: "kotlin.collections.List", methodSlot: Int64(RuntimeCollectionInterfaceSlots.List.listIterator),
             fallbackTypeIDs: [L.listTypeID, L.arrayListTypeID, L.listViewTypeID],
-            fallbackHelper: "kk_list_iterator", missingMessage: "List.listIterator is unavailable"
+            fallbackHelper: "__kk_list_listIterator", missingMessage: "List.listIterator is unavailable"
         )
     }
 
