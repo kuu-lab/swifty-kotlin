@@ -170,7 +170,6 @@ enum WasmRuntimeHelpers {
         "__kk_list_of",
         "__kk_array_list_of",
         "__kk_array_list_is_read_only", "__kk_builder_list_freeze",
-        "__kk_emptyList",
         "__kk_list_size", "__kk_list_size_checked",
         "__kk_list_check_modification",
         "kk_list_subList",
@@ -590,6 +589,7 @@ enum WasmRuntimeHelpers {
     )
 
     private static let fixedArityHelpers: [String: Int] = [
+        "__kk_emptyList": 0,
         "__kk_array_list_new_checked": 1,
         "__kk_collection_isEmpty_checked": 1,
         "__kk_list_listIterator": 1,
@@ -1647,6 +1647,16 @@ enum WasmRuntimeHelpers {
             emitHelperCall(&code, ctx: ctx, "__kk_list_of", 2)
         case "__kk_emptyList":
             extraLocals = 2
+            // The explicit emptyList factory is a canonical read-only singleton.
+            // Keep its identity separate from fresh mutable empty list storage.
+            let cached = ctx.module.addGlobal(initialValue: 0, name: "$__kk_emptyList_cache")
+            code.globalGet(cached)
+            code.localTee(1)
+            code.i64Truthy()
+            code.openIf()
+            code.localGet(1)
+            code.op(WasmOpcode.return)
+            code.end()
             code.i64Const(0)
             emitHelperCall(&code, ctx: ctx, "kk_array_new", 1)
             code.localSet(0)
@@ -1655,6 +1665,8 @@ enum WasmRuntimeHelpers {
                 typeID: L.listTypeID, readOnly: true,
                 arrayLocal: 0, countLocal: nil, objectLocal: 1
             )
+            code.localGet(1)
+            code.globalSet(cached)
             code.localGet(1)
         case "__kk_builder_list_new":
             extraLocals = 2
