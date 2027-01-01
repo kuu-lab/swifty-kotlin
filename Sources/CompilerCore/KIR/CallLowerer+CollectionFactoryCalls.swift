@@ -43,14 +43,7 @@ extension CallLowerer {
         let elementFunctionType = boundType.flatMap { typeID -> FunctionType? in
             guard case let .classType(collectionClass) = sema.types.kind(
                 of: sema.types.makeNonNullable(typeID)
-            ), let firstArgument = collectionClass.args.first else {
-                return nil
-            }
-            let elementType: TypeID
-            switch firstArgument {
-            case let .invariant(type), let .in(type), let .out(type):
-                elementType = type
-            case .star:
+            ), let elementType = collectionClass.args.first?.projectionComponents.type else {
                 return nil
             }
             guard case let .functionType(functionType) = sema.types.kind(

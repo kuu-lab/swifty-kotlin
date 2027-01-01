@@ -42,6 +42,7 @@ extension CallTypeChecker {
 
     struct PreparedCallArguments {
         let argTypes: [TypeID]
+        let fixedFunctionArguments: [Int: FixedFunctionArgument]
         let lambdaLiteralIndices: Set<Int>
         let inputOnlyLambdaIndices: Set<Int>
         let blockedLambdaRefinement: Bool
@@ -257,7 +258,7 @@ extension CallTypeChecker {
             isSuspend: function.isSuspend,
             isCallableReference: function.isCallableReference,
             nullability: function.nullability,
-            throws: function.throws
+            throws: function.throws, receiverDslMarkers: function.receiverDslMarkers
         )))
     }
 
@@ -313,6 +314,13 @@ extension CallTypeChecker {
         }
 
         var inferredNonLambdaArgTypes = preInferredNonLambdaArgTypes
+        var fixedFunctionArguments: [Int: FixedFunctionArgument] = [:]
+        let needsFixedArguments = candidates.count > 1 && receiverType == nil
+            && ctx.implicitReceiverType == nil && ctx.builderInference == nil && explicitTypeArgs.isEmpty
+            && args.contains {
+                if case .ifExpr = ast.arena.expr($0.expr) { return true }
+                return false
+            }
         var lambdaLiteralIndices: Set<Int> = []
         var inputOnlyLambdaIndices: Set<Int> = []
         var blockedLambdaRefinement = false
@@ -441,10 +449,16 @@ extension CallTypeChecker {
                 if inferredNonLambdaArgTypes[index] != nil {
                     continue
                 }
-                inferredNonLambdaArgTypes[index] = driver.inferExpr(
+                let inferred = driver.inferExpr(
                     argument.expr, ctx: argumentCtx, locals: &locals,
                     expectedType: expectedTypeOverrides[index]
                 )
+                inferredNonLambdaArgTypes[index] = inferred
+                if needsFixedArguments, case .nameRef = argumentExpr {
+                    fixedFunctionArguments[index] = fixedFunctionArgument(
+                        at: index, args: args, inferredType: inferred, locals: locals, ctx: ctx
+                    )
+                }
             }
         }
 
@@ -624,9 +638,11 @@ extension CallTypeChecker {
                     if contextualExpectedType == nil, receiverType == nil, ctx.implicitReceiverType == nil,
                        lambdaLiteralIndices.isEmpty, inferredNonLambdaArgTypes[index] == sema.types.intType
                     {
-                        contextualExpectedType = uniformExplicitNumericConditionalParameterType(
+                        contextualExpectedType = uniformNumericConditionalParameterType(
                             at: index, args: args, candidates: candidates,
-                            explicitTypeArgs: explicitTypeArgs, callRange: callRange, ctx: ctx
+                            explicitTypeArgs: explicitTypeArgs,
+                            inferredNonLambdaArgTypes: inferredNonLambdaArgTypes,
+                            fixedFunctionArguments: fixedFunctionArguments, callRange: callRange, ctx: ctx
                         )
                     }
                 case let .lambdaLiteral(lambdaParams, _, _, _):
@@ -917,6 +933,17 @@ extension CallTypeChecker {
                 if isCallableReferenceArgument, !isSamConversionArgument {
                     let parameters = candidates.flatMap { candidate -> [SymbolID] in
                         guard let signature = sema.symbols.functionSignature(for: candidate) else { return [] }
+                        // A constructor infers its own class arguments from the callback.
+                        // Captured enclosing parameters and explicit arguments are already fixed.
+                        if case .callableRef = ast.arena.expr(argument.expr),
+                           sema.symbols.symbol(candidate)?.kind == .constructor,
+                           let owner = sema.symbols.parentSymbol(for: candidate)
+                        {
+                            let captured = sema.types.enclosingTypeParameterSymbols(for: owner).count
+                            return signature.typeParameterSymbols.dropFirst(captured).enumerated().compactMap { index, parameter in
+                                resolvedExplicitTypeArgument(at: index, in: explicitTypeArgs) == nil ? parameter : nil
+                            }
+                        }
                         return Array(signature.typeParameterSymbols.dropFirst(signature.classTypeParameterCount))
                     }
                     inferenceContext.callableReferenceInferenceParameters.formUnion(parameters)
@@ -998,6 +1025,7 @@ extension CallTypeChecker {
                 args: args, range: callRange, argTypes: refinedArgTypes, candidates: candidates,
                 receiverType: receiverType, ctx: ctx
             ),
+            fixedFunctionArguments: fixedFunctionArguments,
             lambdaLiteralIndices: lambdaLiteralIndices,
             inputOnlyLambdaIndices: inputOnlyLambdaIndices,
             blockedLambdaRefinement: blockedLambdaRefinement,
@@ -1897,7 +1925,7 @@ extension CallTypeChecker {
             params: functionType.params,
             returnType: bodyType,
             isSuspend: functionType.isSuspend,
-            nullability: functionType.nullability
+            nullability: functionType.nullability, receiverDslMarkers: functionType.receiverDslMarkers
         )))
     }
 
@@ -2078,7 +2106,8 @@ extension CallTypeChecker {
         return sema.types.make(.functionType(FunctionType(
             contextReceivers: function.contextReceivers, receiver: function.receiver, params: function.params,
             returnType: returnParameter.nullability == .nullable ? sema.types.makeNullable(contextualResult) : contextualResult,
-            isSuspend: function.isSuspend, nullability: function.nullability, throws: function.throws
+            isSuspend: function.isSuspend, nullability: function.nullability,
+            throws: function.throws, receiverDslMarkers: function.receiverDslMarkers
         )))
     }
 
@@ -2157,7 +2186,7 @@ extension CallTypeChecker {
             isSuspend: function.isSuspend,
             isCallableReference: function.isCallableReference,
             nullability: function.nullability,
-            throws: function.throws
+            throws: function.throws, receiverDslMarkers: function.receiverDslMarkers
         )))
     }
 

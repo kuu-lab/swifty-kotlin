@@ -14,26 +14,6 @@ private enum ExpressionAnnotationStdlibFixture {
 
     @kotlin.annotation.Target(
         AnnotationTarget.CLASS,
-        AnnotationTarget.ANNOTATION_CLASS,
-        AnnotationTarget.TYPE_PARAMETER,
-        AnnotationTarget.PROPERTY,
-        AnnotationTarget.FIELD,
-        AnnotationTarget.LOCAL_VARIABLE,
-        AnnotationTarget.VALUE_PARAMETER,
-        AnnotationTarget.CONSTRUCTOR,
-        AnnotationTarget.FUNCTION,
-        AnnotationTarget.PROPERTY_GETTER,
-        AnnotationTarget.PROPERTY_SETTER,
-        AnnotationTarget.TYPE,
-        AnnotationTarget.EXPRESSION,
-        AnnotationTarget.FILE,
-        AnnotationTarget.TYPEALIAS
-    )
-    @kotlin.annotation.Retention(AnnotationRetention.SOURCE)
-    public annotation class Suppress(vararg val names: String)
-
-    @kotlin.annotation.Target(
-        AnnotationTarget.CLASS,
         AnnotationTarget.PROPERTY,
         AnnotationTarget.LOCAL_VARIABLE,
         AnnotationTarget.VALUE_PARAMETER,
@@ -77,7 +57,11 @@ private enum ExpressionAnnotationStdlibFixture {
         var metadataData = Data()
         var memberIndexData = Data()
         try withTemporaryFile(contents: source) { path in
-            let context = makeCompilationContext(inputs: [path], moduleName: "KSwiftKStdlib", includeStdlib: false)
+            let context = try makeCompilationContext(
+                inputs: [path],
+                bundledStdlibFiles: ["kotlin/Annotation.kt", "kotlin/annotation/Annotations.kt", "kotlin/Suppress.kt"],
+                moduleName: "KSwiftKStdlib"
+            )
             try runSema(context)
             try #require(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
             let sema = try #require(context.sema)

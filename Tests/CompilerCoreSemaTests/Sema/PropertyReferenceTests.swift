@@ -206,7 +206,7 @@ struct PropertyCallableReferenceDefaultTypeTests {
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let genericReference = try #require(firstExprID(in: ast) { _, expr in
+        let genericReference = try #require(firstUserExprID(in: ctx) { _, expr in
             guard case let .callableRef(_, member, _) = expr else { return false }
             return member == ctx.interner.intern("bar")
         })
@@ -243,7 +243,7 @@ struct PropertyCallableReferenceDefaultTypeTests {
 
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let callableRefExprID = try #require(firstExprID(in: ast) { _, expr in
+        let callableRefExprID = try #require(firstUserExprID(in: ctx) { _, expr in
             if case .callableRef = expr { return true }
             return false
         })
@@ -273,7 +273,7 @@ struct PropertyCallableReferenceDefaultTypeTests {
 
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let reference = try #require(firstExprID(in: ast) { _, expr in
+        let reference = try #require(firstUserExprID(in: ctx) { _, expr in
             if case .callableRef = expr { return true }
             return false
         })
@@ -311,7 +311,7 @@ struct PropertyCallableReferenceDefaultTypeTests {
         try #require(errors.isEmpty, "Unexpected diagnostics: \(errors)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let ref = try #require(firstExprID(in: ast) { _, expr in
+        let ref = try #require(firstUserExprID(in: ctx) { _, expr in
             if case .callableRef = expr { return true }
             return false
         })
@@ -340,7 +340,7 @@ struct PropertyCallableReferenceDefaultTypeTests {
 
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let callableRefExprID = try #require(firstExprID(in: ast) { _, expr in
+        let callableRefExprID = try #require(firstUserExprID(in: ctx) { _, expr in
             if case .callableRef = expr { return true }
             return false
         })
@@ -432,7 +432,7 @@ struct PropertyCallableReferenceDefaultTypeTests {
 
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let callableRefExprID = try #require(firstExprID(in: ast) { _, expr in
+        let callableRefExprID = try #require(firstUserExprID(in: ctx) { _, expr in
             if case .callableRef = expr { return true }
             return false
         })
@@ -455,7 +455,7 @@ struct PropertyCallableReferenceDefaultTypeTests {
 
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let callableRefExprID = try #require(firstExprID(in: ast) { _, expr in
+        let callableRefExprID = try #require(firstUserExprID(in: ctx) { _, expr in
             if case .callableRef = expr { return true }
             return false
         })
@@ -489,7 +489,7 @@ struct PropertyCallableReferenceDefaultTypeTests {
 
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let callableRefExprID = try #require(firstExprID(in: ast) { _, expr in
+        let callableRefExprID = try #require(firstUserExprID(in: ctx) { _, expr in
             if case .callableRef = expr { return true }
             return false
         })
@@ -518,7 +518,7 @@ struct PropertyCallableReferenceDefaultTypeTests {
 
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let callableRefExprID = try #require(firstExprID(in: ast) { _, expr in
+        let callableRefExprID = try #require(firstUserExprID(in: ctx) { _, expr in
             if case .callableRef = expr { return true }
             return false
         })

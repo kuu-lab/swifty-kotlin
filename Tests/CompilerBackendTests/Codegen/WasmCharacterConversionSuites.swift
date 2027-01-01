@@ -256,3 +256,58 @@ extension WasmCodegenTests {
         #expect(result.stdout == "decimal conversion OK\n")
     }
 }
+
+
+extension WasmCodegenTests {
+    @Test
+    func intToCharTruncatesToUTF16WithoutZeroStub() throws {
+        let arena = KIRArena()
+        let type = TypeSystem().anyType
+        var declarations: [KIRDeclID] = []
+        appendWasmRuntimeWrapperDeclarations(
+            [("convert", "kk_int_to_char", 1), ("code", "kk_char_code", 1)],
+            arena: arena, type: type, interner: interner,
+            declarations: &declarations, buildWrapper: makeFunction
+        )
+        let module = KIRModule(
+            files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)], arena: arena
+        )
+        let emission = try WasmEmitter().emitModule(
+            module: module, interner: interner, symbols: nil, types: nil,
+            entrySymbol: nil, target: .wasmJS, diagnostics: nil
+        )
+        #expect(emission.stubbedCallees.isEmpty)
+        let wasi = try WasmEmitter().emitModule(
+            module: module, interner: interner, symbols: nil, types: nil,
+            entrySymbol: nil, target: .wasmWASI, diagnostics: nil
+        )
+        #expect(wasi.stubbedCallees.isEmpty)
+        guard nodePath() != nil else { return }
+        let script = """
+        import assert from "node:assert/strict";
+        import fs from "node:fs";
+        import { WASI } from "node:wasi";
+        const wasi = new WASI({version: "preview1", args: [], env: {}, returnOnExit: true});
+        const {instance}=await WebAssembly.instantiate(fs.readFileSync(process.argv[2]), {wasi_snapshot_preview1: wasi.wasiImport});
+        const e=instance.exports;
+        let hash=14695981039346656037n;
+        function add(x) {
+            const code=e.convert(BigInt(x));
+            assert.equal(code, BigInt(x) & 65535n, String(x));
+            assert.equal(e.code(code), code, "Char.code");
+            hash=BigInt.asUintN(64,(hash^(code&255n))*1099511628211n);
+            hash=BigInt.asUintN(64,(hash^(code>>8n))*1099511628211n);
+        }
+        for(let x=-65536;x<=131071;x++) add(x);
+        for(const x of [-2147483648,2147483647,-2147483647,-65537,131072,0x1f600,0xd800,0xdfff,0xffff]) add(x);
+        console.log(hash.toString(16));
+        """
+        for bytes in [emission.bytes, wasi.bytes] {
+            let run = try runUnderNode(bytes, script: script)
+            let result = try #require(run)
+            #expect(result.status == 0, Comment(rawValue: result.stderr))
+            // Pinned Kotlin 2.4.20: each Int.toChar().code, hashed as two LE bytes.
+            #expect(result.stdout == "435c5686a8ed74f6\n")
+        }
+    }
+}

@@ -129,8 +129,30 @@ extension EnumSelectedFunctionIdentityTests {
 
 @Suite
 struct BundledEnumProbePolicyTests {
-    @Test(arguments: [false, true])
-    func bundledEnumProbesPreserveSourceAndMemberPolicy(sourceBacked: Bool) throws {
+    @Test
+    func sourceBackedKVarianceRetainsExactlyOneNominalAfterLowering() throws {
+        let context = try kirContext(from: """
+        import kotlin.reflect.KVariance
+        fun passthrough(value: KVariance): KVariance = value
+        fun probe(): KVariance = passthrough(KVariance.OUT)
+        """, bundledStdlibFiles: ["kotlin/reflect/KVariance.kt"])
+        let sema = try #require(context.sema)
+        let module = try #require(context.kir)
+        let owner = try #require(sema.symbols.lookupNominal(
+            fqName: ["kotlin", "reflect", "KVariance"].map(context.interner.intern)
+        ))
+        #expect(sema.symbols.isSourceBackedSymbol(owner))
+        try LoweringPhase().run(context)
+        let nominals = module.arena.declarations.compactMap { declaration -> SymbolID? in
+            guard case let .nominalType(nominal) = declaration else { return nil }
+            return nominal.symbol
+        }
+        #expect(nominals.filter { $0 == owner }.count == 1)
+        #expect(KIRVerifier.verify(module: module, symbols: sema.symbols, interner: context.interner).isEmpty)
+    }
+
+    @Test(arguments: [false, true], [0, 1, 2, 3])
+    func bundledEnumProbesPreserveSourceAndMemberPolicy(sourceBacked: Bool, existingCoverage: Int) throws {
         let paths = [
             ["kotlinx", "serialization", "EncodeDefault", "Mode"],
             ["kotlin", "coroutines", "intrinsics", "CoroutineSingletons"],
@@ -142,10 +164,11 @@ struct BundledEnumProbePolicyTests {
             ["kotlin", "text", "CharDirectionality"],
             ["kotlin", "native", "CpuArchitecture"],
         ]
-        for route in ["values", "entries", "valueOf", "companionEntries", "companionValueOf", "type"] {
+        for route in ["values", "entries", "valueOf", "companionEntries", "companionValueOf", "type", "unreferenced"] {
             let fixture = makeKIRDirectLoweringFixture()
             let arena = fixture.kirArena
             var expected: [SymbolID] = []
+            var existing: [SymbolID] = []
             // Define in reverse order to ensure probe ordering follows declaration policy, not symbol IDs.
             for (index, path) in paths.enumerated().reversed() {
                 let fqName = path.map(fixture.interner.intern)
@@ -154,6 +177,15 @@ struct BundledEnumProbePolicyTests {
                     declSite: sourceBacked ? makeRange() : nil, visibility: .public,
                     flags: [.expectDeclaration]
                 )
+                if existingCoverage >= 2 || (existingCoverage == 1 && index.isMultiple(of: 2)) {
+                    _ = arena.appendDecl(.nominalType(KIRNominalType(symbol: owner)))
+                    existing.append(owner)
+                    if existingCoverage == 3 && index == 2 {
+                        // Existing duplicate declarations are not repaired by this demand policy.
+                        _ = arena.appendDecl(.nominalType(KIRNominalType(symbol: owner)))
+                        existing.append(owner)
+                    }
+                }
                 let companionPath = path + ["Companion"]
                 let companion = defineSemanticSymbol(in: fixture, kind: .object, fqName: companionPath)
                 fixture.symbols.setCompanionObjectSymbol(companion, for: owner)
@@ -178,8 +210,10 @@ struct BundledEnumProbePolicyTests {
                     fixture.bindings.bindCall(expr, binding: .init(
                         chosenCallee: companionValueOf, substitutedTypeArguments: [], parameterMapping: [:]
                     ))
-                default:
+                case "type":
                     fixture.bindings.bindExprType(expr, type: fixture.types.make(.classType(ClassType(classSymbol: owner))))
+                default:
+                    break
                 }
                 let memoryModel = path == ["kotlin", "native", "MemoryModel"]
                 if memoryModel ? ["values", "entries", "valueOf"].contains(route)
@@ -196,7 +230,8 @@ struct BundledEnumProbePolicyTests {
                 guard case let .nominalType(nominal) = declaration else { return nil }
                 return nominal.symbol
             }
-            #expect(actual == Array(expected.reversed()), "Unexpected probe policy for \(route)")
+            #expect(actual == existing + expected.reversed().filter { !existing.contains($0) },
+                    "Unexpected probe policy for \(route)")
         }
     }
 }
@@ -382,6 +417,11 @@ extension EnumSelectedFunctionIdentityTests {
         let direct = define("entries", kind: .property, parent: outer, flags: [.synthetic])
         let nested = define("entries", kind: .property, parent: companion, flags: [.synthetic])
         let foreign = define("entries", kind: .property, parent: other, flags: [.synthetic])
+        for (property, getter) in [(direct, outerGetter), (nested, innerGetter)] {
+            symbols.setPropertyType(types.anyType, for: property)
+            symbols.insertFlags([.synthetic, .static], for: getter)
+            symbols.setFunctionSignature(FunctionSignature(parameterTypes: [], returnType: types.anyType), for: getter)
+        }
         let producer = define("produce", kind: .function, parent: companion)
         let nonenumReturn = define("number", kind: .function, parent: companion)
         let enumReturn = define("otherEnum", kind: .function, parent: other)

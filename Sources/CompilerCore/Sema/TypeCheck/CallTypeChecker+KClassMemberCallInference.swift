@@ -109,42 +109,28 @@ extension CallTypeChecker {
         let sema = ctx.sema
         let interner = ctx.interner
         switch action {
-        case .constructors where isExplicitCall(),
-             .sealedSubclasses where isExplicitCall(),
+        case .sealedSubclasses where isExplicitCall(),
              .objectInstance where isExplicitCall():
             // An ordinary same-named function may be visible. A property
             // read must not stand in for an explicitly invoked function.
             return nil
-        case .objectInstance, .sealedSubclasses, .constructors:
+        case .objectInstance, .sealedSubclasses:
             return bindKClassNativeProperty(
                 id, action: action, name: calleeName, argument: argument(), sema: sema, interner: interner
             )
-        // KSP-496: `properties` (unlike memberProperties/declaredMemberProperties)
-        // stays a compiler special case — it isn't a real kotlin-stdlib name, and
-        // Tests/SharedFixtures/Kotlin/kclass_interface_handles.kt relies on freely shadowing
-        // it with a real user-declared extension for kotlinc portability.
+        // `properties` has no built-in KClass declaration. Preserve a real
+        // extension getter, but let ordinary resolution diagnose a missing one.
         case .properties:
             guard !isExplicitCall() else { return nil }
-            if let extensionType = resolveExtensionPropertyGetter(
-                   id: id,
-                   calleeName: calleeName,
-                   range: range,
-                   receiverType: receiverType,
-                   expectedType: expectedType,
-                   ctx: ctx
-               ) {
-                return extensionType
-            }
-            let listType = makeSyntheticListType(
-                symbols: sema.symbols,
-                types: sema.types,
-                interner: interner,
-                elementType: sema.types.anyType
+            return resolveExtensionPropertyGetter(
+                id: id,
+                calleeName: calleeName,
+                range: range,
+                receiverType: receiverType,
+                expectedType: expectedType,
+                ctx: ctx
             )
-            sema.bindings.markCollectionExpr(id)
-            sema.bindings.bindExprType(id, type: listType)
-            return listType
-        case .ordinary, .java, .javaClass, .js, .isInstance:
+        case .ordinary, .java, .javaClass, .js, .constructors, .isInstance:
             return nil
         }
     }
@@ -183,17 +169,7 @@ extension CallTypeChecker {
             result = makeSyntheticListType(
                 symbols: sema.symbols, types: sema.types, interner: interner, elementType: element
             )
-        case .constructors:
-            guard let function = sema.symbols.lookup(fqName: ["kotlin", "reflect", "KFunction"].map(interner.intern)),
-                  let collection = sema.symbols.lookup(fqName: ["kotlin", "collections", "Collection"].map(interner.intern))
-            else { return nil }
-            let element = sema.types.make(.classType(ClassType(
-                classSymbol: function, args: [.invariant(argument)], nullability: .nonNull
-            )))
-            result = sema.types.make(.classType(ClassType(
-                classSymbol: collection, args: [.invariant(element)], nullability: .nonNull
-            )))
-        case .ordinary, .java, .js, .javaClass, .properties, .isInstance:
+        case .ordinary, .java, .js, .javaClass, .properties, .constructors, .isInstance:
             return nil
         }
         if let kClassSymbol = sema.types.kClassInterfaceSymbol,

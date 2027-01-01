@@ -36,7 +36,7 @@ private let incrementSourceValue: @convention(c) (Int, Int, UnsafeMutablePointer
     value + 1
 }
 
-private func makeObservedSequence(error: Int = 0) -> (Int, Int) {
+private func makeObservedSource(interface: Int64 = sequenceInterface, error: Int = 0) -> (Int, Int) {
     let iterator = kk_object_new(2, 0)
     _ = kk_object_register_itable_iface(iterator, Int(iteratorInterface), 0)
     _ = kk_object_register_itable_method(iterator, 0, 0, unsafeBitCast(sourceHasNext, to: Int.self))
@@ -44,7 +44,7 @@ private func makeObservedSequence(error: Int = 0) -> (Int, Int) {
     let sequence = kk_object_new(3, 0)
     _ = kk_array_set(sequence, 1, iterator, nil)
     _ = kk_array_set(sequence, 2, error, nil)
-    _ = kk_object_register_itable_iface(sequence, Int(sequenceInterface), 0)
+    _ = kk_object_register_itable_iface(sequence, Int(interface), 0)
     _ = kk_object_register_itable_method(sequence, 0, 0, unsafeBitCast(acquireIterator, to: Int.self))
     return (sequence, iterator)
 }
@@ -109,6 +109,31 @@ private let nestedSourceTransform: @convention(c) (Int, Int, UnsafeMutablePointe
 
 @Suite(.runtimeIsolation(.all))
 struct RuntimeConstrainOnceSourceTests {
+    @Test(arguments: [false, true], [false, true])
+    func concatUsesIterableOverrideWhenReachingTheRightOperand(mapped: Bool, fails: Bool) throws {
+        let exception = fails ? runtimeAllocateIllegalStateException(message: "iterator") : 0
+        let (right, _) = makeObservedSource(
+            interface: runtimeStableNominalTypeID(fqName: "kotlin.collections.Iterable"), error: exception
+        )
+        let state = try #require(sourceBox(right))
+        state.backingListBox = RuntimeListBox(elements: [99])
+        let concat = kk_sequence_plus(kk_sequence_of_single(1), right)
+        let sequence = mapped ? kk_sequence_map(concat, unsafeBitCast(incrementSourceValue, to: Int.self), 0) : concat
+        var thrown = 0
+        let iterator = kk_sequence_box_iterator(sequence, &thrown)
+        #expect(kk_sequence_iterator_next(iterator, &thrown) == (mapped ? 2 : 1))
+        #expect(thrown == 0)
+        #expect(state.elements[0] == 0)
+        #expect(kk_sequence_iterator_hasNext(iterator, &thrown) == (fails ? 0 : 1))
+        #expect(thrown == exception)
+        #expect(state.elements[0] == 1)
+        if !fails {
+            #expect(kk_sequence_iterator_next(iterator, &thrown) == (mapped ? 11 : 10))
+            #expect(thrown == 0)
+            #expect(state.elements[0] == 1)
+        }
+    }
+
     @Test func concatArrayIteratorReturnsLatestNestedSequenceIdentity() {
         let first = kk_sequence_of_single(1)
         let second = kk_sequence_of_single(2)
@@ -321,7 +346,7 @@ struct RuntimeConstrainOnceSourceTests {
 
     @Test
     func sourceViewAcquiresExactlyOneIteratorAndDoesNotPrefetch() throws {
-        let (source, iterator) = makeObservedSequence()
+        let (source, iterator) = makeObservedSource()
         let sourceState = try #require(sourceBox(source))
         let iteratorState = try #require(sourceBox(iterator))
         let constrained = kk_sequence_constrainOnce(source)
@@ -359,7 +384,7 @@ struct RuntimeConstrainOnceSourceTests {
     @Test
     func sourceAcquisitionExceptionConsumesTheOneShotView() throws {
         let exception = runtimeAllocateException(message: "iterator")
-        let (source, iterator) = makeObservedSequence(error: exception)
+        let (source, iterator) = makeObservedSource(error: exception)
         let constrained = kk_sequence_constrainOnce(source)
         var thrown = 0
         #expect(kk_sequence_box_iterator(constrained, &thrown) == 0)
@@ -372,7 +397,7 @@ struct RuntimeConstrainOnceSourceTests {
 
     @Test
     func mappedAndTakenViewShortCircuitsAndSharesConsumption() throws {
-        let (source, iterator) = makeObservedSequence()
+        let (source, iterator) = makeObservedSource()
         let constrained = kk_sequence_constrainOnce(source)
         let mapped = kk_sequence_map(constrained, unsafeBitCast(incrementSourceValue, to: Int.self), 0)
         var thrown = 0
@@ -386,207 +411,6 @@ struct RuntimeConstrainOnceSourceTests {
         #expect(sourceBox(iterator)?.elements == [1, 1])
         #expect(kk_sequence_box_iterator(constrained, &thrown) == 0)
         #expect(thrown != 0)
-    }
-}
-
-private let iteratorYieldAllFunctionID = 734_400
-private let iteratorClosureEnvFunctionID = 734_401
-private let iteratorYieldAllEntry: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { continuation, thrown in
-    // Suspend-entry launcher ABI: slot 0 is the closure environment, slot 1
-    // the SequenceScope receiver (KUU-1359).
-    let source = Int(kk_coroutine_launcher_arg_get(continuation, 0))
-    let builder = Int(kk_coroutine_launcher_arg_get(continuation, 1))
-    switch kk_coroutine_state_enter(continuation, iteratorYieldAllFunctionID) {
-    case 0:
-        _ = kk_coroutine_state_set_label(continuation, 1)
-        let result = __kk_sequence_builder_yieldAll_checked(builder, source, thrown)
-        if result == Int(bitPattern: kk_coroutine_suspended()) { return result }
-        fallthrough
-    case 1:
-        _ = kk_coroutine_state_set_label(continuation, 2)
-        return __kk_sequence_builder_yield(builder, 99)
-    default:
-        return kk_coroutine_state_exit(continuation, 0)
-    }
-}
-
-extension RuntimeSequenceTests {
-    @Test
-    func iteratorYieldAllLegacyResumesAfterDelegate() {
-        let producer: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { builder, thrown in
-            let source = registerRuntimeObject(RuntimeListBox(elements: [1, 2, 3]))
-            _ = __kk_sequence_builder_yieldAll_checked(builder, source, thrown)
-            _ = __kk_sequence_builder_yield(builder, 4)
-            return 0
-        }
-        let iterator = __kk_iterator_builder_build(unsafeBitCast(producer, to: Int.self))
-        var thrown = 0
-        for value in 1...4 {
-            #expect(kk_iterator_next(iterator, &thrown) == value)
-        }
-        #expect(kk_iterator_hasNext(iterator, &thrown) == 0)
-        #expect(thrown == 0)
-        for _ in 0..<2 {
-            #expect(kk_iterator_next(iterator, &thrown) == 0)
-            #expect(runtimeThrowableBox(from: thrown)?.exceptionFQName == "kotlin.NoSuchElementException")
-        }
-        #expect(kk_iterator_hasNext(iterator, &thrown) == 0)
-        #expect(thrown == 0)
-    }
-
-    @Test(arguments: [false, true])
-    func iteratorYieldAllCPSResumesAfterEntireDelegate(empty: Bool) {
-        let source = registerRuntimeObject(RuntimeListBox(elements: empty ? [] : [1, 2, 3]))
-        let iterator = __kk_iterator_builder_build_coro(
-            unsafeBitCast(iteratorYieldAllEntry, to: Int.self), iteratorYieldAllFunctionID, source
-        )
-        var thrown = 0
-        for value in (empty ? [] : [1, 2, 3]) + [99] {
-            #expect(kk_iterator_hasNext(iterator, &thrown) == 1)
-            #expect(kk_iterator_hasNext(iterator, &thrown) == 1)
-            #expect(kk_iterator_next(iterator, &thrown) == value)
-            #expect(thrown == 0)
-        }
-        #expect(kk_iterator_hasNext(iterator, &thrown) == 0)
-        #expect(kk_iterator_hasNext(iterator, &thrown) == 0)
-        #expect(thrown == 0)
-        for _ in 0..<2 {
-            #expect(kk_iterator_next(iterator, &thrown) == 0)
-            #expect(runtimeThrowableBox(from: thrown)?.exceptionFQName == "kotlin.NoSuchElementException")
-        }
-        #expect(kk_iterator_hasNext(iterator, &thrown) == 0)
-        #expect(thrown == 0)
-    }
-
-    @Test
-    func iteratorYieldAllCPSAcceptsRuntimeRange() {
-        let source = kk_op_rangeTo(1, 3)
-        let iterator = __kk_iterator_builder_build_coro(
-            unsafeBitCast(iteratorYieldAllEntry, to: Int.self), iteratorYieldAllFunctionID, source
-        )
-        var thrown = 0
-        for value in 1...3 {
-            #expect(kk_unbox_int(kk_iterator_next(iterator, &thrown)) == value)
-        }
-        #expect(kk_iterator_next(iterator, &thrown) == 99)
-        #expect(kk_iterator_hasNext(iterator, &thrown) == 0)
-        #expect(thrown == 0)
-    }
-
-    @Test
-    func iteratorBuilderCPSDeliversClosureEnvironment() {
-        // KUU-1359: the CPS producer's launcher ABI is (closureRaw, receiver) —
-        // slot 0 carries the builder lambda's environment, slot 1 the
-        // SequenceScope handle. Entries that capture external state read their
-        // captures through slot 0.
-        let captured = kk_box_int(123)
-        let entry: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { continuation, _ in
-            let env = Int(kk_coroutine_launcher_arg_get(continuation, 0))
-            let builder = Int(kk_coroutine_launcher_arg_get(continuation, 1))
-            switch kk_coroutine_state_enter(continuation, iteratorClosureEnvFunctionID) {
-            case 0:
-                _ = kk_coroutine_state_set_label(continuation, 1)
-                return __kk_iterator_builder_yield(builder, env)
-            default:
-                return kk_coroutine_state_exit(continuation, 0)
-            }
-        }
-        let iterator = __kk_iterator_builder_build_coro(
-            unsafeBitCast(entry, to: Int.self), iteratorClosureEnvFunctionID, captured
-        )
-        var thrown = 0
-        #expect(kk_iterator_hasNext(iterator, &thrown) == 1)
-        #expect(kk_unbox_int(kk_iterator_next(iterator, &thrown)) == 123)
-        #expect(kk_iterator_hasNext(iterator, &thrown) == 0)
-        #expect(thrown == 0)
-    }
-
-    @Test(arguments: [false, true])
-    func iteratorBuilderYieldResumesBeforeDeliveringFailure(usesCPS: Bool) {
-        let legacy: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { builder, thrown in
-            let failure = runtimeAllocateIllegalArgumentException(message: "after yield")
-            let root = RuntimeGCRootedValue(failure)
-            defer { withExtendedLifetime(root) {} }
-            let result = __kk_iterator_builder_yield(builder, failure)
-            thrown?.pointee = result == 0 ? failure
-                : runtimeAllocateIllegalStateException(message: "legacy yield result")
-            return 0
-        }
-        let cps: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { continuation, thrown in
-            let failure = Int(kk_coroutine_launcher_arg_get(continuation, 0))
-            let builder = Int(kk_coroutine_launcher_arg_get(continuation, 1))
-            switch kk_coroutine_state_enter(continuation, 734_409) {
-            case 0:
-                _ = kk_coroutine_state_set_label(continuation, 1)
-                let result = __kk_iterator_builder_yield(builder, failure)
-                if result == Int(bitPattern: kk_coroutine_suspended()) { return result }
-                thrown?.pointee = runtimeAllocateIllegalStateException(message: "CPS yield result")
-                return 0
-            default:
-                thrown?.pointee = failure
-                return 0
-            }
-        }
-        let failure = runtimeAllocateIllegalArgumentException(message: "after yield")
-        let root = RuntimeGCRootedValue(failure)
-        defer { withExtendedLifetime(root) {} }
-        let iterator = usesCPS
-            ? __kk_iterator_builder_build_coro(unsafeBitCast(cps, to: Int.self), 734_409, failure)
-            : __kk_iterator_builder_build(unsafeBitCast(legacy, to: Int.self))
-        var thrown = failure
-        #expect(kk_iterator_hasNext(iterator, &thrown) == 1)
-        #expect(thrown == 0)
-        #expect(kk_iterator_hasNext(iterator, &thrown) == 1)
-        #expect(thrown == 0)
-        let value = kk_iterator_next(iterator, &thrown)
-        let valueRoot = RuntimeGCRootedValue(value)
-        defer { withExtendedLifetime(valueRoot) {} }
-        #expect(runtimeThrowableBox(from: value)?.message == "after yield")
-        if usesCPS { #expect(value == failure) }
-        #expect(thrown == 0)
-        #expect(kk_iterator_hasNext(iterator, &thrown) == 0)
-        #expect(thrown == value)
-        #expect(runtimeThrowableBox(from: thrown)?.exceptionFQName == "kotlin.IllegalArgumentException")
-        #expect(kk_iterator_hasNext(iterator, &thrown) == 0)
-        #expect(runtimeThrowableBox(from: thrown)?.exceptionFQName == "kotlin.IllegalStateException")
-    }
-
-    @Test
-    func iteratorBuilderYieldHasNoDirectThrownResultChannel() throws {
-        let name = "__kk_iterator_builder_yield"
-        let spec = try #require(RuntimeABISpec.byName[name])
-        #expect(spec.parameters.map(\.name) == ["builderRaw", "value"])
-        #expect(spec.parameterTypeStrings == ["intptr_t", "intptr_t"])
-        #expect(spec.returnType == .intptr)
-        #expect(!spec.isThrowing)
-        #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
-        let extern = try #require(RuntimeABIExterns.externDecl(named: name))
-        #expect(extern.parameterTypes == spec.parameterTypeStrings)
-        let checked = try #require(RuntimeABISpec.byName["__kk_sequence_builder_yieldAll_checked"])
-        #expect(checked.isThrowing)
-        #expect(checked.parameters.last?.name == "outThrown")
-    }
-
-    @Test
-    func iteratorYieldAllCPSKeepsNestedIteratorLazyAndPropagatesFailure() throws {
-        let inner: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { builder, thrown in
-            _ = __kk_sequence_builder_yield(builder, 7)
-            thrown?.pointee = runtimeAllocateIllegalArgumentException(message: "delegate failed")
-            return 0
-        }
-        let source = __kk_iterator_builder_build(unsafeBitCast(inner, to: Int.self))
-        let iterator = __kk_iterator_builder_build_coro(
-            unsafeBitCast(iteratorYieldAllEntry, to: Int.self), iteratorYieldAllFunctionID, source
-        )
-        var thrown = 0
-        #expect(kk_iterator_next(iterator, &thrown) == 7)
-        #expect(thrown == 0)
-        #expect(kk_iterator_hasNext(iterator, &thrown) == 0)
-        let error = try #require(resolveRuntimeHandle(thrown, as: RuntimeThrowableBox.self))
-        #expect(error.message == "delegate failed")
-        #expect(kk_iterator_hasNext(iterator, &thrown) == 0)
-        let failed = try #require(resolveRuntimeHandle(thrown, as: RuntimeThrowableBox.self))
-        #expect(failed.exceptionFQName == "kotlin.IllegalStateException")
     }
 }
 

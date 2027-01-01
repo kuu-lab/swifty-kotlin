@@ -104,12 +104,12 @@ extension LoweringABIAndPropertyRegressionTests {
                              types.makeNullable(primitiveType), primitiveType]
         let targetTypes = isReceiver
             ? [primitiveType, genericType, types.makeNullable(primitiveType)] : [primitiveType]
+        let targetName = interner.intern("receiverCall")
+        let targetSymbol = defineLoweringFunction(targetName, in: symbols)
         for receiverType in receiverTypes {
             for targetType in targetTypes {
                 let arena = KIRArena()
                 let receiverSymbol = SymbolID(rawValue: 2901)
-                let targetSymbol = SymbolID(rawValue: 2902)
-                let targetName = interner.intern("receiverCall")
                 symbols.setFunctionSignature(
                     FunctionSignature(
                         receiverType: isReceiver ? targetType : nil,

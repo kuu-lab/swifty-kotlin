@@ -29,12 +29,7 @@ enum RuntimeCInteropVarKind: Equatable {
         }
     }
 
-    var align: Int {
-        switch self {
-        case .vector128: return 16
-        default: return min(size, 8)
-        }
-    }
+    var align: Int { size }
 }
 
 func runtimeCInteropVarKind(forTypeToken token: Int) -> RuntimeCInteropVarKind? {
@@ -762,18 +757,14 @@ public func kk_cvar_cpointer_load(_ varHandle: Int, _ pointeeTypeToken: Int) -> 
     }
 }
 
+private func cinteropPointerAddressForStore(_ raw: Int) -> UInt {
+    resolveCPointerBox(from: raw)?.address ?? resolveCOpaquePointerBox(from: raw)?.address ?? 0
+}
+
 @_cdecl("kk_cvar_cpointer_store")
 public func kk_cvar_cpointer_store(_ varHandle: Int, _ value: Int) -> Int {
     cinteropStoreValue(varHandle) { ptr in
-        let address: UInt
-        if let box = resolveCPointerBox(from: value) {
-            address = box.address
-        } else if let opaque = resolveCOpaquePointerBox(from: value) {
-            address = opaque.address
-        } else {
-            address = 0
-        }
-        ptr.storeBytes(of: address, as: UInt.self)
+        ptr.storeBytes(of: cinteropPointerAddressForStore(value), as: UInt.self)
     }
 }
 
@@ -806,9 +797,9 @@ public func kk_cpointer_get(_ handle: Int, _ index: Int) -> Int {
 }
 
 @_cdecl("kk_cpointer_reinterpret")
-public func kk_cpointer_reinterpret(_ handle: Int, _ typeToken: Int) -> Int {
+public func kk_cpointer_reinterpret(_ handle: Int, _ pointeeTypeToken: Int) -> Int {
     guard let box = resolveCPointerBox(from: handle) else { return 0 }
-    let typeID = runtimeCInteropNominalTypeID(forTypeToken: typeToken)
+    let typeID = runtimeCInteropNominalTypeID(forTypeToken: pointeeTypeToken)
     return registerRuntimeCPointer(
         RuntimeCPointerBox(address: box.address, pointeeTypeID: typeID, owner: box.owner, allocation: box.allocation)
     )
@@ -963,15 +954,7 @@ public func kk_cpointer_set_double(_ handle: Int, _ index: Int, _ value: Int) ->
 @_cdecl("kk_cpointer_set_cpointer")
 public func kk_cpointer_set_cpointer(_ handle: Int, _ index: Int, _ value: Int) -> Int {
     cinteropStoreCPointerElement(handle, index, value) { ptr, v in
-        let address: UInt
-        if let box = resolveCPointerBox(from: v) {
-            address = box.address
-        } else if let opaque = resolveCOpaquePointerBox(from: v) {
-            address = opaque.address
-        } else {
-            address = 0
-        }
-        ptr.storeBytes(of: address, as: UInt.self)
+        ptr.storeBytes(of: cinteropPointerAddressForStore(v), as: UInt.self)
     }
 }
 

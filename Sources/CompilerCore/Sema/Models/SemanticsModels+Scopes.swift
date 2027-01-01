@@ -228,6 +228,7 @@ class PackageMembersScope: BaseScope {
     /// memo still reflects the symbol table (KUU-4021).
     private struct DeferredResult {
         let versions: [(fqName: [InternedString], version: Int)]
+        let validatedVersion: UInt64
         let candidates: [SymbolID]
     }
 
@@ -265,8 +266,23 @@ class PackageMembersScope: BaseScope {
             deferredCacheLock.unlock()
             if let cached,
                cached.versions.count == sourceCount,
-               symbols.fqNameListVersionsMatch(cached.versions)
+               let validated = symbols.validatedFQNameListVersion(
+                   cached.versions, unchangedSince: cached.validatedVersion
+               )
             {
+                if validated != cached.validatedVersion {
+                    deferredCacheLock.lock()
+                    // Do not overwrite a newer memo or an appended source list.
+                    if memberSources.count == sourceCount,
+                       deferredResults[name]?.validatedVersion == cached.validatedVersion
+                    {
+                        deferredResults[name] = DeferredResult(
+                            versions: cached.versions, validatedVersion: validated,
+                            candidates: cached.candidates
+                        )
+                    }
+                    deferredCacheLock.unlock()
+                }
                 return cached.candidates
             }
 
@@ -275,6 +291,7 @@ class PackageMembersScope: BaseScope {
             deferredCacheLock.unlock()
             var versions: [(fqName: [InternedString], version: Int)] = []
             versions.reserveCapacity(sources.count)
+            var firstReadVersion: UInt64?
             // Keep the source declaration order ahead of symbol-table
             // candidates, as when source members were inserted into the scope.
             var result = sourceCandidates(name)
@@ -282,6 +299,10 @@ class PackageMembersScope: BaseScope {
             for source in sources {
                 let fqName = source.path + [name]
                 let read = symbols.lookupAllWithVersion(fqName: fqName)
+                // After sourceCandidates and the first name's lazy drain, no
+                // earlier vector entry exists. A later epoch change must
+                // revalidate the whole vector (not just the last read).
+                if firstReadVersion == nil { firstReadVersion = read.mutationVersion }
                 versions.append((fqName: fqName, version: read.version))
                 for symbol in read.symbols
                 where symbols.symbol(symbol)?.kind != .package
@@ -289,13 +310,22 @@ class PackageMembersScope: BaseScope {
                     result.append(symbol)
                 }
             }
-            deferredCacheLock.lock()
-            // A source appended mid-computation is picked up by the next query —
-            // count mismatches are never stored.
-            if memberSources.count == sources.count {
-                deferredResults[name] = DeferredResult(versions: versions, candidates: result)
+            // If no binding changed since the first atomic read, all entries
+            // are current without another hash pass. Lazy loads or filters
+            // that mutate a binding force the precise whole-vector check.
+            if let validated = symbols.validatedFQNameListVersion(
+                versions, unchangedSince: firstReadVersion
+            ) {
+                deferredCacheLock.lock()
+                // A source appended mid-computation is picked up by the next query —
+                // count mismatches are never stored.
+                if memberSources.count == sources.count {
+                    deferredResults[name] = DeferredResult(
+                        versions: versions, validatedVersion: validated, candidates: result
+                    )
+                }
+                deferredCacheLock.unlock()
             }
-            deferredCacheLock.unlock()
             return result
         }
     }

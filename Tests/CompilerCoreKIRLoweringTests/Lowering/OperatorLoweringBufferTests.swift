@@ -113,7 +113,7 @@ struct RetainedFloatingModuloTests {
         #expect(wideningArgs == [unboxed])
         #expect(body.contains {
             guard case let .call(_, callee, args, _, _, _, _, _) = $0 else { return false }
-            return ctx.interner.resolve(callee) == "kk_op_dfloor_mod" && args.count == 2
+            return ctx.interner.resolve(callee) == "__kk_op_dfloor_mod" && args.count == 2
         })
     }
 }

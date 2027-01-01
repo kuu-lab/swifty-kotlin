@@ -4,6 +4,7 @@ import kotlin.collections.ArrayDeque
 import kotlin.collections.Collection
 import kotlin.collections.MutableIterator
 import kotlin.collections.MutableList
+import kotlin.internal.KsPlatformType
 import kotlin.internal.__valuesEqual
 
 public class LinkedList<E> private constructor(
@@ -60,17 +61,17 @@ public class LinkedList<E> private constructor(
         return true
     }
 
-    override fun peek(): E? = peekFirst()
+    override fun peek(): @KsPlatformType E = peekFirst()
 
-    public fun peekFirst(): E? = storage.firstOrNull()
+    public fun peekFirst(): @KsPlatformType E = storage.firstOrNull()
 
-    public fun peekLast(): E? = storage.lastOrNull()
+    public fun peekLast(): @KsPlatformType E = storage.lastOrNull()
 
-    override fun poll(): E? = pollFirst()
+    override fun poll(): @KsPlatformType E = pollFirst()
 
-    public fun pollFirst(): E? = if (isEmpty()) null else storage.removeFirst()
+    public fun pollFirst(): @KsPlatformType E = if (isEmpty()) null else storage.removeFirst()
 
-    public fun pollLast(): E? = storage.removeLastOrNull()
+    public fun pollLast(): @KsPlatformType E = storage.removeLastOrNull()
 
     override fun element(): E = getFirst()
 
@@ -106,7 +107,7 @@ public class LinkedList<E> private constructor(
     public fun removeFirstOccurrence(element: Any?): Boolean {
         var index = 0
         while (index < storage.size) {
-            if (__valuesEqual(storage[index], element)) {
+            if (__valuesEqual(element, storage[index])) {
                 storage.removeAt(index)
                 return true
             }
@@ -119,7 +120,7 @@ public class LinkedList<E> private constructor(
     public fun removeLastOccurrence(element: Any?): Boolean {
         var index = storage.size - 1
         while (index >= 0) {
-            if (__valuesEqual(storage[index], element)) {
+            if (__valuesEqual(element, storage[index])) {
                 storage.removeAt(index)
                 return true
             }

@@ -1020,6 +1020,7 @@ extension CallLowerer {
         sema: SemaModule,
         arena: KIRArena,
         interner: StringInterner,
+        openEndpoint: LinkedOpenRangeEndpoint? = nil,
         instructions: inout [KIRInstruction]
     ) -> KIRExprID? {
         if let result = tryLowerCoroutineElementKeyRead(
@@ -1072,16 +1073,6 @@ extension CallLowerer {
             loweredReceiverID: loweredReceiverID, result: result,
             sema: sema, arena: arena, interner: interner, instructions: &instructions
         )
-        if emitRuntimeKClassConstructorsFastPath(
-            propertyInfo: propertyInfo,
-            ownerInfo: ownerInfo,
-            loweredReceiverID: loweredReceiverID,
-            result: result,
-            interner: interner,
-            instructions: &instructions
-        ) {
-            return result
-        }
         if emitRuntimeKClassMemberPropertyFastPath(
             propertyInfo: propertyInfo,
             ownerInfo: ownerInfo,
@@ -1112,11 +1103,12 @@ extension CallLowerer {
             interner: interner,
             instructions: &instructions
         )
-        let rangeEndLabel = emitRuntimeFloatingPointEndpointFastPath(
+        let rangeEndLabel = emitRuntimeRangeEndpointFastPath(
             propertyInfo: propertyInfo, ownerInfo: ownerInfo,
             loweredReceiverID: loweredReceiverID, result: result,
             resultType: resultType, sema: sema, arena: arena,
-            interner: interner, instructions: &instructions
+            interner: interner, openEndpoint: openEndpoint,
+            instructions: &instructions
         )
         instructions.append(.virtualCall(
             symbol: getterSymbol,
@@ -1249,29 +1241,6 @@ extension CallLowerer {
         return endLabel
     }
 
-    private func emitRuntimeKClassConstructorsFastPath(
-        propertyInfo: SemanticSymbol,
-        ownerInfo: SemanticSymbol,
-        loweredReceiverID: KIRExprID,
-        result: KIRExprID,
-        interner: StringInterner,
-        instructions: inout [KIRInstruction]
-    ) -> Bool {
-        guard ownerInfo.fqName == KnownCompilerNames(interner: interner).kotlinReflectKClassFQName,
-              interner.resolve(propertyInfo.name) == "constructors"
-        else {
-            return false
-        }
-
-        emitNonThrowingCall(
-            callee: interner.intern("__kk_kclass_constructors"),
-            arg: loweredReceiverID,
-            result: result,
-            into: &instructions
-        )
-        return true
-    }
-
     private func emitRuntimeKClassMemberPropertyFastPath(
         propertyInfo: SemanticSymbol,
         ownerInfo: SemanticSymbol,
@@ -1316,7 +1285,7 @@ extension CallLowerer {
         return true
     }
 
-    private func emitRuntimeFloatingPointEndpointFastPath(
+    private func emitRuntimeRangeEndpointFastPath(
         propertyInfo: SemanticSymbol,
         ownerInfo: SemanticSymbol,
         loweredReceiverID: KIRExprID,
@@ -1325,17 +1294,39 @@ extension CallLowerer {
         sema: SemaModule,
         arena: KIRArena,
         interner: StringInterner,
+        openEndpoint: LinkedOpenRangeEndpoint? = nil,
         instructions: inout [KIRInstruction]
     ) -> Int32? {
         let knownNames = KnownCompilerNames(interner: interner)
         let member = interner.resolve(propertyInfo.name)
-        guard ownerInfo.fqName == knownNames.kotlinRangesClosedFloatingPointRangeFQName
-            || ownerInfo.fqName == knownNames.kotlinRangesClosedRangeFQName,
-            member == "start" || member == "endInclusive"
-        else { return nil }
-
-        let endpoint = arena.appendExpr(.intLiteral(member == "start" ? 0 : 1), type: sema.types.intType)
-        instructions.append(.constValue(result: endpoint, value: .intLiteral(member == "start" ? 0 : 1)))
+        let selector: RuntimeFloatingRangeEndpointSelector
+        switch openEndpoint {
+        case let .int(link, canThrow):
+            return emitIntRangeBoxProbe(
+                receiverID: loweredReceiverID, sema: sema, arena: arena,
+                interner: interner, instructions: &instructions
+            ) { arm in
+                let raw = arena.appendTemporary(type: sema.types.intType)
+                arm.append(.call(callee: link, arguments: [loweredReceiverID], result: raw, canThrow: canThrow))
+                let boxed = boxValueForAnySlot(
+                    raw, sourceType: sema.types.intType, types: sema.types, symbols: sema.symbols,
+                    interner: interner, arena: arena, resultType: resultType, requireNonNull: true,
+                    sema: sema, into: &arm
+                )
+                arm.append(.copy(from: boxed, to: result))
+            }
+        case let .floating(endpoint):
+            selector = endpoint
+        case nil:
+            guard ownerInfo.fqName == knownNames.kotlinRangesClosedFloatingPointRangeFQName
+                || ownerInfo.fqName == knownNames.kotlinRangesClosedRangeFQName,
+                member == "start" || member == "endInclusive"
+            else { return nil }
+            selector = member == "start" ? .closedStart : .closedEndInclusive
+        }
+        let selectorValue = Int64(selector.rawValue)
+        let endpoint = arena.appendExpr(.intLiteral(selectorValue), type: sema.types.intType)
+        instructions.append(.constValue(result: endpoint, value: .intLiteral(selectorValue)))
         let boxed = arena.appendTemporary(type: sema.types.nullableAnyType)
         instructions.append(.call(
             callee: interner.intern("__kk_floating_range_endpoint_or_null"),
@@ -1700,6 +1691,47 @@ extension CallLowerer {
             && sourceManager.origin(of: symbols.sourceFileID(for: property) ?? propertyDeclaration.start.file) == .user
     }
 
+    enum LinkedOpenRangeEndpoint {
+        case int(link: InternedString, canThrow: Bool)
+        case floating(RuntimeFloatingRangeEndpointSelector)
+    }
+
+    func linkedOpenRangeEndpoint(
+        property: SymbolID?, receiverType: TypeID,
+        sema: SemaModule, interner: StringInterner
+    ) -> (selector: LinkedOpenRangeEndpoint, element: TypeID)? {
+        let symbols = sema.symbols
+        let types = sema.types
+        guard let property, let propertyInfo = symbols.symbol(property), propertyInfo.kind == .property,
+              let ownerID = symbols.parentSymbol(for: property), let owner = symbols.symbol(ownerID),
+              owner.kind == .interface,
+              owner.fqName == KnownCompilerNames(interner: interner).kotlinRangesOpenEndRangeFQName,
+              propertyInfo.fqName == owner.fqName + [propertyInfo.name],
+              isBundledOpenRangeDeclaration(owner, sema: sema),
+              isBundledOpenRangeDeclaration(propertyInfo, sema: sema),
+              symbols.extensionPropertyReceiverType(for: property) == nil,
+              let declaredType = symbols.propertyType(for: property),
+              case let .classType(receiver) = types.kind(of: types.makeNonNullable(receiverType)),
+              receiver.classSymbol == ownerID, receiver.args.count == 1,
+              case let .invariant(element)? = receiver.args.first
+        else { return nil }
+        let member = interner.resolve(propertyInfo.name)
+        guard member == "start" || member == "endExclusive" else { return nil }
+        let exclusive = member == "endExclusive"
+        if element == types.intType {
+            guard case let .typeParam(parameter) = types.kind(of: declaredType),
+                  parameter.nullability == .nonNull, parameter.capture == nil,
+                  types.nominalTypeParameterSymbols(for: ownerID) == [parameter.symbol]
+            else { return nil }
+            let link = exclusive ? "__kk_range_endExclusive" : MemberRuntimeDispatch.rangeFirstLastPropertyLinkName(wantLast: false)
+            return (.int(link: interner.intern(link), canThrow: exclusive), element)
+        }
+        guard kirIsNonReifiedErasedABIType(declaredType, sema: sema),
+              element == types.floatType || element == types.doubleType
+        else { return nil }
+        return (.floating(exclusive ? .openEndExclusive : .openStart), element)
+    }
+
     private func rangePropertyBridge(
         _ name: InternedString,
         exprID: ExprID,
@@ -1789,6 +1821,26 @@ extension CallLowerer {
         let chosen = sema.bindings.callBindings[exprID]?.chosenCallee
         let endpointProperty = property ?? chosen.flatMap { callee in
             sema.symbols.accessorOwnerProperty(for: callee) ?? (callee == .invalid ? nil : callee)
+        }
+        if invocationProperty == nil, args.isEmpty, !ast.arena.isExplicitCall(exprID),
+           let property = endpointProperty,
+           let receiverType = sema.bindings.exprTypes[receiverExpr],
+           let endpoint = linkedOpenRangeEndpoint(
+               property: property, receiverType: receiverType, sema: sema, interner: interner
+           ),
+           !isProvenImmediateFloatingOpenRangeFactory(
+               receiverExpr: receiverExpr, receiverID: loweredReceiverID, element: endpoint.element,
+               ast: ast, sema: sema, interner: interner, instructions: instructions
+           )
+        {
+            // The generic endpoint getter returns an erased boxed value.
+            // Keep the ordinary claim-side cast and actual selected itable
+            // fallback; a semantic range mark does not prove a native box.
+            return tryLowerInterfaceItablePropertyGetterRead(
+                propertySymbol: property, loweredReceiverID: loweredReceiverID,
+                resultType: sema.types.nullableAnyType, sema: sema, arena: arena,
+                interner: interner, openEndpoint: endpoint.selector, instructions: &instructions
+            )
         }
         if invocationProperty == nil, args.isEmpty,
            endpointProperty.map({ sema.symbols.symbol($0)?.kind == .property }) ?? true,

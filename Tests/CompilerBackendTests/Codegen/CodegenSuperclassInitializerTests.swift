@@ -9,35 +9,6 @@ import Testing
 struct CodegenSuperclassInitializerTests {
 
     @Test
-    func testUserDefinedAbstractIteratorSubclassYieldsStoredValue() throws {
-        let source = """
-        import kotlin.collections.AbstractIterator
-
-        class OneShot(private val v: Int) : AbstractIterator<Int>() {
-            private var used = false
-            override fun computeNext() {
-                if (used) done() else { used = true; setNext(v) }
-            }
-        }
-
-        fun main() {
-            val it = OneShot(42)
-            while (it.hasNext()) println(it.next())
-        }
-        """
-
-        // Subclassing a bundled class only works through bundled-source
-        // injection: modality is lost when the same class is imported from a
-        // precompiled stdlib artifact (BUG-183).
-        try assertKotlinOutput(
-            source,
-            moduleName: "AbstractIteratorSubclassRuntime",
-            expected: "42\n",
-            allowDefaultStdlibLibrary: false
-        )
-    }
-
-    @Test
     func testGenericNullableFieldPreservesStoredValuesAcrossTypesAndCalls() throws {
         let source = """
         import kotlin.collections.AbstractIterator

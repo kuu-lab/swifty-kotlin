@@ -39,7 +39,7 @@ expr e@12:53 int(2) type=Int
 expr e@12:56 int(1) type=Int
 expr e@12:59 int(3) type=Int
 expr e@12:36 call callee=e@12:36#1 args=[_:e@12:47,_:e@12:50,_:e@12:53,_:e@12:56,_:e@12:59] type=kotlin.sequences.Sequence<Int> call=kotlin.sequences.sequenceOf[kind=fun;params=*T0;ret=kotlin.sequences.Sequence<T0>;gen=1;vararg=[1];names=[elements]] targs=[Int]
-expr e@12:36#2 memberCall recv=e@12:36 callee=toHashSet args=[] type=kotlin.collections.MutableSet<Int> call=kotlin.sequences.toHashSet[kind=fun;recv=kotlin.sequences.Sequence<T0>;params=;ret=kotlin.collections.MutableSet<T0>;gen=1] targs=[Int]
+expr e@12:36#2 memberCall recv=e@12:36 callee=toHashSet args=[] type=kotlin.collections.HashSet<Int> call=kotlin.sequences.toHashSet[kind=fun;recv=kotlin.sequences.Sequence<T0>;params=;ret=kotlin.collections.HashSet<T0>;gen=1] targs=[Int]
 expr e@12:5 localDecl hashSet mutable=0 type=MutableSet<Int> init=e@12:36#2 type=Unit ref=__local_3.hashSet[kind=local;type=kotlin.collections.MutableSet<Int>;origin=fixture]
 expr e@13:5 name(hashSet) type=kotlin.collections.MutableSet<Int> ref=__local_3.hashSet[kind=local;type=kotlin.collections.MutableSet<Int>;origin=fixture]
 expr e@13:17 int(77) type=Int

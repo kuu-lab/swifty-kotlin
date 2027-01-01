@@ -67,9 +67,9 @@ expr e@19:35 name(text) type=String ref=__local_4.text[kind=local;type=String;or
 expr e@19:41 name(hex) type=String ref=__local_5.hex[kind=local;type=String;origin=fixture]
 expr e@19:46 name(hexDash) type=String ref=__local_6.hexDash[kind=local;type=String;origin=fixture]
 expr e@19:56 name(bytes) type=kotlin.ByteArray ref=__local_7.bytes[kind=local;type=kotlin.ByteArray;origin=fixture]
-expr e@19:56#1 memberCall recv=e@19:56 callee=size args=[] type=Int call=kotlin.collections.size.$get[kind=fun;recv=kotlin.ByteArray;params=;ret=Int]
+expr e@19:56#1 memberCall recv=e@19:56 callee=size args=[] type=Int ref=kotlin.ByteArray.size[kind=prop;type=Int]
 expr e@19:70 name(ubytes) type=kotlin.UByteArray ref=__local_8.ubytes[kind=local;type=kotlin.UByteArray;origin=fixture]
-expr e@19:70#1 memberCall recv=e@19:70 callee=size args=[] type=Int call=kotlin.collections.size.$get[kind=fun;recv=kotlin.UByteArray;params=;ret=Int]
+expr e@19:70#1 memberCall recv=e@19:70 callee=size args=[] type=Int ref=kotlin.UByteArray.size[kind=prop;type=Int]
 expr e@19:84 name(longSum) type=Long ref=__local_9.longSum[kind=local;type=Long;origin=fixture]
 expr e@19:93 name(ulongSum) type=ULong ref=__local_10.ulongSum[kind=local;type=ULong;origin=fixture]
 expr e@19:12 stringTemplate[expr(e@19:14),lit( ),expr(e@19:18),lit( ),expr(e@19:24),lit( ),expr(e@19:30),lit( ),expr(e@19:35),lit( ),expr(e@19:41),lit( ),expr(e@19:46),lit( ),expr(e@19:56#1),lit( ),expr(e@19:70#1),lit( ),expr(e@19:84),lit( ),expr(e@19:93)] type=String

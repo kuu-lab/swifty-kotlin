@@ -228,6 +228,7 @@ extension ExprTypeChecker {
                     receiverIsHiddenByDslMarker: receiverIsHiddenByDslMarker,
                     isOnlyImplicitReceiver: implicitReceiverLookupEntries.count == 1,
                     terminalOrdinaryGetterAmbiguity: &terminalOrdinaryGetterAmbiguity,
+                    hasExtensionGetter: candidates.contains { matchExtensionProperty($0.id, at: index) != nil },
                     emitDiagnosticOnFailure: index == implicitReceiverLookupEntries.count - 1
                         && candidates.isEmpty && invisibleSyms.isEmpty && dslBlockedIDs.isEmpty,
                     sawUnsafeMember: &sawUnsafeReceiverMember
@@ -632,6 +633,7 @@ extension ExprTypeChecker {
         receiverIsHiddenByDslMarker: Bool,
         isOnlyImplicitReceiver: Bool,
         terminalOrdinaryGetterAmbiguity: inout Bool,
+        hasExtensionGetter: @autoclosure () -> Bool,
         emitDiagnosticOnFailure: Bool = true,
         sawUnsafeMember: inout Bool
     ) -> TypeID? {
@@ -696,7 +698,26 @@ extension ExprTypeChecker {
                     callSiteReceiver: receiverType, declaredReceiver: declaredReceiver, sema: sema
                 )
             }.matches
-            if ordinary.count == 1, let property = ordinary.first,
+            // Keep the existing unique and legacy cases unchanged. A single
+            // visible receiver can use the ordinary ranked getter selector for
+            // the same declarations when more than one survives lookup.
+            var selectedOrdinary = ordinary.count == 1 ? ordinary.first : nil
+            if ordinary.count > 1, isOnlyImplicitReceiver, !receiverIsHiddenByDslMarker,
+               let range = nameRange ?? ctx.ast.arena.exprRange(id)
+            {
+                let selection = selectImplicitExtensionProperty(
+                    named: name, receiverType: receiverType, dispatchReceiverTypes: [receiverType],
+                    range: range, blameRange: nameRange, ctx: ctx, requireOrdinaryDeclarations: true,
+                    candidateFilter: { ordinary.contains($0) }
+                )
+                if let ambiguity = selection.ambiguity {
+                    sema.diagnostics.emit(ambiguity)
+                    terminalOrdinaryGetterAmbiguity = true
+                    return driver.helpers.bindAndReturnErrorType(id, sema: sema)
+                }
+                selectedOrdinary = selection.property
+            }
+            if let property = selectedOrdinary,
                let range = nameRange ?? ctx.ast.arena.exprRange(id),
                let type = driver.callChecker.resolveExtensionPropertyGetter(
                    id: id, calleeName: name, range: range, receiverType: receiverType,
@@ -791,29 +812,9 @@ extension ExprTypeChecker {
             return memberType
         }
 
-        // KUU-1451: the bundled stdlib models generic extension *properties*
-        // (`List.lastIndex`, `List.indices`, `Array.lastIndex`, ...) as
-        // zero-argument extension functions — see the note in
-        // Stdlib/kotlin/collections/Collections.kt. `lookupMemberProperty`
-        // only walks `.property` symbols, so a bare read on an implicit
-        // receiver (`l.run { lastIndex }`) otherwise binds the raw function
-        // symbol and KIR emits a `symbolRef` of the callee instead of calling
-        // it on `this`. Resolve the receiver-matching zero-argument extension
-        // overload here and record it as a call so lowering materializes the
-        // implicit receiver as the callee's first argument — the same shape
-        // the explicit `this.lastIndex` member-call form produces.
-        //
-        // The property-style facade is a bundled-stdlib convention for the
-        // upstream extension *properties* the bundled parser cannot declare
-        // on generic receivers. The bundled source models exactly three
-        // names this way today — `List/Array/Collection.lastIndex`,
-        // `List/Array/Collection.indices` (Stdlib/kotlin/collections/) and
-        // `Any.javaClass` (Stdlib/kotlin/JavaClass.kt) — so the candidate
-        // set is confined to those names on bundled declarations (source or
-        // imported stdlib artifact). Ordinary functions (`first`, `count`,
-        // member `c.run { m }`, user extensions) keep Kotlin's invocation
-        // syntax requirement and are excluded; the explicit `c.m`
-        // acceptance is a separate pre-existing deviation (KUU-1453).
+        // KUU-1451: older artifacts and array declarations expose some properties
+        // as zero-argument functions. A matching extension getter takes priority
+        // over this fallback, including when a compatibility function still exists.
         if implicitMemberType == nil {
             let propertyFacadeNames: Set<InternedString> = [
                 ctx.interner.intern("lastIndex"),
@@ -873,7 +874,9 @@ extension ExprTypeChecker {
                     sema: sema
                 )
             }
-            if let call = resolveReceiverCall(propertyStyleFunctions) {
+            if !propertyStyleFunctions.isEmpty, !hasExtensionGetter(),
+               let call = resolveReceiverCall(propertyStyleFunctions)
+            {
                 return bindResolvedReceiverCall(call, sawUnsafeMember: &sawUnsafeMember)
             }
         }
@@ -959,7 +962,8 @@ extension ExprTypeChecker {
         range: SourceRange,
         blameRange: SourceRange?,
         ctx: TypeInferenceContext,
-        requireOrdinaryDeclarations: Bool = false
+        requireOrdinaryDeclarations: Bool = false,
+        candidateFilter: (SymbolID) -> Bool = { _ in true }
     ) -> (
         property: SymbolID?,
         receiverSubstitution: (typeVarBySymbol: [SymbolID: TypeVarID], substitution: [TypeVarID: TypeID])?,
@@ -968,7 +972,8 @@ extension ExprTypeChecker {
         let sema = ctx.sema
         var matched: [SymbolID: (typeVarBySymbol: [SymbolID: TypeVarID], substitution: [TypeVarID: TypeID])] = [:]
         let candidates = ctx.valueScopeLookup(name) { candidate in
-            guard !ctx.isCandidateBlockedByDslMarker(candidate),
+            guard candidateFilter(candidate),
+                  !ctx.isCandidateBlockedByDslMarker(candidate),
                   !isHiddenByDeprecationOrVersionAnnotation(candidate, symbols: sema.symbols),
                   sema.symbols.extensionPropertyGetterAccessor(for: candidate) != nil,
                   let symbol = ctx.cachedSymbol(candidate),

@@ -75,9 +75,9 @@ extension JVMBackendTests {
             let index = try JVMClasspathIndex.load([runtime.path, dependency])
             let plan = LeanHiltViewModelPlanner.classpathPlan(
                 hasComposeRuntime: index.hasComposeRuntime,
-                hiltFacade: index.classes[JVMClasspathIndex.hiltFacade],
-                localOwner: index.classes[JVMClasspathIndex.localOwner],
-                viewModelFacade: index.classes[JVMClasspathIndex.viewModelFacade]
+                hiltFacade: index.classes[LeanHiltViewModelPlanner.hiltFacade],
+                localOwner: index.classes[LeanHiltViewModelPlanner.localOwner],
+                viewModelFacade: index.classes[LeanHiltViewModelPlanner.viewModelFacade]
             )
             #expect(plan.compatible)
             #expect(plan.version == .legacy)
@@ -162,9 +162,9 @@ extension JVMBackendTests {
             let index = try JVMClasspathIndex.load([runtime.path, dependency])
             let plan = LeanHiltViewModelPlanner.classpathPlan(
                 hasComposeRuntime: index.hasComposeRuntime,
-                hiltFacade: index.classes[JVMClasspathIndex.hiltFacade],
-                localOwner: index.classes[JVMClasspathIndex.localOwner],
-                viewModelFacade: index.classes[JVMClasspathIndex.viewModelFacade]
+                hiltFacade: index.classes[LeanHiltViewModelPlanner.hiltFacade],
+                localOwner: index.classes[LeanHiltViewModelPlanner.localOwner],
+                viewModelFacade: index.classes[LeanHiltViewModelPlanner.viewModelFacade]
             )
             #expect(plan.version == .keyed)
             #expect(plan.rejection == .unsupportedKeyedVersion)

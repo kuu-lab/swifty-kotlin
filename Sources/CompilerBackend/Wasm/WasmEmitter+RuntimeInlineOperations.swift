@@ -161,7 +161,7 @@ extension WasmRuntimeHelpers {
     ]
 
     private static let floatRemOps: Set<String> = [
-        "kk_op_dmod", "kk_op_dfloor_mod", "kk_op_fmod", "kk_op_ffloor_mod",
+        "kk_op_dmod", "__kk_op_dfloor_mod", "kk_op_fmod", "__kk_op_ffloor_mod",
     ]
 
     private static let integerWidths: [String: (bits: Int64, signed: Bool)] = [
@@ -226,7 +226,7 @@ extension WasmRuntimeHelpers {
         ctx: WasmModuleContext,
         scratch: Int
     ) {
-        let isFloat = name.hasPrefix("kk_op_f")
+        let isFloat = name.hasPrefix("kk_op_f") || name == "__kk_op_ffloor_mod"
         if let op = floatBinaryOpcodes[name] {
             // Two i64 operands [a, b] with b on top: park b in scratch so each
             // operand can be reinterpreted in turn (reinterpret only touches
@@ -243,7 +243,7 @@ extension WasmRuntimeHelpers {
             }
             return
         }
-        let floorMod = name == "kk_op_dfloor_mod" || name == "kk_op_ffloor_mod"
+        let floorMod = name == "__kk_op_dfloor_mod" || name == "__kk_op_ffloor_mod"
         let aL = scratch, bL = scratch + 1, rL = scratch + 2
         code.localSet(bL)
         code.localSet(aL)

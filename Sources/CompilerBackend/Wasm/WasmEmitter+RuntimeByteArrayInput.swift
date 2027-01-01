@@ -117,7 +117,7 @@ extension WasmRuntimeHelpers {
         {
             code.i64Const(stableNominalTypeID(child))
             code.i64Const(stableNominalTypeID(parent))
-            emitHelperCall(&code, ctx: ctx, "kk_type_register_super", 2)
+            emitHelperCall(&code, ctx: ctx, "__kk_type_register_super", 2)
             code.op(WasmOpcode.drop)
         }
         func bridgeTableSlot(_ slot: RuntimeInputStreamVTableSlot) -> Int64 {
@@ -136,7 +136,7 @@ extension WasmRuntimeHelpers {
             code.localGet(object)
             code.i64Const(Int64(slot.rawValue))
             code.i64Const(bridgeTableSlot(slot))
-            emitHelperCall(&code, ctx: ctx, "kk_object_register_vtable_method", 3)
+            emitHelperCall(&code, ctx: ctx, "__kk_object_register_vtable_method", 3)
             code.op(WasmOpcode.drop)
         }
         code.localGet(object)

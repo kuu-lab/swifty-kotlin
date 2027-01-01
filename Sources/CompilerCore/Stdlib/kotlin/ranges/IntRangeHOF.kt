@@ -196,22 +196,6 @@ public fun IntRange.reduceIndexed(operation: (Int, Int, Int) -> Int): Int {
     return accumulator
 }
 
-public fun <R> IntRange.fold(initial: R, operation: (R, Int) -> R): R {
-    var accumulator = initial
-    for (element in this) accumulator = operation(accumulator, element)
-    return accumulator
-}
-
-public fun <R> IntRange.foldIndexed(initial: R, operation: (Int, R, Int) -> R): R {
-    var accumulator = initial
-    var index = 0
-    for (element in this) {
-        accumulator = operation(index, accumulator, element)
-        index++
-    }
-    return accumulator
-}
-
 public fun IntRange.find(predicate: (Int) -> Boolean): Int? = firstOrNull(predicate)
 public fun IntRange.findLast(predicate: (Int) -> Boolean): Int? = lastOrNull(predicate)
 

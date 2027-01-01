@@ -362,6 +362,10 @@ extension LoweringPassRegressionTests {
         let mainSymbol = SymbolID(rawValue: 2100)
         let topSymbol = SymbolID(rawValue: 2101)
         let leafSymbol = SymbolID(rawValue: 2102)
+        let symbols = SymbolTable()
+        let externalName = interner.intern("external_throwing")
+        let external = defineLoweringFunction(externalName, in: symbols)
+        symbols.setExternalLinkName("external_throwing", for: external)
 
         let mainResult = arena.appendExpr(.temporary(0))
         let topResult = arena.appendExpr(.temporary(1))
@@ -397,7 +401,7 @@ extension LoweringPassRegressionTests {
             params: [],
             returnType: types.unitType,
             body: [
-                .call(callee: interner.intern("external_throwing"), arguments: [], result: leafResult, canThrow: false),
+                .call(symbol: external, callee: externalName, arguments: [], result: leafResult, canThrow: false),
                 .returnValue(leafResult),
             ],
             isSuspend: true,
@@ -409,7 +413,8 @@ extension LoweringPassRegressionTests {
         _ = arena.appendDecl(.function(leafFunction))
         let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [mainID])], arena: arena)
 
-        try runLowering(module: module, interner: interner, moduleName: "CoroutineThrowFlags")
+        let sema = makeSemaModule(symbols: symbols, types: types).ctx
+        try runLowering(module: module, interner: interner, moduleName: "CoroutineThrowFlags", sema: sema)
 
         let loweredMain = try findKIRFunction(named: "main", in: module, interner: interner)
         let loweredTop = try loweredSuspendFunction(originalNamed: "top", in: module, interner: interner)

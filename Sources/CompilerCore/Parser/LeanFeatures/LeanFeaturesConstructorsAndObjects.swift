@@ -172,12 +172,8 @@ extension LeanParser {
 // MARK: - LocalObjectSupport
 
 extension LeanParser {
-    private typealias ScanLocalDeclarationTail = @convention(c) (
-        UnsafeMutableRawPointer, ReadToken, Int, UnsafeMutablePointer<Int>
-    ) -> UInt64
-
-    private static let scanLocalDeclarationTailEntry = featureSymbol(
-        "kswiftk_lean_parser_local_declaration_tail", as: ScanLocalDeclarationTail.self
+    private static let scanLocalDeclarationTailEntry = LocalDeclarationTailBorrowedScan(
+        resolve: resolveFeatureSymbol
     )
 
     struct LocalDeclarationTail {
@@ -196,42 +192,24 @@ extension LeanParser {
             reportUnavailable(diagnostics, at: tokens.first?.range)
             return nil
         }
-        let plan: LocalDeclarationTail? = withUnsafeTemporaryAllocation(of: Int.self, capacity: 4) { indices in
-            indices.initialize(repeating: -1)
-            let delegated = tokens.withUnsafeBufferPointer { buffer in
-                withUnsafePointer(to: buffer) { state in
-                    scan(
-                        UnsafeMutableRawPointer(mutating: state), readBalancedDelimiterToken,
-                        buffer.count, indices.baseAddress!
-                    )
-                }
+        let plan = tokens.withUnsafeBufferPointer { buffer in
+            withUnsafePointer(to: buffer) { state in
+                scan.call(UnsafeMutableRawPointer(mutating: state), readBalancedDelimiterToken, buffer.count)
             }
-            let typeStart = indices[0]
-            let typeEnd = indices[1]
-            let diagnostic = indices[2]
-            let marker = indices[3]
-            let count = tokens.count
-            guard delegated <= 1, (0...count).contains(marker), marker < count || delegated == 0 else { return nil }
-
-            let offset = tokens.startIndex
-            let annotation: (Range<Int>, Int)?
-            if diagnostic == count {
-                guard typeStart == count, typeEnd == count else { return nil }
-                annotation = nil
-            } else {
-                guard (1...count).contains(typeStart), (typeStart...count).contains(typeEnd),
-                      (0..<count).contains(diagnostic)
-                else { return nil }
-                annotation = ((offset + typeStart)..<(offset + typeEnd), offset + diagnostic)
-            }
-            return LocalDeclarationTail(
-                annotation: annotation,
-                initializerStart: marker == count ? nil : offset + marker + 1,
-                isDelegated: delegated == 1
-            )
         }
-        if plan == nil { reportUnavailable(diagnostics, at: tokens.first?.range) }
-        return plan
+        guard let plan else {
+            reportUnavailable(diagnostics, at: tokens.first?.range)
+            return nil
+        }
+        let offset = tokens.startIndex
+        return LocalDeclarationTail(
+            annotation: plan.annotation.map { annotation in
+                let range = annotation.tokens
+                return ((offset + range.lowerBound) ..< (offset + range.upperBound), offset + annotation.diagnosticIndex)
+            },
+            initializerStart: plan.initializerMarker.map { offset + $0 + 1 },
+            isDelegated: plan.isDelegated
+        )
     }
 }
 

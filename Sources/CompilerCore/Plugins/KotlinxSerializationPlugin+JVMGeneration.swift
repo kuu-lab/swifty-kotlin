@@ -1,7 +1,6 @@
 import Foundation
 
-enum JVMSerialKind: UInt8, CaseIterable {
-    case boolean = 1, byte = 2, short = 3, char = 4, int = 5, long = 6, float = 7, double = 8, string = 9
+extension JVMSerialKind {
 
     var stem: String {
         switch self {
@@ -36,11 +35,6 @@ enum JVMSerialKind: UInt8, CaseIterable {
     }
 
     var serializerClass: String { "kotlinx/serialization/internal/" + stem + "Serializer" }
-}
-
-enum JVMSerialDefault {
-    case null
-    case constant(JVMConstant)
 }
 
 struct JVMSerialElement {
@@ -123,48 +117,35 @@ struct JVMSerializationGeneration: JVMGeneratedDeclarationContribution {
         }
     }
 
-    private func serializationTypeInput(_ type: TypeID) -> (tag: UInt8, nullability: Nullability) {
+    private func serializationTypeInput(_ type: TypeID) -> (kind: LeanJVMSerializerDefaults.TypeFact, nullability: LeanJVMSerializerDefaults.NullabilityFact) {
+        func fact(_ nullability: Nullability) -> LeanJVMSerializerDefaults.NullabilityFact {
+            switch nullability {
+            case .nonNull: .nonNull
+            case .nullable: .nullable
+            case .platformType: .platformType
+            }
+        }
         switch sema.types.kind(of: type) {
         case let .stringStruct(nullability):
-            return (13, nullability)
+            return (.string, fact(nullability))
         case let .primitive(primitive, nullability):
-            let tag: UInt8 = switch primitive {
-            case .boolean: 1
-            case .char: 2
-            case .int: 3
-            case .long: 4
-            case .float: 5
-            case .double: 6
-            case .uint: 7
-            case .ulong: 8
-            case .ubyte: 9
-            case .ushort: 10
-            case .byte: 11
-            case .short: 12
-            }
-            return (tag, nullability)
+            return (.primitive(primitive), fact(nullability))
         default:
-            return (0, .nonNull)
+            return (.unsupported, .nonNull)
         }
     }
 
-    private enum SerializationLiteralTag {
-        static let absent: UInt8 = 0
-        static let unsupported: UInt8 = 10
-        static let null: UInt8 = 11
-    }
-
-    private func serializationLiteralInput(_ expression: Expr?) -> (tag: UInt8, bits: UInt64) {
+    private func serializationLiteralInput(_ expression: Expr?) -> LeanJVMSerializerDefaults.LiteralFact {
         switch expression {
-        case .nullLiteral: return (SerializationLiteralTag.null, 0)
-        case let .boolLiteral(value, _): return (JVMSerialKind.boolean.rawValue, value ? 1 : 0)
-        case let .stringLiteral(value, _): return (JVMSerialKind.string.rawValue, UInt64(UInt32(bitPattern: value.rawValue)))
-        case let .charLiteral(value, _): return (JVMSerialKind.char.rawValue, UInt64(value))
-        case let .intLiteral(value, _): return (JVMSerialKind.int.rawValue, UInt64(bitPattern: value))
-        case let .longLiteral(value, _): return (JVMSerialKind.long.rawValue, UInt64(bitPattern: value))
-        case let .floatLiteral(value, _): return (JVMSerialKind.float.rawValue, UInt64(Float(value).bitPattern))
-        case let .doubleLiteral(value, _): return (JVMSerialKind.double.rawValue, value.bitPattern)
-        default: return (SerializationLiteralTag.unsupported, 0)
+        case .nullLiteral: return .null
+        case let .boolLiteral(value, _): return .boolean(value)
+        case let .stringLiteral(value, _): return .string(value)
+        case let .charLiteral(value, _): return .char(value)
+        case let .intLiteral(value, _): return .int(value)
+        case let .longLiteral(value, _): return .long(value)
+        case let .floatLiteral(value, _): return .float(Float(value))
+        case let .doubleLiteral(value, _): return .double(value)
+        default: return .unsupported
         }
     }
 
@@ -172,13 +153,7 @@ struct JVMSerializationGeneration: JVMGeneratedDeclarationContribution {
         _ type: TypeID, hasDefault: Bool, defaultExpression: ExprID?
     ) -> (kind: JVMSerialKind, nullable: Bool, defaultValue: JVMSerialDefault?)? {
         let typeInput = serializationTypeInput(type)
-        let nullability: UInt8 = switch typeInput.nullability {
-        case .nonNull: 0
-        case .nullable: 1
-        case .platformType: 2
-        }
-
-        let literal: (tag: UInt8, bits: UInt64)
+        let literal: LeanJVMSerializerDefaults.LiteralFact
         var negated = false
         if hasDefault {
             let expression = defaultExpression.flatMap(ast.arena.expr)
@@ -189,37 +164,13 @@ struct JVMSerializationGeneration: JVMGeneratedDeclarationContribution {
                 literal = serializationLiteralInput(expression)
             }
         } else {
-            literal = (SerializationLiteralTag.absent, 0)
+            literal = .absent
         }
 
-        let decision = requireLeanResult(LeanParser.runWordBatch([JVMSerializerDefaultsInput(
-            typeTag: typeInput.tag, nullability: nullability, literalTag: literal.tag,
-            negated: negated, bits: literal.bits
-        )])?.first)
-        guard let kind = JVMSerialKind(rawValue: decision.kind) else { return nil }
-
-        let defaultValue: JVMSerialDefault?
-        switch decision.defaultTag {
-        case SerializationLiteralTag.absent:
-            defaultValue = nil
-        case SerializationLiteralTag.null:
-            defaultValue = .null
-        default:
-            let bits = decision.bits
-            switch JVMSerialKind(rawValue: decision.defaultTag) {
-            case .boolean: defaultValue = .constant(.boolean(bits != 0))
-            case .int: defaultValue = .constant(.int(Int32(truncatingIfNeeded: bits)))
-            case .long: defaultValue = .constant(.long(Int64(bitPattern: bits)))
-            case .float: defaultValue = .constant(.float(Float(bitPattern: UInt32(truncatingIfNeeded: bits))))
-            case .double: defaultValue = .constant(.double(Double(bitPattern: bits)))
-            case .string:
-                let value = InternedString(rawValue: Int32(truncatingIfNeeded: bits))
-                defaultValue = .constant(.string(context.interner.resolve(value)))
-            default:
-                preconditionFailure("Invalid Lean JVM serializer constant tag")
-            }
-        }
-        return (kind, decision.nullable, defaultValue)
+        return LeanJVMSerializerDefaults.plan(
+            type: typeInput.kind, nullability: typeInput.nullability, literal: literal,
+            negated: negated, resolveString: { context.interner.resolve($0) }
+        )
     }
 
     func serializationPlan(for plan: JVMClassPlan) -> JVMSerializationPlan? {
