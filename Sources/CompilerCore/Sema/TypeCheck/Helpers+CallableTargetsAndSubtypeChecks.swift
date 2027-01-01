@@ -24,6 +24,14 @@ extension TypeCheckHelpers {
         of base: SymbolID,
         symbols: SymbolTable
     ) -> Bool {
+        Self.isNominalSubtype(candidate, of: base, symbols: symbols)
+    }
+
+    static func isNominalSubtype(
+        _ candidate: SymbolID,
+        of base: SymbolID,
+        symbols: SymbolTable
+    ) -> Bool {
         if candidate == base {
             return true
         }
