@@ -4,6 +4,7 @@ import kotlin.internal.KsSymbolName
 
 // Use the existing floating-bit ABI conversions. Int.toDouble already has
 // a common Kotlin implementation; same-type identities remain primitive.
+@kotlin.internal.KsPrimitiveMember
 @KsSymbolName("kk_int_to_float")
 public external fun Int.toFloat(): Float
 
