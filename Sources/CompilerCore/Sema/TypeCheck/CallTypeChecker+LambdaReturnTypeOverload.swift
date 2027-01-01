@@ -933,6 +933,17 @@ extension CallTypeChecker {
                 if isCallableReferenceArgument, !isSamConversionArgument {
                     let parameters = candidates.flatMap { candidate -> [SymbolID] in
                         guard let signature = sema.symbols.functionSignature(for: candidate) else { return [] }
+                        // A constructor infers its own class arguments from the callback.
+                        // Captured enclosing parameters and explicit arguments are already fixed.
+                        if case .callableRef = ast.arena.expr(argument.expr),
+                           sema.symbols.symbol(candidate)?.kind == .constructor,
+                           let owner = sema.symbols.parentSymbol(for: candidate)
+                        {
+                            let captured = sema.types.enclosingTypeParameterSymbols(for: owner).count
+                            return signature.typeParameterSymbols.dropFirst(captured).enumerated().compactMap { index, parameter in
+                                resolvedExplicitTypeArgument(at: index, in: explicitTypeArgs) == nil ? parameter : nil
+                            }
+                        }
                         return Array(signature.typeParameterSymbols.dropFirst(signature.classTypeParameterCount))
                     }
                     inferenceContext.callableReferenceInferenceParameters.formUnion(parameters)
