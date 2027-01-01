@@ -25,6 +25,26 @@ extension InlineLoweringPass {
         arena: KIRArena, unitType: TypeID?, returnType: TypeID? = nil,
         bareReturnValue: KIRExprID? = nil
     ) -> (body: [KIRInstruction], locations: [SourceRange?]) {
+        // No return/cleanup marker: the two routing passes and the label scan
+        // would only copy every instruction. Preserve location padding/truncation
+        // from KIRLoweringEmitContext even for direct callers with uneven arrays.
+        if !body.contains(where: { instruction in
+            switch instruction {
+            case .beginNonLocalReturnScope, .endNonLocalReturnScope,
+                 .beginFinallyCleanup, .endFinallyCleanup,
+                 .nonLocalReturn, .resumeNonLocalReturn:
+                return true
+            default:
+                return false
+            }
+        }) {
+            if locations.count == body.count { return (body, locations) }
+            if locations.count > body.count {
+                return (body, Array(locations.prefix(body.count)))
+            }
+            return (body, locations + Array(repeating: nil, count: body.count - locations.count))
+        }
+
         var scopes: [ReturnScope] = []
         var suspended: [[(Int, ReturnScope)]] = []
         var routes: [KIRExprID: ReturnRoutes] = [:]
