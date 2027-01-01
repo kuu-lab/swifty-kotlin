@@ -790,7 +790,10 @@ extension DataFlowSemaPhase {
                    for: receiverType,
                    types: types
                ),
-               symbols.externalLinkNameIfKnown(for: symbol).flatMap({ RuntimeABISpec.byName[$0]?.functionResultTypeToken }) == nil,
+               !requiresLexicalRuntimeExtension(
+                   link: symbols.externalLinkNameIfKnown(for: symbol),
+                   receiver: receiverType, parameters: typeParamResult.typeParameterSymbols, types: types
+               ),
                attachReceiverForMemberLookup(receiverSymbol, to: symbol, symbols: symbols, interner: interner) {
                 // KSP-443: Runtime-linked bundled extension functions are registered
                 // under their declaring package FQ, but synthetic-member-link tests
@@ -1115,5 +1118,14 @@ extension DataFlowSemaPhase {
         case .enumEntryDecl:
             break
         }
+    }
+
+    private func requiresLexicalRuntimeExtension(
+        link: String?, receiver: TypeID, parameters: [SymbolID], types: TypeSystem
+    ) -> Bool {
+        guard let link, let function = RuntimeABISpec.byName[link] else { return false }
+        return function.functionResultTypeToken != nil
+            || (types.nullability(of: receiver) == .nullable
+                && parameters.contains { types.typeContainsTypeParam(receiver, symbol: $0) })
     }
 }
