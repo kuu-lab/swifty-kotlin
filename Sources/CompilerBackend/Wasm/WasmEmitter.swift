@@ -454,6 +454,23 @@ final class WasmModuleContext {
         let hasLinkPrefix = name.hasPrefix("kk_fn_")
         let isImportedLibrary = hasLinkPrefix && symbols?.symbol(symbol)?.flags.contains(.importedLibrary) == true
         let inner = isImportedLibrary ? Self.demangleKkFnName(name) : nil
+        // Array.drop has its own ordinary snapshot implementation. The
+        // generic Iterable.drop shim is not the selected Array declaration.
+        if inner == "drop", argumentCount == 2, let symbols, let types,
+           symbols.symbol(symbol)?.fqName.map(interner.resolve) == ["kotlin", "collections", "drop"],
+           let signature = symbols.functionSignature(for: symbol),
+           let receiver = signature.receiverType,
+           case let .classType(owner) = types.kind(of: receiver),
+           owner.nullability == .nonNull,
+           symbols.symbol(owner.classSymbol)?.fqName.map(interner.resolve) == ["kotlin", "Array"],
+           signature.parameterTypes == [types.intType],
+           case let .classType(result) = types.kind(of: signature.returnType),
+           result.nullability == .nonNull,
+           symbols.symbol(result.classSymbol)?.fqName.map(interner.resolve) == ["kotlin", "collections", "List"],
+           !signature.valueParameterIsVararg.contains(true)
+        {
+            return nil
+        }
         // Materialized fixed String.split bodies own overload forwarding and
         // limit validation; the raw split shim cannot reproduce either from
         // arity alone. Keep the selected body rather than overriding it.
