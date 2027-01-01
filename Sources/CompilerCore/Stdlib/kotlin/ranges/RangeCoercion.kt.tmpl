@@ -39,7 +39,7 @@ public fun {{T}}.coerceAtMost(maximumValue: {{T}}): {{T}} = if (this > maximumVa
 //@ only Int Long UInt ULong
 public fun {{T}}.coerceIn(range: {{T}}Range): {{T}} {
     if (range.isEmpty()) {
-        throw IllegalArgumentException("Cannot coerce value to an empty range: maximum ${range.last} is less than minimum ${range.first}.")
+        throw IllegalArgumentException("Cannot coerce value to an empty range: $range.")
     }
     return if (this < range.first) range.first else if (this > range.last) range.last else this
 }

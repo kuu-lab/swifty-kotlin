@@ -199,7 +199,7 @@ public fun IntProgression.first(): Int {
 
 public fun IntProgression.first(predicate: (Int) -> Boolean): Int {
     for (element in this) if (predicate(element)) return element
-    throw NoSuchElementException("No element found matching predicate.")
+    throw NoSuchElementException("Collection contains no element matching the predicate.")
 }
 
 public fun IntProgression.firstOrNull(): Int? = if (isEmpty()) null else first
@@ -220,7 +220,7 @@ public fun IntProgression.last(predicate: (Int) -> Boolean): Int {
     var found = false
     var result = 0
     for (element in this) if (predicate(element)) { result = element; found = true }
-    if (!found) throw NoSuchElementException("No element found matching predicate.")
+    if (!found) throw NoSuchElementException("Collection contains no element matching the predicate.")
     return result
 }
 
