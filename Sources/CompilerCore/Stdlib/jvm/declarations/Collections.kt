@@ -55,6 +55,14 @@ interface MutableList<E>: List<E>, MutableCollection<E> {
     fun removeAt(index: Int): E
     @KsJdkEnhancedMember
     @NonStableParameterNames
+    fun replaceAll(operator: java.util.function.UnaryOperator<E>) {
+        val iterator = listIterator()
+        while (iterator.hasNext()) {
+            iterator.set(operator.apply(iterator.next()))
+        }
+    }
+    @KsJdkEnhancedMember
+    @NonStableParameterNames
     fun addFirst(element: E) {
         add(0, element)
     }
