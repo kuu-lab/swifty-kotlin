@@ -41,6 +41,31 @@ struct CompilationContextTests {
     }
 
     @Test
+    func firstOutputsFollowReplacementAndClearing() {
+        let ctx = makeCompilationContext(inputs: [], includeStdlib: false)
+        let first = SyntaxArena()
+        let second = SyntaxArena()
+        let a = (FileID(rawValue: 0), first, NodeID(rawValue: 1))
+        let b = (FileID(rawValue: 1), second, NodeID(rawValue: 2))
+        ctx.storeSyntaxTrees([b, a])
+        #expect(ctx.syntaxTree === second)
+        #expect(ctx.syntaxTreeRoot == b.2)
+        ctx.storeFallbackSyntaxTree(fileID: a.0, arena: first, root: a.2)
+        #expect(ctx.syntaxTrees.count == 1)
+        #expect(ctx.syntaxTree === first)
+        ctx.storeSyntaxTrees([])
+        #expect(ctx.syntaxTree == nil)
+        #expect(ctx.syntaxTreeRoot == NodeID())
+
+        ctx.storeGeneratedObjectPaths(["a.o", "b.o"])
+        #expect(ctx.generatedObjectPath == "a.o")
+        ctx.storeGeneratedObjectPath("c.o")
+        #expect(ctx.generatedObjectPaths == ["c.o"])
+        ctx.storeGeneratedObjectPaths([])
+        #expect(ctx.generatedObjectPath == nil)
+    }
+
+    @Test
     func testIsIncrementalReturnsFalseByDefault() {
         let ctx = makeCompilationContext(inputs: ["/a.kt"], includeStdlib: false)
         #expect(!(ctx.isIncremental))
