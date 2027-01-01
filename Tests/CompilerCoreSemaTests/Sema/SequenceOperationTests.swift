@@ -310,6 +310,7 @@ struct SequenceExtensionReceiverInferenceTests {
     @Test
     func sequencePredicateCleanupKeepsZeroArgumentAndLocalCalls() throws {
         _ = try semaContext(from: """
+        fun Sequence<Int>.none(): Boolean = true
         fun Sequence<Int>.none(predicate: (Int) -> Boolean): Int = if (predicate(7)) 1 else 0
         fun Sequence<Int>.filter(predicate: (Int) -> Boolean): Int = if (predicate(7)) 1 else 0
 

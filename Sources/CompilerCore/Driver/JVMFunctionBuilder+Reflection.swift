@@ -383,11 +383,16 @@ extension JVMFunctionBuilder {
             return try inlinedReference(id, symbol: symbol, receiver: receiver, unbound: unbound)
         }
         if let text = try textReference(id, symbol: symbol, receiver: receiver, unbound: unbound) { return text }
-        if let binding = program.sema.bindings.callableReferenceBinding(for: id), let function = functionType(id),
+        let binding = program.sema.bindings.callableReferenceBinding(for: id)
+        let enumReference = isEnumFunctionReference(symbol)
+        if binding != nil || enumReference, let function = functionType(id),
            let signature = program.sema.symbols.functionSignature(for: symbol) {
             let unitConversion = try program.type(function.returnType) == .unit && program.type(signature.returnType) != .unit
-            if binding.isCallableReferenceAdapter || function.isSuspend != signature.isSuspend || unitConversion {
-                return try adaptedReference(id, symbol: symbol, receiver: receiver, unbound: unbound)
+            let adapted = binding?.isCallableReferenceAdapter == true || function.isSuspend != signature.isSuspend || unitConversion
+            if adapted || enumReference {
+                return try adaptedReference(
+                    id, symbol: symbol, receiver: receiver, unbound: unbound, isAdapted: adapted
+                )
             }
         }
         let sourceBacked = program.textLibraryMethods[symbol].flatMap { $0.adaptation == nil ? $0 : nil }

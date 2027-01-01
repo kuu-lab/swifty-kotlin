@@ -655,20 +655,19 @@ extension TypeCheckDriver {
 
 extension TypeCheckSemaPhase {
     func validateWorkerExecuteJobs(ast: ASTModule, sema: SemaModule, ctx: CompilationContext) {
-        let fqName = ["kotlin", "native", "concurrent", "execute"].map(ctx.interner.intern)
+        let workerName = KnownCompilerNames(interner: ctx.interner).kotlinNativeConcurrentWorkerFQName
+        let execute = workerName + [ctx.interner.intern("execute")]
         for (exprID, binding) in sema.bindings.callBindings.sorted(by: { $0.key.rawValue < $1.key.rawValue }) {
             guard let symbol = sema.symbols.symbol(binding.chosenCallee),
-                  symbol.fqName == fqName,
-                  sema.symbols.isSourceBackedSymbol(binding.chosenCallee)
-            else { continue }
-            if let file = symbol.declSite?.start.file,
-               ctx.sourceManager.origin(of: file) != .bundledStdlib {
-                continue
-            }
-            guard let receiver = sema.symbols.functionSignature(for: binding.chosenCallee)?.receiverType,
-                  case let .classType(worker) = sema.types.kind(of: sema.types.makeNonNullable(receiver)),
-                  sema.symbols.symbol(worker.classSymbol)?.fqName
-                    == Array(fqName.dropLast()) + [ctx.interner.intern("Worker")]
+                  symbol.fqName == execute,
+                  sema.symbols.externalLinkName(for: symbol.id) == "kk_worker_execute",
+                  sema.symbols.isImportedStdlibSymbol(symbol.id)
+                    || symbol.declSite.map({ ctx.sourceManager.hasBundledDeclarationAuthority(for: $0.start.file) }) == true,
+                  let owner = sema.symbols.parentSymbol(for: symbol.id),
+                  sema.symbols.symbol(owner)?.fqName == workerName,
+                  let receiver = sema.symbols.functionSignature(for: symbol.id)?.receiverType,
+                  case let .classType(worker) = sema.types.kind(of: receiver),
+                  worker.classSymbol == owner
             else { continue }
             sema.bindings.markWorkerExecuteCallee(binding.chosenCallee)
             let args: [CallArgument]

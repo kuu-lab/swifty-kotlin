@@ -1030,6 +1030,21 @@ extension LocalDeclTypeChecker {
         sema.symbols.setFunctionSignature(signature, for: funSymbol)
         if !localFunAnnotationRecords.isEmpty {
             sema.symbols.setAnnotations(localFunAnnotationRecords, for: funSymbol)
+            if body == .unit, ast.arena.isLocalBodilessExemptFunction(id), !ast.arena.isLocalAbstractFunction(id),
+               let link = localFunAnnotationRecords.first(where: {
+                   KnownCompilerAnnotation.ksSymbolName.matches($0.annotationFQName)
+               })?.arguments.first.map(DataFlowSemaPhase.annotationStringArgumentValue),
+               !link.isEmpty {
+                if driver.sourceManager?.origin(of: range.start.file)?.isBundledStdlib == true {
+                    sema.symbols.setExternalLinkName(link, for: funSymbol)
+                } else {
+                    sema.diagnostics.error(
+                        "KSWIFTK-SEMA-0007",
+                        "@KsSymbolName is reserved for bundled stdlib declarations.",
+                        range: range
+                    )
+                }
+            }
         }
 
         let funType = sema.types.make(.functionType(FunctionType(

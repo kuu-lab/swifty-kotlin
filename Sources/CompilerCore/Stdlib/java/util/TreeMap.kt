@@ -64,7 +64,7 @@ public open class TreeMap<K, V> : NavigableMap<K, V> {
 
     override fun containsValue(value: V): Boolean {
         for (entry in entries) {
-            if (__valuesEqual(entry.value, value)) return true
+            if (__valuesEqual(value, entry.value)) return true
         }
         return false
     }

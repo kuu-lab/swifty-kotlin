@@ -21,9 +21,8 @@ import Foundation
 /// a pure function of the template bytes, so identical input gives identical
 /// output (the stdlib manifest hash and declaration order depend on that).
 internal enum BundledStdlibTemplate {
-    enum Platform: String {
-        case bundled = "@bundled"
-        case jvm = "@jvm"
+    enum Platform {
+        case native, wasm, jvm
     }
 
     static let fileSuffix = ".kt.tmpl"
@@ -171,10 +170,21 @@ internal enum BundledStdlibTemplate {
         }
         let directory = (path as NSString).deletingLastPathComponent
         let headerText = header.map { $0 + "\n" }.joined()
-        let result = outputs.map { output -> (relativePath: String, contents: Data) in
-            let selected = output.types.filter { type in
-                guard let target = Platform(rawValue: type.name) else { return true }
-                return target == platform
+        let result = try outputs.map { output -> (relativePath: String, contents: Data) in
+            var selected = output.types
+            if output.types.contains(where: { $0.name.hasPrefix("@") }) {
+                let selectors = Set(output.types.map(\.name))
+                let target: String
+                if output.types.count == 2, selectors == ["@native", "@wasm"], platform != .jvm {
+                    target = platform == .wasm ? "@wasm" : "@native"
+                } else if output.types.count == 2, selectors == ["@bundled", "@jvm"] {
+                    target = platform == .jvm ? "@jvm" : "@bundled"
+                } else {
+                    throw BundledStdlib.LoadError.templateExpansionFailed(
+                        path: path, reason: "expected a matching @native / @wasm or @bundled / @jvm selector pair"
+                    )
+                }
+                selected = output.types.filter { $0.name == target }
             }
             let bodies = selected.map { type -> String in
                 let typePos = type.position
@@ -200,9 +210,10 @@ internal enum BundledStdlibTemplate {
 
     static func expand(
         _ template: Data,
-        at path: String
+        at path: String,
+        forWasmTarget: Bool = false
     ) throws -> [(relativePath: String, contents: Data)] {
-        try expand(template, at: path, platform: .bundled)
+        try expand(template, at: path, platform: forWasmTarget ? .wasm : .native)
     }
 
     static func expand(

@@ -1078,28 +1078,6 @@ extension CallLowerer {
                 return
             }
         }
-        if loweredCalleeText == "kk_worker_execute",
-           finalArguments.count == 4,
-           sourceArgExprs.count == 3
-        {
-            let producerArgs = makeClosureThunkExpandedArguments(
-                loweredArgID: finalArguments[2],
-                argExprID: sourceArgExprs[1],
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                instructions: &instructions
-            )
-            let jobArgs = makeCollectionHOFExpandedArguments(
-                loweredArgID: finalArguments[3],
-                argExprID: sourceArgExprs[2],
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                instructions: &instructions
-            )
-            finalArguments = [finalArguments[0], finalArguments[1]] + producerArgs + jobArgs
-        }
         if loweredCalleeText == "kk_worker_execute_after",
            finalArguments.count == 3,
            sourceArgExprs.count == 2,
@@ -1222,28 +1200,6 @@ extension CallLowerer {
                 instructions: &instructions
             )
             finalArguments = [finalArguments[0]] + callbackArgs
-        }
-        if loweredCalleeText == "kk_runtime_result_fold",
-           finalArguments.count == 3,
-           sourceArgExprs.count == 2
-        {
-            let successArgs = makeCollectionHOFExpandedArguments(
-                loweredArgID: finalArguments[1],
-                argExprID: sourceArgExprs[0],
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                instructions: &instructions
-            )
-            let failureArgs = makeCollectionHOFExpandedArguments(
-                loweredArgID: finalArguments[2],
-                argExprID: sourceArgExprs[1],
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                instructions: &instructions
-            )
-            finalArguments = [finalArguments[0]] + successArgs + failureArgs
         }
         if loweredCalleeText == "kk_channel_send"
             || loweredCalleeText == "kk_channel_receive"
@@ -1421,7 +1377,7 @@ extension CallLowerer {
         // later; an explicitly bound source call needs neither sentinel.
         if chosenCallee == nil, sourceArgExprs.isEmpty,
            callArguments == [receiver.loweredID],
-           loweredCalleeText == "kk_sequence_any" || loweredCalleeText == "kk_sequence_none"
+           loweredCalleeText == "kk_sequence_any"
         {
             let zero = emitConstant(.intLiteral(0), type: nil, arena: arena, into: &instructions)
             callArguments.append(contentsOf: [zero, zero])

@@ -20,6 +20,7 @@
     "kotlin/collections/ArrayUnzip.kt",
     "kotlin/collections/ArrayPredicateCount.kt",
     "kotlin/collections/IterableUnzip.kt",
+    "kotlin/collections/IterableAsSequence.kt",
     "kotlin/collections/IterableFlatten.kt",
     "kotlin/collections/ArrayGenericExtrema.kt",
     "kotlin/collections/IterableFilterDestinations.kt",
@@ -405,7 +406,7 @@
       "runtimeFacade": "kotlin/NumbersKt"
     },
     {
-      "path": "declarations/EnumValues.kt",
+      "path": "kotlin/Enum.kt",
       "virtualPath": "<kswiftk-jvm>/enum-values.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/EnumKt"
@@ -580,7 +581,7 @@
       "excludeFromStdlibBuild": true
     },
     {
-      "path": "declarations/ReflectionPropertyException.kt",
+      "path": "kotlin/reflect/full/IllegalPropertyDelegateAccessException.kt",
       "virtualPath": "<kswiftk-jvm>/reflectionPropertyException.kt",
       "excludeFromStdlibBuild": true
     },
@@ -810,9 +811,16 @@
       "excludeFromStdlibBuild": true
     },
     {
+      "path": "declarations/JavaPattern.kt",
+      "virtualPath": "<kswiftk-jvm>/java-pattern.kt",
+      "excludeFromStdlibBuild": false,
+      "onlyForStdlibBuild": true
+    },
+    {
       "path": "declarations/Regex.kt",
       "virtualPath": "<kswiftk-jvm>/m19-regex.kt",
       "excludeFromStdlibBuild": true,
+      "requiredJDKClasses": ["java/util/regex/Pattern", "java/util/regex/Matcher"],
       "legacyTextLibraryBinding": "regex",
       "legacyFunctionFacade": "kotlin/text/StringsKt",
       "legacyFunctionFacadeOverrides": {
@@ -844,7 +852,7 @@
       "legacyTextLibraryBinding": "nominalMembers"
     },
     {
-      "path": "declarations/Sequence.kt",
+      "path": "kotlin/sequences/Sequence.kt",
       "virtualPath": "<kswiftk-jvm>/m19-sequence.kt",
       "excludeFromStdlibBuild": true,
       "legacyTextLibraryBinding": "nominalMembers"
@@ -1032,6 +1040,12 @@
       "virtualPath": "<kswiftk-jvm>/m20-pairs.kt",
       "excludeFromStdlibBuild": true,
       "legacyTextLibraryBinding": "nominalMembers"
+    },
+    {
+      "path": "declarations/TupleLists.kt",
+      "virtualPath": "<kswiftk-jvm>/tuple-lists.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/TuplesKt"
     },
     {
       "path": "kotlin/Pair/Pair.kt",
@@ -1333,6 +1347,13 @@
       "runtimeFacade": "kotlin/collections/CollectionsKt"
     },
     {
+      "path": "kotlin/collections/IterableAsSequence.kt",
+      "virtualPath": "<kswiftk-jvm>/iterable-as-sequence.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt"
+    },
+    {
       "path": "kotlin/collections/IterableFlatten.kt",
       "virtualPath": "<kswiftk-jvm>/iterable-flatten.kt",
       "excludeFromStdlibBuild": true,
@@ -1360,7 +1381,7 @@
       "runtimeFacade": "kotlin/collections/ArraysKt"
     },
     {
-      "path": "declarations/ArrayIsEmptyInline.kt",
+      "path": "declarations/ArrayIsEmptyInline.kt.tmpl",
       "virtualPath": "<kswiftk-jvm>/m20-array-is-empty-inline.kt",
       "excludeFromStdlibBuild": true,
       "legacyInlineBodyOnly": true,
@@ -1603,7 +1624,7 @@
       "runtimeFacade": "kotlin/collections/ArraysKt"
     },
     {
-      "path": "declarations/ArrayUtilities.kt",
+      "path": "declarations/ArrayUtilities.kt.tmpl",
       "virtualPath": "<kswiftk-jvm>/m20-arrays-utility-runtime.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/ArraysKt"
@@ -1863,7 +1884,7 @@
       "publicInlineFacadeReferences": true
     },
     {
-      "path": "declarations/ArrayComponents.kt",
+      "path": "declarations/ArrayComponents.kt.tmpl",
       "virtualPath": "<kswiftk-jvm>/array-components.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/ArraysKt"
@@ -1899,7 +1920,7 @@
       "publicInlineFacadeReferences": true
     },
     {
-      "path": "declarations/ArrayElementAtOrNull.kt",
+      "path": "declarations/ArrayElementAtOrNull.kt.tmpl",
       "virtualPath": "<kswiftk-jvm>/array-element-at-or-null.kt",
       "excludeFromStdlibBuild": true,
       "runtimeFacade": "kotlin/collections/ArraysKt"
