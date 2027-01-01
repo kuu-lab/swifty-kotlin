@@ -855,11 +855,8 @@ extension CallLowerer {
                       let variable = typeVariables[paramSymbol],
                       substitution[variable] == nil
                 else { continue }
-                switch ownerArgs[index] {
-                case let .invariant(type), let .in(type), let .out(type):
+                if let type = ownerArgs[index].projectionComponents.type {
                     substitution[variable] = type
-                case .star:
-                    break
                 }
             }
         }
