@@ -153,7 +153,8 @@ public final class CodegenPhase: CompilerPhase {
             entrySymbol: entrySymbol,
             target: ctx.options.target,
             diagnostics: ctx.diagnostics,
-            assertionsMode: ctx.options.assertionsMode
+            assertionsMode: ctx.options.assertionsMode,
+            jsClocks: Set(ctx.options.runtimeFlags.compactMap(WasmJSClock.init(rawValue:)))
         )
         guard result.directlyReachedStubs.isEmpty else {
             ctx.diagnostics.error(
