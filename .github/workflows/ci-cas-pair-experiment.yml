@@ -22,6 +22,10 @@ on:
         description: "Optional CAS layout telemetry (exclude separate telemetry step timings from arm comparison)"
         type: boolean
         default: false
+      capture_cache_diagnostics:
+        description: "Optional compiler cache remarks and complete test discovery (diagnostic timings are separate)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -37,7 +41,7 @@ jobs:
       KSWIFTK_CI_REBUILD_TEST_INDEX_UNITS: "1"
       SWIFT_BUILD_SYSTEM: native
       SWIFT_ENABLE_COMPILE_CACHE: "1"
-      SWIFT_ENABLE_CACHE_REMARKS: "0"
+      SWIFT_ENABLE_CACHE_REMARKS: ${{ inputs.capture_cache_diagnostics && '1' || '0' }}
       SWIFT_CAS_PATH: ${{ github.workspace }}/.build/out/CompilationCache.noindex
       SWIFT_XSWIFTC_FLAGS: -Xswiftc -swift-version -Xswiftc 6 -Xswiftc -strict-concurrency=complete -Xswiftc -warn-concurrency
       CI_COMPARE_BASE: ${{ inputs.experiment_base }}
@@ -118,12 +122,14 @@ jobs:
         with:
           mode: ${{ inputs.order == 'restore-first' && 'restore' || 'cold' }}
           measure-cas-layout: ${{ inputs.measure_cas_layout }}
+          capture-cache-diagnostics: ${{ inputs.capture_cache_diagnostics }}
       - name: Second arm
         id: second
         uses: ./.github/actions/ci-cas-experiment-arm
         with:
           mode: ${{ inputs.order == 'restore-first' && 'cold' || 'restore' }}
           measure-cas-layout: ${{ inputs.measure_cas_layout }}
+          capture-cache-diagnostics: ${{ inputs.capture_cache_diagnostics }}
       - name: Validate same selected workload
         env:
           FIRST_SELECTION: ${{ steps.first.outputs.selection }}
@@ -132,6 +138,11 @@ jobs:
           SECOND_ABI: ${{ steps.second.outputs.runtime_abi_parity }}
           FIRST_STDLIB: ${{ steps.first.outputs.bundled_stdlib }}
           SECOND_STDLIB: ${{ steps.second.outputs.bundled_stdlib }}
+          CAPTURE_CACHE_DIAGNOSTICS: ${{ inputs.capture_cache_diagnostics }}
+          FIRST_DISCOVERY: ${{ steps.first.outputs.discovery }}
+          SECOND_DISCOVERY: ${{ steps.second.outputs.discovery }}
+          FIRST_DISCOVERY_COUNT: ${{ steps.first.outputs.discovery_count }}
+          SECOND_DISCOVERY_COUNT: ${{ steps.second.outputs.discovery_count }}
         run: |
           [[ "$FIRST_SELECTION" =~ ^[0-9a-f]{64}$ && "$FIRST_SELECTION" == "$SECOND_SELECTION" ]] ||
             { echo "::error::Experiment arms disagree on selection"; exit 1; }
@@ -141,3 +152,10 @@ jobs:
             { echo "::error::Experiment arms disagree on bundled stdlib gate"; exit 1; }
           printf 'Matched selection SHA256: %s\nRuntime ABI parity: %s\nBundled stdlib: %s\n' \
             "$FIRST_SELECTION" "$FIRST_ABI" "$FIRST_STDLIB" >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$CAPTURE_CACHE_DIAGNOSTICS" == true ]]; then
+            [[ "$FIRST_DISCOVERY" =~ ^[0-9a-f]{64}$ && "$FIRST_DISCOVERY" == "$SECOND_DISCOVERY" &&
+               "$FIRST_DISCOVERY_COUNT" =~ ^[1-9][0-9]*$ && "$FIRST_DISCOVERY_COUNT" == "$SECOND_DISCOVERY_COUNT" ]] ||
+              { echo "::error::Experiment arms disagree on actual test discovery"; exit 1; }
+            printf 'Matched actual discovery SHA256: %s (%s IDs)\n' \
+              "$FIRST_DISCOVERY" "$FIRST_DISCOVERY_COUNT" >> "$GITHUB_STEP_SUMMARY"
+          fi
