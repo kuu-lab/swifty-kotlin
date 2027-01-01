@@ -77,14 +77,10 @@ struct StdlibMarkerSourceOwnershipTests {
 @Suite
 struct WasExperimentalSourceOwnershipTests {
     @Test func sourceOwnedInternalMarkerOnActualBundledConsumer() throws {
-        let ctx = makeContextFromSource("fun main(): Int = 1")
-        let sources = try BundledStdlib.collectBundledStdlibSources()
-        for path in ["WasExperimental.kt", "ExperimentalStdlibApi.kt", "SinceKotlin.kt", "concurrent/Volatile/Stdlib.kt"] {
-            let source = try #require(sources.first { $0.path == "__bundled_kotlin/\(path)" })
-            _ = ctx.sourceManager.addFile(path: source.path, contents: source.contents, origin: .bundledStdlib)
-        }
-        try runSema(ctx)
-        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let ctx = try semaContext(from: "fun main(): Int = 1", bundledStdlibFiles: [
+            "kotlin/Annotation.kt", "kotlin/annotation/Annotations.kt", "kotlin/WasExperimental.kt",
+            "kotlin/ExperimentalStdlibApi.kt", "kotlin/SinceKotlin.kt", "kotlin/concurrent/Volatile/Stdlib.kt",
+        ])
         let sema = try #require(ctx.sema)
         let fqName = ["kotlin", "WasExperimental"].map(ctx.interner.intern)
         let markers = sema.symbols.lookupAll(fqName: fqName)
@@ -109,7 +105,7 @@ struct WasExperimentalSourceOwnershipTests {
         })
     }
 
-    @Test func bareMetadataBootstrapRemains() throws {
+    @Test func bareMetadataDoesNotInventTheMarker() throws {
         let ctx = makeContextFromSource("""
         annotation class Marker
         @WasExperimental(markerClass = Marker::class)
@@ -118,10 +114,7 @@ struct WasExperimentalSourceOwnershipTests {
         try runSema(ctx)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
-        let marker = try #require(sema.symbols.lookup(fqName: ["kotlin", "WasExperimental"].map(ctx.interner.intern)))
-        let declaration = try #require(sema.symbols.symbol(marker))
-        #expect(declaration.kind == .annotationClass)
-        #expect(declaration.flags.contains(.synthetic))
+        #expect(ctx.symbol("kotlin.WasExperimental") == nil)
         let function = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("stable")]))
         #expect(sema.symbols.annotations(for: function).contains {
             KnownCompilerAnnotation.wasExperimental.matches($0.annotationFQName) &&
