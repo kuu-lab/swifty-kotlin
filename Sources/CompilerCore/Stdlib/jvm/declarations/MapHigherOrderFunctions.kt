@@ -30,22 +30,6 @@ public inline fun <K, V> MutableMap<K, V>.getOrPut(key: K, defaultValue: () -> V
     return answer
 }
 
-public inline fun <K, V> Map<K, V>.filterKeys(predicate: (K) -> Boolean): Map<K, V> {
-    val result = mutableMapOf<K, V>()
-    for (entry in this.entries) {
-        if (predicate(entry.key)) result[entry.key] = entry.value
-    }
-    return result
-}
-
-public inline fun <K, V> Map<K, V>.filterValues(predicate: (V) -> Boolean): Map<K, V> {
-    val result = mutableMapOf<K, V>()
-    for (entry in this.entries) {
-        if (predicate(entry.value)) result[entry.key] = entry.value
-    }
-    return result
-}
-
 public inline fun <K, V, R> Map<K, V>.mapKeys(transform: (Map.Entry<K, V>) -> R): Map<R, V> {
     val result = mutableMapOf<R, V>()
     for (entry in this.entries) {

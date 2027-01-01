@@ -140,7 +140,7 @@ extension DataFlowSemaPhase {
                 args: [.invariant(parameterType)],
                 nullability: .nonNull
             )))
-            self.registerNativeConcurrentConstructor(
+            self.registerSyntheticCInteropConstructor(
                 ownerSymbol: owner,
                 ownerType: ownerType,
                 parameters: [(name: "rawPtr", type: nativePtrType)],

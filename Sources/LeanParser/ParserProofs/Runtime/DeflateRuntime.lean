@@ -1,13 +1,11 @@
 import ParserProofs.DeflatePlans
+import ParserProofs.Runtime.WordPlan
 
 set_option warningAsError true
 
 namespace ParserProofs.Runtime.DeflateBackReferenceFFI
 
 open ParserProofs.DeflateBackReference
-
-@[extern "kswiftk_lean_word_plan_write_output"]
-opaque writeOutput (context : USize) (index value : UInt64) : IO Unit
 
 private def tableWords (distance : Bool) : Array UInt64 :=
   let entries := if distance then (List.range 32).map distanceCode else (List.range 288).map lengthCode
@@ -32,7 +30,7 @@ indexed by raw symbol. Each entry is [base, extraBitCount].
 def compute (context : USize) (_inputCount : UInt64) : IO UInt64 := do
   let words := tableWords false ++ tableWords true
   for index in [0:words.size] do
-    writeOutput context index.toUInt64 (words.getD index 0)
+    WordPlan.writeWord context index.toUInt64 (words.getD index 0)
   return words.size.toUInt64
 
 end ParserProofs.Runtime.DeflateBackReferenceFFI

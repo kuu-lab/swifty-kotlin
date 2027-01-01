@@ -386,3 +386,131 @@ struct StringLexicalScopeTests {
     }
 
 }
+
+@Suite
+struct StringOrdinaryLookupTests {
+    @Test
+    func actualTextDeclarationsRetainAliasLexicalAndSafeReceiverSelection() throws {
+        let manager = SourceManager()
+        let path = "ordinary-string-lookup.kt"
+        let user = manager.addFile(path: path, contents: Data("""
+        package client
+        import kotlin.text.toBooleanStrictOrNull as parseStrict
+        fun plain(s: String): Boolean? = s.parseStrict()
+        fun safe(s: String?): Boolean? = s?.parseStrict()
+        fun lexical(s: String): Int {
+            fun String.parseStrict(value: Int): Int = value
+            return s.parseStrict(5)
+        }
+        fun iterate(s: String, action: (Int, Char) -> Unit): Unit = s.forEachIndexed(action = action)
+        fun nominal(s: CharSequence, action: (Int, Char) -> Unit): Unit = s.forEachIndexed(action)
+        fun safeIterate(s: String?, action: (Int, Char) -> Unit): Unit? = s?.forEachIndexed(action)
+        """.utf8))
+        let bundled = try BundledStdlib.collectBundledStdlibSources()
+        let names = ["__bundled_kotlin/CharSequence.kt",
+                     "__bundled_kotlin/text/StringsParsingBoolean.kt",
+                     "__bundled_kotlin/text/CharSequenceForEach.kt"]
+        var sourceIDs: [String: FileID] = [:]
+        for name in names {
+            let source = try #require(bundled.first { $0.path == name })
+            sourceIDs[name] = manager.addFile(path: source.path, contents: source.contents, origin: .bundledStdlib)
+        }
+        // Include the real exception constructor dependency without pulling unrelated stack APIs.
+        func text(_ name: String) throws -> String {
+            String(decoding: try #require(bundled.first { $0.path == "__bundled_kotlin/" + name }).contents, as: UTF8.self)
+        }
+        func section(_ source: String, _ begin: String, _ end: String) throws -> String {
+            let lower = try #require(source.range(of: begin)).lowerBound
+            let upper = try #require(source.range(of: end, range: lower..<source.endIndex)).lowerBound
+            return String(source[lower..<upper])
+        }
+        let throwable = try text("Throwable.kt"), exceptions = try text("Exceptions.kt")
+        let support = "package kotlin\nimport kotlin.internal.KsSymbolName\n" + (try [
+            section(throwable, "public open class Throwable {", "public fun Throwable.initCause("),
+            section(throwable, "@KsSymbolName(\"__kk_throwable_message\")", "@KsSymbolName(\"__kk_throwable_stackTrace\")"),
+            section(throwable, "@KsSymbolName(\"__kk_throwable_toString\")", "@KsSymbolName(\"__kk_printStderr\")"),
+            section(exceptions, "public open class Exception :", "public open class IllegalAccessException :"),
+            section(exceptions, "public open class IllegalArgumentException :", "public open class ConcurrentModificationException :"),
+        ].joined(separator: "\n"))
+        _ = manager.addFile(path: "__bundled_kotlin/TestStringExceptionSupport.kt", contents: Data(support.utf8), origin: .bundledStdlib)
+        for name in ["__bundled_kotlin/internal/Annotations.kt", "__bundled_kotlin/RuntimeException/Stdlib.kt"] {
+            let source = try #require(bundled.first { $0.path == name })
+            _ = manager.addFile(path: name, contents: source.contents, origin: .bundledStdlib)
+        }
+        let context = CompilationContext(
+            options: CompilerOptions(moduleName: "StringOrdinaryLookup", inputs: [path],
+                outputPath: "unused.kir", emit: .kirDump, target: .hostDefault(),
+                includeStdlib: false, allowDefaultStdlibLibrary: false),
+            sourceManager: manager, diagnostics: DiagnosticEngine(), interner: StringInterner()
+        )
+        try runFrontendSyntaxPhases(context)
+        try SemaPhase().run(context)
+        try #require(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+        let ast = try #require(context.ast)
+        let sema = try #require(context.sema)
+        var counts = [0, 0, 0]
+        for offset in ast.arena.exprs.indices {
+            let id = ExprID(rawValue: Int32(offset))
+            let (callee, args, range, safe): (InternedString, [CallArgument], SourceRange, Bool)
+            switch ast.arena.expr(id) {
+            case let .memberCall(_, name, _, arguments, site)?:
+                (callee, args, range, safe) = (name, arguments, site, false)
+            case let .safeMemberCall(_, name, _, arguments, site)?:
+                (callee, args, range, safe) = (name, arguments, site, true)
+            default: continue
+            }
+            guard range.start.file == user, ["parseStrict", "forEachIndexed"].contains(context.interner.resolve(callee)) else { continue }
+            let binding = try #require(sema.bindings.callBinding(for: id))
+            let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
+            let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
+            if context.interner.resolve(callee) == "parseStrict", args.isEmpty {
+                #expect(symbol.fqName.map(context.interner.resolve) == ["kotlin", "text", "toBooleanStrictOrNull"])
+                #expect(symbol.declSite?.start.file == sourceIDs[names[1]])
+                #expect(signature.receiverType == sema.types.stringType)
+                #expect(binding.parameterMapping.isEmpty)
+                #expect(sema.bindings.exprType(for: id) == sema.types.makeNullable(sema.types.booleanType))
+                counts[0] += 1
+            } else if context.interner.resolve(callee) == "parseStrict" {
+                #expect(symbol.declSite?.start.file == user)
+                #expect(signature.receiverType == sema.types.stringType)
+                #expect(binding.parameterMapping == [0: 0])
+                #expect(sema.bindings.exprType(for: id) == sema.types.intType)
+                counts[1] += 1
+            } else {
+                #expect(symbol.fqName.map(context.interner.resolve) == ["kotlin", "text", "forEachIndexed"])
+                #expect(symbol.declSite?.start.file == sourceIDs[names[2]])
+                let receiver = try #require(signature.receiverType)
+                guard case let .classType(owner) = sema.types.kind(of: receiver) else {
+                    Issue.record("Expected nominal CharSequence receiver")
+                    continue
+                }
+                #expect(owner.classSymbol == sema.types.charSequenceInterfaceSymbol)
+                #expect(binding.parameterMapping == [0: 0])
+                #expect(sema.bindings.exprType(for: id) == (safe ? sema.types.makeNullable(sema.types.unitType) : sema.types.unitType))
+                counts[2] += 1
+            }
+        }
+        #expect(counts == [2, 1, 3])
+    }
+
+    @Test
+    func missingTextDeclarationsRemainUnresolved() throws {
+        let ctx = try semaContext(from: """
+        fun probe(s: String, action: (Int, Char) -> Unit) {
+            s.toBooleanStrictOrNull()
+            s.forEachIndexed(action)
+        }
+        """, expecting: [.error("KSWIFTK-SEMA-0024", count: 2)], includeStdlib: false)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        var missing = 0
+        for offset in ast.arena.exprs.indices {
+            let id = ExprID(rawValue: Int32(offset))
+            guard case let .memberCall(_, callee, _, _, _)? = ast.arena.expr(id),
+                  ["toBooleanStrictOrNull", "forEachIndexed"].contains(ctx.interner.resolve(callee)) else { continue }
+            #expect(sema.bindings.callBinding(for: id) == nil)
+            missing += 1
+        }
+        #expect(missing == 2)
+    }
+}

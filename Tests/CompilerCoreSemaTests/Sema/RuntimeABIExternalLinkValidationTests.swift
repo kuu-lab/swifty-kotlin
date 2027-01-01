@@ -323,6 +323,45 @@ struct RuntimeABIExternalLinkValidationTests {
         )
     }
 
+    @Test func testChannelReceiveValidationUsesPhysicalOutputSlots() throws {
+        let actual = try #require(collectBundledKsSymbolNameDeclarations().first { $0.linkName == "kk_channel_receive" })
+        let spec = try #require(RuntimeABISpec.byName[actual.linkName])
+        #expect(actual.relativePath == "kotlinx/coroutines/channels/Channel.kt")
+        #expect(actual.hasReceiver)
+        #expect(actual.isSuspend)
+        #expect(actual.arity == 0)
+        #expect(spec.isThrowing)
+        #expect(spec.parameters.map(\.type) == [.intptr, .intptr, .nullableIntptrPointer, .nullableIntptrPointer])
+        #expect(spec.returnType == .intptr)
+        #expect(runtimeABIArityCandidates(for: actual, specs: [spec]) == [4])
+        #expect(expectedRuntimeABIParameterTypeVariants(for: actual) == [[
+            RuntimeABICType.intptr.rawValue, RuntimeABICType.intptr.rawValue,
+            RuntimeABICType.nullableIntptrPointer.rawValue,
+        ]])
+        for count in [1, 2] {
+            for throwsChannel in [false, true] {
+                let plan = LeanChannelReceiveCallPlanner.plan(argumentCount: count, usesThrownChannel: throwsChannel)
+                #expect(plan.contains(.appendContinuationPlaceholder) == (count == 1))
+                #expect(plan.contains([.appendOutValueSlot, .appendOutThrownArgument]))
+                #expect(plan.contains(.allocateOutThrownSlot) == throwsChannel)
+            }
+        }
+
+        // A coincident spelling with the wrong declaration shape must not
+        // inherit the channel-receive output-slot contract in the scanner.
+        let other = bundledKsSymbolNameDeclarations(in: """
+        @KsSymbolName("kk_channel_receive")
+        external fun receive(): Int
+        interface Other {
+            @KsSymbolName("kk_channel_receive")
+            suspend fun receive(extra: Int): Int
+        }
+        """, relativePath: "other.kt")
+        #expect(other.count == 2)
+        #expect(other.map { runtimeABIArityCandidates(for: $0, specs: []) } == [[0], [1, 3]])
+        #expect(other.map { expectedRuntimeABIParameterTypes(for: $0) } == [[], Array(repeating: RuntimeABICType.intptr.rawValue, count: 3)])
+    }
+
     @Test func testBundledKsSymbolNameDeclarationsMatchRuntimeABIArity() throws {
         let annotatedDeclarations = try collectBundledKsSymbolNameDeclarations()
         let runtimeBridgeDeclarations = annotatedDeclarations.filter { isRuntimeABIBridgeLinkName($0.linkName) }
@@ -1218,6 +1257,7 @@ struct RuntimeABIExternalLinkValidationTests {
         }) {
             loweredArity += 1
         }
+        if let shape = channelReceiveABIShape(for: declaration) { return [shape.arity] }
         candidates.insert(loweredArity)
         if declaration.isInObjectScope {
             // Object / companion object members may or may not pass the object
@@ -1313,6 +1353,24 @@ struct RuntimeABIExternalLinkValidationTests {
         RuntimeABICType.intptr.rawValue,
     ]
 
+    // The NativeEmitter direct-call route explicitly handles kk_channel_receive
+    // using this planner: its status result is not the Kotlin received value.
+    // Derive the extra physical slots from the same planner, only for the
+    // annotated suspend receiver declaration with no source value arguments.
+    private func channelReceiveABIShape(for declaration: BundledKsSymbolNameDeclaration) -> (core: [String], arity: Int)? {
+        guard declaration.linkName == "kk_channel_receive", declaration.hasReceiver,
+              declaration.isSuspend, declaration.arity == 0,
+              !declaration.isConstructor, !declaration.isInObjectScope
+        else { return nil }
+        let word = RuntimeABICType.intptr.rawValue
+        var core = [word, word] // receiver, hidden continuation
+        let plan = LeanChannelReceiveCallPlanner.plan(argumentCount: core.count, usesThrownChannel: true)
+        if plan.contains(.appendContinuationPlaceholder) { core.append(word) }
+        if plan.contains(.appendOutValueSlot) { core.append(RuntimeABICType.nullableIntptrPointer.rawValue) }
+        // The signature checker already removes the actual thrown slot.
+        return (core, core.count + (plan.contains(.appendOutThrownArgument) ? 1 : 0))
+    }
+
     private func expectedRuntimeABIParameterTypeVariants(for declaration: BundledKsSymbolNameDeclaration) -> [[String]] {
         let base = expectedRuntimeABIParameterTypes(for: declaration)
         if declaration.isInObjectScope && !declaration.hasReceiver {
@@ -1325,6 +1383,7 @@ struct RuntimeABIExternalLinkValidationTests {
     }
 
     private func expectedRuntimeABIParameterTypes(for declaration: BundledKsSymbolNameDeclaration) -> [String] {
+        if let shape = channelReceiveABIShape(for: declaration) { return shape.core }
         let isFlat = declaration.linkName.hasSuffix("_flat")
         var types: [String] = []
         if declaration.hasReceiver {

@@ -310,9 +310,9 @@ extension KIRLoweringDriver {
             ctx.topLevelPropertyCallableReferenceInitializerExprID = previousInitializerExprID
         }
         let initValue = lowerExpr(initializer, shared: shared, emit: &initInstructions)
-        let globalRef = arena.appendExpr(.symbolRef(symbol), type: propType)
-        initInstructions.append(.constValue(result: globalRef, value: .symbolRef(symbol)))
-        initInstructions.append(.copy(from: initValue, to: globalRef))
+        let storedValue = arena.appendTemporary(type: propType)
+        initInstructions.append(.copy(from: initValue, to: storedValue))
+        initInstructions.append(.storeGlobal(value: storedValue, symbol: symbol))
         // When the property also has a backing field (a custom getter and/or
         // setter forced one to be materialized), `field` references inside
         // those accessors read/write the backing field's own global — a
@@ -612,8 +612,8 @@ extension KIRLoweringDriver {
             let parentExpr = emitConstant(.intLiteral(parentTypeID), type: intType, arena: arena, into: &instructions)
             let registerResult = arena.appendTemporary(type: intType)
             let registerCallee = sema.symbols.symbol(superSymbol)?.kind == .interface
-                ? interner.intern("kk_type_register_iface")
-                : interner.intern("kk_type_register_super")
+                ? interner.intern("__kk_type_register_iface")
+                : interner.intern("__kk_type_register_super")
             instructions.append(.call(callee: registerCallee, arguments: [childExpr, parentExpr], result: registerResult, canThrow: false))
         }
         appendObjectItableMethodRegistrations(

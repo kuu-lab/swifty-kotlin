@@ -234,6 +234,45 @@ struct RuntimeCheckedCollectionSizeTests {
 }
 
 @Suite(.runtimeIsolation(.all))
+struct RuntimeCheckedCollectionIsEmptyTests {
+    @Test
+    func successfulReadsClearThrownAndRespectAnIndependentOverride() {
+        let receiver = makeSizeCollection(collectionSizeGetter)
+        var thrown = 99
+        #expect(kk_collection_isEmpty_checked(runtimeMakeListRaw([]), &thrown) == 1)
+        #expect(thrown == 0)
+        #expect(kk_collection_isEmpty_checked(receiver, &thrown) == 0)
+
+        // The source method reports empty even though the size getter returns seven.
+        let isEmpty: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { _, _ in 1 }
+        _ = kk_object_register_itable_method(receiver, 0, RuntimeCollectionInterfaceSlots.Collection.isEmpty,
+                                             unsafeBitCast(isEmpty, to: Int.self))
+        thrown = 99
+        #expect(kk_collection_isEmpty_checked(receiver, &thrown) == 1)
+        #expect(thrown == 0)
+        #expect(kk_collection_isEmpty(receiver) == 1)
+    }
+
+    @Test(arguments: [false, true])
+    func forwardsOriginalExceptionWithoutRetryingSize(hasOverride: Bool) throws {
+        let exception = runtimeAllocateIllegalStateException(message: "empty-stop")
+        let receiver = makeSizeCollection(
+            hasOverride ? collectionSizeGetter : collectionSizeThrowingGetter,
+            exception: exception
+        )
+        if hasOverride {
+            _ = kk_object_register_itable_method(receiver, 0, RuntimeCollectionInterfaceSlots.Collection.isEmpty,
+                                                 unsafeBitCast(collectionSizeThrowingGetter, to: Int.self))
+        }
+        let box = try #require(tryCast(UnsafeMutableRawPointer(bitPattern: receiver)!, to: RuntimeObjectBox.self))
+        var thrown = 99
+        #expect(kk_collection_isEmpty_checked(receiver, &thrown) == 0)
+        #expect(thrown == exception)
+        #expect(box.elements[1] == 1)
+    }
+}
+
+@Suite(.runtimeIsolation(.all))
 struct RuntimeCheckedListSizeTests {
     @Test(arguments: [false, true])
     func sourceSizeWinsOverAttachedNativeBacking(backed: Bool) throws {
@@ -369,8 +408,63 @@ private let sourceListIteratorFailure: @convention(c) (Int, UnsafeMutablePointer
     return 0
 }
 
+private let sourceBidirectionalIterator: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { _, _ in
+    kk_list_listIterator(runtimeMakeListRaw([40]))
+}
+
 @Suite(.runtimeIsolation(.all))
 struct RuntimeCheckedListIteratorTests {
+    private func registerListIterator(
+        _ receiver: Int,
+        _ method: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int
+    ) {
+        let listID = Int(runtimeStableNominalTypeID(fqName: "kotlin.collections.List"))
+        _ = kk_object_register_itable_iface(receiver, listID, 1)
+        _ = kk_object_register_itable_method(
+            receiver, 1, RuntimeCollectionInterfaceSlots.List.listIterator, unsafeBitCast(method, to: Int.self)
+        )
+    }
+
+    @Test(arguments: [false, true])
+    func listIteratorUsesItsOwnOverrideAndPreservesTheLegacyBackingCall(backed: Bool) {
+        let custom = makeSourceIterable(iterator: sourceListIterator, withListBacking: backed)
+        registerListIterator(custom, sourceBidirectionalIterator)
+        var thrown = 99
+        let cursor = kk_list_listIterator_checked(custom, &thrown)
+        #expect(thrown == 0)
+        #expect(kk_iterator_next(cursor, &thrown) == 40)
+        #expect(kk_list_iterator_previous(cursor, &thrown) == 40)
+        #expect(thrown == 0)
+        let ordinary = kk_list_iterator_checked(custom, &thrown)
+        #expect(kk_iterator_next(ordinary, &thrown) == 9)
+        if backed {
+            #expect(kk_iterator_next(kk_list_listIterator(custom), &thrown) == 3)
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func listIteratorDoesNotFallBackWhenTheOverrideThrows(backed: Bool) {
+        let failure = runtimeAllocateIllegalStateException(message: "list iterator")
+        let custom = makeSourceIterable(iterator: sourceListIterator, withListBacking: backed, exception: failure)
+        registerListIterator(custom, sourceListIteratorFailure)
+        var thrown = 99
+        #expect(kk_list_listIterator_checked(custom, &thrown) == 0)
+        #expect(thrown == failure)
+    }
+
+    @Test
+    func listIteratorFallsBackOnlyForNativeLists() throws {
+        var thrown = 99
+        let cursor = kk_list_listIterator_checked(runtimeMakeListRaw([17]), &thrown)
+        #expect(thrown == 0)
+        #expect(kk_iterator_next(cursor, &thrown) == 17)
+        #expect(kk_list_iterator_previous(cursor, &thrown) == 17)
+        #expect(thrown == 0)
+        #expect(kk_list_listIterator_checked(kk_object_new(0, 0), &thrown) == 0)
+        let exception = try #require(runtimeThrowableBox(from: thrown))
+        #expect(runtimeThrowableBoxHasExactType(exception, RuntimeIllegalStateExceptionBox.self))
+    }
+
     @Test(arguments: [false, true])
     func checkedIteratorUsesSourceOverrideEvenWithListBacking(backed: Bool) {
         let custom = makeSourceIterable(iterator: sourceListIterator, withListBacking: backed)
@@ -674,6 +768,23 @@ struct RuntimeMutableMapSourceInputTests {
         let map = try #require(runtimeMapBox(from: target))
         #expect(map.keys == [7])
         #expect(map.values == [9])
+    }
+
+    @Test(arguments: [1, 2, 3])
+    func putAllPreservesTheCompletedPrefixAndOriginalIteratorFailure(phase: Int) throws {
+        let failure = runtimeAllocateIllegalStateException(message: "entries failed")
+        let entry = runtimeMapEntryNew(key: 7, value: 9)
+        let (entries, iterator) = sourceIterable(value: entry, failure: failure, phase: phase)
+        let source = sourceMap(propertyValue: entries)
+        let target = registerRuntimeObject(RuntimeMapBox(keys: [1], values: [2]))
+        var thrown = 99
+        #expect(kk_mutable_map_putAll(target, source, &thrown) == 0)
+        #expect(thrown == failure)
+        let completed = phase == 3 ? 0 : 1
+        #expect(kk_array_get(iterator, 1, nil) == completed)
+        let map = try #require(runtimeMapBox(from: target))
+        #expect(map.keys == (completed == 0 ? [1] : [1, 7]))
+        #expect(map.values == (completed == 0 ? [2] : [2, 9]))
     }
 
     @Test

@@ -344,7 +344,6 @@ struct NativeFunctionDemandDeclarationTests {
 struct NativeIteratorResultDiscardTests {
     @Test
     func unusedAndNilIteratorResultsDiscardButLiveAndDeadTailReadsRetainValue() throws {
-        let bindings = try #require(LLVMCAPIBindings.loadUsable())
         let interner = StringInterner()
         let types = TypeSystem()
         let arena = KIRArena()
@@ -370,10 +369,56 @@ struct NativeIteratorResultDiscardTests {
             ], isSuspend: false, isInline: false
         )
         _ = arena.appendDecl(.function(caller))
+        let routes = try callRoutes(in: arena, interner: interner, types: types, names: [next, discard])
+        #expect(routes == [discard, next, discard, next])
+    }
+
+    enum IntRoundTrip: CaseIterable {
+        case unused, boxRead, valueRead, deadTail, selectedBox, selectedUnbox, separated
+    }
+
+    @Test(arguments: IntRoundTrip.allCases)
+    func onlyUnusedIntRoundTripsAreDiscarded(scenario: IntRoundTrip) throws {
+        let interner = StringInterner()
+        let types = TypeSystem()
+        let arena = KIRArena()
+        let box = try runtimeABICallee("box_int")
+        let unbox = try runtimeABICallee("unbox_int")
+        let index = arena.appendTemporary(type: types.intType)
+        let boxed = arena.appendTemporary(type: types.anyType)
+        let value = arena.appendTemporary(type: types.intType)
+        let selected = SymbolID(rawValue: 2)
+        var body: [KIRInstruction] = [
+            .constValue(result: index, value: .intLiteral(128)),
+            .call(
+                symbol: scenario == .selectedBox ? selected : nil, callee: interner.intern(box),
+                arguments: [index], result: boxed, canThrow: false
+            ),
+            .call(
+                symbol: scenario == .selectedUnbox ? selected : nil, callee: interner.intern(unbox),
+                arguments: [boxed], result: value, canThrow: false
+            ),
+        ]
+        if scenario == .separated { body.insert(.nop, at: 2) }
+        if scenario == .boxRead { body.append(.copy(from: boxed, to: arena.appendTemporary(type: types.anyType))) }
+        body.append(.returnValue(scenario == .valueRead ? value : index))
+        if scenario == .deadTail { body.append(.copy(from: value, to: arena.appendTemporary(type: types.intType))) }
+        _ = arena.appendDecl(.function(KIRFunction(
+            symbol: SymbolID(rawValue: 1), name: interner.intern("consume"),
+            params: [], returnType: types.intType, body: body, isSuspend: false, isInline: false
+        )))
+        let routes = try callRoutes(in: arena, interner: interner, types: types, names: [box, unbox])
+        #expect(routes == (scenario == .unused ? [] : [box, unbox]))
+    }
+
+    private func callRoutes(
+        in arena: KIRArena, interner: StringInterner, types: TypeSystem, names: [String]
+    ) throws -> [String] {
+        let bindings = try #require(LLVMCAPIBindings.loadUsable())
         let emitter = NativeEmitter(
             target: .hostDefault(), optLevel: .O0, debugInfo: false, bindings: bindings,
             module: KIRModule(files: [], arena: arena), interner: interner,
-            moduleName: "IteratorDiscard", typeSystem: types
+            moduleName: "UnusedCallResults", typeSystem: types
         )
         let partition = try emitter.emitFunctionPartitionModule(
             functions: ArraySlice(emitter.emittableFunctionNames()), runtimeCallbackRawABISymbols: []
@@ -384,12 +429,7 @@ struct NativeIteratorResultDiscardTests {
         }
         let ir = try #require(bindings.printModule(partition.module))
         let callLines = ir.components(separatedBy: "\n").filter { $0.contains("call ") }
-        let routes = callLines.compactMap { line -> String? in
-            if line.contains("@\(next)(") { return next }
-            if line.contains("@\(discard)(") { return discard }
-            return nil
-        }
-        #expect(routes == [discard, next, discard, next])
+        return callLines.compactMap { line in names.first { line.contains("@\($0)(") } }
     }
 }
 

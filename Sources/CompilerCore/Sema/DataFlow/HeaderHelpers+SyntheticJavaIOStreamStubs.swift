@@ -513,16 +513,6 @@ extension DataFlowSemaPhase {
             }
         }
 
-        let javaLangPkg = ensurePackage(
-            path: ["java", "lang"],
-            symbols: symbols,
-            interner: interner
-        )
-        // Native owns ClassLoader in source and JVM imports the JDK class.
-        // Wasm still needs the declarations for common Class/Thread analysis.
-        let wasmClassLoader = isWasmTarget
-            ? declareClass(named: "ClassLoader", in: javaLangPkg, parent: symbols.lookup(fqName: javaLangPkg))
-            : nil
         let inputStreamSymbol = ensureClassSymbol(
             named: "InputStream",
             in: javaIOPkg,
@@ -583,7 +573,6 @@ extension DataFlowSemaPhase {
         }
         symbols.setDirectSupertypes([inputStreamSymbol], for: byteArrayInputStreamSymbol)
         types.setNominalDirectSupertypes([inputStreamSymbol], for: byteArrayInputStreamSymbol)
-        let nullableInputStreamType = types.makeNullable(inputStreamType)
 
         if let arraySymbol = symbols.lookup(fqName: ["kotlin", "ByteArray"].map(interner.intern)) {
             let owner = ensureClassSymbol(named: "ByteArrayOutputStream", in: javaIOPkg,
@@ -592,11 +581,15 @@ extension DataFlowSemaPhase {
             let ownerType = types.make(.classType(ClassType(classSymbol: owner, args: [], nullability: .nonNull)))
             let arrayType = types.make(.classType(ClassType(classSymbol: arraySymbol, args: [], nullability: .nonNull)))
             symbols.setPropertyType(ownerType, for: owner)
-            symbols.setDirectSupertypes([outputStreamSymbol], for: owner)
-            types.setNominalDirectSupertypes([outputStreamSymbol], for: owner)
+            let importedOwner = isJVMTarget
+                && symbols.sourceFileID(for: owner).map { jvmImports?.declarationFiles.contains($0) == true } == true
+            if !importedOwner {
+                symbols.setDirectSupertypes([outputStreamSymbol], for: owner)
+                types.setNominalDirectSupertypes([outputStreamSymbol], for: owner)
+            }
             // Keep the source-free bootstrap rows, but not duplicate members
             // of the nominal Native stdlib declaration.
-            if !BundledSyntheticStubRegistration.bundledIndex.containsNominal(
+            if !importedOwner, !BundledSyntheticStubRegistration.bundledIndex.containsNominal(
                 fqName: javaIOPkg + [interner.intern("ByteArrayOutputStream")]
             ) {
                 registerSyntheticConstructor(ownerSymbol: owner, ownerType: ownerType, parameters: [],
@@ -623,7 +616,7 @@ extension DataFlowSemaPhase {
                     link: descriptionLink
                 ))
             // Preserve the legacy source-free member and its original layout.
-            if !sourceOwnsDescription {
+            if !importedOwner, !sourceOwnsDescription {
                 registerFileMemberFunction(
                     named: "toString", externalLinkName: descriptionLink,
                     ownerSymbol: owner, ownerType: ownerType, parameters: [], returnType: types.stringType,
@@ -861,8 +854,12 @@ extension DataFlowSemaPhase {
             named: "BufferedInputStream", in: javaIOPkg, parent: javaIOPkgSymbol
         )
 
-        symbols.setDirectSupertypes([inputStreamSymbol], for: bufferedInputStreamSymbol)
-        types.setNominalDirectSupertypes([inputStreamSymbol], for: bufferedInputStreamSymbol)
+        let importedBufferedInputStreamOwner = isJVMTarget
+            && symbols.sourceFileID(for: bufferedInputStreamSymbol).map { jvmImports?.declarationFiles.contains($0) == true } == true
+        if !importedBufferedInputStreamOwner {
+            symbols.setDirectSupertypes([inputStreamSymbol], for: bufferedInputStreamSymbol)
+            types.setNominalDirectSupertypes([inputStreamSymbol], for: bufferedInputStreamSymbol)
+        }
 
         let bufferedInputStreamMembers = fileMemberRows(of: bufferedInputStreamSymbol, type: bufferedInputStreamType, symbols: symbols, interner: interner)
         if !isJVMTarget {
@@ -912,26 +909,6 @@ extension DataFlowSemaPhase {
                 symbols.insertFlags(.openType, for: member)
             }
             registerOutputFallback(bufferedOutputRows)
-        }
-
-        if let (classLoaderSymbol, classLoaderType) = wasmClassLoader {
-            if !bundledIndex.containsNominal(fqName: javaLangPkg + [interner.intern("ClassLoader")]) {
-                let classLoaderMembers = fileMemberRows(of: classLoaderSymbol, type: classLoaderType, symbols: symbols, interner: interner)
-                classLoaderMembers.fn("getResource", "__kk_classloader_getResource", [("name", types.stringType)], ret: nullableStringType)
-                classLoaderMembers.fn("getResourceAsStream", "__kk_classloader_getResourceAsStream", [("name", types.stringType)], ret: nullableInputStreamType)
-            }
-
-            if !bundledIndex.contains(owner: javaLangPkg, name: interner.intern("getSystemClassLoader"), arity: 0) {
-                registerTopLevelResourceFunction(
-                    packageFQName: javaLangPkg,
-                    name: "getSystemClassLoader",
-                    parameters: [],
-                    returnType: classLoaderType,
-                    externalLinkName: "__kk_classloader_getSystemClassLoader",
-                    symbols: symbols,
-                    interner: interner
-                )
-            }
         }
 
         // The legacy Charset shell is only needed to type the legacy
@@ -1534,61 +1511,6 @@ extension DataFlowSemaPhase {
             symbols.setParentSymbol(packageSymbol, for: symbol)
         }
         return symbol
-    }
-
-    private func registerTopLevelResourceFunction(
-        packageFQName: [InternedString],
-        name: String,
-        parameters: [(name: String, type: TypeID)],
-        returnType: TypeID,
-        externalLinkName: String,
-        symbols: SymbolTable,
-        interner: StringInterner
-    ) {
-        let functionName = interner.intern(name)
-        let functionFQName = packageFQName + [functionName]
-        guard symbols.lookupAll(fqName: functionFQName).isEmpty else {
-            return
-        }
-
-        let functionSymbol = symbols.define(
-            kind: .function,
-            name: functionName,
-            fqName: functionFQName,
-            declSite: nil,
-            visibility: .public,
-            flags: [.synthetic]
-        )
-        if let pkgSymbol = symbols.lookup(fqName: packageFQName) {
-            symbols.setParentSymbol(pkgSymbol, for: functionSymbol)
-        }
-        symbols.setExternalLinkName(externalLinkName, for: functionSymbol)
-
-        var parameterSymbols: [SymbolID] = []
-        for parameter in parameters {
-            let parameterName = interner.intern(parameter.name)
-            let parameterSymbol = symbols.define(
-                kind: .valueParameter,
-                name: parameterName,
-                fqName: functionFQName + [parameterName],
-                declSite: nil,
-                visibility: .private,
-                flags: [.synthetic]
-            )
-            symbols.setParentSymbol(functionSymbol, for: parameterSymbol)
-            parameterSymbols.append(parameterSymbol)
-        }
-
-        symbols.setFunctionSignature(
-            FunctionSignature(
-                parameterTypes: parameters.map(\.type),
-                returnType: returnType,
-                valueParameterSymbols: parameterSymbols,
-                valueParameterHasDefaultValues: Array(repeating: false, count: parameterSymbols.count),
-                valueParameterIsVararg: Array(repeating: false, count: parameterSymbols.count)
-            ),
-            for: functionSymbol
-        )
     }
 
     private func registerFileMemberProperty(

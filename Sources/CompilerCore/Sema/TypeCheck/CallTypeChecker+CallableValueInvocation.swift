@@ -134,7 +134,28 @@ extension CallTypeChecker {
            !validateReifiedTypeArguments(
                for: chosen, substitutedTypeArguments: resolved.substitutedTypeArguments,
                range: range, sema: sema
-           ) || !validateWasmEnumTypeArgument(chosen, resolved: resolved, range: range, sema: sema)
+           )
+        {
+            // Keep the receiver shape for later member lookup without binding the invalid call.
+            if let signature = sema.symbols.functionSignature(for: chosen),
+               case .classType = sema.types.kind(of: signature.returnType),
+               resolved.substitutedTypeArguments.values.contains(where: {
+                   if case .intersection = sema.types.kind(of: $0) { return true }
+                   return false
+               })
+            {
+                let recovery = sema.types.substituteTypeParameters(
+                    in: signature.returnType,
+                    substitution: resolved.substitutedTypeArguments,
+                    typeVarBySymbol: sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
+                )
+                sema.bindings.bindExprType(id, type: recovery)
+                return recovery
+            }
+            return driver.helpers.bindAndReturnErrorType(id, sema: sema)
+        }
+        if let range = driver.ast.arena.exprRange(id),
+           !validateWasmEnumTypeArgument(chosen, resolved: resolved, range: range, sema: sema)
         {
             return driver.helpers.bindAndReturnErrorType(id, sema: sema)
         }

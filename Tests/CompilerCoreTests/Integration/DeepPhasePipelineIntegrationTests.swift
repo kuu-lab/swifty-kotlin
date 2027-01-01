@@ -8,6 +8,7 @@ import Testing
     private struct SyntheticCSTFixture {
         let ctx: CompilationContext
         let tokens: [Token]
+        let file: FileID
         let cst: SyntaxArena
         let root: NodeID
     }
@@ -266,15 +267,14 @@ import Testing
             .node(funBlockNode),
         ])
 
-        return SyntheticCSTFixture(ctx: ctx, tokens: builder.tokens, cst: builder.cst, root: root)
+        return SyntheticCSTFixture(ctx: ctx, tokens: builder.tokens, file: builder.file, cst: builder.cst, root: root)
     }
 
     @Test func testSyntheticCSTDrivesFrontendSemaAndKIRPaths() throws {
         let fixture = makeSyntheticCSTFixture()
         let ctx = fixture.ctx
-        ctx.tokens = fixture.tokens
-        ctx.syntaxTree = fixture.cst
-        ctx.syntaxTreeRoot = fixture.root
+        ctx.storeLexResults(tokensByFile: [(fixture.file, fixture.tokens)])
+        ctx.storeFallbackSyntaxTree(fileID: fixture.file, arena: fixture.cst, root: fixture.root)
 
         try BuildASTPhase().run(ctx)
         let ast = try #require(ctx.ast)

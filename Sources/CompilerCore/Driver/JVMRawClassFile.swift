@@ -7,7 +7,7 @@ public struct JVMRawConstantPool: Sendable {
     /// Entry bytes (tag included) by constant index. Index 0 and the second
     /// slot of a long/double entry are empty.
     public private(set) var entries: [Data] = [Data()]
-    private var reifiedScanEntries: [UInt64] = [0]
+    private var reifiedScanEntries = LeanJVMRawClassfile.ReifiedPoolRows()
 
     private var referencePlan: LeanJVMRawClassfile.ConstantPoolReferencePlan?
 
@@ -32,9 +32,14 @@ public struct JVMRawConstantPool: Sendable {
             let entry = bytes[offset..<next]
             pool.entries.append(Data(entry))
             if size == 0 {
-                pool.reifiedScanEntries.append(0)
+                pool.reifiedScanEntries.appendEmpty()
             } else {
-                pool.reifiedScanEntries.append(Self.reifiedScanEntry(entry, tag: bytes[offset]))
+                pool.reifiedScanEntries.append(
+                    entry, tag: bytes[offset],
+                    markerOwner: JVMReifiedBody.markerOwner,
+                    markerName: JVMReifiedBody.markerName,
+                    needClassReificationName: JVMReifiedBody.needClassReificationName
+                )
             }
             referenceRows.append(entry)
             offset = next
@@ -44,30 +49,13 @@ public struct JVMRawConstantPool: Sendable {
         return (pool, end)
     }
 
-    fileprivate func scanReifiedBody(_ code: [UInt8]) -> JVMReifiedBodyScanResult? {
-        let words = code.map(UInt64.init) + reifiedScanEntries
-        return LeanParser.runScan(
-            JVMReifiedBodyScanInput(words: words, codeSize: UInt64(code.count)),
-            capacityBoost: 2 * (code.count / 3)
+    fileprivate func scanReifiedBody(
+        _ code: [UInt8]
+    ) -> (status: LeanJVMRawClassfile.ReifiedScanStatus, sites: [JVMReifiedBody.Site])? {
+        reifiedScanEntries.scan(
+            code, resolveIdentifier: utf8,
+            makeSite: JVMReifiedBody.Site.init
         )
-    }
-
-    private static func reifiedScanEntry(_ entry: ArraySlice<UInt8>, tag: UInt8) -> UInt64 {
-        let payload: UInt64
-        switch tag {
-        case 1:
-            switch String(decoding: entry.dropFirst(3), as: UTF8.self) {
-            case JVMReifiedBody.markerOwner: payload = 1
-            case JVMReifiedBody.markerName: payload = 2
-            case JVMReifiedBody.needClassReificationName: payload = 3
-            default: payload = 0
-            }
-        case 3, 7...12:
-            payload = entry.dropFirst().reduce(0) { ($0 << 8) | UInt64($1) }
-        default:
-            return 0
-        }
-        return UInt64(tag) << 32 | payload
     }
 
     public var count: Int { entries.count }
@@ -120,17 +108,7 @@ public enum JVMBytecode {
 
     /// The byte length of the instruction at `pc`, or nil if `code` is malformed.
     public static func length(of code: [UInt8], at pc: Int) -> Int? {
-        guard code.indices.contains(pc) else { return nil }
-        let alignedStart = pc & ~3
-        // A switch at pc can read through the last byte of its aligned header.
-        let header = code[alignedStart..<min(code.count, alignedStart + 16)]
-        let input = JVMInstructionLengthScanInput(
-            code: header.map(UInt64.init),
-            pc: UInt64(pc - alignedStart),
-            codeSize: UInt64(code.count - alignedStart)
-        )
-        guard let result = LeanParser.runScan(input), result.length != 0 else { return nil }
-        return Int(result.length)
+        LeanJVMRawClassfile.instructionLength(of: code, at: pc)
     }
 }
 
@@ -170,44 +148,25 @@ extension JVMReifiedBody {
             pool = try JVMRawConstantPool.parse(classBytes, at: 8).pool
         }
         let code = try JVMRawCode.parse(classBytes, at: codeOffset, size: codeSize, pool: pool)
-        guard let scan = pool.scanReifiedBody(code.code),
-              let status = ScanStatus(rawValue: scan.status),
-              scan.sites.count.isMultiple(of: 5) else { throw JVMRawCode.Invalid() }
-
-        let sites: [Site] = try stride(from: 0, to: scan.sites.count, by: 5).map { index in
-            let words = scan.sites
-            guard let identifier = pool.utf8(Int(words[index + 3])) else { throw JVMRawCode.Invalid() }
-            return Site(
-                start: Int(words[index]),
-                end: Int(words[index + 1]),
-                operation: Int(Int64(bitPattern: words[index + 2])),
-                identifier: identifier,
-                placeholderOpcode: UInt8(words[index + 4])
-            )
-        }
+        guard let scan = pool.scanReifiedBody(code.code) else { throw JVMRawCode.Invalid() }
         return Analysis(
             pool: pool,
             code: code,
-            sites: sites,
-            unsupported: status.unsupported,
-            requiresReification: status != .noReification
+            sites: scan.sites,
+            unsupported: scan.status.unsupported,
+            requiresReification: scan.status != .noReification
         )
     }
 
-    private enum ScanStatus: UInt8 {
-        case noReification = 0
-        case supported = 1
-        case invalidMarker = 2
-        case classReification = 3
-        case invokeDynamic = 4
+}
 
-        var unsupported: String? {
-            switch self {
-            case .noReification, .supported: nil
-            case .invalidMarker: "an unrecognized reifiedOperationMarker call"
-            case .classReification: "a lambda or object that needs class reification"
-            case .invokeDynamic: "invokedynamic"
-            }
+private extension LeanJVMRawClassfile.ReifiedScanStatus {
+    var unsupported: String? {
+        switch self {
+        case .noReification, .supported: nil
+        case .invalidMarker: "an unrecognized reifiedOperationMarker call"
+        case .classReification: "a lambda or object that needs class reification"
+        case .invokeDynamic: "invokedynamic"
         }
     }
 }

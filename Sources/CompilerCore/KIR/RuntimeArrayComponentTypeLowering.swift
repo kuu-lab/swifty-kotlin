@@ -24,8 +24,7 @@ func runtimeArrayComponentTypeExpr<Instructions: RangeReplaceableCollection>(
         if let captured = context?.localValue(for: symbol) {
             capturedKType = captured
         } else {
-            capturedKType = arena.appendExpr(.symbolRef(symbol), type: sema.types.intType)
-            instructions.append(.constValue(result: capturedKType, value: .symbolRef(symbol)))
+            capturedKType = emitConstant(.symbolRef(symbol), type: sema.types.intType, arena: arena, into: &instructions)
         }
         component = arena.appendTemporary(type: sema.types.intType)
         instructions.append(.call(
