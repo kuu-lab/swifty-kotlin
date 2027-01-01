@@ -3261,6 +3261,20 @@ final class JVMClasspathIndex {
         return (parameters, result)
     }
 
+    func jdkInterfaceOverrides(
+        _ name: String, superclassInterface: String
+    ) -> (parent: String, source: String, methods: [JVMForeignMethod]) {
+        guard let info = classes[name], info.isInterface, info.interfaces.contains(superclassInterface) else {
+            return (superclassInterface, "", [])
+        }
+        let abstract = info.methods.filter {
+            $0.isAbstract && !$0.isStatic && isExposed($0)
+                && (javaCollectionResult($0) != nil || !overridesParent($0, in: info))
+        }
+        let source = abstract.map { "    override external " + functionDeclaration($0) }.joined(separator: "\n")
+        return (name, source, abstract)
+    }
+
     private func functionDeclaration(
         _ method: JVMForeignMethod, asExtension: Bool = false, asFacadeMember: Bool = false,
         acceptsDefaults: Bool = false, usesKotlinMetadata: Bool = true, forcedResult: String? = nil
@@ -3507,11 +3521,11 @@ final class JVMClasspathIndex {
 
     private func platformType(
         _ type: TypeID, array: SymbolID?, types: TypeSystem, includingArrayElements: Bool = false,
-        includingComparatorArgument: Bool = false
+        includingProjectedArguments: Bool = false
     ) -> TypeID {
         switch types.kind(of: type) {
         case let .classType(nominal) where includingArrayElements && nominal.classSymbol == array
-            || includingComparatorArgument && nominal.args.count == 1:
+            || includingProjectedArguments:
             let arguments = nominal.args.map { argument in
                 argument.mapTypes { platformType($0, array: array, types: types, includingArrayElements: true) }
             }
@@ -3791,7 +3805,7 @@ final class JVMClasspathIndex {
             file: site.start.file, ownerFQName: parent?.fqName ?? [], in: ctx
         ) {
             func importedType(
-                _ type: TypeID, includingArrayElements: Bool = false, includingComparatorArgument: Bool = false
+                _ type: TypeID, includingArrayElements: Bool = false, includingProjectedArguments: Bool = false
             ) throws -> TypeID {
                 if case let .classType(nominal) = sema.types.kind(of: type),
                    try Self.callableReferenceSupertype(nominal, sema: sema, ctx: ctx) != nil,
@@ -3800,13 +3814,13 @@ final class JVMClasspathIndex {
                 }
                 return platformType(
                     type, array: array, types: sema.types, includingArrayElements: includingArrayElements,
-                    includingComparatorArgument: includingComparatorArgument
+                    includingProjectedArguments: includingProjectedArguments
                 )
             }
             let returnType = method.isConstructor ? signature.returnType : try importedType(
                 signature.returnType,
                 includingArrayElements: info.isKotlinFileFacade == nil,
-                includingComparatorArgument: isJavaQueueComparatorResult(method)
+                includingProjectedArguments: javaCollectionResult(method) != nil
             )
             sema.symbols.setFunctionSignature(FunctionSignature(
                 receiverType: try signature.receiverType.map { try importedType($0) },

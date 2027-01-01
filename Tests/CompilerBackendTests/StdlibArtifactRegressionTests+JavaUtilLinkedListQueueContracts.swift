@@ -463,6 +463,45 @@ extension StdlibArtifactRegressionTests {
         }
     }
 
+    private static func assertNavigableSignatures(_ context: CompilationContext) throws {
+        let sema = try #require(context.sema)
+        let comparator = try #require(context.symbol("kotlin.Comparator"))
+        let entry = try #require(context.symbol("kotlin.collections.MutableMap.MutableEntry"))
+        for name in ["SortedSet", "SortedMap", "NavigableSet", "NavigableMap"] {
+            let ownerName = "java.util." + name
+            let owner = try #require(context.symbol(ownerName))
+            let parameters = sema.types.nominalTypeParameterSymbols(for: owner).map {
+                sema.types.make(.typeParam(TypeParamType(symbol: $0, nullability: .platformType)))
+            }
+            let key = try #require(parameters.first)
+            func check(_ method: String, _ expected: TypeID) throws {
+                let symbol = try #require(context.symbol(ownerName + "." + method))
+                let signature = try #require(sema.symbols.functionSignature(for: symbol))
+                #expect(signature.returnType == expected, "\(ownerName).\(method)")
+            }
+            switch name {
+            case "NavigableSet":
+                for method in ["lower", "floor", "ceiling", "higher", "pollFirst", "pollLast"] {
+                    try check(method, key)
+                }
+            case "NavigableMap":
+                for method in ["lowerKey", "floorKey", "ceilingKey", "higherKey"] {
+                    try check(method, key)
+                }
+                let projectedEntry = sema.types.make(.classType(ClassType(
+                    classSymbol: entry, args: parameters.map(TypeArg.invariant), nullability: .platformType
+                )))
+                for method in ["firstEntry", "lastEntry", "pollFirstEntry", "pollLastEntry"] {
+                    try check(method, projectedEntry)
+                }
+            default:
+                try check("comparator", sema.types.make(.classType(ClassType(
+                    classSymbol: comparator, args: [.in(key)], nullability: .platformType
+                ))))
+            }
+        }
+    }
+
     private static func runQueueDequeSources(
         _ sources: [String],
         optLevel: OptimizationLevel,
@@ -494,6 +533,7 @@ extension StdlibArtifactRegressionTests {
             )
             try runToKIR(context)
             try assertQueueSignatures(context)
+            try assertNavigableSignatures(context)
             try LoweringPhase().run(context)
             try CodegenPhase().run(context)
             try LinkPhase().run(context)
