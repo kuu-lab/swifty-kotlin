@@ -28,15 +28,15 @@ enum WasmRuntimeHelpers {
         "__kk_kcallable_set_visibility": 21,
     ]
 
-    static let wasiClockBridgeArities = [
-        "__kk_time_source_monotonic_mark_now": 1,
-        "__kk_time_mark_now_reading_nanos": 0,
-        "kk_clock_system_now": 0,
-        "__kk_system_currentTimeMillis": 0,
-        "__kk_system_getTimeMillis": 0,
-        "__kk_system_nanoTime": 0,
-        "__kk_system_getTimeNanos": 0,
-        "__kk_system_getTimeMicros": 0,
+    static let clockBridges: [String: (arity: Int, jsClock: WasmJSClock?)] = [
+        "__kk_time_source_monotonic_mark_now": (1, .monotonic),
+        "__kk_time_mark_now_reading_nanos": (0, .monotonic),
+        "kk_clock_system_now": (0, nil),
+        "__kk_system_currentTimeMillis": (0, nil),
+        "__kk_system_getTimeMillis": (0, nil),
+        "__kk_system_nanoTime": (0, nil),
+        "__kk_system_getTimeNanos": (0, nil),
+        "__kk_system_getTimeMicros": (0, nil),
     ]
 
     static let instantAccessorOffsets = [
@@ -613,10 +613,14 @@ enum WasmRuntimeHelpers {
         "__kk_wasm_uuid_compare": 2,
         "__kk_ktypeprojection_create_checked": 2,
         "__kk_kcallable_set_visibility": 2,
+        "__kk_kcallable_is_runtime": 1,
         "__kk_string_codePointCount": 1,
         "__kk_system_exitProcess": 1,
         "__kk_wasm_prim_array_sum_uint": 1,
         "__kk_string_codePointCount_from": 2,
+        "__kk_string_firstOrNull_flat": 1,
+        "__kk_string_lastOrNull_flat": 1,
+        "__kk_string_singleOrNull_flat": 1,
         "__kk_string_codePointCount_range": 3,
         "__kk_wasm_prim_array_sum_long": 1,
         "__kk_string_writer_new_default": 0,
@@ -674,6 +678,7 @@ enum WasmRuntimeHelpers {
         "kk_primitive_identity": 1,
         "__kk_semaphore_create": 1,
         "__kk_semaphore_availablePermits": 1,
+        "__kk_job_is_runtime": 1,
         "__kk_semaphore_tryAcquire": 1,
         "kk_semaphore_release": 1,
         "__kk_bytearray_output_stream_new_default": 0,
@@ -794,7 +799,7 @@ enum WasmRuntimeHelpers {
     static func isEmittedHelperName(_ name: String) -> Bool {
         fixedArityHelpers[name] != nil || kclassMetadataFlagMasks[name] != nil
             || kfunctionModifierFlagMasks[name] != nil || name == "kk_callable_ref_tag_kproperty"
-            || functionCalleeNames.contains(name) || wasiClockBridgeArities[name] != nil
+            || functionCalleeNames.contains(name) || clockBridges[name] != nil
             || name == wasiRandomSeedBridge || name == wasiCloseBridge || name == wasiReadBridge || name == wasiWriteBridge
             || noOpRuntimeCallees.contains(name)
             || channelResultHelperArities[name] != nil
@@ -809,6 +814,7 @@ enum WasmRuntimeHelpers {
         if let arity = channelResultHelperArities[name] { return argumentCount == arity }
         if kclassMetadataFlagMasks[name] != nil { return argumentCount == 1 }
         if let arity = fixedArityHelpers[name] { return argumentCount == arity }
+        if let bridge = clockBridges[name] { return argumentCount == bridge.arity }
         if ktypeParameterNameGetters.contains(name) { return argumentCount == 1 }
         if name == "__kk_ktypeparameter_set_upper_bounds" { return argumentCount == 2 }
         if kfunctionModifierFlagMasks[name] != nil { return argumentCount == 1 }
@@ -1665,6 +1671,27 @@ enum WasmRuntimeHelpers {
         case "kk_string_get", "__kk_string_get_flat":
             extraLocals = 2
             emitStringUTF16GetBody(&code, ctx: ctx, argumentCount: argumentCount)
+        case "__kk_string_firstOrNull_flat", "__kk_string_lastOrNull_flat", "__kk_string_singleOrNull_flat":
+            extraLocals = 1
+            code.localGet(0)
+            emitHelperCall(&code, ctx: ctx, "kk_string_length", 1)
+            code.localTee(1)
+            if name == "__kk_string_singleOrNull_flat" {
+                code.i64Const(1)
+                code.op(WasmOpcode.i64Ne)
+            } else {
+                code.op(WasmOpcode.i64Eqz)
+            }
+            code.returnIf(L.nullSentinel)
+            code.localGet(0)
+            if name == "__kk_string_lastOrNull_flat" {
+                code.localGet(1)
+                code.i64Const(1)
+                code.op(WasmOpcode.i64Sub)
+            } else {
+                code.i64Const(0)
+            }
+            emitHelperCall(&code, ctx: ctx, "kk_string_get", 2)
         case "__kk_charset_name":
             extraLocals = 0
             emitCharsetNameBody(&code, ctx: ctx)
@@ -2250,11 +2277,9 @@ enum WasmRuntimeHelpers {
             code.i64Const(0)
             code.i64Store(offset: 0)
             code.localGet(0)
-        case let name where wasiClockBridgeArities[name] != nil:
-            guard ctx.clockTimeGetImport != nil,
-                  wasiClockBridgeArities[name] == argumentCount
-            else {
-                failureReason = wasiClockBridgeArities[name] != argumentCount ? .invalidArity : ctx.unavailableHostReason
+        case let name where clockBridges[name] != nil:
+            guard clockBridges[name]?.arity == argumentCount, ctx.hasClockImport(for: name) else {
+                failureReason = clockBridges[name]?.arity != argumentCount ? .invalidArity : ctx.unavailableHostReason
                 return nil
             }
             let instant = name == "kk_clock_system_now"
@@ -2356,13 +2381,20 @@ enum WasmRuntimeHelpers {
             code.i32Const(address)
             code.i64Load(offset: 0)
         case "$__kk_wasm_monotonic_now":
-            guard ctx.clockTimeGetImport != nil, argumentCount == 0 else {
-                failureReason = argumentCount != 0 ? .invalidArity : ctx.unavailableHostReason
+            guard argumentCount == 0 else {
+                failureReason = .invalidArity
                 return nil
             }
             extraLocals = 1
-            code.i64Const(1) // WASI CLOCKID_MONOTONIC
-            emitHelperCall(&code, ctx: ctx, "$__kk_wasm_clock_timestamp", 1)
+            if let clock = ctx.jsClockImports[.monotonic] {
+                code.call(clock)
+            } else if ctx.clockTimeGetImport != nil {
+                code.i64Const(1)
+                emitHelperCall(&code, ctx: ctx, "$__kk_wasm_clock_timestamp", 1)
+            } else {
+                failureReason = ctx.unavailableHostReason
+                return nil
+            }
             code.localTee(0)
             code.i64Const(Int64.max)
             code.op(WasmOpcode.i64GtU)
@@ -2480,6 +2512,9 @@ enum WasmRuntimeHelpers {
                 &code, ctx: ctx, typeID: L.kpropertyStubTypeID, slots: 4,
                 fields: [16: 0, 24: 1], boxLocal: argumentCount
             )
+        case "__kk_kcallable_is_runtime":
+            extraLocals = 1
+            emitKCallableRuntimePredicateBody(&code, ctx: ctx)
         case "kk_callable_ref_tag_kfunction", "kk_callable_ref_tag_kproperty":
             let isFunction = name == "kk_callable_ref_tag_kfunction"
             guard argumentCount == (isFunction ? 5 : 4) else { return nil }
@@ -2579,14 +2614,14 @@ enum WasmRuntimeHelpers {
         case "__kk_kproperty_stub_create_local":
             extraLocals = 1
             emitSmallBoxBody(
-                &code, ctx: ctx, typeID: L.kpropertyStubTypeID, slots: 5,
+                &code, ctx: ctx, typeID: L.kpropertyStubTypeID, slots: 6,
                 fields: [16: 0, 24: 1, 40: 3], boxLocal: argumentCount
             )
             emitStoreAtConst(&code, baseLocal: argumentCount, byteOffset: 32, value: 1)
         case "__kk_kproperty_stub_create_member":
             extraLocals = 1
             emitSmallBoxBody(
-                &code, ctx: ctx, typeID: L.kpropertyStubTypeID, slots: 5,
+                &code, ctx: ctx, typeID: L.kpropertyStubTypeID, slots: 6,
                 fields: [16: 0, 24: 1, 40: 3], boxLocal: argumentCount
             )
         case "kk_object_register_any_to_string":
@@ -2776,6 +2811,19 @@ enum WasmRuntimeHelpers {
             }
             extraLocals = 0
             emitChannelResultQueryBody(&code, ctx: ctx, name: name)
+        case "__kk_job_is_runtime":
+            extraLocals = 0
+            // Only the actual runtime NonCancellable singleton is currently
+            // represented. Nominal source Job implementations still dispatch
+            // their own keys. A probe never allocates the singleton.
+            let cached = ctx.module.addGlobal(initialValue: 0, name: "$__kk_non_cancellable_instance")
+            code.globalGet(cached)
+            code.i64Truthy()
+            code.globalGet(cached)
+            code.localGet(0)
+            code.op(WasmOpcode.i64Eq)
+            code.op(WasmOpcode.i32And)
+            code.i64ExtendFromComparison()
         case "__kk_semaphore_create":
             extraLocals = 1
             emitSemaphoreNewBody(&code, ctx: ctx)
