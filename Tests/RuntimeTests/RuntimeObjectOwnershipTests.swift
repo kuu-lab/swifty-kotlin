@@ -133,6 +133,27 @@ struct RuntimeObjectOwnershipTests {
     }
 
     @Test
+    func pinnedGetKeepsRegisteredTypeAndNullAdmission() throws {
+        let object = registerRuntimeObject(RuntimeStringBox("pinned value"))
+        let wrong = registerRuntimeObject(RuntimeStringBox("not a pin"))
+        let tagged = kk_box_int(12_345)
+        _ = try #require(runtimePrimitiveBoxBasePointer(from: tagged))
+        defer {
+            _ = runtimeReleaseObject(tagged)
+            _ = runtimeReleaseObject(wrong)
+            _ = runtimeReleaseObject(object)
+        }
+        let pin = kk_pin_object(object)
+        defer { _ = kk_unpin_object(pin) }
+        #expect(kk_pinned_get(pin) == object)
+        for raw in [0, runtimeNullSentinelInt, wrong, tagged] {
+            #expect(kk_pinned_get(raw) == 0)
+        }
+        #expect(kk_pinned_get(pin) == object)
+        #expect(runtimeStringFromRaw(object) == "pinned value")
+    }
+
+    @Test
     func releasingCachedBoxesDoesNotLeaveStaleHandles() {
         let primitive = kk_box_int(7)
         #expect(kk_box_int(7) == primitive)

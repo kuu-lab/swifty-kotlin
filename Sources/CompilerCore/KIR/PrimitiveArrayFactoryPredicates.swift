@@ -26,16 +26,28 @@ func isPrimitiveArrayType(
     sema: SemaModule,
     interner: StringInterner
 ) -> Bool {
+    runtimeArrayOwner(type, includesReferenceArray: false, sema: sema, interner: interner) != nil
+}
+
+private func runtimeArrayOwner(
+    _ type: TypeID,
+    includesReferenceArray: Bool,
+    sema: SemaModule,
+    interner: StringInterner
+) -> SemanticSymbol? {
     let nonNullType = sema.types.makeNonNullable(type)
     guard let (classType, symbol) = resolveClassTypeSymbol(nonNullType, sema: sema) else {
-        return false
+        return nil
     }
     let knownNames = KnownCompilerNames(interner: interner)
-    return classType.args.isEmpty
-        && (symbol.fqName.isEmpty
-            || symbol.fqName == [interner.intern("kotlin"), symbol.name])
-        && symbol.name != knownNames.array
-        && knownNames.isArrayLikeName(symbol.name)
+    guard classType.args.isEmpty || (includesReferenceArray && symbol.name == knownNames.array),
+          symbol.fqName.isEmpty || symbol.fqName == [interner.intern("kotlin"), symbol.name],
+          includesReferenceArray || symbol.name != knownNames.array,
+          knownNames.isArrayLikeName(symbol.name)
+    else {
+        return nil
+    }
+    return symbol
 }
 
 func primitiveVarargArrayType(
@@ -97,18 +109,10 @@ func runtimeArrayNominalTypeID(
     interner: StringInterner
 ) -> Int64? {
     guard let type,
-          let (classType, symbol) = resolveClassTypeSymbol(
-              sema.types.makeNonNullable(type),
-              sema: sema
-          ),
-          classType.args.isEmpty || symbol.name == KnownCompilerNames(interner: interner).array
+          let symbol = runtimeArrayOwner(
+              type, includesReferenceArray: true, sema: sema, interner: interner
+          )
     else {
-        return nil
-    }
-    let knownNames = KnownCompilerNames(interner: interner)
-    guard symbol.fqName.isEmpty
-        || symbol.fqName == [interner.intern("kotlin"), symbol.name],
-          knownNames.isArrayLikeName(symbol.name) else {
         return nil
     }
     return RuntimeTypeCheckToken.stableNominalTypeID(

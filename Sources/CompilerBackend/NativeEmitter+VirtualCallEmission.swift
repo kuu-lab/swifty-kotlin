@@ -765,7 +765,7 @@ extension NativeEmitter.FunctionEmissionContext {
             // Native dispatcher objects (tags and RuntimeDispatcher handles)
             // have no Kotlin vtable, so a virtual
             // `CoroutineDispatcher.isDispatchNeeded` call would trap in
-            // kk_vtable_lookup. The guarded lookup routes those receivers to
+            // __kk_vtable_lookup. The guarded lookup routes those receivers to
             // the source default — which asks the runtime dispatcher — while
             // Kotlin-defined dispatchers keep their vtable-resolved override
             // (KUU-3910).
@@ -780,7 +780,7 @@ extension NativeEmitter.FunctionEmissionContext {
                let defaultPointer = defaultImplementationPointer(for: effectiveSymbol, label: "dispatcher_needed")
             {
                 lookupFunction = declareExternalFunction(
-                    named: "kk_vtable_lookup_or_default", argumentCount: 3, appendThrownChannel: false
+                    named: "__kk_vtable_lookup_or_default", argumentCount: 3, appendThrownChannel: false
                 )
                 lookupArgs = [
                     lookupReceiver,
@@ -788,21 +788,21 @@ extension NativeEmitter.FunctionEmissionContext {
                     defaultPointer,
                 ]
             } else {
-                lookupFunction = declareExternalFunction(named: "kk_vtable_lookup", argumentCount: 2, appendThrownChannel: false)
+                lookupFunction = declareExternalFunction(named: "__kk_vtable_lookup", argumentCount: 2, appendThrownChannel: false)
                 lookupArgs = [
                     lookupReceiver,
                     bindings.constInt(int64Type, value: UInt64(plannedVTableSlot)) ?? bindings.constInt(int64Type, value: 0)!,
                 ]
             }
         case let .itable(plannedInterfaceSlot, plannedMethodSlot):
-            lookupFunction = declareExternalFunction(named: "kk_itable_lookup", argumentCount: 3, appendThrownChannel: false)
+            lookupFunction = declareExternalFunction(named: "__kk_itable_lookup", argumentCount: 3, appendThrownChannel: false)
             lookupArgs = [
                 lookupReceiver,
                 bindings.constInt(int64Type, value: UInt64(plannedInterfaceSlot)) ?? bindings.constInt(int64Type, value: 0)!,
                 bindings.constInt(int64Type, value: UInt64(plannedMethodSlot)) ?? bindings.constInt(int64Type, value: 0)!,
             ]
         case let .itableDynamic(plannedInterfaceType, plannedMethodSlot):
-            lookupFunction = declareExternalFunction(named: "kk_itable_lookup_dynamic", argumentCount: 3, appendThrownChannel: false)
+            lookupFunction = declareExternalFunction(named: "__kk_itable_lookup_dynamic", argumentCount: 3, appendThrownChannel: false)
             lookupArgs = [
                 lookupReceiver,
                 bindings.constInt(int64Type, value: UInt64(bitPattern: plannedInterfaceType)) ?? bindings.constInt(int64Type, value: 0)!,

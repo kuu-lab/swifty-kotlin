@@ -17,16 +17,11 @@ struct BundledPlatformTypeAnnotationTests {
         user: String = "fun anchor() {}",
         trustedMarker: Bool = true
     ) throws -> CompilationContext {
-        let ctx = makeCompilationContext(inputs: ["client.kt"], includeStdlib: false)
+        var files = ["kotlin/Annotation.kt", "kotlin/annotation/Annotations.kt"]
+        if trustedMarker { files.append("kotlin/internal/Annotations.kt") }
+        let ctx = try makeCompilationContext(inputs: ["client.kt"], bundledStdlibFiles: files)
         _ = ctx.sourceManager.addFile(path: "client.kt", contents: Data(user.utf8))
-        if trustedMarker {
-            let source = try #require(BundledStdlib.collectBundledStdlibSources().first {
-                $0.path == "__bundled_kotlin/internal/Annotations.kt"
-            })
-            _ = ctx.sourceManager.addFile(
-                path: source.path, contents: source.contents, origin: .bundledStdlib
-            )
-        } else {
+        if !trustedMarker {
             // A user-declared canonical-spelling marker may never confer trust.
             _ = ctx.sourceManager.addFile(path: "marker.kt", contents: Data(marker.utf8))
         }
@@ -97,7 +92,7 @@ struct BundledPlatformTypeAnnotationTests {
             .appendingPathComponent(UUID().uuidString).appendingPathExtension("kklib")
         defer { try? FileManager.default.removeItem(at: library) }
         try FileManager.default.createDirectory(at: library, withIntermediateDirectories: true)
-        try #"{"formatVersion":2,"moduleName":"FlexibleProducer","metadata":"metadata.bin"}"#
+        try #"{"formatVersion":2,"sourceVarargStorageABI":"array-v1","moduleName":"FlexibleProducer","metadata":"metadata.bin"}"#
             .write(to: library.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
         try metadata.write(to: library.appendingPathComponent("metadata.bin"))
         try withTemporaryFile(contents: """

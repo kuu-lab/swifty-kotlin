@@ -234,8 +234,7 @@ extension KIRLoweringDriver {
         }
 
         for param in params where param.symbol != ctx.activeImplicitReceiverSymbol() {
-            let paramExpr = arena.appendExpr(.symbolRef(param.symbol), type: param.type)
-            body.append(.constValue(result: paramExpr, value: .symbolRef(param.symbol)))
+            let paramExpr = emitConstant(.symbolRef(param.symbol), type: param.type, arena: arena, into: &body)
             ctx.setLocalValue(paramExpr, for: param.symbol)
         }
     }

@@ -33,8 +33,7 @@ extension CallLowerer {
                     classSymbol: symbol, args: [], nullability: .nonNull
                 )))
                 let token = RuntimeTypeCheckToken.encode(type: type, sema: sema, interner: interner)
-                let tokenExpr = arena.appendExpr(.intLiteral(token), type: intType)
-                instructions.append(.constValue(result: tokenExpr, value: .intLiteral(token)))
+                let tokenExpr = emitConstant(.intLiteral(token), type: intType, arena: arena, into: &instructions)
                 pendingToken = KClassActivation(symbol: symbol, type: type, tokenExpr: tokenExpr)
             case let .enter(symbol):
                 let activation: KClassActivation
@@ -94,8 +93,7 @@ extension CallLowerer {
                 let name = interner.intern(RuntimeTypeCheckToken.simpleName(
                     of: childActivation.type, sema: sema, interner: interner
                 ) ?? "")
-                let nameExpr = arena.appendExpr(.stringLiteral(name), type: sema.types.stringType)
-                instructions.append(.constValue(result: nameExpr, value: .stringLiteral(name)))
+                let nameExpr = emitConstant(.stringLiteral(name), type: sema.types.stringType, arena: arena, into: &instructions)
                 instructions.append(.call(
                     callee: interner.intern("__kk_kclass_register_sealed_subclass"),
                     arguments: [parentActivation.tokenExpr, childActivation.tokenExpr, nameExpr],

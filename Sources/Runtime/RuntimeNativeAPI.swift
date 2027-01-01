@@ -40,6 +40,32 @@ final class RuntimeCPointerBox: @unchecked Sendable {
 
 private let runtimeCPointerNominalTypeID = runtimeStableNominalTypeID(fqName: "kotlinx.cinterop.CPointer")
 
+private let runtimeCFunctionTypeID = runtimeStableNominalTypeID(fqName: "kotlinx.cinterop.CFunction")
+
+func runtimeInvokeCOpaquePointerCallback(
+    _ callback: RuntimeCPointerBox,
+    argument: Int,
+    outThrown: UnsafeMutablePointer<Int>?
+) -> Int {
+    guard callback.pointeeTypeID == runtimeCFunctionTypeID, callback.address != 0,
+          callback.owner == nil, callback.allocation == nil else {
+        outThrown?.pointee = runtimeAllocateThrowable(message: "Invalid C function pointer")
+        return 0
+    }
+    let address: UnsafeMutableRawPointer?
+    if argument == runtimeNullSentinelInt {
+        address = nil
+    } else if let pointer = resolveRuntimeHandle(argument, as: RuntimeCOpaquePointerBox.self) {
+        address = UnsafeMutableRawPointer(bitPattern: pointer.address)
+    } else {
+        outThrown?.pointee = runtimeAllocateThrowable(message: "Expected COpaquePointer")
+        return 0
+    }
+    let function = unsafeBitCast(callback.address, to: (@convention(c) (UnsafeMutableRawPointer?) -> Void).self)
+    function(address)
+    return 0
+}
+
 func registerRuntimeCPointer(_ pointer: RuntimeCPointerBox) -> Int {
     registerRuntimeObject(pointer, typeID: runtimeCPointerNominalTypeID)
 }
@@ -302,10 +328,10 @@ private func runtimeNativeByteArrayLoadUnsigned(
 }
 
 @inline(__always)
-private func runtimeNativeByteArrayStoreUnsigned(
+private func runtimeNativeByteArrayStore(
     _ arrayRaw: Int,
     _ index: Int,
-    value: UInt64,
+    value: Int,
     byteCount: Int,
     functionName: String
 ) -> Int {
@@ -314,8 +340,7 @@ private func runtimeNativeByteArrayStoreUnsigned(
     )
 
     for byteOffset in 0..<byteCount {
-        let byte = UInt8(truncatingIfNeeded: value >> UInt64(byteOffset * 8))
-        array[index + byteOffset] = Int(Int8(bitPattern: byte))
+        array[index + byteOffset] = Int(Int8(truncatingIfNeeded: value >> (byteOffset * 8)))
     }
     return 0
 }
@@ -444,121 +469,88 @@ public func kk_native_byteArray_getDoubleAt(_ arrayRaw: Int, _ index: Int) -> In
 
 @_cdecl("kk_native_byteArray_setByteAt")
 public func kk_native_byteArray_setByteAt(_ arrayRaw: Int, _ index: Int, _ value: Int) -> Int {
-    return runtimeNativeByteArrayStoreUnsigned(
-        arrayRaw,
-        index,
-        value: UInt64(UInt8(truncatingIfNeeded: value)),
-        byteCount: 1,
+    runtimeNativeByteArrayStore(
+        arrayRaw, index, value: value, byteCount: 1,
         functionName: "kk_native_byteArray_setByteAt"
     )
 }
 
 @_cdecl("kk_native_byteArray_setShortAt")
 public func kk_native_byteArray_setShortAt(_ arrayRaw: Int, _ index: Int, _ value: Int) -> Int {
-    return runtimeNativeByteArrayStoreUnsigned(
-        arrayRaw,
-        index,
-        value: UInt64(UInt16(truncatingIfNeeded: value)),
-        byteCount: 2,
+    runtimeNativeByteArrayStore(
+        arrayRaw, index, value: value, byteCount: 2,
         functionName: "kk_native_byteArray_setShortAt"
     )
 }
 
 @_cdecl("kk_native_byteArray_setIntAt")
 public func kk_native_byteArray_setIntAt(_ arrayRaw: Int, _ index: Int, _ value: Int) -> Int {
-    return runtimeNativeByteArrayStoreUnsigned(
-        arrayRaw,
-        index,
-        value: UInt64(UInt32(truncatingIfNeeded: value)),
-        byteCount: 4,
+    runtimeNativeByteArrayStore(
+        arrayRaw, index, value: value, byteCount: 4,
         functionName: "kk_native_byteArray_setIntAt"
     )
 }
 
 @_cdecl("kk_native_byteArray_setLongAt")
 public func kk_native_byteArray_setLongAt(_ arrayRaw: Int, _ index: Int, _ value: Int) -> Int {
-    return runtimeNativeByteArrayStoreUnsigned(
-        arrayRaw,
-        index,
-        value: UInt64(bitPattern: Int64(value)),
-        byteCount: 8,
+    runtimeNativeByteArrayStore(
+        arrayRaw, index, value: value, byteCount: 8,
         functionName: "kk_native_byteArray_setLongAt"
     )
 }
 
 @_cdecl("kk_native_byteArray_setUByteAt")
 public func kk_native_byteArray_setUByteAt(_ arrayRaw: Int, _ index: Int, _ value: Int) -> Int {
-    return runtimeNativeByteArrayStoreUnsigned(
-        arrayRaw,
-        index,
-        value: UInt64(UInt8(truncatingIfNeeded: value)),
-        byteCount: 1,
+    runtimeNativeByteArrayStore(
+        arrayRaw, index, value: value, byteCount: 1,
         functionName: "kk_native_byteArray_setUByteAt"
     )
 }
 
 @_cdecl("kk_native_byteArray_setUShortAt")
 public func kk_native_byteArray_setUShortAt(_ arrayRaw: Int, _ index: Int, _ value: Int) -> Int {
-    return runtimeNativeByteArrayStoreUnsigned(
-        arrayRaw,
-        index,
-        value: UInt64(UInt16(truncatingIfNeeded: value)),
-        byteCount: 2,
+    runtimeNativeByteArrayStore(
+        arrayRaw, index, value: value, byteCount: 2,
         functionName: "kk_native_byteArray_setUShortAt"
     )
 }
 
 @_cdecl("kk_native_byteArray_setUIntAt")
 public func kk_native_byteArray_setUIntAt(_ arrayRaw: Int, _ index: Int, _ value: Int) -> Int {
-    return runtimeNativeByteArrayStoreUnsigned(
-        arrayRaw,
-        index,
-        value: UInt64(UInt32(truncatingIfNeeded: value)),
-        byteCount: 4,
+    runtimeNativeByteArrayStore(
+        arrayRaw, index, value: value, byteCount: 4,
         functionName: "kk_native_byteArray_setUIntAt"
     )
 }
 
 @_cdecl("kk_native_byteArray_setULongAt")
 public func kk_native_byteArray_setULongAt(_ arrayRaw: Int, _ index: Int, _ value: Int) -> Int {
-    return runtimeNativeByteArrayStoreUnsigned(
-        arrayRaw,
-        index,
-        value: UInt64(bitPattern: Int64(value)),
-        byteCount: 8,
+    runtimeNativeByteArrayStore(
+        arrayRaw, index, value: value, byteCount: 8,
         functionName: "kk_native_byteArray_setULongAt"
     )
 }
 
 @_cdecl("kk_native_byteArray_setCharAt")
 public func kk_native_byteArray_setCharAt(_ arrayRaw: Int, _ index: Int, _ value: Int) -> Int {
-    return runtimeNativeByteArrayStoreUnsigned(
-        arrayRaw,
-        index,
-        value: UInt64(UInt16(truncatingIfNeeded: value)),
-        byteCount: 2,
+    runtimeNativeByteArrayStore(
+        arrayRaw, index, value: value, byteCount: 2,
         functionName: "kk_native_byteArray_setCharAt"
     )
 }
 
 @_cdecl("kk_native_byteArray_setFloatAt")
 public func kk_native_byteArray_setFloatAt(_ arrayRaw: Int, _ index: Int, _ value: Int) -> Int {
-    return runtimeNativeByteArrayStoreUnsigned(
-        arrayRaw,
-        index,
-        value: UInt64(UInt32(truncatingIfNeeded: value)),
-        byteCount: 4,
+    runtimeNativeByteArrayStore(
+        arrayRaw, index, value: value, byteCount: 4,
         functionName: "kk_native_byteArray_setFloatAt"
     )
 }
 
 @_cdecl("kk_native_byteArray_setDoubleAt")
 public func kk_native_byteArray_setDoubleAt(_ arrayRaw: Int, _ index: Int, _ value: Int) -> Int {
-    return runtimeNativeByteArrayStoreUnsigned(
-        arrayRaw,
-        index,
-        value: UInt64(bitPattern: Int64(value)),
-        byteCount: 8,
+    runtimeNativeByteArrayStore(
+        arrayRaw, index, value: value, byteCount: 8,
         functionName: "kk_native_byteArray_setDoubleAt"
     )
 }
@@ -573,20 +565,11 @@ final class RuntimeCValuesBox: @unchecked Sendable {
     private static let ulongVarTypeID = runtimeStableNominalTypeID(fqName: "kotlinx.cinterop.ULongVar")
 
     convenience init(bytes: [Int]) {
-        self.init(bytes: bytes, pointeeTypeID: cinteropByteVarTypeID)
+        self.init(bytes, as: Int8.self, pointeeTypeID: cinteropByteVarTypeID)
     }
 
     convenience init(ubytes: [Int]) {
-        self.init(bytes: ubytes, pointeeTypeID: Self.ubyteVarTypeID)
-    }
-
-    private init(bytes: [Int], pointeeTypeID: Int64) {
-        self.pointeeTypeID = pointeeTypeID
-        let count = bytes.count
-        storage = UnsafeMutableBufferPointer<Int8>.allocate(capacity: max(1, count))
-        for (i, b) in bytes.enumerated() {
-            storage[i] = Int8(truncatingIfNeeded: b)
-        }
+        self.init(ubytes, as: Int8.self, pointeeTypeID: Self.ubyteVarTypeID)
     }
 
     convenience init(ulongs: [Int]) {
@@ -745,17 +728,7 @@ public func kk_unpin_object(_ pinnedHandle: Int) -> Int {
 
 @_cdecl("kk_pinned_get")
 public func kk_pinned_get(_ pinnedHandle: Int) -> Int {
-    guard let ptr = UnsafeMutableRawPointer(bitPattern: pinnedHandle) else {
-        return 0
-    }
-    return runtimeStorage.withGCLock { state in
-        guard state.objectPointers.contains(UInt(bitPattern: ptr)),
-              let box = tryCast(ptr, to: RuntimePinnedBox.self)
-        else {
-            return 0
-        }
-        return box.objectRaw
-    }
+    resolveRuntimeHandle(pinnedHandle, as: RuntimePinnedBox.self)?.objectRaw ?? 0
 }
 
 
@@ -1337,9 +1310,6 @@ public func kk_worker_execute(
     kk_gc_shadow_set(5, producedRaw)
 
     let futureHandle = kk_future_new()
-    guard futureHandle != 0 else {
-        return 0
-    }
     // `jobFnPtr`/`jobClosureRaw` can arrive as a `kk_function_create_1`-wrapped
     // handle instead of a raw pair: CallLowerer's `kk_worker_execute` call-site
     // expansion (CallLowerer+MemberCallEmission.swift / +ClosureAdapters.swift,
@@ -1388,10 +1358,7 @@ public func kk_worker_request_termination(_ workerHandle: Int, _ processSchedule
     worker.requestTermination(processScheduled: processScheduledRaw != 0)
     unregisterActiveWorker(handle: workerHandle)
     let futureHandle = kk_future_new()
-    guard futureHandle != 0 else {
-        return 0
-    }
-    _ = kk_future_complete(futureHandle, 1)
+    _ = kk_future_complete(futureHandle, kk_box_unit(0))
     return futureHandle
 }
 

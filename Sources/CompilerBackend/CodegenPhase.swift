@@ -32,8 +32,10 @@ public final class CodegenPhase: CompilerPhase {
         let fileFacadeNamesByFileID = withSubPhaseTiming("fileFacades", timer: ctx.phaseTimer) {
             CodegenSymbolSupport.fileFacadeNames(from: ctx.ast)
         }
-        let backend = try withSubPhaseTiming("init", timer: ctx.phaseTimer) {
-            try makeBackend(ctx: ctx)
+        func backend() throws -> LLVMBackend {
+            try withSubPhaseTiming("init", timer: ctx.phaseTimer) {
+                try makeBackend(ctx: ctx)
+            }
         }
         let functionLinkInfo = withSubPhaseTiming("linkInfo", timer: ctx.phaseTimer) {
             makeFunctionLinkInfo(module: kir, ctx: ctx, fileFacadeNamesByFileID: fileFacadeNamesByFileID)
@@ -46,7 +48,7 @@ public final class CodegenPhase: CompilerPhase {
             switch ctx.options.emit {
             case .llvmIR:
                 let path = outputPath(base: ctx.options.outputPath, defaultExtension: "ll")
-                try backend.emitLLVMIR(
+                try backend().emitLLVMIR(
                     module: kir,
                     outputIRPath: path,
                     interner: ctx.interner,
@@ -61,7 +63,7 @@ public final class CodegenPhase: CompilerPhase {
 
             case .object:
                 let path = outputPath(base: ctx.options.outputPath, defaultExtension: "o")
-                try backend.emitObject(
+                try backend().emitObject(
                     module: kir,
                     outputObjectPath: path,
                     interner: ctx.interner,
@@ -81,7 +83,7 @@ public final class CodegenPhase: CompilerPhase {
                     return
                 }
                 let path = executableObjectPath(base: ctx.options.outputPath)
-                let objectPaths = try backend.emitExecutableObjects(
+                let objectPaths = try backend().emitExecutableObjects(
                     module: kir,
                     outputObjectPath: path,
                     outputObjectsDir: path + ".objects",
@@ -98,7 +100,7 @@ public final class CodegenPhase: CompilerPhase {
             case .library:
                 try emitLibrary(
                     module: kir,
-                    backend: backend,
+                    backend: ctx.options.target.isWasm ? nil : backend(),
                     ctx: ctx,
                     reflectionMetadataRecords: reflectionRecords,
                     reflectionMetadataSymbolPrefix: ctx.options.moduleName,
@@ -109,6 +111,8 @@ public final class CodegenPhase: CompilerPhase {
             case .kirDump, .jvmClass, .jvmJar, .dex, .apk:
                 return
             }
+        } catch LLVMBackendError.bindingsUnavailable {
+            throw LLVMBackendError.bindingsUnavailable
         } catch {
             if !ctx.diagnostics.hasError {
                 ctx.diagnostics.error(
@@ -178,7 +182,7 @@ public final class CodegenPhase: CompilerPhase {
 
     private func emitLibrary(
         module: KIRModule,
-        backend: LLVMBackend,
+        backend: LLVMBackend?,
         ctx: CompilationContext,
         reflectionMetadataRecords: [MetadataRecord] = [],
         reflectionMetadataSymbolPrefix: String? = nil,
@@ -213,14 +217,7 @@ public final class CodegenPhase: CompilerPhase {
         }
         let relativeObjectPaths: [String]
         let runtimeCallbackRawSymbols: Set<SymbolID>?
-        if ctx.options.target.isWasm {
-            // On wasm the artifact's .o is never linked (`LinkPhase` bypasses
-            // native linking and `WasmEmitter` lowers directly from KIR), so
-            // invoking LLVM to emit a wasm32 object file wastes gigabytes of
-            // memory and several minutes for an unused binary.
-            relativeObjectPaths = []
-            runtimeCallbackRawSymbols = nil
-        } else {
+        if let backend {
             let emission = try backend.emitLibraryObjects(
                 module: module,
                 outputObjectsDir: objectsDir,
@@ -243,6 +240,13 @@ public final class CodegenPhase: CompilerPhase {
             relativeObjectPaths = emission.paths
             runtimeCallbackRawSymbols = emission.runtimeCallbackRawSymbols
             ctx.storeGeneratedObjectPath(outputDir + "/" + (relativeObjectPaths.first ?? "objects/\(ctx.options.moduleName)_0.o"))
+        } else {
+            // On wasm the artifact's .o is never linked (`LinkPhase` bypasses
+            // native linking and `WasmEmitter` lowers directly from KIR), so
+            // invoking LLVM to emit a wasm32 object file wastes gigabytes of
+            // memory and several minutes for an unused binary.
+            relativeObjectPaths = []
+            runtimeCallbackRawSymbols = nil
         }
 
         try withSubPhaseTiming("inlineKIRArtifacts", timer: ctx.phaseTimer) {
@@ -765,7 +769,7 @@ public final class CodegenPhase: CompilerPhase {
             case let .constValue(result, value):
                 return "const result=\(result.rawValue) value=\(serializeInlineExprKind(value))"
             case let .binary(op, lhs, rhs, result):
-                return "binary op=\(op) lhs=\(lhs.rawValue) rhs=\(rhs.rawValue) result=\(result.rawValue)"
+                return "binary op=\(op.rawValue) lhs=\(lhs.rawValue) rhs=\(rhs.rawValue) result=\(result.rawValue)"
             case .returnUnit:
                 return "returnUnit"
             case let .returnValue(value):
@@ -773,7 +777,7 @@ public final class CodegenPhase: CompilerPhase {
             case let .returnIfEqual(lhs, rhs):
                 return "returnIfEqual lhs=\(lhs.rawValue) rhs=\(rhs.rawValue)"
             case let .unary(op, operand, result):
-                return "unary op=\(op) operand=\(operand.rawValue) result=\(result.rawValue)"
+                return "unary op=\(op.rawValue) operand=\(operand.rawValue) result=\(result.rawValue)"
             case let .nullAssert(operand, result):
                 return "nullAssert operand=\(operand.rawValue) result=\(result.rawValue)"
             case let .call(symbol, callee, arguments, result, canThrow, thrownResult, isSuperCall, qualifiedSuperType):
@@ -993,7 +997,7 @@ public final class CodegenPhase: CompilerPhase {
             else {
                 continue
             }
-            if ctx.options.stdlibOnly, !function.isInlineOnly, !function.body.isEmpty {
+            if !function.isInlineOnly, !function.body.isEmpty {
                 emittedSourceBodySymbols.insert(function.symbol)
             }
             let functionName = ctx.interner.resolve(function.name)
@@ -1040,9 +1044,10 @@ public final class CodegenPhase: CompilerPhase {
             interner: ctx.interner,
             functionLinkNames: functionLinkNamesBySymbol,
             inlineFunctionSymbols: inlineFunctionSymbols,
-            callableBodyOrigins: ctx.options.stdlibOnly ? MetadataEncoder.callableBodyOrigins(
-                ast: ctx.ast, sema: sema, emittedFunctions: emittedSourceBodySymbols
-            ) : [:],
+            callableBodyOrigins: MetadataEncoder.callableBodyOrigins(
+                ast: ctx.ast, sema: sema, emittedFunctions: emittedSourceBodySymbols,
+                includeSyntheticStubs: ctx.options.stdlibOnly
+            ),
             includeGeneratedEnumHelperBodyOrigins: !ctx.options.stdlibOnly,
             includeNonPublic: ctx.options.stdlibOnly,
             requiredNonPublicSymbols: requiredNonPublicSymbols,

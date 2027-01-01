@@ -1,13 +1,21 @@
 import Dispatch
 import Foundation
 
+private func runtimeForwardThrown(_ thrown: Int, _ outThrown: UnsafeMutablePointer<Int>?) {
+    if let outThrown {
+        outThrown.pointee = thrown
+    } else if thrown != 0 {
+        _ = kk_native_processUnhandledException(thrown, nil)
+    }
+}
+
 private final class RuntimeCallbackContinuation: KKContinuation, @unchecked Sendable {
     let context: UnsafeMutableRawPointer?
-    private let resumeWithRaw: Int
+    private let resumeWithRoot: RuntimeGCRootedValue
 
     init(contextRaw: Int, resumeWithRaw: Int) {
         self.context = UnsafeMutableRawPointer(bitPattern: contextRaw)
-        self.resumeWithRaw = resumeWithRaw
+        self.resumeWithRoot = RuntimeGCRootedValue(resumeWithRaw)
     }
 
     func resumeWith(_ result: UnsafeMutableRawPointer?) {
@@ -16,12 +24,10 @@ private final class RuntimeCallbackContinuation: KKContinuation, @unchecked Send
 
     func resumeWith(_ result: UnsafeMutableRawPointer?, outThrown: UnsafeMutablePointer<Int>?) {
         var thrown = 0
-        _ = kk_function_invoke(resumeWithRaw, Int(bitPattern: result), &thrown)
-        if let outThrown {
-            outThrown.pointee = thrown
-        } else if thrown != 0 {
-            _ = kk_native_processUnhandledException(thrown, nil)
+        withExtendedLifetime(resumeWithRoot) {
+            _ = kk_function_invoke(resumeWithRoot.value, Int(bitPattern: result), &thrown)
         }
+        runtimeForwardThrown(thrown, outThrown)
     }
 }
 
@@ -326,15 +332,7 @@ func runtimeIsContinuationArgument(_ raw: Int) -> Bool {
     if runtimeContinuationState(from: raw) != nil {
         return true
     }
-    guard isRegisteredRuntimeObjectPointer(raw),
-          let ptr = UnsafeMutableRawPointer(bitPattern: raw)
-    else {
-        return false
-    }
-    if tryCast(ptr, to: RuntimeCallbackContinuation.self) != nil {
-        return true
-    }
-    return Unmanaged<AnyObject>.fromOpaque(ptr).takeUnretainedValue() is KKContinuation
+    return resolveRuntimeObjectHandle(raw) is KKContinuation
 }
 
 private func createCoroutineFromFunctionValue(_ functionRaw: Int, arguments: [Int], completion: Int) -> Int {
@@ -346,6 +344,23 @@ private func createCoroutineFromFunctionValue(_ functionRaw: Int, arguments: [In
         _ = kk_coroutine_launcher_arg_set(continuation, Int64(index), Int64(argument))
     }
     return continuation
+}
+
+private func startCoroutineFromFunctionValue(
+    _ functionRaw: Int, arguments: [Int], completion completionContinuation: Int, outThrown: UnsafeMutablePointer<Int>?
+) -> Int {
+    guard let entry = suspendCoroutineFunctionEntry(functionRaw: functionRaw, arity: arguments.count) else {
+        preconditionFailure("Coroutine builder requires a boxed suspend callable")
+    }
+    let continuation = createCoroutineFromFunctionValue(
+        functionRaw, arguments: arguments, completion: completionContinuation
+    )
+    return startCoroutineUninterceptedOrReturn(
+        entryPointRaw: entry.entryPointRaw,
+        continuation: continuation,
+        completionContinuation: completionContinuation,
+        outThrown: outThrown
+    )
 }
 
 @_cdecl("kk_create_coroutine_unintercepted_no_receiver")
@@ -364,17 +379,8 @@ public func kk_start_coroutine_unintercepted_or_return_no_receiver(
     _ completionContinuation: Int,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
-    guard let entry = suspendCoroutineFunctionEntry(functionRaw: functionRaw, arity: 0) else {
-        preconditionFailure("Coroutine builder requires a boxed suspend callable")
-    }
-    let continuation = createCoroutineFromFunctionValue(
-        functionRaw, arguments: [], completion: completionContinuation
-    )
-    return startCoroutineUninterceptedOrReturn(
-        entryPointRaw: entry.entryPointRaw,
-        continuation: continuation,
-        completionContinuation: completionContinuation,
-        outThrown: outThrown
+    startCoroutineFromFunctionValue(
+        functionRaw, arguments: [], completion: completionContinuation, outThrown: outThrown
     )
 }
 
@@ -396,17 +402,8 @@ public func kk_start_coroutine_unintercepted_or_return_with_receiver(
     _ completionContinuation: Int,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
-    guard let entry = suspendCoroutineFunctionEntry(functionRaw: functionRaw, arity: 1) else {
-        preconditionFailure("Coroutine builder requires a boxed suspend callable")
-    }
-    let continuation = createCoroutineFromFunctionValue(
-        functionRaw, arguments: [receiverRaw], completion: completionContinuation
-    )
-    return startCoroutineUninterceptedOrReturn(
-        entryPointRaw: entry.entryPointRaw,
-        continuation: continuation,
-        completionContinuation: completionContinuation,
-        outThrown: outThrown
+    startCoroutineFromFunctionValue(
+        functionRaw, arguments: [receiverRaw], completion: completionContinuation, outThrown: outThrown
     )
 }
 
@@ -552,11 +549,16 @@ private func startCoroutineUninterceptedOrReturn(
     return suspendedToken
 }
 
+func requireContinuationState(_ raw: Int, _ caller: StaticString) -> RuntimeContinuationState {
+    guard let state = runtimeContinuationState(from: raw) else {
+        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: \(caller) received invalid continuation handle")
+    }
+    return state
+}
+
 @_cdecl("kk_coroutine_state_enter")
 public func kk_coroutine_state_enter(_ continuation: Int, _ functionID: Int) -> Int {
-    guard let state = runtimeContinuationState(from: continuation) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: kk_coroutine_state_enter received invalid continuation handle")
-    }
+    let state = requireContinuationState(continuation, "kk_coroutine_state_enter")
     let functionIDValue = Int64(functionID)
     if state.functionID != functionIDValue {
         state.functionID = functionIDValue
@@ -570,9 +572,7 @@ public func kk_coroutine_state_enter(_ continuation: Int, _ functionID: Int) -> 
 
 @_cdecl("kk_coroutine_state_set_label")
 public func kk_coroutine_state_set_label(_ continuation: Int, _ label: Int) -> Int {
-    guard let state = runtimeContinuationState(from: continuation) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: kk_coroutine_state_set_label received invalid continuation handle")
-    }
+    let state = requireContinuationState(continuation, "kk_coroutine_state_set_label")
     state.label = Int64(label)
     return label
 }
@@ -591,43 +591,33 @@ public func kk_coroutine_state_exit(_ continuation: Int, _ value: Int) -> Int {
 
 @_cdecl("kk_coroutine_state_set_spill")
 public func kk_coroutine_state_set_spill(_ continuation: Int, _ slot: Int, _ value: Int) -> Int {
-    guard let state = runtimeContinuationState(from: continuation) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: kk_coroutine_state_set_spill received invalid continuation handle")
-    }
+    let state = requireContinuationState(continuation, "kk_coroutine_state_set_spill")
     state.setSpillSlot(Int64(slot), value: Int64(value))
     return value
 }
 
 @_cdecl("kk_coroutine_state_get_spill")
 public func kk_coroutine_state_get_spill(_ continuation: Int, _ slot: Int) -> Int {
-    guard let state = runtimeContinuationState(from: continuation) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: kk_coroutine_state_get_spill received invalid continuation handle")
-    }
+    let state = requireContinuationState(continuation, "kk_coroutine_state_get_spill")
     return state.rootedSpillSlot(Int64(slot))
 }
 
 @_cdecl("kk_coroutine_state_set_completion")
 public func kk_coroutine_state_set_completion(_ continuation: Int, _ value: Int) -> Int {
-    guard let state = runtimeContinuationState(from: continuation) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: kk_coroutine_state_set_completion received invalid continuation handle")
-    }
+    let state = requireContinuationState(continuation, "kk_coroutine_state_set_completion")
     state.completion = Int64(value)
     return value
 }
 
 @_cdecl("kk_coroutine_state_get_completion")
 public func kk_coroutine_state_get_completion(_ continuation: Int) -> Int {
-    guard let state = runtimeContinuationState(from: continuation) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: kk_coroutine_state_get_completion received invalid continuation handle")
-    }
+    let state = requireContinuationState(continuation, "kk_coroutine_state_get_completion")
     return state.rootedCompletion()
 }
 
 @_cdecl("kk_coroutine_state_get_thrown_exception")
 public func kk_coroutine_state_get_thrown_exception(_ continuation: Int) -> Int {
-    guard let state = runtimeContinuationState(from: continuation) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: kk_coroutine_state_get_thrown_exception received invalid continuation handle")
-    }
+    let state = requireContinuationState(continuation, "kk_coroutine_state_get_thrown_exception")
     return state.takeThrownException()
 }
 
@@ -645,27 +635,13 @@ public func __kk_coroutine_continuation_context(
             let getter = unsafeBitCast(sourceGetter, to: (@convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int).self)
             var thrown = 0
             let result = getter(continuation, &thrown)
-            if let outThrown {
-                outThrown.pointee = thrown
-            } else if thrown != 0 {
-                _ = kk_native_processUnhandledException(thrown, nil)
-            }
+            runtimeForwardThrown(thrown, outThrown)
             return result
         }
-        guard let continuationPtr = UnsafeMutableRawPointer(bitPattern: continuation) else {
-            fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_coroutine_continuation_context received invalid continuation handle")
+        if let native = resolveRuntimeObjectHandle(continuation) as? KKContinuation {
+            return Int(bitPattern: native.context)
         }
-        if let callbackContinuation = tryCast(continuationPtr, to: RuntimeCallbackContinuation.self) {
-            return Int(bitPattern: callbackContinuation.context)
-        }
-        if isRegisteredRuntimeObjectPointer(continuation),
-           let nativeContinuation = Unmanaged<AnyObject>.fromOpaque(continuationPtr).takeUnretainedValue() as? KKContinuation
-        {
-            return Int(bitPattern: nativeContinuation.context)
-        }
-        guard let state = runtimeContinuationState(from: continuation) else {
-            fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_coroutine_continuation_context received invalid continuation handle")
-        }
+        let state = requireContinuationState(continuation, "__kk_coroutine_continuation_context")
         return state.generatedCoroutineContext(outThrown: outThrown)
             ?? runtimeRegisterObject(state.makeContinuationContext())
     }
@@ -714,11 +690,7 @@ public func __kk_coroutine_continuation_resume_with(
             let resume = unsafeBitCast(sourceResume, to: (@convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Void).self)
             var thrown = 0
             resume(continuation, resultRaw, &thrown)
-            if let outThrown {
-                outThrown.pointee = thrown
-            } else if thrown != 0 {
-                _ = kk_native_processUnhandledException(thrown, nil)
-            }
+            runtimeForwardThrown(thrown, outThrown)
             return
         }
         guard let continuationPtr = UnsafeMutableRawPointer(bitPattern: continuation) else {
@@ -734,33 +706,21 @@ public func __kk_coroutine_continuation_resume_with(
             nativeContinuation.resumeWith(UnsafeMutableRawPointer(bitPattern: resultRaw))
             return
         }
-        guard let state = runtimeContinuationState(from: continuation) else {
-            fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_coroutine_continuation_resume_with received invalid continuation handle")
-        }
+        let state = requireContinuationState(continuation, "__kk_coroutine_continuation_resume_with")
 
         if let start = state.takeUninterceptedCoroutineStart() {
-            if let access = resultAccess, !access.box.isSuccess
-            {
-                state.releaseInterception(continuationRaw: continuation)
-                if start.completionContinuation != 0 {
-                    __kk_coroutine_continuation_resume_with(
-                        start.completionContinuation,
-                        runtimeResultFailure(access.box.exception),
-                        outThrown
-                    )
-                }
-                _ = kk_coroutine_state_exit(continuation, 0)
-                return
+            let failure: Int? = if let box = resultAccess?.box, !box.isSuccess {
+                box.exception
+            } else if start.cancellableStart {
+                state.unstartedCoroutineCancellationException()
+            } else {
+                nil
             }
-            if start.cancellableStart,
-               let cancellationException = state.unstartedCoroutineCancellationException()
-            {
+            if let failure {
                 state.releaseInterception(continuationRaw: continuation)
                 if start.completionContinuation != 0 {
                     __kk_coroutine_continuation_resume_with(
-                        start.completionContinuation,
-                        runtimeResultFailure(cancellationException),
-                        outThrown
+                        start.completionContinuation, runtimeResultFailure(failure), outThrown
                     )
                 }
                 _ = kk_coroutine_state_exit(continuation, 0)
@@ -775,23 +735,12 @@ public func __kk_coroutine_continuation_resume_with(
             return
         }
 
-        if let access = resultAccess {
-            let resultBox = access.box
-            let ise: Int?
-            if resultBox.isSuccess {
-                ise = state.resume(with: resultBox.value, outThrown: outThrown)
-            } else {
-                ise = state.resume(withException: resultBox.exception, outThrown: outThrown)
-            }
-            if let ise {
-                state.deliverDoubleResumeException(ise)
-            }
-            return
+        let doubleResume = if let box = resultAccess?.box, !box.isSuccess {
+            state.resume(withException: box.exception, outThrown: outThrown)
+        } else {
+            state.resume(with: resultAccess?.box.value ?? resultRaw, outThrown: outThrown)
         }
-
-        if let ise = state.resume(with: resultRaw, outThrown: outThrown) {
-            state.deliverDoubleResumeException(ise)
-        }
+        if let doubleResume { state.deliverDoubleResumeException(doubleResume) }
     }
 }
 
@@ -871,6 +820,26 @@ func runtimeStartLaunchedBody(
     )
 }
 
+/// Allocate and register only the launch job. Install the continuation in
+/// the caller so creation probes retain the original launch stack frames.
+func runtimeAllocateLaunchJob(debugName: String = "StandaloneCoroutine") -> (RuntimeJobHandle, Int) {
+    let job = RuntimeJobHandle()
+    job.debugName = debugName
+    let jobPtr = UnsafeMutableRawPointer(Unmanaged.passRetained(job).toOpaque())
+    runtimeStorage.withGCLock { state in
+        state.objectPointers.insert(UInt(bitPattern: jobPtr))
+    }
+    return (job, Int(bitPattern: jobPtr))
+}
+
+func runtimeRegisterLaunchWithCaller(_ handle: Int) -> (RuntimeCoroutineScope?, RuntimeJobHandle?) {
+    let scope = RuntimeCoroutineScope.current
+    scope?.registerChild(handle)
+    let parent = RuntimeJobHandle.current
+    if parent !== scope?.job { parent?.registerChild(handle) }
+    return (scope, parent)
+}
+
 /// Queue a fully registered eager launch. Creation probes are captured by the
 /// caller when installing the continuation, before this shared scheduling path.
 func runtimeEnqueueEagerLaunch(
@@ -924,33 +893,19 @@ func runtimeEnqueueEagerLaunch(
 
 @_cdecl("kk_kxmini_launch")
 public func kk_kxmini_launch(_ entryPointRaw: Int, _ functionID: Int) -> Int {
-    let job = RuntimeJobHandle()
-    job.debugName = "StandaloneCoroutine"
-    let jobPtr = UnsafeMutableRawPointer(Unmanaged.passRetained(job).toOpaque())
-    runtimeStorage.withGCLock { state in
-        state.objectPointers.insert(UInt(bitPattern: jobPtr))
-    }
+    let (job, handle) = runtimeAllocateLaunchJob()
     let continuation = kk_coroutine_continuation_new(functionID)
     if let state = runtimeContinuationState(from: continuation) {
         job.continuationState = state
         state.jobHandle = job
     }
 
-    let callerScope = RuntimeCoroutineScope.current
-    if let callerScope {
-        callerScope.registerChild(Int(bitPattern: jobPtr))
-    }
-    let callerJob = RuntimeJobHandle.current
-    if let callerJob {
-        callerJob.registerChild(Int(bitPattern: jobPtr))
-    }
-    if let contState = runtimeContinuationState(from: continuation) {
-        contState.scope = callerScope
-    }
+    let (callerScope, callerJob) = runtimeRegisterLaunchWithCaller(handle)
+    runtimeContinuationState(from: continuation)?.scope = callerScope
 
     runtimeEnqueueEagerLaunch(
         entryPointRaw: entryPointRaw, continuation: continuation,
         job: job, callerScope: callerScope, callerJob: callerJob
     )
-    return Int(bitPattern: jobPtr)
+    return handle
 }

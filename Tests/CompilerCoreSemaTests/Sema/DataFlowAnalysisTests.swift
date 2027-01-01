@@ -6,6 +6,16 @@ import Testing
 
 @Suite
 struct DataFlowAnalyzerTests {
+    private func makeAnalyzerContext() -> (DataFlowAnalyzer, (SemaModule, SymbolTable, TypeSystem, StringInterner)) {
+        (DataFlowAnalyzer(), makeSemaModule())
+    }
+
+    private func makeIntMergeFixture() -> (DataFlowAnalyzer, TypeSystem, TypeID) {
+        let analyzer = DataFlowAnalyzer()
+        let types = TypeSystem()
+        return (analyzer, types, types.make(.primitive(.int, .nonNull)))
+    }
+
     // MARK: - VariableFlowState
 
     @Test
@@ -127,8 +137,7 @@ struct DataFlowAnalyzerTests {
 
     @Test
     func testNullComparisonAndBooleanLiteralNegationPreserveBranchFacts() {
-        let analyzer = DataFlowAnalyzer()
-        let (sema, symbols, types, interner) = makeSemaModule()
+        let (analyzer, (sema, symbols, types, interner)) = makeAnalyzerContext()
         let range = makeRange()
         let name = interner.intern("value")
         let symbol = symbols.define(kind: .local, name: name, fqName: [name], declSite: nil, visibility: .private)
@@ -183,9 +192,7 @@ struct DataFlowAnalyzerTests {
 
     @Test
     func testMergeOnlyKeepsSharedSymbols() {
-        let analyzer = DataFlowAnalyzer()
-        let types = TypeSystem()
-        let intType = types.make(.primitive(.int, .nonNull))
+        let (analyzer, types, intType) = makeIntMergeFixture()
         let sym1 = SymbolID(rawValue: 0)
         let sym2 = SymbolID(rawValue: 1)
         let flow = VariableFlowState(possibleTypes: [intType], nullability: .nonNull, isStable: true)
@@ -200,9 +207,7 @@ struct DataFlowAnalyzerTests {
 
     @Test
     func testMergeUnionsPossibleTypes() throws {
-        let analyzer = DataFlowAnalyzer()
-        let types = TypeSystem()
-        let intType = types.make(.primitive(.int, .nonNull))
+        let (analyzer, types, intType) = makeIntMergeFixture()
         let stringType = types.stringType
         let sym = SymbolID(rawValue: 0)
 
@@ -216,9 +221,7 @@ struct DataFlowAnalyzerTests {
 
     @Test
     func testMergeNullabilityIsNullableIfEitherIsNullable() {
-        let analyzer = DataFlowAnalyzer()
-        let types = TypeSystem()
-        let intType = types.make(.primitive(.int, .nonNull))
+        let (analyzer, types, intType) = makeIntMergeFixture()
         let sym = SymbolID(rawValue: 0)
 
         let lhs = DataFlowState(variables: [sym: VariableFlowState(possibleTypes: [intType], nullability: .nonNull, isStable: true)])
@@ -229,9 +232,7 @@ struct DataFlowAnalyzerTests {
 
     @Test
     func testMergeStabilityIsFalseIfEitherUnstable() throws {
-        let analyzer = DataFlowAnalyzer()
-        let types = TypeSystem()
-        let intType = types.make(.primitive(.int, .nonNull))
+        let (analyzer, types, intType) = makeIntMergeFixture()
         let sym = SymbolID(rawValue: 0)
 
         let lhs = DataFlowState(variables: [sym: VariableFlowState(possibleTypes: [intType], nullability: .nonNull, isStable: true)])
@@ -244,8 +245,7 @@ struct DataFlowAnalyzerTests {
 
     @Test
     func testIsWhenExhaustiveWithElseReturnsTrue() {
-        let analyzer = DataFlowAnalyzer()
-        let (sema, _, types, _) = makeSemaModule()
+        let (analyzer, (sema, _, types, _)) = makeAnalyzerContext()
         let intType = types.make(.primitive(.int, .nonNull))
         let summary = WhenBranchSummary(coveredSymbols: [], hasElse: true)
         #expect(analyzer.isWhenExhaustive(subjectType: intType, branches: summary, sema: sema))
@@ -253,8 +253,7 @@ struct DataFlowAnalyzerTests {
 
     @Test
     func testIsWhenExhaustiveBooleanNonNull() {
-        let analyzer = DataFlowAnalyzer()
-        let (sema, _, types, _) = makeSemaModule()
+        let (analyzer, (sema, _, types, _)) = makeAnalyzerContext()
         let boolType = types.make(.primitive(.boolean, .nonNull))
 
         let incomplete = WhenBranchSummary(coveredSymbols: [], hasElse: false, hasTrueCase: true, hasFalseCase: false)
@@ -266,8 +265,7 @@ struct DataFlowAnalyzerTests {
 
     @Test
     func testIsWhenExhaustiveBooleanNullable() {
-        let analyzer = DataFlowAnalyzer()
-        let (sema, _, types, _) = makeSemaModule()
+        let (analyzer, (sema, _, types, _)) = makeAnalyzerContext()
         let nullableBool = types.make(.primitive(.boolean, .nullable))
 
         let withoutNull = WhenBranchSummary(coveredSymbols: [], hasElse: false, hasTrueCase: true, hasFalseCase: true)
@@ -294,8 +292,7 @@ struct DataFlowAnalyzerTests {
 
     @Test
     func testIsWhenExhaustiveNonBoolNonClassReturnsFalse() {
-        let analyzer = DataFlowAnalyzer()
-        let (sema, _, types, _) = makeSemaModule()
+        let (analyzer, (sema, _, types, _)) = makeAnalyzerContext()
         let intType = types.make(.primitive(.int, .nonNull))
         let summary = WhenBranchSummary(coveredSymbols: [], hasElse: false)
         #expect(!analyzer.isWhenExhaustive(subjectType: intType, branches: summary, sema: sema))
@@ -303,16 +300,14 @@ struct DataFlowAnalyzerTests {
 
     @Test
     func testIsWhenExhaustiveNullableAnyReturnsFalse() {
-        let analyzer = DataFlowAnalyzer()
-        let (sema, _, types, _) = makeSemaModule()
+        let (analyzer, (sema, _, types, _)) = makeAnalyzerContext()
         let summary = WhenBranchSummary(coveredSymbols: [], hasElse: false)
         #expect(!analyzer.isWhenExhaustive(subjectType: types.nullableAnyType, branches: summary, sema: sema))
     }
 
     @Test
     func testIsWhenExhaustiveEnumClass() {
-        let analyzer = DataFlowAnalyzer()
-        let (sema, symbols, types, interner) = makeSemaModule()
+        let (analyzer, (sema, symbols, types, interner)) = makeAnalyzerContext()
 
         let enumName = interner.intern("Color")
         let enumSym = symbols.define(kind: .enumClass, name: enumName, fqName: [enumName], declSite: nil, visibility: .public)
@@ -355,8 +350,7 @@ struct DataFlowAnalyzerTests {
 
     @Test
     func testIsWhenExhaustiveNullableEnumClass() {
-        let analyzer = DataFlowAnalyzer()
-        let (sema, symbols, types, interner) = makeSemaModule()
+        let (analyzer, (sema, symbols, types, interner)) = makeAnalyzerContext()
 
         let enumName = interner.intern("Status")
         let enumSym = symbols.define(kind: .enumClass, name: enumName, fqName: [enumName], declSite: nil, visibility: .public)
@@ -380,8 +374,7 @@ struct DataFlowAnalyzerTests {
 
     @Test
     func testIsWhenExhaustiveSealedClass() {
-        let analyzer = DataFlowAnalyzer()
-        let (sema, symbols, types, interner) = makeSemaModule()
+        let (analyzer, (sema, symbols, types, interner)) = makeAnalyzerContext()
 
         let sealedName = interner.intern("Result")
         let sealedSym = symbols.define(
@@ -409,8 +402,7 @@ struct DataFlowAnalyzerTests {
 
     @Test
     func testIsWhenExhaustiveNullableSealedClass() {
-        let analyzer = DataFlowAnalyzer()
-        let (sema, symbols, types, interner) = makeSemaModule()
+        let (analyzer, (sema, symbols, types, interner)) = makeAnalyzerContext()
 
         let sealedName = interner.intern("R")
         let sealedSym = symbols.define(

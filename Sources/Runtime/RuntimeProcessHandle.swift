@@ -215,17 +215,17 @@ public func __kk_process_info_command(_ pid: Int) -> Int {
 
 @_cdecl("__kk_process_info_command_line")
 public func __kk_process_info_command_line(_ pid: Int) -> Int {
-    guard let arguments = runtimeProcessArguments(pid_t(truncatingIfNeeded: pid)),
-          !arguments.isEmpty
-    else { return runtimeNullSentinelInt }
+    guard let arguments = runtimeProcessArguments(pid_t(truncatingIfNeeded: pid)) else {
+        return runtimeNullSentinelInt
+    }
     return runtimeMakeStringRaw(arguments.joined(separator: " "))
 }
 
 @_cdecl("__kk_process_info_arguments")
 public func __kk_process_info_arguments(_ pid: Int) -> Int {
-    guard let arguments = runtimeProcessArguments(pid_t(truncatingIfNeeded: pid)),
-          !arguments.isEmpty
-    else { return runtimeNullSentinelInt }
+    guard let arguments = runtimeProcessArguments(pid_t(truncatingIfNeeded: pid)) else {
+        return runtimeNullSentinelInt
+    }
     return runtimeMakeProcessArgumentArray(count: arguments.count - 1) { arguments[$0 + 1] }
 }
 

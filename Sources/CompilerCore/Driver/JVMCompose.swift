@@ -1,24 +1,5 @@
+import struct CompilerJVMABI.JVMImportedComposeCall
 struct JVMCompose {
-    struct ImportedCall {
-        enum Convention {
-            case composable(changedMasks: Int)
-            case kotlinDefault(extensionReceiver: Bool)
-        }
-
-        let defaultMask: Int32
-        var contentParameter: Int? = nil
-        var convention: Convention = .composable(changedMasks: 1)
-
-        func usesDefault(at index: Int) -> Bool {
-            UInt32(bitPattern: defaultMask) & (1 << index) != 0
-        }
-
-        var hasExtensionReceiver: Bool {
-            if case .kotlinDefault(extensionReceiver: true) = convention { return true }
-            return false
-        }
-    }
-
     static let composer = "androidx/compose/runtime/Composer"
     static let composerType = JVMValueType.reference(composer, nullable: false)
     static let suffix: [JVMValueType] = [composerType, .int]
@@ -60,7 +41,7 @@ extension JVMFunctionBuilder {
                            arguments: [key, tracked, body])!
     }
 
-    func importedComposeCall(_ method: JVMForeignMethod, contract: JVMCompose.ImportedCall, args: [CallArgument], binding: CallBinding?, receiver: ExprID?, receiverValue: JVMValue?, expectedResult: JVMValueType?, id: ExprID) throws -> JVMIntrinsicResult {
+    func importedComposeCall(_ method: JVMForeignMethod, contract: JVMImportedComposeCall, args: [CallArgument], binding: CallBinding?, receiver: ExprID?, receiverValue: JVMValue?, expectedResult: JVMValueType?, id: ExprID) throws -> JVMIntrinsicResult {
         let composer: JVMValue?
         let changedMasks: Int
         let trailingCount: Int

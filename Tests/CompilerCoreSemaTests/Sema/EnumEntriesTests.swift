@@ -9,18 +9,14 @@ import Testing
 struct EnumEntriesSourceMigrationTests {
     private static let fixture = SemaFixture(surface: "source-backed enum entries", includeStdlib: true)
 
-    @Test func bareModeDoesNotInventWorkerEnumNominals() throws {
+    @Test func bareModeDoesNotInventWorkerNominals() throws {
         let ctx = makeContextFromSource("class Ordinary")
         try runSema(ctx)
         try #require(!ctx.diagnostics.hasError)
         let sema = try #require(ctx.sema)
         let pkg = ["kotlin", "native", "concurrent"].map(ctx.interner.intern)
-        for name in ["TransferMode", "FutureState"] {
+        for name in ["TransferMode", "FutureState", "Worker", "Future"] {
             #expect(sema.symbols.lookupNominal(fqName: pkg + [ctx.interner.intern(name)]) == nil)
-        }
-        // The existing Worker/Future handle bootstrap is independent.
-        for name in ["Worker", "Future"] {
-            #expect(sema.symbols.lookupNominal(fqName: pkg + [ctx.interner.intern(name)]) != nil)
         }
     }
 

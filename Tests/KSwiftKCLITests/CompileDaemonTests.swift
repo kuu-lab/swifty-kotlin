@@ -46,6 +46,37 @@ struct CompileDaemonTests {
         }
     }
 
+    @Test
+    func guardedJVMStdlibOnlyRejectsWithoutWritingJar() throws {
+        let root = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let compiler = try compilerExecutable()
+        let environment = ["KSWIFTK_FORBID_STDLIB_BUILD_IN_TESTS": "1",
+                           "KSWIFTK_DAEMON_SOCKET": root.appendingPathComponent("direct.sock").path]
+        let output = root.appendingPathComponent("stdlib.jar")
+        do {
+            _ = try CommandRunner.run(
+                executable: compiler, arguments: ["--stdlib-only", "--emit", "jar", "-o", output.path],
+                environmentOverrides: environment, timeout: 30)
+            Issue.record("Expected the no-stock guard to reject JVM stdlib-only compilation")
+        } catch CommandRunnerError.nonZeroExit(let result) {
+            #expect(result.stderr.contains("KSWIFTK-SOURCE-0104"))
+            #expect(result.stderr.contains("KSWIFTK_FORBID_STDLIB_BUILD_IN_TESTS=1"))
+        }
+        #expect(!FileManager.default.fileExists(atPath: output.path))
+
+        let input = root.appendingPathComponent("Ordinary.kt")
+        try Data("class Ordinary(val value: Int)\n".utf8).write(to: input)
+        for mode in ["class", "jar"] {
+            let userOutput = root.appendingPathComponent(mode == "jar" ? "ordinary.jar" : "classes")
+            let result = try CommandRunner.run(
+                executable: compiler, arguments: ["--emit", mode, "-o", userOutput.path, input.path],
+                environmentOverrides: environment, timeout: 30)
+            #expect(result.exitCode == 0)
+            #expect(FileManager.default.fileExists(atPath: userOutput.path))
+        }
+    }
+
     @Test(arguments: [EmitMode.jvmClass, .jvmJar, .dex, .apk])
     func watchPreservesArgumentsForJVMEmit(_ emit: EmitMode) {
         let arguments = ["input.kt"]
@@ -225,10 +256,11 @@ struct CompileDaemonTests {
         ) { _, testSocket in testSocket }
         daemonProcess.standardOutput = FileHandle.nullDevice
         daemonProcess.standardError = FileHandle.nullDevice
+        let exited = DispatchSemaphore(value: 0)
+        daemonProcess.terminationHandler = { _ in exited.signal() }
         try CommandRunner.withProcessLaunchLock { try daemonProcess.run() }
         defer {
-            if daemonProcess.isRunning { daemonProcess.terminate() }
-            daemonProcess.waitUntilExit()
+            #expect(CommandRunner.terminateAndWait(daemonProcess, exitSignal: exited))
         }
 
         let source = root.appendingPathComponent("output.kt")

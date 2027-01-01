@@ -353,6 +353,9 @@ example : tsScanBody (bytes "{}}") 0 1 =
 -- A `}` inside a line comment never closes the template; scanning stops at the
 -- real closing brace after the newline.
 example : tsScanBody (bytes "// }\n}") 0 1 = .terminal [(3, 5, 6)] := by decide +kernel
+example : tsScanBody (bytes "// }\r}") 0 1 = .terminal [(3, 5, 6)] := by decide +kernel
+example : tsScanBody (bytes "// }\r\n}") 0 1 = .terminal [(3, 6, 7)] := by decide +kernel
+example : tsScanBody (bytes "// }") 0 1 = .terminal [(4, 4, 4)] := by decide +kernel
 
 -- A `}` inside a block comment never closes the template.
 example : tsScanBody (bytes "/* } */ }") 0 1 = .terminal [(3, 8, 9)] := by decide +kernel
