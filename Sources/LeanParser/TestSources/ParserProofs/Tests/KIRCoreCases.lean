@@ -78,7 +78,31 @@ example : relocate ([] : List Row) (some 3) = [] := by decide +kernel
 -- is remapped even though the operands are negative markers.
 example : relocate [⟨.jump, -5⟩] (some 10000) = [⟨.jump, -5⟩] := by decide +kernel
 
+private def relocated (rows : Array UInt64) :=
+  ParserProofs.Runtime.KIRLabelRelocationScan.run ⟨rows, true, 7⟩
+
+#guard (relocated #[]).valid
+#guard (relocated #[0, 7, 1, 7, 0, 20]).targets == #[8, 8, 9]
+#guard !(relocated #[0, 7, 3, 7, 1, 7]).valid
+#guard
+  let result := relocated #[0, 7, 1, 0x100000000]
+  !result.valid && result.targets.isEmpty
+
 end ParserProofs.Tests.KIRLabelRelocation
+
+namespace ParserProofs.Tests.KIRLabelVerification
+
+private def verified (words : Array UInt64) :=
+  ParserProofs.Runtime.KIRLabelVerification.run ⟨words⟩
+
+#guard (verified #[0, 4]).valid == 1
+#guard (verified #[0, 2, 9, 1, 4, 7, 2, 5, 8, 1, 6]).failures == #[9, 7]
+#guard (verified #[0, 1, 9, 1, 4, 7, 3, 5]).valid == 0
+#guard
+  let result := verified #[0, 1, 9, 1, 4, 7, 2, 0x100000000]
+  result.valid == 0 && result.failures.isEmpty
+
+end ParserProofs.Tests.KIRLabelVerification
 
 end
 

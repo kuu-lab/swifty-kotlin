@@ -447,7 +447,7 @@ extension BuildKIRRegressionTests {
         """
 
         // Untyped `a, b` infer `Any`, which #11707 boxes; type them so the Int ABI is exercised.
-        let ctx = try semaContext(from: source, includeStdlib: true)
+        let ctx = try semaContext(from: source, includeStdlib: true, checkBundledBodies: true)
         #expect(!ctx.diagnostics.hasError)
 
         let ast = try #require(ctx.ast)

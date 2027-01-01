@@ -2,10 +2,10 @@ import Foundation
 import CompilerCore
 
 enum JVMClassFile {
-    static func emit(_ program: JVMProgram, target: JVMTarget = .java8, javaParameters: Bool = false, classIndex: ClassIndex) throws -> Data {
+    static func emit(_ program: JVMProgram, target: JVMTarget = .java8, javaParameters: Bool = false, classIndex: ClassIndex, optimization: OptimizationLevel = .O0) throws -> Data {
         let pool = JVMConstantPool()
         guard program.functions.count < 65_535 else { throw JVMEmissionError.limit("JVM class exceeds the method-count limit.") }
-        var methods = try program.functions.map { try emitMethod($0, owner: program.internalClassName, javaParameters: javaParameters, pool: pool) }
+        var methods = try program.functions.map { try emitMethod($0, owner: program.internalClassName, javaParameters: javaParameters, pool: pool, optimization: optimization) }
         let launcherDescriptor = JVMProgram.launcherDescriptor
         let hasArrayMain = program.functions.contains {
             $0.reference.name == "main" && $0.reference.descriptor == launcherDescriptor
@@ -20,17 +20,17 @@ enum JVMClassFile {
         let metadata = try JVMMetadata.annotation(program, pool: pool)
         return try write(name: program.internalClassName, superclass: "java/lang/Object", interfaces: [], access: 0x0031, fields: program.properties.compactMap(\.field) + program.extraFields, fieldSignatures: fieldSignatures(program.properties), methods: methods, sourceFile: program.sourceFileName, metadata: metadata, annotations: program.annotations.filter { $0.descriptor != JVMMetadata.filePackageAnnotation }, signature: nil, classIndex: classIndex, rootClassName: program.internalClassName, majorVersion: target.classFileMajorVersion, pool: pool)
     }
-    static func emit(_ type: JVMClass, program: JVMProgram, target: JVMTarget = .java8, javaParameters: Bool = false, classIndex: ClassIndex) throws -> Data {
+    static func emit(_ type: JVMClass, program: JVMProgram, target: JVMTarget = .java8, javaParameters: Bool = false, classIndex: ClassIndex, optimization: OptimizationLevel = .O0) throws -> Data {
         if type.isFileFacade {
             var facade = JVMProgram(internalClassName: type.name, sourceFileName: type.sourceFileName ?? program.sourceFileName, functions: type.functions, hasMain: false, moduleName: program.moduleName)
             facade.properties = type.properties; facade.extraFields = type.extraFields; facade.typeAliases = type.typeAliases
             facade.annotations = type.annotations.filter { $0.descriptor == JVMMetadata.filePackageAnnotation }
             facade.classes = program.classes
-            return try emit(facade, target: target, javaParameters: javaParameters, classIndex: classIndex)
+            return try emit(facade, target: target, javaParameters: javaParameters, classIndex: classIndex, optimization: optimization)
         }
         let pool = JVMConstantPool()
         if let source = type.reifiedClones.first { try pool.seed(try source.body.analyze().pool) }
-        var methods = try type.functions.map { try emitMethod($0, owner: type.name, javaParameters: javaParameters, pool: pool, escapesInline: type.escapesInline) }
+        var methods = try type.functions.map { try emitMethod($0, owner: type.name, javaParameters: javaParameters, pool: pool, optimization: optimization, escapesInline: type.escapesInline) }
         methods += try type.reifiedClones.map { try JVMReifiedCloneEmitter.emit($0, owner: type.name, pool: pool) }
         return try write(name: type.name, superclass: type.superclass, interfaces: type.interfaces, access: type.access, fields: type.properties.compactMap(\.field) + type.extraFields, fieldSignatures: fieldSignatures(type.properties).merging(type.extraFieldSignatures, uniquingKeysWith: { _, moved in moved }), methods: methods, sourceFile: type.sourceFileName ?? program.sourceFileName, metadata: type.emitMetadata ? try JVMMetadata.annotation(program, type: type, pool: pool) : nil, annotations: type.annotations, signature: type.genericSignature, typeParameters: type.typeParameters, recordComponents: type.recordComponents, classIndex: classIndex, rootClassName: program.internalClassName, enclosingMethod: type.enclosingMethod, majorVersion: target.classFileMajorVersion, pool: pool)
     }
@@ -41,8 +41,8 @@ enum JVMClassFile {
             return (field.key, signature)
         })
     }
-    private static func emitMethod(_ function: JVMFunction, owner: String, javaParameters: Bool, pool: JVMConstantPool, escapesInline: Bool = false) throws -> JVMMethodCode {
-        var method = try JVMMethodEmitter(function: function, owner: owner, pool: pool, escapesInline: escapesInline).emit()
+    private static func emitMethod(_ function: JVMFunction, owner: String, javaParameters: Bool, pool: JVMConstantPool, optimization: OptimizationLevel, escapesInline: Bool = false) throws -> JVMMethodCode {
+        var method = try JVMMethodEmitter(function: function, owner: owner, pool: pool, escapesInline: escapesInline, optimization: optimization).emit()
         method.annotations = function.annotations; method.parameterAnnotations = function.parameterAnnotations
         method.typeParameters = function.typeParameters
         method.declaredExceptions = function.declaredExceptions

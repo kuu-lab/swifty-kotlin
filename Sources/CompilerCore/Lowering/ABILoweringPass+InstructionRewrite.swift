@@ -1,14 +1,14 @@
 
 extension ABILoweringPass {
     func emitBoxedTemporary<C: RangeReplaceableCollection>(
-        boxCallee: InternedString, value: KIRExprID, rawSourceKind: @autoclosure () -> TypeKind,
+        boxPlan: BoxingPlan, value: KIRExprID, rawSourceKind: @autoclosure () -> TypeKind,
         resultType: TypeID, types: TypeSystem, symbols: SymbolTable?,
         interner: StringInterner, arena: KIRArena, sema: SemaModule?,
         cache: KIRNominalDispatchCache?, into body: inout C
     ) -> KIRExprID where C.Element == KIRInstruction {
         let boxed = arena.appendTemporary(type: resultType)
         emitBoxCallWithValueClassTag(
-            boxCallee: boxCallee, value: value, rawSourceKind: rawSourceKind(),
+            boxPlan: boxPlan, value: value, rawSourceKind: rawSourceKind(),
             result: boxed, resultType: resultType, types: types, symbols: symbols,
             interner: interner, arena: arena, sema: sema, cache: cache, into: &body
         )
@@ -192,11 +192,11 @@ extension ABILoweringPass {
             _ argument: KIRExprID,
             sourceType: TypeID,
             resultType: TypeID,
-            callee: InternedString,
+            boxPlan: BoxingPlan,
             into body: inout KIRLoweringEmitContext
         ) -> KIRExprID {
             emitBoxedTemporary(
-                boxCallee: callee, value: argument, rawSourceKind: types.kind(of: sourceType),
+                boxPlan: boxPlan, value: argument, rawSourceKind: types.kind(of: sourceType),
                 resultType: resultType, types: types, symbols: symbols, interner: interner,
                 arena: module.arena, sema: sema, cache: cache, into: &body
             )
@@ -223,7 +223,7 @@ extension ABILoweringPass {
             {
                 return unboxed
             }
-            if let boxCallee = boxingCallee(
+            if let boxPlan = boxingPlan(
                 argType: sourceType,
                 paramType: targetType,
                 callee: callee,
@@ -236,7 +236,7 @@ extension ABILoweringPass {
             ) {
                 return boxIntoTemporary(
                     arguments[index], sourceType: sourceType, resultType: targetType,
-                    callee: boxCallee, into: &newBody
+                    boxPlan: boxPlan, into: &newBody
                 )
             }
             return nil
@@ -309,7 +309,7 @@ extension ABILoweringPass {
            boxedArguments[receiverIndex] == arguments[receiverIndex],
            let receiverType = signature.receiverType,
            let argType = intrinsicArgType(arguments[receiverIndex], arena: module.arena, types: types),
-           let boxCallee = boxingCallee(
+           let boxPlan = boxingPlan(
                argType: argType,
                paramType: receiverType,
                callee: callee,
@@ -323,7 +323,7 @@ extension ABILoweringPass {
         {
             let boxedResult = boxIntoTemporary(
                 arguments[receiverIndex], sourceType: argType, resultType: receiverType,
-                callee: boxCallee, into: &newBody
+                boxPlan: boxPlan, into: &newBody
             )
             boxedArguments[receiverIndex] = boxedResult
         }
@@ -336,7 +336,7 @@ extension ABILoweringPass {
            boxedArguments[receiverIndex] == arguments[receiverIndex],
            let receiverType = signature.receiverType,
            let argType = intrinsicArgType(arguments[receiverIndex], arena: module.arena, types: types),
-           let boxCallee = boxingCallee(
+           let boxPlan = boxingPlan(
                argType: argType,
                paramType: receiverType,
                callee: callee,
@@ -350,7 +350,7 @@ extension ABILoweringPass {
         {
             let boxedResult = boxIntoTemporary(
                 arguments[receiverIndex], sourceType: argType, resultType: receiverType,
-                callee: boxCallee, into: &newBody
+                boxPlan: boxPlan, into: &newBody
             )
             boxedArguments[receiverIndex] = boxedResult
         }

@@ -1,6 +1,7 @@
 #if canImport(Testing)
 @testable import CompilerBackend
 @testable import CompilerCore
+@testable import CompilerTestSupport
 import Foundation
 import Testing
 
@@ -58,9 +59,68 @@ extension JVMBackendTests {
 
 extension JVMBackendTests {
     @Test
+    func mutableListEnhancementsLeaveOrdinaryHidingChecksIntact() throws {
+        try assertJVMDiagnostics(
+            """
+            interface MutableList {
+                fun addFirst(element: Int)
+                fun removeFirst(): Int
+            }
+            interface Custom : MutableList {
+                fun addFirst(element: Int)
+                fun removeFirst(): Int
+            }
+            interface Parent : kotlin.collections.MutableList<Int> {
+                fun removeLast(index: Int): Int
+                fun addLast(name: String)
+            }
+            interface Child : Parent {
+                fun removeLast(index: Int): Int
+                fun addLast(name: String)
+            }
+            interface Wrong : kotlin.collections.MutableList<Int> {
+                override fun addFirst(name: String)
+            }
+            fun named(list: kotlin.collections.MutableList<Int>) {
+                list.addLast(element = 1)
+            }
+            """,
+            expectedDiagnostics: [
+                .error("KSWIFTK-SEMA-OVERRIDE", containing: "'MutableList'", count: 2),
+                .error("KSWIFTK-SEMA-OVERRIDE", containing: "'Parent'", count: 2),
+                .error("KSWIFTK-SEMA-OVERRIDE-NOTHING", containing: "addFirst"),
+                .error("KSWIFTK-SEMA-0002"),
+            ],
+            forbidICE: true
+        )
+    }
+
+    @Test
     func mutableListEndOperationsCompileOnJVM() throws {
         try withWorkspace { root in
             let result = try compile("""
+            interface Inherited : MutableList<Int>
+
+            fun ends(values: Inherited): Int {
+                values.addFirst(4)
+                values.addLast(3)
+                return 10 * values.removeFirst() + values.removeLast()
+            }
+
+            interface Own : MutableList<Int> {
+                fun addFirst(element: Int)
+                fun addLast(element: Int)
+                fun removeFirst(): Int
+                fun removeLast(): Int
+            }
+
+            interface Overridden : MutableList<Int> {
+                override fun addFirst(element: Int)
+                override fun addLast(element: Int)
+                override fun removeFirst(): Int
+                override fun removeLast(): Int
+            }
+
             fun main() {
                 val values = mutableListOf(2, 3)
                 values.addFirst(1)

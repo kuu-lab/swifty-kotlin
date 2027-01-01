@@ -305,7 +305,7 @@ struct BuildKIRRegressionTests {
         }
         fun useOperator(a: Vec, b: Vec): Vec = a + b
         """
-        let ctx = try semaContext(from: source, includeStdlib: true)
+        let ctx = try semaContext(from: source, includeStdlib: true, checkBundledBodies: true)
 
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
@@ -369,7 +369,7 @@ struct BuildKIRRegressionTests {
         }
         fun useMemberCall(a: Vec, b: Vec): Vec = a.plus(b)
         """
-        let ctx = try semaContext(from: source, includeStdlib: true)
+        let ctx = try semaContext(from: source, includeStdlib: true, checkBundledBodies: true)
 
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
@@ -424,7 +424,7 @@ struct BuildKIRRegressionTests {
         }
         fun useUnary(a: Vec): Vec = -a
         """
-        let ctx = try semaContext(from: source, includeStdlib: true)
+        let ctx = try semaContext(from: source, includeStdlib: true, checkBundledBodies: true)
 
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)

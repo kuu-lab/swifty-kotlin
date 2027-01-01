@@ -167,6 +167,38 @@ struct UseSiteProjectionConflictTests {
 }
 
 extension UseSiteProjectionConflictTests {
+    @Test(arguments: [0, 32, 128])
+    func unusedAliasProjectionDiagnosticsKeepDeclarationOrderAmongUnrelatedSymbols(filler: Int) throws {
+        let declarations = (0..<filler).map { "class Plain\($0) { fun value(): Int = 1 }" }.joined(separator: "\n")
+        let first = "typealias First<T> = Producer<in T>"
+        let second = "typealias Second<T> = Consumer<out T>"
+        let source = """
+        class Producer<out T>
+        \(first)
+        \(declarations)
+        class Consumer<in T>
+        typealias Legal<T> = Producer<out T>
+        \(second)
+        """
+        let code = "KSWIFTK-SEMA-PROJECTION-CONFLICT"
+        let context = try semaContext(from: source, expecting: [.error(code, count: 2)],
+            includeStdlib: false, allowDefaultStdlibLibrary: false)
+        let sema = try #require(context.sema)
+        let expectedOffsets = try [first, second].map { declaration in
+            let range = try #require(source.range(of: declaration))
+            return source[..<range.lowerBound].utf8.count
+        }
+        let errors = context.errorDiagnostics
+        #expect(errors.map(\.code) == [code, code])
+        #expect(errors.compactMap { $0.primaryRange?.start.offset } == expectedOffsets)
+        #expect(errors.map(\.message) == [
+            "Projection conflicts with the declaration-site variance of 'Producer'.",
+            "Projection conflicts with the declaration-site variance of 'Consumer'.",
+        ])
+        let allAliases = sema.symbols.allSymbols().filter { $0.kind == .typeAlias }
+        #expect(sema.symbols.symbolRecords(ofKind: .typeAlias).map(\.id) == allAliases.map(\.id))
+    }
+
     @Test
     func aliasSubstitutionsPreserveDiagnosticCountAndOrder() throws {
         let source = """

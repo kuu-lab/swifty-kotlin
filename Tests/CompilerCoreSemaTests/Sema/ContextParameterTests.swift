@@ -3,6 +3,7 @@ import Testing
 
 #if canImport(Testing)
 import Foundation
+import Dispatch
 @testable import CompilerTestSupport
 
 @Suite
@@ -44,6 +45,32 @@ struct ContextFunctionTypeTests {
         // unconverted source already shares the target's `(String, Int)` input
         // shape (kotlinc-verified mutual assignability; KUU-4061, KUU-4098).
         #expect(types.isSubtype(source, target))
+    }
+
+    @Test func nonContextualTargetsRejectConversionAcrossConcurrentIndependentTypes() {
+        // Independent TypeSystems also exercise concurrent lazy first use of
+        // the immutable Lean operation witness. Vary every shape input:
+        // context count, receiver presence, and both parameter counts.
+        DispatchQueue.concurrentPerform(iterations: 144) { index in
+            let types = TypeSystem()
+            let sourceContexts = index % 3
+            let sourceReceiver = (index / 3) % 2 == 1
+            let sourceParams = (index / 6) % 3
+            let targetReceiver = (index / 18) % 2 == 1
+            let targetParams = (index / 36) % 4
+            let source = types.make(.functionType(FunctionType(
+                contextReceivers: Array(repeating: types.stringType, count: sourceContexts),
+                receiver: sourceReceiver ? types.intType : nil,
+                params: Array(repeating: types.intType, count: sourceParams),
+                returnType: types.unitType
+            )))
+            let target = types.make(.functionType(FunctionType(
+                receiver: targetReceiver ? types.intType : nil,
+                params: Array(repeating: types.intType, count: targetParams),
+                returnType: types.unitType
+            )))
+            #expect(types.contextualFunctionConversionType(from: source, to: target) == nil)
+        }
     }
 
     @Test func contextualFunctionConversionRejectsDifferentInputArity() {

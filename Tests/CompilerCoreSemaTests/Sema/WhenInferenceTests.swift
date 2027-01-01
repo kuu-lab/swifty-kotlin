@@ -86,8 +86,8 @@ struct WhenDataFlowExhaustivenessTests {
             val byEnum = when (color) { ColorAlias.RED -> 1; ColorAlias.BLUE -> 2; null -> 0 }
             val byType = when (shape) { is CircleAlias -> 1; is Square -> 2 }
             val byNegatedType = when (node) { !is Tag -> 1; is Tag -> 2 }
-            val byGuardedType = when (node) { is Tag if guard -> 1; End -> 2 }
-            val byGuard = when (flag) { true if guard -> 1; false -> 0 }
+            val byGuardedType = when (node) { is Tag if guard -> 1; is Tag if !guard -> 3; End -> 2 }
+            val byGuard = when (flag) { true if guard -> 1; false if guard -> 2; false -> 0 }
         }
         """
         let ctx = try semaContext(

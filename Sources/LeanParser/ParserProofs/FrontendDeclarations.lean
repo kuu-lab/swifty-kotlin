@@ -860,30 +860,6 @@ namespace FunctionParameterBoundaries
 
 open TypeArguments.FFI
 
-structure BracketDepth where
-  angle : Nat := 0
-  paren : Nat := 0
-  bracket : Nat := 0
-  brace : Nat := 0
-  template : Nat := 0
-  deriving DecidableEq
-
-def BracketDepth.isAtTopLevel (depth : BracketDepth) : Bool :=
-  depth.angle == 0 && depth.paren == 0 && depth.bracket == 0 && depth.brace == 0
-
-def BracketDepth.track (depth : BracketDepth) : Kind → BracketDepth
-  | .openAngle => { depth with angle := depth.angle + 1 }
-  | .closeAngle => { depth with angle := depth.angle - 1 }
-  | .openParen => { depth with paren := depth.paren + 1 }
-  | .closeParen => { depth with paren := depth.paren - 1 }
-  | .openBracket => { depth with bracket := depth.bracket + 1 }
-  | .closeBracket => { depth with bracket := depth.bracket - 1 }
-  | .openBrace => { depth with brace := depth.brace + 1 }
-  | .closeBrace => { depth with brace := depth.brace - 1 }
-  | .templateStart => { depth with template := depth.template + 1 }
-  | .templateEnd => { depth with template := depth.template - 1 }
-  | _ => depth
-
 structure Boundary where
   separator : Nat
   typeStart : Nat
@@ -900,22 +876,22 @@ def parameterTypeStart (input : Input) (segmentStart segmentEnd : Nat)
       colonIndex + 1
     else segmentStart
 
-def observeLabelColon (input : Input) (index : Nat) (depth : BracketDepth)
+def observeLabelColon (input : Input) (index : Nat) (depth : WhenSubjectTypeDepth)
     (labelColonIndex : Option Nat) : Option Nat :=
-  if depth.isAtTopLevel && (input.get index).kind == .colon && labelColonIndex.isNone then
+  if depth.isTopLevel && (input.get index).kind == .colon && labelColonIndex.isNone then
     some index
   else labelColonIndex
 
 def scanBoundary (input : Input) (segmentStart segmentEnd index : Nat)
-    (depth : BracketDepth) (labelColonIndex : Option Nat) : Nat → Boundary
+    (depth : WhenSubjectTypeDepth) (labelColonIndex : Option Nat) : Nat → Boundary
   | 0 => ⟨segmentEnd, parameterTypeStart input segmentStart segmentEnd labelColonIndex, false⟩
   | work + 1 =>
     if index < segmentEnd then
       let token := input.get index
-      if depth.isAtTopLevel && token.kind == .comma then
+      if depth.isTopLevel && token.kind == .comma then
         ⟨index, parameterTypeStart input segmentStart index labelColonIndex, true⟩
       else
-        scanBoundary input segmentStart segmentEnd (index + 1) (depth.track token.kind)
+        scanBoundary input segmentStart segmentEnd (index + 1) (depth.step token.kind)
           (observeLabelColon input index depth labelColonIndex) work
     else ⟨segmentEnd, parameterTypeStart input segmentStart segmentEnd labelColonIndex, false⟩
 termination_by work => work
@@ -960,12 +936,12 @@ theorem scanBoundaryBounds (startBefore : segmentStart ≤ index) (indexBefore :
   | succ work ih =>
     by_cases beforeEnd : index < segmentEnd
     · let token := input.get index
-      by_cases separator : depth.isAtTopLevel && token.kind == .comma
+      by_cases separator : depth.isTopLevel && token.kind == .comma
       · simp [scanBoundary, beforeEnd, separator, token]
         have typeBounds := parameterTypeStartBounds input segmentStart index labelColonIndex (by omega)
         omega
       · simp [scanBoundary, beforeEnd, separator, token]
-        have advanced := ih (index := index + 1) (depth := depth.track token.kind)
+        have advanced := ih (index := index + 1) (depth := depth.step token.kind)
           (labelColonIndex := observeLabelColon input index depth labelColonIndex) (by omega) (by omega)
         exact advanced
     · have atEnd : index = segmentEnd := by omega
@@ -983,19 +959,19 @@ theorem nextBoundaryBounds (ordered : segmentStart ≤ segmentEnd)
   exact scanBoundaryBounds (input := input) (by omega) (by omega)
 
 theorem scanBoundaryAdvancesWhenNotSeparator (beforeEnd : index < segmentEnd)
-    (notSeparator : (depth.isAtTopLevel && (input.get index).kind == .comma) = false) :
+    (notSeparator : (depth.isTopLevel && (input.get index).kind == .comma) = false) :
     scanBoundary input segmentStart segmentEnd index depth labelColonIndex (work + 1) =
-      scanBoundary input segmentStart segmentEnd (index + 1) (depth.track (input.get index).kind)
+      scanBoundary input segmentStart segmentEnd (index + 1) (depth.step (input.get index).kind)
         (observeLabelColon input index depth labelColonIndex) work := by
   simp [scanBoundary, beforeEnd, notSeparator]
 
 theorem scanBoundaryAdvancesPastNestedComma (beforeEnd : index < segmentEnd)
-    (nested : depth.isAtTopLevel = false)
+    (nested : depth.isTopLevel = false)
     (comma : (input.get index).kind = .comma) :
     scanBoundary input segmentStart segmentEnd index depth labelColonIndex (work + 1) =
-      scanBoundary input segmentStart segmentEnd (index + 1) (depth.track .comma)
+      scanBoundary input segmentStart segmentEnd (index + 1) (depth.step .comma)
         (observeLabelColon input index depth labelColonIndex) work := by
-  have notSeparator : (depth.isAtTopLevel && (input.get index).kind == .comma) = false := by
+  have notSeparator : (depth.isTopLevel && (input.get index).kind == .comma) = false := by
     simp [nested]
   have advanced := scanBoundaryAdvancesWhenNotSeparator
     (input := input) (segmentStart := segmentStart) (segmentEnd := segmentEnd)
@@ -1004,7 +980,7 @@ theorem scanBoundaryAdvancesPastNestedComma (beforeEnd : index < segmentEnd)
   simpa [comma] using advanced
 
 theorem scanBoundaryStopsAtTopLevelComma (beforeEnd : index < segmentEnd)
-    (topLevel : depth.isAtTopLevel = true)
+    (topLevel : depth.isTopLevel = true)
     (comma : (input.get index).kind = .comma) :
     scanBoundary input segmentStart segmentEnd index depth labelColonIndex (work + 1) =
       ⟨index, parameterTypeStart input segmentStart index labelColonIndex, true⟩ := by
@@ -1027,10 +1003,10 @@ theorem scanBoundaryHasCommaExactlyBeforeRangeEnd :
   | succ work ih =>
     by_cases beforeEnd : index < segmentEnd
     · let token := input.get index
-      by_cases separator : depth.isAtTopLevel && token.kind == .comma
+      by_cases separator : depth.isTopLevel && token.kind == .comma
       · simp [scanBoundary, beforeEnd, separator, token]
       · simp [scanBoundary, beforeEnd, separator, token]
-        exact ih (index := index + 1) (depth := depth.track token.kind)
+        exact ih (index := index + 1) (depth := depth.step token.kind)
           (labelColonIndex := observeLabelColon input index depth labelColonIndex)
     · simp [scanBoundary, beforeEnd]
 
@@ -1055,13 +1031,13 @@ theorem acceptedTrailingCommaAdvancesWithinRange (result : Boundary) (segmentSta
   exact ⟨comma, by omega, by omega⟩
 
 def scanDefaultValueSeparator (input : Input) (segmentEnd index : Nat)
-    (depth : BracketDepth) : Nat → Option Nat
+    (depth : WhenSubjectTypeDepth) : Nat → Option Nat
   | 0 => none
   | work + 1 =>
     if index < segmentEnd then
       let token := input.get index
-      if depth.isAtTopLevel && token.kind == .assign then some index
-      else scanDefaultValueSeparator input segmentEnd (index + 1) (depth.track token.kind) work
+      if depth.isTopLevel && token.kind == .assign then some index
+      else scanDefaultValueSeparator input segmentEnd (index + 1) (depth.step token.kind) work
     else none
 termination_by work => work
 
@@ -1072,24 +1048,24 @@ def defaultValueSeparator (input : Input) (segmentStart segmentEnd : Nat) : Opti
 
 theorem scanDefaultValueSeparatorStopsAtTopLevelAssign
     (beforeEnd : index < segmentEnd)
-    (topLevel : depth.isAtTopLevel = true)
+    (topLevel : depth.isTopLevel = true)
     (assign : (input.get index).kind = .assign) :
     scanDefaultValueSeparator input segmentEnd index depth (work + 1) = some index := by
   simp [scanDefaultValueSeparator, beforeEnd, topLevel, assign]
 
 theorem scanDefaultValueSeparatorResumesAfterNestedAssign
     (beforeEnd : index < segmentEnd)
-    (nested : depth.isAtTopLevel = false)
+    (nested : depth.isTopLevel = false)
     (assign : (input.get index).kind = .assign) :
     scanDefaultValueSeparator input segmentEnd index depth (work + 1) =
-      scanDefaultValueSeparator input segmentEnd (index + 1) (depth.track .assign) work := by
+      scanDefaultValueSeparator input segmentEnd (index + 1) (depth.step .assign) work := by
   simp [scanDefaultValueSeparator, beforeEnd, nested, assign]
 
 theorem scanDefaultValueSeparatorResumesAfterOtherToken
     (beforeEnd : index < segmentEnd)
-    (notSeparator : (depth.isAtTopLevel && (input.get index).kind == .assign) = false) :
+    (notSeparator : (depth.isTopLevel && (input.get index).kind == .assign) = false) :
     scanDefaultValueSeparator input segmentEnd index depth (work + 1) =
-      scanDefaultValueSeparator input segmentEnd (index + 1) (depth.track (input.get index).kind) work := by
+      scanDefaultValueSeparator input segmentEnd (index + 1) (depth.step (input.get index).kind) work := by
   simp [scanDefaultValueSeparator, beforeEnd, notSeparator]
 
 theorem scanDefaultValueSeparatorStopsAtRangeEnd
@@ -1099,7 +1075,7 @@ theorem scanDefaultValueSeparatorStopsAtRangeEnd
   cases work <;> simp [scanDefaultValueSeparator]
 
 theorem scanDefaultValueSeparatorBounds (input : Input) (segmentEnd index : Nat)
-    (depth : BracketDepth) (work result : Nat)
+    (depth : WhenSubjectTypeDepth) (work result : Nat)
     (indexBeforeEnd : index ≤ segmentEnd)
     (hit : scanDefaultValueSeparator input segmentEnd index depth work = some result) :
     index ≤ result ∧ result < segmentEnd := by
@@ -1108,14 +1084,14 @@ theorem scanDefaultValueSeparatorBounds (input : Input) (segmentEnd index : Nat)
   | succ work ih =>
     by_cases beforeEnd : index < segmentEnd
     · let token := input.get index
-      by_cases separator : depth.isAtTopLevel && token.kind == .assign
+      by_cases separator : depth.isTopLevel && token.kind == .assign
       · simp [scanDefaultValueSeparator, beforeEnd, separator, token] at hit
         cases hit
         omega
       · have restHit :
-          scanDefaultValueSeparator input segmentEnd (index + 1) (depth.track token.kind) work = some result := by
+          scanDefaultValueSeparator input segmentEnd (index + 1) (depth.step token.kind) work = some result := by
           simpa [scanDefaultValueSeparator, beforeEnd, separator, token] using hit
-        have restBounds := ih (index := index + 1) (depth := depth.track token.kind)
+        have restBounds := ih (index := index + 1) (depth := depth.step token.kind)
           (result := result) (by omega) restHit
         omega
     · simp [scanDefaultValueSeparator, beforeEnd] at hit
@@ -1172,23 +1148,10 @@ def annotationRange (input : Input) (index : Nat) : Option AnnotationRange := do
       else argumentsStart
     some ⟨index, nameStart, nameEnd, argumentsStart, endIndex⟩
 
-structure Depth where
-  angles : Nat := 0
-  groups : GroupDepth := {}
-
-def Depth.isTopLevel (depth : Depth) : Bool :=
-  depth.angles == 0 && depth.groups.paren == 0 && depth.groups.bracket == 0 && depth.groups.brace == 0
-
-def Depth.step (depth : Depth) (kind : Kind) : Depth :=
-  match kind with
-  | .openAngle => { depth with angles := depth.angles + 1 }
-  | .closeAngle => { depth with angles := depth.angles - 1 }
-  | _ => { depth with groups := depth.groups.step kind }
-
 def stopsHeader (kind : Kind) : Bool :=
   kind == .constructorKeyword || kind == .openParen || kind == .colon || kind == .openBrace
 
-def scanHeader (input : Input) (index : Nat) (depth : Depth)
+def scanHeader (input : Input) (index : Nat) (depth : WhenSubjectTypeDepth)
     (modifiers : List Nat) (annotations : List AnnotationRange) : Nat → Scan
   | 0 => ⟨index, modifiers.reverse, annotations.reverse⟩
   | fuel + 1 =>
@@ -1216,11 +1179,11 @@ def scanAfterClass (input : Input) (index : Nat) : Nat → Scan
 def scan (input : Input) (start : Nat) : Scan :=
   scanAfterClass input start (input.count - start)
 
-theorem insideTypeArgumentsAdvances (inBounds : index < input.count) (nested : 0 < depth.angles) :
+theorem insideTypeArgumentsAdvances (inBounds : index < input.count) (nested : 0 < depth.angle) :
     scanHeader input index depth modifiers annotations (fuel + 1) =
       scanHeader input (index + 1) (depth.step (input.get index).kind) modifiers annotations fuel := by
-  have nonzero : depth.angles ≠ 0 := by omega
-  simp [scanHeader, Nat.not_le.mpr inBounds, Depth.isTopLevel, nonzero]
+  have nonzero : depth.angle ≠ 0 := by omega
+  simp [scanHeader, Nat.not_le.mpr inBounds, WhenSubjectTypeDepth.isTopLevel, nonzero]
 
 theorem outerTerminatorStops (inBounds : index < input.count) (top : depth.isTopLevel = true)
     (terminator : stopsHeader (input.get index).kind = true) :

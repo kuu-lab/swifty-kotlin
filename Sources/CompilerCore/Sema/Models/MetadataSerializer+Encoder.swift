@@ -131,7 +131,12 @@ package final class MetadataEncoder {
                 // source-backed data class, and `equals`/`hashCode`/`toString` of an
                 // annotation class, are synthesized but compiled public members. Keep
                 // them so consumers restore the vtable and annotation value semantics.
+                // Only the synthetic-member and source-free ancestor filters
+                // below consume this owner walk. Keep explicit read recording
+                // intact when a caller is collecting resolver dependencies.
                 let keepAsDataOrAnnotationClassMember = !includeSynthetic
+                    && (symbol.flags.contains(.synthetic) || symbol.declSite == nil
+                        || symbols.isRecordingOverloadReads)
                     && Self.isSourceBackedDataOrAnnotationClassMember(
                         symbol.id,
                         symbols: symbols,

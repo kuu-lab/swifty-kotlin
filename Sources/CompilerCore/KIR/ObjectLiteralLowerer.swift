@@ -788,8 +788,7 @@ final class ObjectLiteralLowerer {
                 args: [],
                 nullability: .nonNull
             )))
-            let receiver = arena.appendExpr(.symbolRef(companion), type: companionType)
-            instructions.append(.constValue(result: receiver, value: .symbolRef(companion)))
+            let receiver = emitConstant(.symbolRef(companion), type: companionType, arena: arena, into: &instructions)
             return receiver
         case nil:
             return nil

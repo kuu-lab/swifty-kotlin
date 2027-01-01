@@ -267,11 +267,11 @@ extension ControlFlowLowerer {
                     instructions: &instructions
                 )
             } else {
-                typeToken = arena.appendExpr(
+                typeToken = emitConstant(
                     .intLiteral(RuntimeTypeCheckToken.unknownBase),
-                    type: sema.types.make(.primitive(.int, .nonNull))
+                    type: sema.types.make(.primitive(.int, .nonNull)),
+                    arena: arena, into: &instructions
                 )
-                instructions.append(.constValue(result: typeToken, value: .intLiteral(RuntimeTypeCheckToken.unknownBase)))
             }
 
             let isResult = arena.appendTemporary(type: boolType)

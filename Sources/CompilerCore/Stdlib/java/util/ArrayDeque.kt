@@ -2,6 +2,7 @@ package java.util
 
 import kotlin.collections.Collection
 import kotlin.collections.MutableCollection
+import kotlin.internal.KsPlatformType
 
 public class ArrayDeque<E> private constructor(
     private val storage: kotlin.collections.ArrayDeque<E>
@@ -61,9 +62,9 @@ public class ArrayDeque<E> private constructor(
         return storage.removeLast()
     }
 
-    public fun pollFirst(): E? = if (isEmpty()) null else storage.removeFirst()
+    public fun pollFirst(): @KsPlatformType E = if (isEmpty()) null else storage.removeFirst()
 
-    public fun pollLast(): E? = if (isEmpty()) null else storage.removeLast()
+    public fun pollLast(): @KsPlatformType E = if (isEmpty()) null else storage.removeLast()
 
     public val first: E
         get() {
@@ -77,9 +78,9 @@ public class ArrayDeque<E> private constructor(
             return storage.last()
         }
 
-    public fun peekFirst(): E? = storage.firstOrNull()
+    public fun peekFirst(): @KsPlatformType E = storage.firstOrNull()
 
-    public fun peekLast(): E? = storage.lastOrNull()
+    public fun peekLast(): @KsPlatformType E = storage.lastOrNull()
 
     public fun removeFirstOccurrence(element: E): Boolean = storage.remove(element)
 
@@ -94,11 +95,11 @@ public class ArrayDeque<E> private constructor(
 
     override fun remove(): E = removeFirst()
 
-    override fun poll(): E? = pollFirst()
+    override fun poll(): @KsPlatformType E = pollFirst()
 
     override fun element(): E = first
 
-    override fun peek(): E? = peekFirst()
+    override fun peek(): @KsPlatformType E = peekFirst()
 
     public fun push(element: E) = addFirst(element)
 
