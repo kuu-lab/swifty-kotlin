@@ -728,6 +728,9 @@ enum WasmRuntimeHelpers {
         "__kk_input_stream_close_throwing": 1,
         "kk_char_toDoubleOrNull": 1,
         "kk_string_compareTo_flat": 2,
+        "__kk_string_toByteArray_flat": 1,
+        "__kk_string_encodeToByteArray_flat": 1,
+        "__kk_string_toByteArray_charset_flat": 2,
         "__kk_string_encodeToByteArray_range_flat": 3,
         "__kk_builder_list_new": 1,
         "__kk_reader_read": 2,
@@ -1721,10 +1724,18 @@ enum WasmRuntimeHelpers {
         case "__kk_string_concat_flat":
             extraLocals = 9
             emitConcatFlatBody(&code, ctx: ctx)
+        case "__kk_string_toByteArray_flat", "__kk_string_encodeToByteArray_flat":
+            extraLocals = 0
+            // The native aliases encode the complete logical UTF-16 span.
+            code.localGet(0)
+            code.i64Const(0)
+            code.localGet(0)
+            emitHelperCall(&code, ctx: ctx, "kk_string_length", 1)
+            emitHelperCall(&code, ctx: ctx, "__kk_string_encodeToByteArray_range_flat", 3)
         case "__kk_string_encodeToByteArray_range_flat":
             extraLocals = 12
             emitStringEncodeUTF16SpanBody(&code, ctx: ctx)
-        case "__kk_string_encodeToByteArray_charset_flat":
+        case "__kk_string_encodeToByteArray_charset_flat", "__kk_string_toByteArray_charset_flat":
             extraLocals = 14
             emitStringEncodeUTF16SpanBody(&code, ctx: ctx, explicitCharset: true)
         case "__kk_string_equals_flat":
