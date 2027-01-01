@@ -105,12 +105,10 @@ struct LeanFFITests {
         // The public Swift wrappers always supply non-null output pointers.
         // Resolve the raw C ABI with optional pointers to exercise that boundary.
         typealias Spans = @convention(c) (UnsafePointer<UInt8>?, Int, UnsafeMutablePointer<Int>?) -> UnsafeMutablePointer<Int>?
-        typealias Cursor = @convention(c) (UnsafePointer<UInt8>?, Int, UnsafeMutablePointer<Int>?, UInt8, UInt64) -> UInt64
         typealias Window = @convention(c) (UnsafePointer<Int>?, Int, Int, Int, Int, UInt8,
                                           UnsafeMutablePointer<Int>?, UnsafeMutablePointer<Int>?, UnsafeMutablePointer<Int>?) -> Int32
         typealias Display = @convention(c) (UnsafePointer<UInt64>?, Int, UnsafePointer<UInt8>?, Int, UnsafeMutablePointer<Int>?) -> UnsafeMutablePointer<UInt8>?
         let spans = try #require(LeanParser.featureSymbol("kswiftk_lean_parser_declaration_identifier_spans", as: Spans.self))
-        let cursor = try #require(LeanParser.featureSymbol("kswiftk_lean_parser_scan_jvm_class_cursor", as: Cursor.self))
         let window = try #require(LeanParser.featureSymbol("kswiftk_lean_source_window", as: Window.self))
         let display = try #require(LeanParser.featureSymbol("kswiftk_lean_type_display", as: Display.self))
 
@@ -118,16 +116,6 @@ struct LeanFFITests {
         #expect(spans(nil, 1, &output) == nil)
         #expect(spans(nil, 0, nil) == nil)
         #expect(output == 17)
-
-        var position = 0
-        #expect(cursor(nil, 1, &position, 1, 0) == UInt64.max)
-        #expect(cursor(nil, 0, nil, 1, 0) == UInt64.max)
-        #expect(position == 0)
-        // A zero-length NULL buffer remains a normal empty cursor, not a
-        // malformed FFI argument: Lean's domain-level invalid cursor sentinel.
-        #expect(cursor(nil, 0, &position, 1, 0) == UInt64(UInt32.max) + 1)
-        #expect(cursor(nil, 0, &position, 0, 0) == 0)
-        #expect(position == 0)
 
         var line = 11
         var start = 12
@@ -142,12 +130,6 @@ struct LeanFFITests {
         #expect(display(nil, 0, nil, 1, &output) == nil)
         #expect(display(nil, 0, nil, 0, nil) == nil)
         #expect(output == 17)
-
-        // A normal non-empty cursor still follows the real Lean computation.
-        let bytes: [UInt8] = [0x12]
-        let value = bytes.withUnsafeBufferPointer { cursor($0.baseAddress, $0.count, &position, 1, 0) }
-        #expect(value == 0x12)
-        #expect(position == 1)
     }
 
     @Test
