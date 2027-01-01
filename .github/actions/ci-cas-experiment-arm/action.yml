@@ -12,6 +12,10 @@ inputs:
     description: Record the complete existing native test bundle discovery in a separate step.
     default: "false"
     required: false
+  sample-disk-highwater:
+    description: Sample whole-arm workspace disk usage at a nominal 250ms interval.
+    default: "false"
+    required: false
 outputs:
   selection:
     description: Exact selected source JSON SHA256
@@ -32,6 +36,12 @@ outputs:
 runs:
   using: composite
   steps:
+    - name: Start disk high-water sampler (telemetry only)
+      if: inputs.sample-disk-highwater == 'true'
+      shell: bash
+      env:
+        ARM_MODE: ${{ inputs.mode }}
+      run: PYTHONDONTWRITEBYTECODE=1 python3 Scripts/ci_cas_experiment.py peak-start "$ARM_MODE"
     - name: Start isolated arm
       shell: bash
       env:
@@ -188,3 +198,9 @@ runs:
       env:
         ARM_MODE: ${{ inputs.mode }}
       run: python3 Scripts/ci_cas_experiment.py finish "$ARM_MODE"
+    - name: Report disk high-water sample (telemetry only)
+      if: always() && inputs.sample-disk-highwater == 'true'
+      shell: bash
+      env:
+        ARM_MODE: ${{ inputs.mode }}
+      run: PYTHONDONTWRITEBYTECODE=1 python3 Scripts/ci_cas_experiment.py peak-finish "$ARM_MODE"

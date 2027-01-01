@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import shutil
 import stat
+import subprocess
 import sys
 import time
 
@@ -146,9 +147,110 @@ def report_cas_layout(cas, build, mode, phase):
     print("CAS-PAIR layout " + json.dumps(result, sort_keys=True), flush=True)
 
 
+# The optional manual observer spans the cache action, build, tests and cleanup.
+PEAK_INTERVAL_NS = 250_000_000
+PEAK_MAX_GAP_NS = 5_000_000_000
+PEAK_DEADLINE_NS = 90 * 60 * 1_000_000_000
+PEAK_HANDSHAKE_SECONDS = 5
+
+
+def observe_peak(workspace, stopped, ready, *, clock=time.monotonic_ns,
+                 sleep=time.sleep, free=lambda path: shutil.disk_usage(path).free):
+    initial = minimum = final = free(workspace)
+    started = previous = clock()
+    samples, max_gap = 1, 0
+    ready()
+    while True:
+        sleep(PEAK_INTERVAL_NS / 1_000_000_000)
+        final, now = free(workspace), clock()
+        require(now >= previous and now - started <= PEAK_DEADLINE_NS,
+                "disk sampler exceeded clock or lifetime bounds")
+        max_gap = max(max_gap, now - previous)
+        minimum, previous, samples = min(minimum, final), now, samples + 1
+        if stopped():
+            return {"initial_available_bytes": initial, "minimum_available_bytes": minimum,
+                    "final_available_bytes": final, "observed_peak_consumption_bytes": initial - minimum,
+                    "samples": samples, "interval_ns": PEAK_INTERVAL_NS, "max_gap_ns": max_gap,
+                    "elapsed_ns": previous - started}
+
+
+def validate_peak(result):
+    fields = {"initial_available_bytes", "minimum_available_bytes", "final_available_bytes",
+              "observed_peak_consumption_bytes", "samples", "interval_ns", "max_gap_ns", "elapsed_ns"}
+    require(isinstance(result, dict) and set(result) == fields and
+            all(type(v) is int and v >= 0 for v in result.values()), "invalid disk sampler result")
+    initial, minimum = result["initial_available_bytes"], result["minimum_available_bytes"]
+    require(minimum <= min(initial, result["final_available_bytes"]) and
+            result["observed_peak_consumption_bytes"] == initial - minimum and
+            result["samples"] >= 2 and result["interval_ns"] == PEAK_INTERVAL_NS and
+            0 < result["max_gap_ns"] <= PEAK_MAX_GAP_NS and
+            result["max_gap_ns"] <= result["elapsed_ns"] <= PEAK_DEADLINE_NS and
+            result["elapsed_ns"] <= (result["samples"] - 1) * result["max_gap_ns"],
+            "incomplete or inconsistent disk sample coverage")
+
+
+def peak_marker(path):
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return False
+    require(stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid(), "invalid disk sampler marker")
+    return True
+
+
+def wait_peak(path, *, alive=lambda: True, clock=time.monotonic, sleep=time.sleep):
+    deadline = clock() + PEAK_HANDSHAKE_SECONDS
+    while not peak_marker(path):
+        require(alive() and clock() < deadline, "disk sampler handshake failed or timed out")
+        sleep(0.05)
+
+
+def peak_lifecycle(operation, mode, workspace, marker):
+    root = marker.with_name(f"{marker.stem}-peak-{mode}")
+    if operation == "peak-start":
+        root.mkdir(mode=0o700)  # exclusive; never reuse a previous observer
+    info = root.lstat()
+    require(stat.S_ISDIR(info.st_mode) and root.resolve(strict=True) == root and
+            info.st_uid == os.getuid() and stat.S_IMODE(info.st_mode) == 0o700,
+            "disk sampler requires private runner directory")
+    ready, stop, result_path = (root / name for name in ("ready", "stop", "result.json"))
+    if operation == "peak-start":
+        child = subprocess.Popen([sys.executable, "-B", str(Path(__file__).resolve()), "peak-observe", mode],
+                                 cwd=workspace, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                 stderr=subprocess.DEVNULL, start_new_session=True)
+        try:
+            wait_peak(ready, alive=lambda: child.poll() is None)
+        except (OSError, ValueError):
+            # Stop by sentinel, never signal a potentially reused PID. Observer also has a deadline.
+            if not peak_marker(stop):
+                stop.touch(exist_ok=False)
+            raise
+        return child
+    if operation == "peak-observe":
+        result = observe_peak(workspace, lambda: peak_marker(stop), lambda: ready.touch(exist_ok=False))
+        validate_peak(result)
+        pending = root / "result.tmp"
+        with pending.open("x") as stream:
+            json.dump(result, stream)
+        pending.rename(result_path)
+    elif operation == "peak-finish":
+        require(peak_marker(ready), "disk sampler never completed startup")
+        if not peak_marker(stop):
+            stop.touch(exist_ok=False)
+        wait_peak(result_path)
+        with os.fdopen(os.open(result_path, os.O_RDONLY | os.O_NOFOLLOW)) as stream:
+            result = json.load(stream)
+        validate_peak(result)
+        print("CAS-PAIR disk highwater " + json.dumps({"mode": mode, **result}, sort_keys=True), flush=True)
+    else:
+        raise ValueError("invalid disk sampler operation")
+
+
 def lifecycle(operation, mode, env, cwd):
     require(mode in {"restore", "cold"}, "invalid arm mode")
     workspace, build, cas, marker = workspace_paths(env, cwd)
+    if operation.startswith("peak-"):
+        return peak_lifecycle(operation, mode, workspace, marker)
     if operation == "start":
         require(not os.path.lexists(marker) and not os.path.lexists(build),
                 "arm must start with no previous build or ownership marker")
@@ -194,10 +296,11 @@ def main():
         try:
             lifecycle(operation, args[0], os.environ, Path.cwd())
         except OSError as error:
-            if operation in {"measure-start", "measure-before-tests"}:
-                # OSError may include an arbitrary filename in its message.
+            if operation.startswith("peak-") or operation in {"measure-start", "measure-before-tests"}:
+                # OSError may include an arbitrary filename.
                 code = error.errno if isinstance(error.errno, int) else "unknown"
-                raise ValueError(f"CAS layout telemetry failed (errno={code})") from None
+                name = "disk sampler" if operation.startswith("peak-") else "layout telemetry"
+                raise ValueError(f"CAS {name} failed (errno={code})") from None
             raise
     else:
         raise ValueError("invalid experiment invocation")

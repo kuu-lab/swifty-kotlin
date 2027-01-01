@@ -8,6 +8,8 @@ import json
 import os
 from pathlib import Path
 import runpy
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -35,7 +37,102 @@ class CASExperimentTests(unittest.TestCase):
         self.addCleanup(self.space.stop)
 
     def invoke(self, operation, mode):
-        experiment.lifecycle(operation, mode, self.env, self.workspace)
+        return experiment.lifecycle(operation, mode, self.env, self.workspace)
+
+    def peak_sample(self):
+        times = iter(range(0, 4 * experiment.PEAK_INTERVAL_NS, experiment.PEAK_INTERVAL_NS))
+        available, stops, ready = iter([80, 40, 20, 60]), iter([False, False, True]), []
+        result = experiment.observe_peak(self.workspace, lambda: next(stops), lambda: ready.append(True),
+                                         clock=lambda: next(times), sleep=lambda _: None, free=lambda _: next(available))
+        self.assertEqual(ready, [True])
+        experiment.validate_peak(result)
+        return result
+
+    def test_peak_between_endpoints(self):
+        result = self.peak_sample()
+        self.assertEqual((result["samples"], result["initial_available_bytes"],
+                          result["minimum_available_bytes"], result["final_available_bytes"],
+                          result["observed_peak_consumption_bytes"], result["max_gap_ns"]),
+                         (4, 80, 20, 60, 60, experiment.PEAK_INTERVAL_NS))
+
+    def test_peak_invalid_result(self):
+        for field, value in [("samples", 1), ("samples", True), ("minimum_available_bytes", 90),
+                             ("observed_peak_consumption_bytes", 0), ("max_gap_ns", experiment.PEAK_MAX_GAP_NS + 1),
+                             ("max_gap_ns", 0), ("elapsed_ns", 0), ("interval_ns", 1)]:
+            with self.subTest(field=field, value=value):
+                result = self.peak_sample()
+                result[field] = value
+                with self.assertRaises(ValueError):
+                    experiment.validate_peak(result)
+        result = self.peak_sample()
+        result.pop("samples")
+        with self.assertRaises(ValueError):
+            experiment.validate_peak(result)
+
+    def test_peak_deadline(self):
+        times = iter([0, experiment.PEAK_DEADLINE_NS + 1])
+        with self.assertRaises(ValueError):
+            experiment.observe_peak(self.workspace, lambda: False, lambda: None,
+                                     clock=lambda: next(times), sleep=lambda _: None, free=lambda _: 80)
+
+    def test_peak_missing_handshake_or_exited_child(self):
+        path = self.runner_temp / "missing"
+        times = iter([0, experiment.PEAK_HANDSHAKE_SECONDS + 1])
+        with self.assertRaises(ValueError):
+            experiment.wait_peak(path, clock=lambda: next(times), sleep=lambda _: None)
+        with self.assertRaises(ValueError):
+            experiment.wait_peak(path, alive=lambda: False)
+
+    def test_peak_symlinks_rejected(self):
+        root = self.marker.with_name(f"{self.marker.stem}-peak-restore")
+        outside = self.root / "outside"
+        outside.mkdir(mode=0o700)
+        saved = outside / "saved"
+        saved.write_text("preserve")
+        root.symlink_to(outside, target_is_directory=True)
+        with self.assertRaises(ValueError):
+            self.invoke("peak-finish", "restore")
+        root.unlink()
+        root.mkdir(mode=0o700)
+        (root / "ready").symlink_to(saved)
+        with self.assertRaises(ValueError):
+            experiment.peak_marker(root / "ready")
+        self.assertEqual(saved.read_text(), "preserve")
+
+    def test_peak_invalid_mode_or_runner(self):
+        with self.assertRaises(ValueError):
+            self.invoke("peak-start", "../bad")
+        with self.assertRaises(ValueError):
+            experiment.lifecycle("peak-start", "cold", dict(self.env, GITHUB_RUN_ID="../bad"), self.workspace)
+
+    def test_peak_real_child_and_exclusive_root(self):
+        with patch.dict(os.environ, self.env):
+            for mode in ("restore", "cold"):
+                child = self.invoke("peak-start", mode)
+                output = io.StringIO()
+                with redirect_stdout(output):
+                    self.invoke("peak-finish", mode)
+                self.assertEqual(child.wait(timeout=5), 0)
+                text = output.getvalue()
+                self.assertTrue(text.startswith("CAS-PAIR disk highwater "))
+                self.assertNotIn(str(self.root), text)
+                row = json.loads(text.removeprefix("CAS-PAIR disk highwater "))
+                self.assertEqual(row.pop("mode"), mode)
+                experiment.validate_peak(row)
+                with self.assertRaises(OSError):
+                    self.invoke("peak-start", mode)
+        self.assertFalse(self.build.exists())
+
+    def test_peak_separate_action_processes(self):
+        command = [sys.executable, "-B", str(Path(experiment.__file__).resolve())]
+        env = {**os.environ, **self.env}
+        subprocess.run([*command, "peak-start", "cold"], cwd=self.workspace, env=env,
+                       check=True, timeout=10, capture_output=True)
+        result = subprocess.run([*command, "peak-finish", "cold"], cwd=self.workspace,
+                                env=env, check=True, timeout=10, text=True, capture_output=True)
+        row = json.loads(result.stdout.removeprefix("CAS-PAIR disk highwater "))
+        self.assertEqual(row.pop("mode"), "cold")
+        experiment.validate_peak(row)
 
     def donor(self):
         return {"total_count": 1, "actions_caches": [copy.deepcopy(experiment.DONOR)]}
