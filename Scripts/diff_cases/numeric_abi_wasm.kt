@@ -1755,9 +1755,14 @@ private fun printUuidBits(high: Long, low: Long) {
 
 private fun caseUuidFromLongs() {
     println("[wasm_uuid_from_longs]")
+    val firstZero = Uuid.fromLongs(0L, 0L)
     println(Uuid.NIL.toString())
     println(Uuid.NIL == Uuid.fromLongs(0L, 0L))
     println(Uuid.parse(Uuid.NIL.toString()) == Uuid.NIL)
+    println(firstZero === Uuid.NIL)
+    println(Uuid.NIL === Uuid.NIL)
+    println(firstZero === Uuid.fromLongs(0L, 0L))
+    println(firstZero === Uuid.fromULongs(0uL, 0uL))
     printUuidBits(Long.MIN_VALUE, Long.MAX_VALUE)
     printUuidBits(Long.MAX_VALUE, Long.MIN_VALUE)
     printUuidBits(0x0123456789ABCDEFL, -0x0123456789ABCDF0L)
