@@ -562,6 +562,10 @@ enum CLIParser {
         return options
     }
 
+    static func requestsRun(_ args: [String]) -> Bool {
+        args.contains("--run") || zip(args, args.dropFirst()).contains { $0 == ("-Xfrontend", "run") }
+    }
+
     static func requestsAndroidSigningPassword(_ args: [String]) -> Bool {
         let options = ["--android-store-pass", "--android-key-pass"]
         return args.contains { argument in options.contains { argument == $0 || argument.hasPrefix($0 + "=") } }
