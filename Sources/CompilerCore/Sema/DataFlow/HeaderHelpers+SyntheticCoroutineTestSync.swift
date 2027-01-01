@@ -27,14 +27,18 @@ extension DataFlowSemaPhase {
             symbols: symbols,
             interner: interner
         )
-        let testSchedulerSymbol = ensureClassSymbol(
-            named: "TestCoroutineScheduler",
-            in: testPkg,
-            symbols: symbols,
-            interner: interner
-        )
-        let testSchedulerType = nominalType(testSchedulerSymbol, types: types)
-        symbols.setPropertyType(testSchedulerType, for: testSchedulerSymbol)
+        // The scheduler class belongs to the authored Kotlin declaration or
+        // its imported metadata, never to a declaration-free bootstrap.
+        let schedulerFQName = testPkg + [interner.intern("TestCoroutineScheduler")]
+        let testSchedulerType: TypeID? = symbols.lookupAll(fqName: schedulerFQName).first { id in
+            symbols.symbol(id)?.kind == .class
+                && (context.bundledIndex.containsNominal(fqName: schedulerFQName)
+                    || symbols.isImportedStdlibSymbol(id))
+        }.map { id in
+            let type = nominalType(id, types: types)
+            symbols.setPropertyType(type, for: id)
+            return type
+        }
         let testScopeFQName = testPkg + [interner.intern("TestScope")]
         let existingTestScope = symbols.lookupAll(fqName: testScopeFQName).first {
             guard let nominal = symbols.symbol($0) else { return false }
@@ -55,10 +59,11 @@ extension DataFlowSemaPhase {
         types.setNominalDirectSupertypes([coroutineScopeSymbol], for: testScopeSymbol)
         for (name, type, link) in [
             ("testScheduler", testSchedulerType, "kk_test_scope_scheduler"),
-            ("backgroundScope", coroutineScopeType, "kk_test_scope_background_scope"),
-        ] where !context.bundledIndex.containsSourceLinkedMemberProperty(
-            owner: testScopeFQName, name: interner.intern(name), link: link
-        ) {
+            ("backgroundScope", Optional(coroutineScopeType), "kk_test_scope_background_scope"),
+        ] {
+            guard let type, !context.bundledIndex.containsSourceLinkedMemberProperty(
+                owner: testScopeFQName, name: interner.intern(name), link: link
+            ) else { continue }
             registerSyntheticObjectProperty(
                 ownerSymbol: testScopeSymbol,
                 ownerType: testScopeType,

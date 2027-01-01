@@ -310,9 +310,9 @@ extension KIRLoweringDriver {
             ctx.topLevelPropertyCallableReferenceInitializerExprID = previousInitializerExprID
         }
         let initValue = lowerExpr(initializer, shared: shared, emit: &initInstructions)
-        let globalRef = arena.appendExpr(.symbolRef(symbol), type: propType)
-        initInstructions.append(.constValue(result: globalRef, value: .symbolRef(symbol)))
-        initInstructions.append(.copy(from: initValue, to: globalRef))
+        let storedValue = arena.appendTemporary(type: propType)
+        initInstructions.append(.copy(from: initValue, to: storedValue))
+        initInstructions.append(.storeGlobal(value: storedValue, symbol: symbol))
         // When the property also has a backing field (a custom getter and/or
         // setter forced one to be materialized), `field` references inside
         // those accessors read/write the backing field's own global — a

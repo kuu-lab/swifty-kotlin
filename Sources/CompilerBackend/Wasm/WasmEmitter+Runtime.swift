@@ -669,6 +669,10 @@ enum WasmRuntimeHelpers {
         "__kk_immutable_blob_of": 2,
         "__kk_ktypeprojection_star": 0,
         "kk_primitive_identity": 1,
+        "__kk_semaphore_create": 1,
+        "__kk_semaphore_availablePermits": 1,
+        "__kk_semaphore_tryAcquire": 1,
+        "kk_semaphore_release": 1,
         "__kk_bytearray_output_stream_new_default": 0,
         "__kk_bytearray_output_stream_new": 1,
         "__kk_bytearray_output_stream_to_byte_array": 1,
@@ -2667,6 +2671,12 @@ enum WasmRuntimeHelpers {
             }
             extraLocals = 0
             emitChannelResultQueryBody(&code, ctx: ctx, name: name)
+        case "__kk_semaphore_create":
+            extraLocals = 1
+            emitSemaphoreNewBody(&code, ctx: ctx)
+        case "__kk_semaphore_availablePermits", "__kk_semaphore_tryAcquire", "kk_semaphore_release":
+            extraLocals = 1
+            emitSemaphoreAccessBody(&code, ctx: ctx, name: name)
         case "kk_runtime_result_get_or_throw":
             extraLocals = 0
             emitLoadAt(&code, baseLocal: 0, byteOffset: 16)

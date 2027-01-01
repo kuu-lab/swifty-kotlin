@@ -119,6 +119,9 @@ extension LeanBundledPredeclareRowInput {
         .init(
             authoredNominals: [.init(packageFQName: ["kotlinx", "coroutines", "test"], kind: .interface, names: ["TestScope"])]
         ),
+        .init(
+            authoredNominals: [.init(packageFQName: ["kotlinx", "coroutines", "test"], kind: .class, names: ["TestCoroutineScheduler"])]
+        ),
         // The Native stdlib supplies File's nominal ABI-facing members.
         // Claim it before the Java I/O bootstrap registers fallback members.
         .init(

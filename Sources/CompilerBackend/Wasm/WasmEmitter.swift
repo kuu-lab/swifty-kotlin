@@ -281,6 +281,8 @@ final class WasmModuleContext {
         static let valueClassBoxMarker: Int64 = -9_030
         static let valueClassBoxMarkerOffset: Int64 = metaOffset
         static let valueClassBoxPayloadOffset: Int64 = 16
+        // Private synchronous coroutine Semaphore handle: remaining@16, capacity@24.
+        static let semaphoreBoxTypeID: Int64 = -9_045
         /// Data-class marker bit OR'd into a type record's s3 slot by
         /// `kk_runtime_register_data_class`; the low bits carry the
         /// `kk_runtime_register_data_class_fields` slot mask.

@@ -353,23 +353,6 @@ public extension RuntimeABISpec {
 }
 
 extension StdlibSurfaceSpec {
-    static func list(
-        _ memberName: String,
-        _ arity: Int,
-        _ runtimeLinkName: String,
-        returnStrategy: StdlibSurfaceReturnStrategy,
-        lambdaExpectation: StdlibSurfaceLambdaExpectation
-    ) -> StdlibSurfaceSpec {
-        StdlibSurfaceSpec(
-            ownerKind: .list,
-            memberName: memberName,
-            arity: StdlibSurfaceArity(arity...arity),
-            runtimeLinkName: runtimeLinkName,
-            returnStrategy: returnStrategy,
-            lambdaExpectation: lambdaExpectation
-        )
-    }
-
     static func sequence(
         _ memberName: String,
         _ arity: Int,
@@ -389,12 +372,6 @@ extension StdlibSurfaceSpec {
 }
 
 extension StdlibSurfaceSpec {
-    static let listHOFMembers: [StdlibSurfaceSpec] = [
-        list("forEach", 1, "kk_list_forEach", returnStrategy: .unit, lambdaExpectation: .receiverElement(argumentIndex: 0, returnStrategy: .unit)),
-    ]
-}
-
-extension StdlibSurfaceSpec {
     static let sequenceHOFMembers: [StdlibSurfaceSpec] = [
         sequence("plus", 1, "kk_sequence_plus", returnStrategy: .sequence, lambdaExpectation: .none),
         sequence("plusElement", 1, "kk_sequence_plus_element", returnStrategy: .sequence, lambdaExpectation: .none),
@@ -410,8 +387,6 @@ extension StdlibSurfaceSpec {
         sequence("max", 0, "kk_sequence_max", returnStrategy: .receiverElement, lambdaExpectation: .none),
         sequence("maxOrNull", 0, "kk_sequence_maxOrNull", returnStrategy: .nullableAny, lambdaExpectation: .none),
         sequence("minOrNull", 0, "kk_sequence_minOrNull", returnStrategy: .nullableAny, lambdaExpectation: .none),
-        sequence("first", 0, "kk_sequence_first", returnStrategy: .receiverElement, lambdaExpectation: .none),
-        sequence("firstOrNull", 0, "kk_sequence_firstOrNull", returnStrategy: .nullableReceiverElement, lambdaExpectation: .none),
         sequence("indexOfLast", 1, "kk_sequence_indexOfLast", returnStrategy: .int, lambdaExpectation: .receiverElement(argumentIndex: 0, returnStrategy: .boolean)),
         sequence("indexOfFirst", 1, "kk_sequence_indexOfFirst", returnStrategy: .int, lambdaExpectation: .receiverElement(argumentIndex: 0, returnStrategy: .boolean)),
         sequence("min", 0, "kk_sequence_min", returnStrategy: .any, lambdaExpectation: .none),

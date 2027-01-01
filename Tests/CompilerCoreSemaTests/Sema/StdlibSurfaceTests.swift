@@ -336,8 +336,6 @@ struct StdlibSurfaceSpecTests {
 
     @Test func testCollectionHOFSpecContainsV1Surface() {
         let expected: Set<SpecKey> = [
-            list("forEach", 1),
-
             // Map and Set HOFs are source-backed and intentionally have no
             // runtime surface-spec entries.
             // `intersect` is a Collection/Iterable operation, not a Sequence one.
@@ -351,8 +349,6 @@ struct StdlibSurfaceSpecTests {
             sequence("elementAtOrNull", 1),
             sequence("elementAt", 1),
             sequence("elementAtOrElse", 2),
-            sequence("first", 0),
-            sequence("firstOrNull", 0),
             sequence("minOrNull", 0),
             sequence("indexOfLast", 1),
             sequence("maxOrNull", 0),
@@ -517,10 +513,6 @@ private struct SpecKey: Hashable, CustomStringConvertible {
     var description: String {
         "\(ownerKind.rawValue).\(memberName)/\(arityMinimum)...\(arityMaximum)"
     }
-}
-
-private func list(_ memberName: String, _ arity: Int) -> SpecKey {
-    SpecKey(ownerKind: .list, memberName: memberName, arityMinimum: arity, arityMaximum: arity)
 }
 
 private func sequence(_ memberName: String, _ arity: Int) -> SpecKey {

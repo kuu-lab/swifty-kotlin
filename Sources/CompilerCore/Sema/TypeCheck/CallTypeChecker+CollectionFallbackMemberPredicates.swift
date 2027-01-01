@@ -50,6 +50,14 @@ extension CallTypeChecker {
                     || sema.types.isNominalSubtypeSymbol(receiver.classSymbol, of: declaredClass.classSymbol)
             }
         }
+        if name == names.forEach,
+           let list = sema.symbols.lookupNominal(fqName: names.kotlinCollectionsListFQName),
+           driver.helpers.allNominalSymbols(of: receiverType, types: sema.types, symbols: sema.symbols).contains(where: {
+               sema.types.isNominalSubtypeSymbol($0, of: list)
+           })
+        {
+            return true
+        }
         guard ReceiverClassifier(sema: sema, interner: interner).isConcreteListLikeType(receiverType)
             || isNominalSet || isNominalSequenceForEach || isNominalCollectionForEach || isNominalMutableSet
         else { return false }
@@ -297,16 +305,11 @@ extension CallTypeChecker {
             return false
         }
         switch memberName {
-        case knownNames.first where isSequenceReceiver:
-            // The synthetic Sequence.first only models the zero-argument
-            // overload. Let the declared predicate overload infer its lambda
-            // parameter and generic return type through ordinary resolution.
-            return argCount == 0
         case knownNames.iterator, knownNames.asSequence,
              knownNames.toList,
             knownNames.sorted,
              knownNames.min, knownNames.maxOrNull, knownNames.minOrNull, knownNames.sortedDescending,
-             knownNames.firstOrNull, knownNames.lastOrNull,
+             knownNames.lastOrNull,
              knownNames.toMutableList,
              knownNames.requireNoNulls:
             return argCount == 0

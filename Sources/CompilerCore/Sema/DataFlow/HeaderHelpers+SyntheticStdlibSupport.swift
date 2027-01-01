@@ -72,6 +72,12 @@ extension DataFlowSemaPhase {
         kotlinPkg: [InternedString]
     ) {
         let owner = ensureClassSymbol(named: "Char", in: kotlinPkg, symbols: symbols, interner: interner)
+        types.charClassSymbol = owner
+        if let kotlinSymbol = symbols.lookup(fqName: kotlinPkg) {
+            symbols.setParentSymbol(kotlinSymbol, for: owner)
+        }
+        _ = ensureStringCompanionSymbol(ownerSymbol: owner, symbols: symbols, interner: interner)
+
         for (name, operand, result, link) in [
             ("plus", types.intType, types.charType, "kk_op_add"),
             ("minus", types.intType, types.charType, "kk_op_sub"),
@@ -574,30 +580,6 @@ extension DataFlowSemaPhase {
                 valueParameterIsVararg: Array(repeating: false, count: valueParameterSymbols.count)
             ),
             for: ctorSymbol
-        )
-    }
-}
-
-extension DataFlowSemaPhase {
-    func registerSyntheticDurationStubs(
-        symbols: SymbolTable,
-        interner: StringInterner
-    ) {
-        // Intern both names before the first indexed lookup, as before.
-        let kotlinTimePkg = ensureSyntheticPackageHierarchy(
-            fqName: ["kotlin", "time"].map(interner.intern), symbols: symbols
-        )
-
-        let durationSymbol = ensureClassSymbol(
-            named: "Duration",
-            in: kotlinTimePkg,
-            symbols: symbols,
-            interner: interner
-        )
-        _ = ensureSyntheticCompanionSymbol(
-            ownerSymbol: durationSymbol,
-            symbols: symbols,
-            interner: interner
         )
     }
 }
