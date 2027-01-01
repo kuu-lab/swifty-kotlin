@@ -19,16 +19,37 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.launch
 
-private class ReadonlySharedFlow<T>(private val source: SharedFlow<T>) : SharedFlow<T> {
+internal interface SubscriptionAwareFlow<T> {
+    suspend fun collectSubscribed(collector: suspend (T) -> Unit, onSubscribed: suspend () -> Unit)
+}
+
+@Suppress("UNCHECKED_CAST")
+private suspend fun <T> Flow<T>.collectAfterSubscribing(
+    collector: suspend (T) -> Unit,
+    onSubscribed: suspend () -> Unit
+) {
+    if (this is SubscriptionAwareFlow<*>) {
+        (this as SubscriptionAwareFlow<T>).collectSubscribed(collector, onSubscribed)
+    } else {
+        onSubscribed()
+        collect(collector)
+    }
+}
+
+private class ReadonlySharedFlow<T>(private val source: SharedFlow<T>) : SharedFlow<T>, SubscriptionAwareFlow<T> {
     override val replayCache: List<T>
         get() = source.replayCache
 
     override suspend fun collect(collector: suspend (T) -> Unit) {
         source.collect(collector)
     }
+
+    override suspend fun collectSubscribed(collector: suspend (T) -> Unit, onSubscribed: suspend () -> Unit) {
+        source.collectAfterSubscribing(collector, onSubscribed)
+    }
 }
 
-private class ReadonlyStateFlow<T>(private val source: StateFlow<T>) : StateFlow<T> {
+private class ReadonlyStateFlow<T>(private val source: StateFlow<T>) : StateFlow<T>, SubscriptionAwareFlow<T> {
     override val value: T
         get() = source.value
 
@@ -37,6 +58,10 @@ private class ReadonlyStateFlow<T>(private val source: StateFlow<T>) : StateFlow
 
     override suspend fun collect(collector: suspend (T) -> Unit) {
         source.collect(collector)
+    }
+
+    override suspend fun collectSubscribed(collector: suspend (T) -> Unit, onSubscribed: suspend () -> Unit) {
+        source.collectAfterSubscribing(collector, onSubscribed)
     }
 }
 
@@ -184,19 +209,23 @@ internal class SnapshotSharingController(
 private class SharingSharedFlow<T>(
     private val shared: SharedFlowImpl<T>,
     private val sharing: SnapshotSharingController
-) : SharedFlow<T> {
+) : SharedFlow<T>, SubscriptionAwareFlow<T> {
     override val replayCache: List<T>
         get() = shared.replayCache
 
     override suspend fun collect(collector: suspend (T) -> Unit) {
-        shared.collectImpl(collector, sharing)
+        shared.collectImpl(collector, sharing, {})
+    }
+
+    override suspend fun collectSubscribed(collector: suspend (T) -> Unit, onSubscribed: suspend () -> Unit) {
+        shared.collectImpl(collector, sharing, onSubscribed)
     }
 }
 
 private class SharingStateFlow<T>(
     private val state: MutableStateFlow<T>,
     private val sharing: SnapshotSharingController
-) : StateFlow<T> {
+) : StateFlow<T>, SubscriptionAwareFlow<T> {
     override val value: T
         get() = state.value
 
@@ -204,7 +233,11 @@ private class SharingStateFlow<T>(
         get() = state.replayCache
 
     override suspend fun collect(collector: suspend (T) -> Unit) {
-        state.collectImpl(collector, sharing)
+        state.collectImpl(collector, sharing, {})
+    }
+
+    override suspend fun collectSubscribed(collector: suspend (T) -> Unit, onSubscribed: suspend () -> Unit) {
+        state.collectImpl(collector, sharing, onSubscribed)
     }
 }
 
@@ -214,29 +247,18 @@ public fun <T> SharedFlow<T>.onSubscription(action: suspend FlowCollector<T>.() 
 private class SubscribedSharedFlow<T>(
     private val source: SharedFlow<T>,
     private val action: suspend FlowCollector<T>.() -> Unit
-) : SharedFlow<T> {
+) : SharedFlow<T>, SubscriptionAwareFlow<T> {
     override val replayCache: List<T>
         get() = source.replayCache
 
     override suspend fun collect(collector: suspend (T) -> Unit) {
-        runActions(collector)
-        collectSource(collector)
+        collectSubscribed(collector, {})
     }
 
-    @Suppress("UNCHECKED_CAST")
-    suspend fun runActions(collector: suspend (T) -> Unit) {
-        if (source is SubscribedSharedFlow<*>) {
-            (source as SubscribedSharedFlow<T>).runActions(collector)
-        }
-        action(SendingCollector(collector))
-    }
-
-    @Suppress("UNCHECKED_CAST")
-    suspend fun collectSource(collector: suspend (T) -> Unit) {
-        if (source is SubscribedSharedFlow<*>) {
-            (source as SubscribedSharedFlow<T>).collectSource(collector)
-        } else {
-            source.collect(collector)
-        }
+    override suspend fun collectSubscribed(collector: suspend (T) -> Unit, onSubscribed: suspend () -> Unit) {
+        source.collectAfterSubscribing(collector, {
+            action(SendingCollector(collector))
+            onSubscribed()
+        })
     }
 }
