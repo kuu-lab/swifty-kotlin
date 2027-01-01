@@ -5985,6 +5985,14 @@ private fun caseIterableTraversal() {
     values.add(4)
     for (value in sequence) println(value)
     println(emptyList<Int>().asSequence().iterator().hasNext())
+
+    val trace = StringBuilder()
+    val once: Iterable<String?> = SharedFlattenProbe("view", listOf("first", null, "last"), trace)
+    val view: Sequence<String?> = once.asSequence()
+    println(trace.length)
+    println(view.toList())
+    try { view.iterator() } catch (e: IllegalStateException) { println(e.message) }
+    println(trace)
 }
 
 private fun escapeIterableIndexedFold(values: Iterable<Int>): Int {

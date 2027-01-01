@@ -71,7 +71,7 @@ struct CompoundAssignmentScopeLeanTests {
         fun inInner(block: Inner.() -> Unit) { Inner().block() }
         """, expecting: [
             .error("KSWIFTK-SEMA-DSLMARKER", containing: "outer receiver")
-        ], includeStdlib: false)
+        ], bundledStdlibFiles: ["kotlin/DslMarker.kt"])
     }
 
     @Test

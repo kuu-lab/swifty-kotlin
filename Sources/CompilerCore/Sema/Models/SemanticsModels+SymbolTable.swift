@@ -2903,14 +2903,45 @@ public final class SymbolTable {
     /// A runtime-spelled call can still name an ordinary Kotlin declaration.
     /// Do not treat imported, synthetic, suspend, or linked declarations as
     /// this narrow source-call case.
-    package func isUnlinkedOrdinaryTopLevelSourceFunction(_ symbolID: SymbolID, named name: InternedString) -> Bool {
+    package func isUnlinkedOrdinaryTopLevelSourceFunction(
+        _ symbolID: SymbolID, named name: InternedString,
+        allowNonReifiedGenericSignature: Bool = false
+    ) -> Bool {
         guard let declaration = symbol(symbolID), declaration.kind == .function,
               declaration.name == name, declaration.declSite != nil,
               declaration.flags.intersection([.synthetic, .importedLibrary, .localFunction, .suspendFunction, .expectDeclaration, .abstractType]).isEmpty,
               let signature = functionSignature(for: symbolID), !signature.isSuspend,
               signature.receiverType == nil, signature.contextReceiverTypes.isEmpty,
-              signature.contextParameterTypes.isEmpty, signature.typeParameterSymbols.isEmpty,
+              signature.contextParameterTypes.isEmpty,
+              (signature.typeParameterSymbols.isEmpty
+                  || (allowNonReifiedGenericSignature
+                      && signature.reifiedTypeParameterIndices.isEmpty
+                      && !declaration.flags.contains(.inlineFunction))),
               externalLinkName(for: symbolID)?.isEmpty ?? true
+        else { return false }
+        if let parent = parentSymbol(for: symbolID) {
+            return symbol(parent)?.kind == .package
+        }
+        return true
+    }
+
+    /// A current project provider and its producer-certified Kotlin body,
+    /// rather than a linkage spelling, authorize this imported FQN route.
+    func isOrdinaryImportedTopLevelFunction(_ symbolID: SymbolID, named name: InternedString) -> Bool {
+        guard let initial = symbol(symbolID), initial.kind == .function,
+              initial.name == name, initial.flags.contains(.importedLibrary),
+              importedProjectProvider(for: symbolID) != nil,
+              importedKotlinCallableBodyOrigin(for: symbolID) == .compiledSource,
+              let declaration = symbol(symbolID),
+              declaration.flags.intersection([.localFunction, .suspendFunction, .expectDeclaration, .abstractType, .inlineFunction, .memberExtension]).isEmpty,
+              let signature = functionSignatureIfKnown(for: symbolID), !signature.isSuspend,
+              signature.receiverType == nil, signature.contextReceiverTypes.isEmpty,
+              signature.contextParameterTypes.isEmpty,
+              signature.reifiedTypeParameterIndices.isEmpty, !signature.valueParameterIsVararg.contains(true),
+              let link = externalLinkNameIfKnown(for: symbolID), !link.isEmpty,
+              !annotations(for: symbolID).contains(where: {
+                  KnownCompilerAnnotation.ksSymbolName.matches($0.annotationFQName)
+              })
         else { return false }
         if let parent = parentSymbol(for: symbolID) {
             return symbol(parent)?.kind == .package
@@ -2930,6 +2961,9 @@ public final class SymbolTable {
         guard symbol.flags.contains(.importedLibrary) else { return true }
         return isImportedStdlibSymbol(symbolID)
             && (externalLinkName(for: symbolID)?.isEmpty ?? true)
+            && (extensionPropertyReceiverType(for: symbolID) == nil
+                || (extensionPropertyGetterAccessor(for: symbolID)
+                    .flatMap { externalLinkName(for: $0) }?.isEmpty ?? true))
     }
 }
 

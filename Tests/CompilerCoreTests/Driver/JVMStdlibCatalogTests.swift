@@ -91,13 +91,15 @@ struct JVMStdlibCatalogTests {
             "kotlin/FloatingFlooring.kt",
             "kotlin/SignedIntegralFlooring.kt",
             "kotlin/UnsignedFlooring.kt",
+            "declarations/ByteArrayInputStream.kt",
             "declarations/TextHigherOrderFunctions.kt",
             "kotlin/text/TextPrivateInlineFunctions.kt",
             "kotlin/Synchronized.kt",
             "declarations/PairFunctions.kt",
             "kotlin/collections/ListTakeLastWhile.kt",
+            "kotlin/collections/PrimitiveArrayHigherOrderFunctions.kt.tmpl",
             "declarations/CollectionHigherOrderFunctions.kt",
-            "declarations/ArrayIsEmptyInline.kt",
+            "declarations/ArrayIsEmptyInline.kt.tmpl",
             "declarations/SequenceHigherOrderFunctions.kt",
             "kotlin/collections/ListSortBy.kt",
             "declarations/GroupingAggregate.kt",
@@ -246,6 +248,21 @@ struct JVMStdlibCatalogTests {
         #expect(actual == expected)
         #expect(entries.allSatisfy { $0.runtimeFacade == nil })
         #expect(entries.first { $0.path == "declarations/Regex.kt" }?.legacyFunctionFacadeOverrides == ["get": "kotlin/text/jdk8/RegexExtensionsJDK8Kt"])
+    }
+
+    @Test
+    func orderFactoriesUseExactPublicFacadeOverrides() throws {
+        let entries = try JVMStdlibCatalog.manifest().declarations.filter {
+            $0.runtimeFacade != nil && $0.legacyFunctionFacadeOverrides != nil
+        }
+        let declaration = try #require(entries.first)
+        #expect(entries.count == 1)
+        #expect(declaration.path == "kotlin/comparisons/ComparisonFactories.kt")
+        #expect(declaration.runtimeFacade == "kotlin/comparisons/ComparisonsKt__ComparisonsKt")
+        #expect(declaration.legacyFunctionFacadeOverrides == [
+            "naturalOrder": "kotlin/comparisons/ComparisonsKt",
+            "reverseOrder": "kotlin/comparisons/ComparisonsKt",
+        ])
     }
 
     @Test
@@ -825,6 +842,12 @@ struct JVMStdlibCatalogTests {
     @Test(arguments: [
         ("fun test() = ('a'..'g').reversed()", "<kswiftk-jvm>/char-progression-functions.kt", true),
         ("fun test() = (1..5L).reversed()", "<kswiftk-jvm>/int-progression-functions.kt", true),
+        ("fun test() = (1..5).reversed()", "<kswiftk-jvm>/int-progression-functions.kt", true),
+        ("fun test(amount: Int) = 1..5 step amount", "<kswiftk-jvm>/int-progression-functions.kt", true),
+        ("fun test(amount: Int) = (1..5).step(amount)", "<kswiftk-jvm>/int-progression-functions.kt", true),
+        ("fun test(amount: Int) = (1..<5).step(amount)", "<kswiftk-jvm>/int-progression-functions.kt", true),
+        ("fun test() = (1..5).toString()", "<kswiftk-jvm>/int-progression-functions.kt", false),
+        ("fun step(x: Int) = x; fun test() = step(1)", "<kswiftk-jvm>/int-progression-functions.kt", false),
         ("fun test() = listOf(1, 2).reversed()", "<kswiftk-jvm>/int-progression-functions.kt", false),
         ("fun test() = ('a'..'g').toString()", "<kswiftk-jvm>/char-progression-functions.kt", false),
     ])

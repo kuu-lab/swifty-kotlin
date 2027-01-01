@@ -93,6 +93,14 @@ private def recoveryInput (leading : List LexToken) (declaration : List LexToken
   let tokens := leading ++ declaration
   ⟨tokens.length, fun index => tokens[index]?.getD {}⟩
 
+private def byAfterBlock (newline : Bool) : Input :=
+  recoveryInput [{ kind := .byKeyword, newline }] [{ kind := .openParen }]
+
+#guard !continuesAfterBlock (byAfterBlock true) 0 false
+#guard !continuesAfterBlock (byAfterBlock true) 0 true
+#guard continuesAfterBlock (byAfterBlock false) 0 false
+#guard continuesExpressionAfterNewline .byKeyword
+
 private def stopsBeforeDeclaration (tokens : List LexToken) : Bool :=
   let leading : List LexToken := [{ kind := .openAngle }, { kind := .identifier }]
   let input := recoveryInput leading tokens

@@ -49,6 +49,9 @@ public value class Duration private constructor(private val rawValue: Long) : Co
 
     public override fun toString(): String = durationToString(rawValue)
 
+    public fun toString(unit: DurationUnit, decimals: Int = 0): String =
+        durationToStringInUnit(rawValue, unit, decimals)
+
     public fun toDouble(unit: DurationUnit): Double = durationRawToDouble(rawValue, unit)
 
     public fun toLong(unit: DurationUnit): Long = durationRawToLong(rawValue, unit)

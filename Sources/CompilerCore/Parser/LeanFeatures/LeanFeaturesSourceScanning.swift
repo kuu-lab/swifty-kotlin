@@ -435,12 +435,10 @@ extension LeanParser {
         }
         guard let count = Int(exactly: result.byteCount),
               count <= bytes.count,
-              result.packedBytes.count == (count + 7) / 8
+              result.packedBytes.count == (count + 7) / 8,
+              let normalized = unpackBytes(result.packedBytes[...], count: count)
         else {
             preconditionFailure("Lean returned an invalid normalized byte count")
-        }
-        let normalized = (0 ..< count).map { index in
-            UInt8(truncatingIfNeeded: result.packedBytes[index / 8] >> (8 * (index % 8)))
         }
         return String(decoding: normalized, as: UTF8.self)
     }

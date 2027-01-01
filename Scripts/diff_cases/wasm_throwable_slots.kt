@@ -15,6 +15,35 @@ class Outer {
     class Inner : Exception("nested")
 }
 
+private fun checkStringIndex(text: String, index: Int) {
+    try {
+        println(text[index].code)
+    } catch (failure: StringIndexOutOfBoundsException) {
+        println("StringIndexOutOfBoundsException")
+        println(failure.message)
+    }
+}
+
+private fun checkStringBounds(text: String) {
+    checkStringIndex(text, -1)
+    checkStringIndex(text, text.length)
+    checkStringIndex(text, Int.MAX_VALUE)
+}
+
+private fun caseStringIndexOutOfBounds() {
+    println("[string_index_out_of_bounds]")
+    checkStringBounds("abc")
+    checkStringBounds("𝄞")
+    val isolated = 0xD800.toChar().toString()
+    checkStringBounds(isolated)
+    checkStringBounds("")
+    checkStringIndex("abc", 1)
+    checkStringIndex("𝄞", 0)
+    checkStringIndex("𝄞", 1)
+    checkStringIndex(isolated, 0)
+    checkStringIndex("a𝄞z", Int.MIN_VALUE)
+}
+
 fun main() {
     val e = E("m")
     println(e.code)
@@ -33,9 +62,16 @@ fun main() {
         val extra = 5
     }
     anonymous.addSuppressed(E("on anonymous"))
+    println(anonymous.message)
     println(anonymous.suppressedExceptions.size)
     println(anonymous.extra)
     println(anonymous is IllegalStateException)
+
+    val withCause = object : IllegalStateException("outer anonymous", anonymous) {
+        val observed = message
+    }
+    println(withCause.observed)
+    println(withCause.cause?.message)
 
     println(RuntimeException("x"))
     println(IllegalArgumentException())
@@ -54,4 +90,5 @@ fun main() {
         println(caught.code)
         println(caught.message)
     }
+    caseStringIndexOutOfBounds()
 }

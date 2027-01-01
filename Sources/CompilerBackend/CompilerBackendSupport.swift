@@ -131,13 +131,19 @@ final class LLVMBackendSession {
     private let keepContextAlive: Bool
     private var context: LLVMCAPIBindings.LLVMContextRef?
 
-    init(keepContextAlive: Bool = false) {
+    private let bindingLoader: () -> LLVMCAPIBindings?
+
+    init(
+        keepContextAlive: Bool = false,
+        bindingLoader: @escaping () -> LLVMCAPIBindings? = { LLVMCAPIBindings.loadUsable() }
+    ) {
         self.keepContextAlive = keepContextAlive
+        self.bindingLoader = bindingLoader
     }
 
     func loadBindings() -> LLVMCAPIBindings? {
         if let bindings { return bindings }
-        let loaded = LLVMCAPIBindings.loadUsable()
+        let loaded = bindingLoader()
         bindings = loaded
         return loaded
     }

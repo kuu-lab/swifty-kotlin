@@ -217,10 +217,31 @@ private fun caseInnerConstructorArgumentSnapshot() {
     println("inner_control=${stable.first}:${stable.second}:${stable.outerLabel()}")
 }
 
+private class NestedArgumentSnapshotOwner {
+    class Record(val first: Int, val second: Long = 15L)
+}
+
+private fun caseNestedConstructorArgumentSnapshot() {
+    var operand = 10
+    val positional = NestedArgumentSnapshotOwner.Record(operand, if (operand == 10) { operand = 20; 15L } else 0L)
+    println("nested_positional=${positional.first}:${positional.second}:$operand")
+
+    var other = 10L
+    val named = NestedArgumentSnapshotOwner.Record(second = other, first = if (other == 10L) { other = 20L; 15 } else 0)
+    println("nested_named=${named.first}:${named.second}:$other")
+
+    val stable = NestedArgumentSnapshotOwner.Record(operand, other)
+    println("nested_control=${stable.first}:${stable.second}")
+    val defaulted = NestedArgumentSnapshotOwner.Record(operand)
+    println("nested_default=${defaulted.first}:${defaulted.second}")
+}
+
 fun main() {
     caseNestedSingletonScope()
     println("[inner_constructor_argument_snapshot]")
     caseInnerConstructorArgumentSnapshot()
+    println("[nested_constructor_argument_snapshot]")
+    caseNestedConstructorArgumentSnapshot()
     println("[nested_super_constructor_object_receiver]")
     caseNestedSuperConstructorObjectReceiver()
     println("[NestedObjectProperties]")
