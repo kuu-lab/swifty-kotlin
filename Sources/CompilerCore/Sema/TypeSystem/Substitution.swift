@@ -249,9 +249,10 @@ public extension TypeSystem {
         var covariantSub: [TypeVarID: TypeID] = [:]
         var writeForbidden: Set<SymbolID> = []
 
-        for (tpSymbol, arg) in zip(typeParamSymbols, arguments) {
+        for (slot, pair) in zip(typeParamSymbols, arguments).enumerated() {
+            let (tpSymbol, arg) = pair
             guard let typeVar = typeVarBySymbol[tpSymbol] else { continue }
-            let resolved = resolveVarianceArg(arg, tpSymbol: tpSymbol)
+            let resolved = resolveVarianceArg(arg, tpSymbol: tpSymbol, owner: classType.classSymbol, slot: slot)
             covariantSub[typeVar] = resolved.type
             if resolved.writeForbidden { writeForbidden.insert(tpSymbol) }
         }
@@ -264,7 +265,7 @@ public extension TypeSystem {
     }
 
     private func resolveVarianceArg(
-        _ arg: TypeArg, tpSymbol: SymbolID
+        _ arg: TypeArg, tpSymbol: SymbolID, owner: SymbolID, slot: Int
     ) -> (type: TypeID, writeForbidden: Bool) {
         switch arg {
         case let .invariant(type):
@@ -283,7 +284,10 @@ public extension TypeSystem {
         case .in:
             return (effectiveUpperBound(for: tpSymbol), false)
         case .star:
-            return (effectiveUpperBound(for: tpSymbol), true)
+            return (effectiveUpperBound(of: declaredUpperBounds(
+                forNominal: owner, parameter: tpSymbol, parameterIndex: slot,
+                includeEnclosingParameters: true
+            )), true)
         }
     }
 
