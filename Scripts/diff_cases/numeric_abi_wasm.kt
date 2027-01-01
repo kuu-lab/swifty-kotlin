@@ -220,6 +220,17 @@ private fun optionalChar(value: Char?): Char? = value
 private fun optionalBox(value: NullableScalarBox?): NullableScalarBox? = value
 private fun optionalString(value: String?): String? = value
 
+private fun caseRepeatedObjectDispatch() {
+    var sum = 0L
+    var i = 0
+    while (i < 2048) {
+        val box = NullableScalarBox(i)
+        sum += box.value
+        i++
+    }
+    println("[wasm_repeated_object_dispatch] $sum")
+}
+
 private fun caseNullableScalarLiteralEquality() {
     println("[wasm_int_array_nullable_endpoints]")
     println(intArrayOf().firstOrNull() == null)
@@ -427,6 +438,7 @@ private fun caseIntShiftABI() {
     printShifts(Int.MIN_VALUE, 31)
     caseNullableScalarZeroABI()
     caseNullableScalarLiteralEquality()
+    caseRepeatedObjectDispatch()
 
     println("[wasm_iterable_int_sum]")
     val emptyInts: Iterable<Int> = emptyList<Int>()

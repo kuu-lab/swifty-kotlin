@@ -328,11 +328,6 @@ final class WasmModuleContext {
         static let tripleFirstOffset: Int64 = 16
         static let tripleSecondOffset: Int64 = 24
         static let tripleThirdOffset: Int64 = 32
-        /// vtable array holds direct method slots only. itable entries live
-        /// in a separate per-object buffer whose pointer is stored in the
-        /// vtable header at `vt + vtableItablePtrOffset` — mirroring native's
-        /// disjoint vtable/itable keyspaces so a class whose direct vtable
-        /// exceeds any fixed prefix cannot clobber interface entries.
         static let vtableItablePtrOffset: Int64 = -16
         static let vtableSlots = 528
         /// itable buffer geometry: ifaceSlot-major with `itableStride` method
@@ -340,7 +335,6 @@ final class WasmModuleContext {
         static let itableStride = 32
         static let itableBlocks = 16
         static let itableSlots = itableStride * itableBlocks
-        static let ifaceMapCapacity = 8
         static let nullSentinel: Int64 = Int64.min
     }
 

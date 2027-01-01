@@ -94,7 +94,7 @@ enum WasmRuntimeHelpers {
         "$__kk_wasm_string_index_of_bytes", "$__kk_wasm_string_index_of_bytes_char",
         "$__kk_wasm_string_last_index_of_bytes",
         "$__kk_wasm_console_printable_string",
-        "$__kk_wasm_vtable",
+        "$__kk_wasm_copy_vtable",
         "$__kk_wasm_throwable_new",
         "$__kk_wasm_class_prefix",
         "__kk_hash_map_storage", "__kk_builder_map_freeze",
@@ -1006,9 +1006,9 @@ enum WasmRuntimeHelpers {
         case "$__kk_wasm_alloc":
             extraLocals = 5
             emitAllocBody(&code, ctx: ctx)
-        case "$__kk_wasm_vtable":
+        case "$__kk_wasm_copy_vtable":
             extraLocals = 1
-            emitVtableAccessorBody(&code, ctx: ctx)
+            emitCopyVtableBody(&code, ctx: ctx)
         case "$__kk_wasm_is_assignable":
             extraLocals = 4
             emitIsAssignableBody(&code, ctx: ctx)
@@ -1535,13 +1535,13 @@ enum WasmRuntimeHelpers {
             extraLocals = 0
             emitLoadTypeIDBody(&code)
         case "kk_object_register_vtable_method":
-            extraLocals = 1
+            extraLocals = 4
             emitRegisterVtableBody(&code, ctx: ctx)
         case "kk_object_register_itable_method":
-            extraLocals = 2
+            extraLocals = 7
             emitRegisterItableMethodBody(&code, ctx: ctx)
         case "kk_object_register_itable_iface":
-            extraLocals = 4
+            extraLocals = 6
             emitRegisterItableIfaceBody(&code, ctx: ctx)
         case "__kk_type_register_super", "__kk_type_register_iface":
             extraLocals = 1
