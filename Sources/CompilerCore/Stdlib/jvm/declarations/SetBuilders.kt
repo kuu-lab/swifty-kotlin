@@ -26,3 +26,6 @@ public inline fun <E> buildSet(capacity: Int, builderAction: MutableSet<E>.() ->
     result.builderAction()
     return build(result)
 }
+
+public fun <T> sortedSetOf(vararg elements: T): java.util.TreeSet<T> = null!!
+public fun <T> sortedSetOf(comparator: Comparator<in T>, vararg elements: T): java.util.TreeSet<T> = null!!

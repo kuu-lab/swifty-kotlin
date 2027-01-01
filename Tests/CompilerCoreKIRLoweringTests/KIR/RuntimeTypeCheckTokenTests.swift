@@ -6,6 +6,13 @@ import Testing
 @Suite
 struct RuntimeTypeCheckTokenTests {
 
+    private func makeTokenFixture() -> (StringInterner, TypeSystem, SymbolTable, SemaModule) {
+        let interner = StringInterner()
+        let types = TypeSystem()
+        let symbols = SymbolTable()
+        return (interner, types, symbols, makeSemaModule(symbols: symbols, types: types).ctx)
+    }
+
     @Test func testKClassTokensEraseTypeArgumentsAndPreserveNullability() throws {
         let ctx = try kirContext(from: "import kotlin.reflect.KClass\nfun main() {}", includeStdlib: true)
         let sema = try #require(ctx.sema)
@@ -70,10 +77,7 @@ struct RuntimeTypeCheckTokenTests {
     }
 
     @Test func testClassifyNominalType() {
-        let interner = StringInterner()
-        let types = TypeSystem()
-        let symbols = SymbolTable()
-        let sema = makeSemaModule(symbols: symbols, types: types).ctx
+        let (interner, types, symbols, sema) = makeTokenFixture()
 
         let className = interner.intern("MyClass")
         let pkgName = interner.intern("pkg")
@@ -108,10 +112,7 @@ struct RuntimeTypeCheckTokenTests {
     }
 
     @Test func testErasedBoundaryRejectsSyntheticInterfaceWithoutRuntimeIdentity() {
-        let interner = StringInterner()
-        let types = TypeSystem()
-        let symbols = SymbolTable()
-        let sema = makeSemaModule(symbols: symbols, types: types).ctx
+        let (interner, types, symbols, sema) = makeTokenFixture()
         let package = ["kotlinx", "coroutines", "sync"].map(interner.intern)
         let mutexName = interner.intern("Mutex")
         let mutexSymbol = symbols.define(
@@ -146,10 +147,7 @@ struct RuntimeTypeCheckTokenTests {
     }
 
     @Test func testErasedBoundaryRejectsValueClass() {
-        let interner = StringInterner()
-        let types = TypeSystem()
-        let symbols = SymbolTable()
-        let sema = makeSemaModule(symbols: symbols, types: types).ctx
+        let (interner, types, symbols, sema) = makeTokenFixture()
         let valueClassName = interner.intern("ListFoo")
         let valueClassSymbol = symbols.define(
             kind: .class,
@@ -192,10 +190,7 @@ struct RuntimeTypeCheckTokenTests {
     }
 
     @Test func testEncodeConsistencyWithClassify() {
-        let interner = StringInterner()
-        let types = TypeSystem()
-        let symbols = SymbolTable()
-        let sema = makeSemaModule(symbols: symbols, types: types).ctx
+        let (interner, types, _, sema) = makeTokenFixture()
 
         let testTypes: [TypeKind] = [
             .any(.nonNull),
@@ -262,10 +257,7 @@ struct RuntimeTypeCheckTokenTests {
     }
 
     @Test func testEncodeNominalConsistencyWithClassify() {
-        let interner = StringInterner()
-        let types = TypeSystem()
-        let symbols = SymbolTable()
-        let sema = makeSemaModule(symbols: symbols, types: types).ctx
+        let (interner, types, symbols, sema) = makeTokenFixture()
 
         let className = interner.intern("Foo")
         let pkgName = interner.intern("bar")
@@ -345,10 +337,7 @@ struct RuntimeTypeCheckTokenTests {
     }
 
     @Test func testNothingClassSymbolUsesJvmNames() {
-        let interner = StringInterner()
-        let types = TypeSystem()
-        let symbols = SymbolTable()
-        let sema = makeSemaModule(symbols: symbols, types: types).ctx
+        let (interner, types, symbols, sema) = makeTokenFixture()
         let name = interner.intern("Nothing")
         let symbol = symbols.define(
             kind: .class, name: name, fqName: [interner.intern("kotlin"), name],
@@ -360,10 +349,7 @@ struct RuntimeTypeCheckTokenTests {
     }
 
     @Test func testTypeAliasResolvesToCorrectToken() {
-        let interner = StringInterner()
-        let types = TypeSystem()
-        let symbols = SymbolTable()
-        let sema = makeSemaModule(symbols: symbols, types: types).ctx
+        let (interner, types, _, sema) = makeTokenFixture()
 
         // Simulate a type alias: typealias MyInt = Int
         // The resolved type should be Int, not a nominal type based on the alias name.
@@ -481,10 +467,7 @@ struct RuntimeTypeCheckTokenTests {
     }
 
     @Test func testDistinctNominalTypesProduceDifferentTokens() {
-        let interner = StringInterner()
-        let types = TypeSystem()
-        let symbols = SymbolTable()
-        let sema = makeSemaModule(symbols: symbols, types: types).ctx
+        let (interner, types, symbols, sema) = makeTokenFixture()
 
         let pkgName = interner.intern("pkg")
         let range = makeRange()

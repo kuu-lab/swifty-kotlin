@@ -2,6 +2,17 @@ import Dispatch
 import Foundation
 
 
+private final class RuntimeCompletionHandlerExceptionBox: RuntimeNamedThrowableBox {
+    override var exceptionHierarchyFQNames: [String] {
+        [
+            "kotlinx.coroutines.CompletionHandlerException",
+            "kotlin.RuntimeException",
+            "kotlin.Exception",
+            "kotlin.Throwable",
+        ]
+    }
+}
+
 private enum RuntimeJobState: Equatable, Sendable {
     case new
     case active
@@ -120,9 +131,9 @@ enum RuntimePendingLaunchQueue {
     /// the caller yields. Only pool-bound work needs staging until `flush()` to
     /// keep synchronous cancellation from racing with dispatch.
     static func enqueue(job: RuntimeJobHandle, workItem: DispatchWorkItem) {
-        if let scheduler = job.continuationState?.scope?.testSchedulerIfPresent() {
+        if let scope = job.continuationState?.scope, let scheduler = scope.testSchedulerIfPresent() {
             let boxedWorkItem = RuntimeWorkItemBox(workItem)
-            scheduler.schedule(after: 0) {
+            scheduler.schedule(after: 0, scope: scope) {
                 boxedWorkItem.performUnlessCancelled()
             }
             return
@@ -215,7 +226,7 @@ final class RuntimeJobHandle: @unchecked Sendable {
     private struct CompletionHandlerEntry {
         let id: Int
         let onCancelling: Bool
-        let handler: @Sendable (Int) -> Void
+        let handler: @Sendable (Int) -> Int
     }
     private var completionHandlers: [CompletionHandlerEntry] = []
     private var nextCompletionHandlerID = 1
@@ -226,7 +237,13 @@ final class RuntimeJobHandle: @unchecked Sendable {
         return "\(debugName) was cancelled"
     }
 
-    init(defaultCancellationMessage: String = "CancellationException") {
+    private let completionContext: RuntimeCoroutineContext?
+
+    init(
+        defaultCancellationMessage: String = "CancellationException",
+        completionContext: RuntimeCoroutineContext? = nil
+    ) {
+        self.completionContext = completionContext
         self.defaultCancellationMessageFallback = defaultCancellationMessage
         RuntimeLiveHandles.register(self)
     }
@@ -325,7 +342,7 @@ final class RuntimeJobHandle: @unchecked Sendable {
     }
 
     func registerChild(_ childHandle: Int) {
-        let childJob = runtimeJobHandle(from: childHandle) ?? runtimeAsyncTask(from: childHandle)?.completionJob
+        let childJob = runtimeCompletionJob(from: childHandle)
         childJob?.attachParent(self)
         lock.lock()
         if !childJobHandles.contains(childHandle) {
@@ -345,7 +362,7 @@ final class RuntimeJobHandle: @unchecked Sendable {
     }
 
     func detachChild(_ childHandle: Int) {
-        let childJob = runtimeJobHandle(from: childHandle) ?? runtimeAsyncTask(from: childHandle)?.completionJob
+        let childJob = runtimeCompletionJob(from: childHandle)
         childJob?.clearParentIfMatches(self)
         lock.lock()
         childJobHandles.removeAll { $0 == childHandle }
@@ -420,12 +437,33 @@ final class RuntimeJobHandle: @unchecked Sendable {
         invokeImmediately: Bool = true,
         handler: @escaping @Sendable (Int) -> Void
     ) -> Int {
+        addReportingCompletionHandler(
+            onCancelling: onCancelling, invokeImmediately: invokeImmediately, outThrown: nil
+        ) { cause in
+            handler(cause)
+            return 0
+        }
+    }
+
+    func addReportingCompletionHandler(
+        onCancelling: Bool,
+        invokeImmediately: Bool,
+        outThrown: UnsafeMutablePointer<Int>?,
+        handler: @escaping @Sendable (Int) -> Int
+    ) -> Int {
         lock.lock()
         if (state.isCompleted && !producerCompletionPending) || (onCancelling && state == .cancelling) {
             let cause = completionCauseLocked()
             lock.unlock()
+            // An immediate handler runs in the registering caller. Its own
+            // exception escapes directly, without a completion-time wrapper.
             if invokeImmediately {
-                handler(cause)
+                let failure = handler(cause)
+                if let outThrown {
+                    outThrown.pointee = failure
+                } else if failure != 0 {
+                    runtimeReportUncaughtException(failure)
+                }
             }
             return 0
         }
@@ -540,17 +578,17 @@ final class RuntimeJobHandle: @unchecked Sendable {
         }
     }
 
-    func complete(with value: Int) -> Bool {
+    func complete(with value: Int, outThrown: UnsafeMutablePointer<Int>? = nil) -> Bool {
         lock.lock()
         let shouldSignal = completeLocked(successState: .completed, value: value)
         if shouldSignal { producerCompletionPending = producerChannel != nil }
         let cause = shouldSignal ? completionCauseLocked() : 0
         lock.unlock()
-        if shouldSignal { publishCompletion(cause: cause) }
+        if shouldSignal { publishCompletion(cause: cause, outThrown: outThrown) }
         return shouldSignal
     }
 
-    func completeExceptionally(with exception: Int) -> Bool {
+    func completeExceptionally(with exception: Int, outThrown: UnsafeMutablePointer<Int>? = nil) -> Bool {
         lock.lock()
         let shouldSignal = completeLocked(successState: .failed, value: 0, failureValue: exception)
         if shouldSignal { producerCompletionPending = producerChannel != nil }
@@ -558,7 +596,7 @@ final class RuntimeJobHandle: @unchecked Sendable {
         let parent = shouldSignal && propagatesFailureToParent ? parentJob : nil
         lock.unlock()
         if shouldSignal {
-            publishCompletion(cause: cause) {
+            publishCompletion(cause: cause, outThrown: outThrown) {
                 if exception != 0, kk_is_cancellation_exception(exception) == 0 {
                     parent?.childFailed(with: exception)
                 }
@@ -567,9 +605,51 @@ final class RuntimeJobHandle: @unchecked Sendable {
         return shouldSignal
     }
 
+    // Run all callbacks outside the job lock. Root earlier failures across
+    // later callbacks, which can themselves allocate or trigger collection.
+    private func notifyCompletionHandlers(
+        _ entries: [CompletionHandlerEntry],
+        then additional: [CompletionHandlerEntry] = [],
+        cause: Int,
+        outThrown: UnsafeMutablePointer<Int>?
+    ) {
+        var failures: [RuntimeGCRootedValue] = []
+        func invoke(_ entry: CompletionHandlerEntry) {
+            let failure = entry.handler(cause)
+            if failure != 0 {
+                failures.append(RuntimeGCRootedValue(failure))
+            }
+        }
+        for entry in entries { invoke(entry) }
+        for entry in additional { invoke(entry) }
+        guard let first = failures.first else { return }
+        let exception = withExtendedLifetime(failures) {
+            let box = RuntimeCompletionHandlerExceptionBox(
+                message: "Exception in completion handler for " + (debugName ?? "Job"),
+                cause: first.value
+            )
+            box.suppressed = failures.dropFirst().map(\.value)
+            return runtimeRegisterThrowable(box)
+        }
+        if let completionContext {
+            runtimeHandleUncaughtCoroutineException(context: completionContext, exception: exception)
+        } else if let outThrown {
+            outThrown.pointee = exception
+        } else {
+            // A legacy entry or an internal completion has no caller exception slot.
+            runtimeReportUncaughtException(exception)
+        }
+    }
+
     /// Producer close callbacks must finish before joiners, snapshots, or a
     /// concurrently registered completion handler can observe completion.
-    private func publishCompletion(cause: Int, beforeNotification: () -> Void = {}) {
+    private func publishCompletion(
+        cause: Int,
+        pendingResumers: [@Sendable (Int) -> Void] = [],
+        pendingHandlers: [CompletionHandlerEntry] = [],
+        outThrown: UnsafeMutablePointer<Int>?,
+        beforeNotification: () -> Void = {}
+    ) {
         closeProducerChannel(cause: cause)
         beforeNotification()
         lock.lock()
@@ -581,8 +661,9 @@ final class RuntimeJobHandle: @unchecked Sendable {
         completionHandlers = []
         lock.unlock()
         completionSemaphore.signal()
+        for resumer in pendingResumers { resumer(terminal) }
         for resumer in resumers { resumer(terminal) }
-        for entry in handlers { entry.handler(cause) }
+        notifyCompletionHandlers(pendingHandlers, then: handlers, cause: cause, outThrown: outThrown)
     }
 
     private func closeProducerChannel(cause: Int) {
@@ -611,13 +692,13 @@ final class RuntimeJobHandle: @unchecked Sendable {
         lock.unlock()
     }
 
-    func cancel(cause: Int = 0) -> Bool {
+    func cancel(cause: Int = 0, outThrown: UnsafeMutablePointer<Int>? = nil) -> Bool {
         let causeMessage = cancellationMessage(for: cause)
         let usesDefaultMessage = causeMessage == nil
         return cancel(
             message: causeMessage ?? defaultCancellationMessage,
             cause: cause,
-            usesDefaultMessage: usesDefaultMessage
+            usesDefaultMessage: usesDefaultMessage, outThrown: outThrown
         )
     }
 
@@ -634,11 +715,13 @@ final class RuntimeJobHandle: @unchecked Sendable {
 
     @discardableResult
     func cancel(message: String, cause: Int = 0) -> Bool {
-        cancel(message: message, cause: cause, usesDefaultMessage: false)
+        cancel(message: message, cause: cause, usesDefaultMessage: false, outThrown: nil)
     }
 
     @discardableResult
-    private func cancel(message: String, cause: Int, usesDefaultMessage: Bool) -> Bool {
+    private func cancel(
+        message: String, cause: Int, usesDefaultMessage: Bool, outThrown: UnsafeMutablePointer<Int>?
+    ) -> Bool {
         let resolvedCause = cause != 0 && cause != runtimeNullSentinelInt
             ? cause : runtimeAllocateCancellationException(message: message, cancellationJob: self)
         dispatchWorkItem?.cancel()
@@ -646,7 +729,6 @@ final class RuntimeJobHandle: @unchecked Sendable {
         var stateToResume: RuntimeContinuationState?
         var shouldSignalCompletion = false
         var joinResumersToRun: [@Sendable (Int) -> Void] = []
-        var terminalForJoin = 0
         var onCancellingHandlersToRun: [CompletionHandlerEntry] = []
         var allHandlersToRun: [CompletionHandlerEntry] = []
         lock.lock()
@@ -674,7 +756,6 @@ final class RuntimeJobHandle: @unchecked Sendable {
                 producerCompletionPending = producerChannel != nil
                 joinResumersToRun = joinResumers
                 joinResumers = []
-                terminalForJoin = terminalValueLocked()
                 allHandlersToRun = completionHandlers
                 completionHandlers = []
             } else {
@@ -691,25 +772,12 @@ final class RuntimeJobHandle: @unchecked Sendable {
         for child in childrenToCancel {
             runtimeCancelChild(child)
         }
-        for entry in onCancellingHandlersToRun {
-            entry.handler(resolvedCause)
-        }
+        notifyCompletionHandlers(onCancellingHandlersToRun, cause: resolvedCause, outThrown: outThrown)
         if shouldSignalCompletion {
-            closeProducerChannel(cause: resolvedCause)
-            lock.lock()
-            producerCompletionPending = false
-            joinResumersToRun.append(contentsOf: joinResumers)
-            allHandlersToRun.append(contentsOf: completionHandlers)
-            joinResumers = []
-            completionHandlers = []
-            lock.unlock()
-            completionSemaphore.signal()
-            for resumer in joinResumersToRun {
-                resumer(terminalForJoin)
-            }
-            for entry in allHandlersToRun {
-                entry.handler(terminalForJoin)
-            }
+            publishCompletion(
+                cause: resolvedCause, pendingResumers: joinResumersToRun, pendingHandlers: allHandlersToRun,
+                outThrown: outThrown
+            )
         }
         return true
     }

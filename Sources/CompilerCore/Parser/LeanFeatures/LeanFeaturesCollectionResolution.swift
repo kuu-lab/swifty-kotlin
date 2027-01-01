@@ -387,7 +387,7 @@ extension LeanParser {
         case listNext = 10
         case mapNext = 11
         case ulongRangeNext = 12
-        case builderNext = 13
+        case builderNext = 13 // Reserved; the current planner emits iteratorNext.
         case iteratorNext = 14
     }
 

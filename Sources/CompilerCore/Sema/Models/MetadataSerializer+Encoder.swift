@@ -562,6 +562,7 @@ package final class MetadataEncoder {
         var valueParameterCallsInPlaceKinds: [InvocationKind?] = []
         var canThrow = false
         var valueParameterNames: [String] = []
+        var parameterReceiverDslMarkers: [[String]] = []
         var hasStableParameterNames = true
         var reifiedTypeParameterIndices: Set<Int> = []
         var defaultStubExternalLinkName: String?
@@ -621,13 +622,23 @@ package final class MetadataEncoder {
                 : Array(repeating: false, count: signature.valueParameterHasDefaultValues.count)
             canThrow = signature.canThrow
             hasStableParameterNames = signature.hasStableParameterNames
+            for (index, type) in signature.parameterTypes.enumerated() {
+                guard case let .functionType(callback) = types.kind(of: type),
+                      let markers = callback.receiverDslMarkers else { continue }
+                let retained = markers.filter {
+                    resolvedAnnotationRetention(
+                        MetadataAnnotationRecord(annotationFQName: $0), symbols: symbols, interner: interner
+                    ) != .source
+                }
+                guard !retained.isEmpty else { continue }
+                if parameterReceiverDslMarkers.isEmpty {
+                    parameterReceiverDslMarkers = Array(repeating: [], count: signature.parameterTypes.count)
+                }
+                parameterReceiverDslMarkers[index] = retained
+            }
             valueParameterNames = signature.valueParameterSymbols.compactMap { paramSymbol in
                 symbols.symbol(paramSymbol).map { interner.resolve($0.name) }
             }
-            // The synthetic enum `valueOf` signature can have an arity without
-            // a corresponding value-parameter symbol. Its public Kotlin
-            // parameter is still named `name`, which imported consumers need
-            // for named-argument resolution.
             if interner.resolve(symbol.name) == "valueOf",
                signature.parameterTypes.count == 1,
                Self.isPublicImplicitEnumClassHelper(symbol, interner: interner),
@@ -637,7 +648,8 @@ package final class MetadataEncoder {
                    excludedSourceFileIDs: [],
                    allowShellBackedEnum: true
                ) {
-                valueParameterNames = ["name"]
+                let parent = symbols.parentSymbol(for: symbol.id).flatMap { symbols.symbol($0) }
+                valueParameterNames = parent?.kind == .enumClass ? ["value"] : ["name"]
             }
             reifiedTypeParameterIndices = signature.reifiedTypeParameterIndices
             receiverOwnerFQName = signature.receiverType.flatMap { receiverType in
@@ -708,7 +720,7 @@ package final class MetadataEncoder {
             // precompiled artifact so consumers do not materialize an
             // unresolved global slot for the property itself.
             let enumEntriesGetterSymbol: SymbolID? = {
-                guard symbol.name == interner.intern("entries"),
+                guard symbol.name == interner.intern("entries"), symbol.flags.contains(.synthetic),
                       let ownerID = symbols.parentSymbol(for: symbol.id),
                       let owner = symbols.symbol(ownerID)
                 else {
@@ -733,21 +745,10 @@ package final class MetadataEncoder {
                 else {
                     return nil
                 }
-                let entriesGetName = interner.intern("entries$get")
-                var getterFQNames = [enumSymbol.fqName + [entriesGetName]]
-                if let companionID = symbols.companionObjectSymbol(for: enumID),
-                   let companion = symbols.symbol(companionID)
-                {
-                    getterFQNames.append(companion.fqName + [entriesGetName])
-                }
-                for getterFQName in getterFQNames {
-                    if let getter = symbols.lookupAll(fqName: getterFQName).first(where: { candidate in
-                        symbols.symbol(candidate)?.kind == .function
-                    }) {
-                        return getter
-                    }
-                }
-                return nil
+                guard let type = symbols.propertyType(for: symbol.id) else { return nil }
+                return symbols.generatedEnumEntriesGetter(
+                    for: enumID, named: interner.intern("entries$get"), returning: type
+                )
             }()
             let getterSymbol = enumEntriesGetterSymbol
                 ?? symbols.extensionPropertyGetterAccessor(for: symbol.id)
@@ -967,6 +968,7 @@ package final class MetadataEncoder {
             },
             canThrow: canThrow,
             valueParameterNames: valueParameterNames,
+            parameterReceiverDslMarkers: parameterReceiverDslMarkers,
             hasStableParameterNames: hasStableParameterNames,
             reifiedTypeParameterIndices: reifiedTypeParameterIndices,
             defaultStubExternalLinkName: defaultStubExternalLinkName,
@@ -1236,6 +1238,9 @@ package final class MetadataEncoder {
             if !record.valueParameterNames.isEmpty {
                 fields.append("paramNames=\(record.valueParameterNames.joined(separator: ","))")
             }
+            if let markers = encodeMetadataStringGroups(record.parameterReceiverDslMarkers) {
+                fields.append("receiverDslMarkers=\(markers)")
+            }
             if !record.hasStableParameterNames {
                 fields.append("unstableParams=1")
             }
@@ -1247,7 +1252,7 @@ package final class MetadataEncoder {
                 fields.append("sig=\(sig)")
             }
             if record.typeParameterUpperBoundsSignatures.contains(where: { !$0.isEmpty }),
-               let encodedBounds = encodeMetadataTypeParameterUpperBounds(record.typeParameterUpperBoundsSignatures)
+               let encodedBounds = encodeMetadataStringGroups(record.typeParameterUpperBoundsSignatures)
             {
                 fields.append("typeBounds=\(encodedBounds)")
             }
@@ -1271,7 +1276,7 @@ package final class MetadataEncoder {
                 fields.append("callTParams=\(record.callableTypeParameterSignatures.joined(separator: ","))")
             }
             if record.typeParameterUpperBoundsSignatures.contains(where: { !$0.isEmpty }),
-               let encodedBounds = encodeMetadataTypeParameterUpperBounds(record.typeParameterUpperBoundsSignatures) {
+               let encodedBounds = encodeMetadataStringGroups(record.typeParameterUpperBoundsSignatures) {
                 fields.append("typeBounds=\(encodedBounds)")
             }
             if let sig = record.typeSignature {
@@ -1327,7 +1332,7 @@ package final class MetadataEncoder {
             if let typeParamsSig = record.nominalTypeParametersSignature {
                 fields.append("typeParamsSig=\(typeParamsSig)")
             }
-            if let bounds = encodeMetadataTypeParameterUpperBounds(record.typeParameterUpperBoundsSignatures) {
+            if let bounds = encodeMetadataStringGroups(record.typeParameterUpperBoundsSignatures) {
                 fields.append("typeBounds=\(bounds)")
             }
             if !record.nominalSupertypeSignatures.isEmpty {
@@ -1669,7 +1674,7 @@ private extension Array where Element == String {
     }
 }
 
-private func encodeMetadataTypeParameterUpperBounds(_ bounds: [[String]]) -> String? {
+private func encodeMetadataStringGroups(_ bounds: [[String]]) -> String? {
     let encodedGroups = bounds.map { group in
         group.map { Data($0.utf8).base64EncodedString() }.joined(separator: ",")
     }

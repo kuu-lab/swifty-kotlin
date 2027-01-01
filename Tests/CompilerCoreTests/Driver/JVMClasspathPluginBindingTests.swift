@@ -70,7 +70,10 @@ struct JVMClasspathPluginBindingTests {
     }
 
     @Test func projectedCallsAndBindingFactsStayScopedToExactIDs() {
-        let state = JVMClasspathPluginBindings()
+        let index = JVMClasspathIndex()
+        let state = index.pluginBindings
+        let attachment: any JVMClasspathAttachment = index
+        let independent = JVMClasspathIndex()
         let file = FileID(rawValue: 1)
         let other = FileID(rawValue: 2)
         let symbol = SymbolID(rawValue: 1)
@@ -95,8 +98,16 @@ struct JVMClasspathPluginBindingTests {
         state.record(.init(isComposable: true), for: otherSymbol)
         #expect(state.callbackParameters[symbol] == [0])
         #expect(state.composableSymbols == [otherSymbol])
+        #expect(attachment.composeContentSymbols.isEmpty)
+        state.recordContentBinding(for: symbol)
+        state.recordContentBinding(for: symbol)
+        #expect(state.contentSymbols == [symbol])
+        #expect(attachment.composeContentSymbols == [symbol])
+        #expect(independent.composeContentSymbols.isEmpty)
         state.resetEagerSymbols()
         #expect(state.composableSymbols.isEmpty)
+        #expect(attachment.composeContentSymbols == [symbol])
+        #expect(independent.composeContentSymbols.isEmpty)
         #expect(state.callbackParameters[symbol] == [0])
         #expect(state.importedCalls[symbol]?.defaultMask == 2)
     }
@@ -291,6 +302,33 @@ struct JVMClasspathPluginBindingTests {
         #expect(index.kotlinFunction(ambiguous) == nil)
         #expect(index.kotlinFunction(otherAmbiguous) == nil)
         #expect(index.kotlinFunction(missing) == nil)
+    }
+
+    @Test func composeFunctionSourceProjectionPreservesRoleAndPhysicalABI() {
+        for hasDefault in [false, true] {
+            let parameters: [JVMValueType] = [.int, JVMCompose.composerType, .int]
+                + (hasDefault ? [.int] : [])
+            let descriptor = "(" + parameters.map(\.descriptor).joined() + ")V"
+            var method = JVMForeignMethod(owner: "fixture/Screen", name: "content", descriptor: descriptor,
+                parameters: parameters, result: .unit, isStatic: false, isInterface: false, isAbstract: false)
+            method.kotlinFunction = JVMKotlinFunction(name: "content", jvmName: nil, descriptor: descriptor,
+                result: "kotlin.Unit", parameters: [.init(name: "size", sourceType: "kotlin.Int",
+                    isVararg: false, hasDefaultValue: hasDefault)], typeParameters: [], contextParameters: [],
+                receiver: nil, isSuspend: false)
+            #expect(JVMFrameworkClasspathExposureRules.functionSourceProjection(method, role: .fileFacade) == nil)
+            #expect(JVMFrameworkClasspathExposureRules.functionSourceProjection(method, role: .nominalMember) == nil)
+            method.annotations = [.init(descriptor: ComposePlugin.jvmComposableDescriptor),
+                                  .init(descriptor: ComposePlugin.jvmReadOnlyComposableDescriptor)]
+            let facade = JVMFrameworkClasspathExposureRules.functionSourceProjection(method, role: .fileFacade)
+            let member = JVMFrameworkClasspathExposureRules.functionSourceProjection(method, role: .nominalMember)
+            #expect(facade?.annotationPrefix == "@androidx.compose.runtime.Composable ")
+            #expect(member?.annotationPrefix == "@androidx.compose.runtime.Composable @androidx.compose.runtime.ReadOnlyComposable ")
+            #expect(facade?.hasDefaultArguments == hasDefault)
+            #expect(member?.hasDefaultArguments == hasDefault)
+            method.kotlinFunction = nil
+            #expect(JVMFrameworkClasspathExposureRules.functionSourceProjection(method, role: .fileFacade) == nil)
+            #expect(JVMFrameworkClasspathExposureRules.functionSourceProjection(method, role: .nominalMember) == nil)
+        }
     }
 
     @Test func composeCandidateSelectionPreservesUniqueMemberAndCallbackABI() {

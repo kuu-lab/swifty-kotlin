@@ -247,6 +247,20 @@ struct BundledFlatMapArgumentLabelTests {
     }
 
     @Test
+    func contextualLambdaOnBoundedTypeParameterReceiverResolvesBundledOverload() throws {
+        let source = """
+        fun iterable(x: Int): Iterable<Int> = null!!
+        fun <T: List<Int>> lambda(xs: T): List<Int> = xs.flatMap { iterable(it) }
+        """
+        try withTemporaryFile(contents: source) { path in
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
+            _ = addBundledDeclaration(ctx)
+            try runSema(ctx)
+            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        }
+    }
+
+    @Test
     func typedCallbacksResolveBundledIterableAndSequenceOverloads() throws {
         let source = """
         fun iterable(xs: List<Int>, f: (Int) -> Iterable<String>): List<String> = xs.flatMap(f)

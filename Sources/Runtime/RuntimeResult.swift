@@ -204,24 +204,40 @@ func runtimeResultGetOrElse(
     }
 }
 
+private func runtimeResultTransform(
+    _ resultRaw: Int,
+    _ fnPtr: Int,
+    _ closureRaw: Int,
+    _ outThrown: UnsafeMutablePointer<Int>?,
+    transformSuccess: Bool, catching: Bool
+) -> Int {
+    return withRuntimeResultBox(resultRaw, outThrown) { box in
+        guard box.isSuccess == transformSuccess else {
+            return box.isSuccess ? runtimeResultSuccess(box.value) : runtimeResultFailure(box.exception)
+        }
+        var thrown = 0
+        let transformed = runtimeResultInvoke1(
+            fnPtr: fnPtr,
+            closureRaw: closureRaw,
+            value: transformSuccess ? box.value : box.exception,
+            outThrown: &thrown
+        )
+        if thrown != 0 {
+            if catching { return runtimeResultFailure(thrown) }
+            outThrown?.pointee = thrown
+            return 0
+        }
+        return runtimeResultSuccess(transformed)
+    }
+}
+
 func runtimeResultMap(
     _ resultRaw: Int,
     _ fnPtr: Int,
     _ closureRaw: Int,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
-    return withRuntimeResultBox(resultRaw, outThrown) { box in
-        if !box.isSuccess {
-            return runtimeResultFailure(box.exception)
-        }
-        var thrown = 0
-        let transformed = runtimeResultInvoke1(fnPtr: fnPtr, closureRaw: closureRaw, value: box.value, outThrown: &thrown)
-        if thrown != 0 {
-            outThrown?.pointee = thrown
-            return 0
-        }
-        return runtimeResultSuccess(transformed)
-    }
+    return runtimeResultTransform(resultRaw, fnPtr, closureRaw, outThrown, transformSuccess: true, catching: false)
 }
 
 func runtimeResultFold(
@@ -250,85 +266,28 @@ func runtimeResultFold(
     }
 }
 
-func runtimeResultOnSuccess(
+private func runtimeResultObserve(
     _ resultRaw: Int,
     _ fnPtr: Int,
     _ closureRaw: Int,
-    _ outThrown: UnsafeMutablePointer<Int>?
+    _ outThrown: UnsafeMutablePointer<Int>?,
+    observeSuccess: Bool
 ) -> Int {
     return withRuntimeResultBox(resultRaw, outThrown) { box in
-        if box.isSuccess {
+        if box.isSuccess == observeSuccess {
             var thrown = 0
-            _ = runtimeResultInvoke1(fnPtr: fnPtr, closureRaw: closureRaw, value: box.value, outThrown: &thrown)
+            _ = runtimeResultInvoke1(
+                fnPtr: fnPtr,
+                closureRaw: closureRaw,
+                value: observeSuccess ? box.value : box.exception,
+                outThrown: &thrown
+            )
             if thrown != 0 {
                 outThrown?.pointee = thrown
                 return 0
             }
         }
         return resultRaw
-    }
-}
-
-func runtimeResultOnFailure(
-    _ resultRaw: Int,
-    _ fnPtr: Int,
-    _ closureRaw: Int,
-    _ outThrown: UnsafeMutablePointer<Int>?
-) -> Int {
-    return withRuntimeResultBox(resultRaw, outThrown) { box in
-        if !box.isSuccess {
-            var thrown = 0
-            _ = runtimeResultInvoke1(fnPtr: fnPtr, closureRaw: closureRaw, value: box.exception, outThrown: &thrown)
-            if thrown != 0 {
-                outThrown?.pointee = thrown
-                return 0
-            }
-        }
-        return resultRaw
-    }
-}
-
-func runtimeResultRecover(
-    _ resultRaw: Int,
-    _ fnPtr: Int,
-    _ closureRaw: Int,
-    _ outThrown: UnsafeMutablePointer<Int>?
-) -> Int {
-    return withRuntimeResultBox(resultRaw, outThrown) { box in
-        if box.isSuccess {
-            return runtimeResultSuccess(box.value)
-        }
-        var thrown = 0
-        let recovered = runtimeResultInvoke1(fnPtr: fnPtr, closureRaw: closureRaw, value: box.exception, outThrown: &thrown)
-        if thrown != 0 {
-            outThrown?.pointee = thrown
-            return 0
-        }
-        return runtimeResultSuccess(recovered)
-    }
-}
-
-func runtimeResultRecoverCatching(
-    _ resultRaw: Int,
-    _ fnPtr: Int,
-    _ closureRaw: Int,
-    _ outThrown: UnsafeMutablePointer<Int>?
-) -> Int {
-    return withRuntimeResultBox(resultRaw, outThrown) { box in
-        if box.isSuccess {
-            return runtimeResultSuccess(box.value)
-        }
-        var thrown = 0
-        let recovered = runtimeResultInvoke1(
-            fnPtr: fnPtr,
-            closureRaw: closureRaw,
-            value: box.exception,
-            outThrown: &thrown
-        )
-        if thrown != 0 {
-            return runtimeResultFailure(thrown)
-        }
-        return runtimeResultSuccess(recovered)
     }
 }
 
@@ -413,7 +372,7 @@ public func kk_runtime_result_on_success(
     _ closureRaw: Int,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
-    runtimeResultOnSuccess(resultRaw, fnPtr, closureRaw, outThrown)
+    runtimeResultObserve(resultRaw, fnPtr, closureRaw, outThrown, observeSuccess: true)
 }
 
 @_cdecl("kk_runtime_result_on_failure")
@@ -423,7 +382,7 @@ public func kk_runtime_result_on_failure(
     _ closureRaw: Int,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
-    runtimeResultOnFailure(resultRaw, fnPtr, closureRaw, outThrown)
+    runtimeResultObserve(resultRaw, fnPtr, closureRaw, outThrown, observeSuccess: false)
 }
 
 @_cdecl("kk_runtime_result_recover")
@@ -433,7 +392,7 @@ public func kk_runtime_result_recover(
     _ closureRaw: Int,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
-    runtimeResultRecover(resultRaw, fnPtr, closureRaw, outThrown)
+    runtimeResultTransform(resultRaw, fnPtr, closureRaw, outThrown, transformSuccess: false, catching: false)
 }
 
 @_cdecl("kk_runtime_result_recover_catching")
@@ -443,5 +402,5 @@ public func kk_runtime_result_recover_catching(
     _ closureRaw: Int,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
-    runtimeResultRecoverCatching(resultRaw, fnPtr, closureRaw, outThrown)
+    runtimeResultTransform(resultRaw, fnPtr, closureRaw, outThrown, transformSuccess: false, catching: true)
 }

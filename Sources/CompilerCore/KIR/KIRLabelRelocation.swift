@@ -1,9 +1,13 @@
 
 enum KIRExternalLoopJump {
-    static func marker(for label: Int32) -> Int32 { -label }
+    // Markers encode positive Int32 labels. Preserve Int32.min as a raw local
+    // operand so the verifier requires a definition even in inline-only bodies.
+    static func marker(for label: Int32) -> Int32 {
+        label == .min ? label : -label
+    }
 
     static func label(for marker: Int32) -> Int32? {
-        marker < 0 ? -marker : nil
+        marker < 0 && marker != .min ? -marker : nil
     }
 
     static func containsExternalJump(in instructions: [KIRInstruction]) -> Bool {
@@ -15,22 +19,21 @@ enum KIRExternalLoopJump {
 
     static func resolvingTargets(in instructions: [KIRInstruction]) -> [KIRInstruction] {
         var definedLabels: Set<Int32> = []
-        var externalJumps: [(index: Int, marker: Int32)] = []
+        var externalJumps: [(index: Int, target: Int32)] = []
         for (index, instruction) in instructions.enumerated() {
             switch instruction {
             case let .label(id):
                 definedLabels.insert(id)
-            case let .jump(marker) where marker < 0:
-                externalJumps.append((index, marker))
+            case let .jump(marker):
+                if let target = label(for: marker) {
+                    externalJumps.append((index, target))
+                }
             default:
                 break
             }
         }
-        // Replay only negative jumps, in their original order. Delay marker
-        // decoding until this phase, including the existing Int32.min trap.
         var resolved = instructions
-        for (index, marker) in externalJumps {
-            guard let target = label(for: marker), definedLabels.contains(target) else { continue }
+        for (index, target) in externalJumps where definedLabels.contains(target) {
             resolved[index] = .jump(target)
         }
         return resolved

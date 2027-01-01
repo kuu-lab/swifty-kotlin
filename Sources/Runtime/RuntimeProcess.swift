@@ -222,7 +222,6 @@ final class RuntimeProcessBox: @unchecked Sendable {
     private let exitLock = NSCondition()
     private var exited = false
     private var exitStatus = 0
-    private var exitMonitorStarted = false
 
     private let streamLock = NSLock()
     private var inputStreamRawValue = 0
@@ -238,15 +237,7 @@ final class RuntimeProcessBox: @unchecked Sendable {
         self.stderrPipe = stderrPipe
     }
 
-    func startExitMonitor(registry: RuntimeProcessRegistry) {
-        exitLock.lock()
-        if exitMonitorStarted {
-            exitLock.unlock()
-            return
-        }
-        exitMonitorStarted = true
-        exitLock.unlock()
-
+    fileprivate func startExitMonitor(registry: RuntimeProcessRegistry) {
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self else { return }
             let gcBlocking = runtimeGCSafepoints.beginBlockingIfEnrolled()

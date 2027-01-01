@@ -219,7 +219,6 @@ package struct KnownCompilerNames {
     let javaClass: InternedString
     let objectInstance: InternedString
     let sealedSubclasses: InternedString
-    let constructors: InternedString
     let isInstance: InternedString
     let size: InternedString
     let isEmpty: InternedString
@@ -633,7 +632,6 @@ package struct KnownCompilerNames {
     let javaUtilCollectionsNewSetFromMapFQName: [InternedString]
     let javaUtilCollectionsCheckedListFQName: [InternedString]
     let javaLangSystemCompanionArraycopyFQName: [InternedString]
-    let javaLangThreadLocalFQName: [InternedString]
     let kotlinReflectKClassFQName: [InternedString]
     let kotlinReflectKDeclarationContainerFQName: [InternedString]
 
@@ -671,7 +669,6 @@ package struct KnownCompilerNames {
     let forEachBlock: InternedString
     let forEachLine: InternedString
     let useLines: InternedString
-    let workerExtensionMemberNames: Set<InternedString>
     let rangeTypeNames: Set<InternedString>
     let stdlibCollectionFactoryNames: Set<InternedString>
     /// The subset of `stdlibCollectionFactoryNames` that produce
@@ -1295,7 +1292,6 @@ package struct KnownCompilerNames {
         javaUtilCollectionsNewSetFromMapFQName = ["java", "util", "Collections", "newSetFromMap"].map(interner.intern)
         javaUtilCollectionsCheckedListFQName = ["java", "util", "Collections", "checkedList"].map(interner.intern)
         javaLangSystemCompanionArraycopyFQName = ["java", "lang", "System", "Companion", "arraycopy"].map(interner.intern)
-        javaLangThreadLocalFQName = ["java", "lang", "ThreadLocal"].map(interner.intern)
         kotlinReflectKClassFQName = [kotlin, interner.intern("reflect"), interner.intern("KClass")]
         kotlinReflectKDeclarationContainerFQName = [kotlin, interner.intern("reflect"), interner.intern("KDeclarationContainer")]
         reusableSyntheticSourceBackedFQNames = Set([
@@ -1746,14 +1742,6 @@ package struct KnownCompilerNames {
         arrayList = interner.intern("ArrayList")
         hashMap = interner.intern("HashMap")
         emptyArray = interner.intern("emptyArray")
-        workerExtensionMemberNames = Set([
-            "asCPointer",
-            "execute",
-            "executeAfter",
-            "park",
-            "processQueue",
-            "requestTermination",
-        ].map { interner.intern($0) })
         times = interner.intern("times")
         div = interner.intern("div")
         rem = interner.intern("rem")
@@ -1878,7 +1866,6 @@ package struct KnownCompilerNames {
         javaClass = interner.intern("javaClass")
         objectInstance = interner.intern("objectInstance")
         sealedSubclasses = interner.intern("sealedSubclasses")
-        constructors = interner.intern("constructors")
         isInstance = interner.intern("isInstance")
         coroutineContextLikeFQNames = [
             kotlinCoroutinesCoroutineContextFQName,

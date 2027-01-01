@@ -427,7 +427,15 @@ private fun caseJavaClassAssignabilityAndInheritedMethods() {
     println(Int::class.java.name)
     println(Double::class.java.name)
     println(String::class.java.name)
+    println(BooleanArray::class.java.name)
+    println(ByteArray::class.java.name)
+    println(CharArray::class.java.name)
+    println(DoubleArray::class.java.name)
+    println(FloatArray::class.java.name)
     println(IntArray::class.java.name)
+    println(LongArray::class.java.name)
+    println(ShortArray::class.java.name)
+    println(IntArray::class.java.simpleName)
     val output: Any = System.out
     println(output === System.out)
 
@@ -694,7 +702,9 @@ private fun caseDigestSha1() {
     // 64-byte block edge.
     for (size in listOf(55, 56, 64, 65)) {
         val boundary = ByteArray(size) { (it * 7 + 3).toByte() }
-        println(digestContractHexSha1(MessageDigest.getInstance("SHA-1").digest(boundary)))
+        for (name in listOf("MD5", "SHA-1", "SHA-224", "SHA-256")) {
+            println(digestContractHexSha1(MessageDigest.getInstance(name).digest(boundary)))
+        }
     }
 
     val output = ByteArray(30)
@@ -861,7 +871,9 @@ private fun caseDigestMessageDigestSha2() {
     // SHA-3 rate boundaries.
     for (size in listOf(111, 112, 113, 127, 128, 129)) {
         val boundary = ByteArray(size) { (it * 7 + 3).toByte() }
-        println("SHA-512|" + size + "|" + digestContractHexMessageDigestSha2(MessageDigest.getInstance("SHA-512").digest(boundary)))
+        for (name in listOf("SHA-512", "SHA-512/224", "SHA-512/256")) {
+            println(name + "|" + size + "|" + digestContractHexMessageDigestSha2(MessageDigest.getInstance(name).digest(boundary)))
+        }
         println("SHA3-256|" + size + "|" + digestContractHexMessageDigestSha2(MessageDigest.getInstance("SHA3-256").digest(boundary)))
     }
 

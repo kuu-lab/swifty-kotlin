@@ -222,18 +222,15 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
         sema: SemaModule,
         interner: StringInterner
     ) {
-        var referencedHelpers: Set<InternedString> = []
+        var referencedCallees: Set<InternedString> = []
         var definedFunctions: Set<InternedString> = []
         var declaredNominals: Set<SymbolID> = []
         for declaration in module.arena.declarations {
             switch declaration {
             case let .function(function):
                 definedFunctions.insert(function.name)
-                for instruction in function.body {
-                    if case let .call(_, callee, _, _, _, _, _, _) = instruction,
-                       interner.resolve(callee).hasPrefix("$enumOrdinalToName$") {
-                        referencedHelpers.insert(callee)
-                    }
+                for case let .call(_, callee, _, _, _, _, _, _) in function.body {
+                    referencedCallees.insert(callee)
                 }
             case let .nominalType(nominal):
                 declaredNominals.insert(nominal.symbol)
@@ -241,7 +238,12 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
                 break
             }
         }
-        referencedHelpers.subtract(definedFunctions)
+        // Already defined names need no nominal, and repeated direct calls
+        // need only one prefix check per unresolved callee ID.
+        referencedCallees.subtract(definedFunctions)
+        let referencedHelpers = referencedCallees.filter {
+            interner.resolve($0).hasPrefix("$enumOrdinalToName$")
+        }
         guard !referencedHelpers.isEmpty else { return }
 
         for symbol in sema.symbols.symbolRecords(ofKind: .enumClass) {
@@ -402,6 +404,11 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
             var memberSymbols = Set(spec.ownMemberNames.flatMap { name in
                 sema.symbols.lookupAll(fqName: enumFQName + [interner.intern(name)])
             })
+            if let generated = sema.symbols.generatedEnumStaticFunction(
+                for: classSymbol, named: interner.intern("valueOf"), types: sema.types, interner: interner
+            ) {
+                memberSymbols.insert(generated)
+            }
             if let companionSymbol = sema.symbols.companionObjectSymbolIfKnown(for: classSymbol),
                let companion = sema.symbols.symbol(companionSymbol)
             {
@@ -513,17 +520,14 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
         guard !syntheticEntryOrdinal.isEmpty else { return }
 
         module.arena.transformFunctions { function in
-            var newBody: [KIRInstruction] = []
+            var newBody = function.body
             var changed = false
-            for instruction in function.body {
+            for (index, instruction) in function.body.enumerated() {
                 guard case let .constValue(result, .symbolRef(sym)) = instruction,
                       let ordinal = syntheticEntryOrdinal[sym]
-                else {
-                    newBody.append(instruction)
-                    continue
-                }
+                else { continue }
                 changed = true
-                newBody.append(.constValue(result: result, value: .intLiteral(Int64(ordinal))))
+                newBody[index] = .constValue(result: result, value: .intLiteral(Int64(ordinal)))
             }
             if changed {
                 var updated = function
@@ -587,7 +591,7 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
             existingFunctionSymbols: existingFunctionSymbols,
             interner: ctx.interner
         )
-        let valueOfOwner: SemanticSymbol = if let companionSymbol = sema.symbols.companionObjectSymbolIfKnown(for: nominalSymbol.id),
+        let entriesOwner: SemanticSymbol = if let companionSymbol = sema.symbols.companionObjectSymbolIfKnown(for: nominalSymbol.id),
                                               let companionSym = sema.symbols.symbol(companionSymbol)
         {
             companionSym
@@ -595,7 +599,7 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
             nominalSymbol
         }
         appendSyntheticEnumEntriesGetterIfNeeded(
-            owner: valueOfOwner,
+            owner: entriesOwner,
             enumSymbol: nominalSymbol,
             entries: entries,
             module: module,
@@ -605,7 +609,7 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
         )
         appendSyntheticEnumValueOfIfNeeded(
             name: ctx.interner.intern("valueOf"),
-            owner: valueOfOwner,
+            owner: nominalSymbol,
             enumName: nominalSymbol.fqName.map(ctx.interner.resolve).joined(separator: "."),
             enumType: sema.types.make(.classType(ClassType(
                 classSymbol: nominalSymbol.id,

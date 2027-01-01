@@ -363,4 +363,37 @@ struct RuntimeCollectionRequireNoNullsTests {
         }
     }
 }
+
+extension RuntimeCollectionHOFTests {
+    @Test
+    func zipPairBridgesPreserveOrderAndIdentity() throws {
+        let text = registerRuntimeObject(RuntimeStringBox("zip value"))
+        let longMin = kk_box_long_nonnull(Int.min)
+        let null = runtimeNullSentinelInt
+        let lhs = registerRuntimeObject(RuntimeListBox(elements: [text, null, longMin]))
+        let rhs = runtimeTestMakeArray([longMin, text])
+        let empty = registerRuntimeObject(RuntimeListBox(elements: []))
+        let single = registerRuntimeObject(RuntimeListBox(elements: [text]))
+
+        func expectPairs(_ result: Int, _ expected: [[Int]]) throws {
+            let list = try #require(runtimeListBox(from: result))
+            #expect(list.elements.count == expected.count)
+            for (pairRaw, values) in zip(list.elements, expected) {
+                _ = try #require(resolveRuntimeHandle(pairRaw, as: RuntimePairBox.self))
+                #expect(runtimeObjectTypeID(rawValue: pairRaw) == runtimePairNominalTypeID)
+                #expect([kk_pair_first(pairRaw), kk_pair_second(pairRaw)] == values)
+            }
+        }
+
+        try expectPairs(kk_list_bridge_zip(lhs, rhs), [[text, longMin], [null, text]])
+        try expectPairs(kk_list_bridge_zip(rhs, lhs), [[longMin, text], [text, null]])
+        try expectPairs(kk_list_bridge_zip(lhs, lhs), [[text, text], [null, null], [longMin, longMin]])
+        try expectPairs(kk_list_bridge_zip(empty, lhs), [])
+        try expectPairs(kk_list_bridge_zip(lhs, empty), [])
+        try expectPairs(kk_list_bridge_zipWithNext(lhs), [[text, null], [null, longMin]])
+        try expectPairs(kk_list_bridge_zipWithNext(rhs), [[longMin, text]])
+        try expectPairs(kk_list_bridge_zipWithNext(empty), [])
+        try expectPairs(kk_list_bridge_zipWithNext(single), [])
+    }
+}
 #endif

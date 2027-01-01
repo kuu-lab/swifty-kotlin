@@ -99,6 +99,18 @@ private func ioFileSystemClosedFailure() -> RuntimeThrownHandle {
     ioFileSystemFailure("Stream Closed")
 }
 
+private func ioFileSystemHasBytes(descriptor: Int, byteCount: Int) throws -> Bool {
+    guard descriptor >= 0 else {
+        throw ioFileSystemClosedFailure()
+    }
+    guard byteCount >= 0 else {
+        throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(
+            message: "byteCount (\(byteCount)) < 0"
+        ))
+    }
+    return byteCount > 0
+}
+
 @_cdecl("__kk_io_fs_exists")
 public func __kk_io_fs_exists(_ pathRaw: Int) -> Int {
     access(ioFileSystemPath(pathRaw), F_OK) == 0 ? 1 : 0
@@ -255,15 +267,7 @@ public func __kk_io_fs_read(
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
     runtimeThrowingBridge(outThrown) {
-        guard descriptor >= 0 else {
-            throw ioFileSystemClosedFailure()
-        }
-        guard byteCount >= 0 else {
-            throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(
-                message: "byteCount (\(byteCount)) < 0"
-            ))
-        }
-        guard byteCount > 0 else { return 0 }
+        guard try ioFileSystemHasBytes(descriptor: descriptor, byteCount: byteCount) else { return 0 }
         guard let dstLength = ioFileSystemByteArrayLength(dstRaw),
               dstOffset >= 0, dstOffset <= dstLength - byteCount
         else {
@@ -308,15 +312,7 @@ public func __kk_io_fs_write(
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
     runtimeThrowingBridge(outThrown) {
-        guard descriptor >= 0 else {
-            throw ioFileSystemClosedFailure()
-        }
-        guard byteCount >= 0 else {
-            throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(
-                message: "byteCount (\(byteCount)) < 0"
-            ))
-        }
-        guard byteCount > 0 else { return 0 }
+        guard try ioFileSystemHasBytes(descriptor: descriptor, byteCount: byteCount) else { return 0 }
         guard let bytes = ioFileSystemByteSlice(srcRaw, offset: srcOffset, count: byteCount) else {
             throw RuntimeThrownHandle(ioFileSystemRangeError("Source", offset: srcOffset, count: byteCount))
         }

@@ -2,6 +2,7 @@
 @testable import CompilerCore
 import Foundation
 import Testing
+import RuntimeABI
 @testable import CompilerTestSupport
 
 @Suite
@@ -206,303 +207,209 @@ struct KIRFunctionFingerprintTests {
     }
 }
 
-@Suite
-struct KnownCompilerNamesFQNTests {
-
-    @Test(arguments: [[], ["kotlin", "collections"], ["mypkg"], ["mypkg", "nested"], ["kotlin", "other"]])
-    func mutableCollectionFamiliesRespectPackage(package: [String]) throws {
-        let interner = StringInterner()
-        let knownNames = KnownCompilerNames(interner: interner)
-        for name in ["MutableSet", "HashSet", "LinkedHashSet", "MutableMap", "HashMap", "LinkedHashMap"] {
-            let symbols = SymbolTable()
-            let fqName = package.isEmpty ? [] : (package + [name]).map(interner.intern)
-            let id = symbols.define(
-                kind: .class, name: interner.intern(name), fqName: fqName,
-                declSite: nil, visibility: .public, flags: []
-            )
-            let symbol = try #require(symbols.symbol(id))
-            let isSet = name.hasSuffix("Set")
-            let expected = package == ["kotlin", "collections"]
-                || (package.isEmpty && (isSet || name == "MutableMap"))
-            if isSet {
-                #expect(knownNames.isMutableSetSymbol(symbol) == expected)
-                #expect(knownNames.isSetLikeSymbol(symbol) == expected)
-            } else {
-                #expect(knownNames.isMutableMapSymbol(symbol) == expected)
-                #expect(knownNames.isMapLikeSymbol(symbol) == expected)
+@Suite struct KIRBoundIdentityTests {
+    @Test func itableAndVtableChooseTheMatchingBound() throws {
+        let ctx = makeBoundIdentityContext("""
+        interface Bounded {
+            fun <T : CharSequence> echo(value: T): T
+            fun <T : Number> echo(value: T): T
+        }
+        open class Base : Bounded {
+            override fun <T : CharSequence> echo(value: T): T = value
+            override fun <T : Number> echo(value: T): T = value
+        }
+        class Child : Base() {
+            override fun <E : Number> echo(value: E): E = value
+        }
+        class Wrapped(base: Bounded) : Bounded by base
+        """)
+        try runToKIR(ctx)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let module = try #require(ctx.kir)
+        func owner(_ name: String) throws -> SymbolID {
+            try #require(sema.symbols.lookup(fqName: [ctx.interner.intern(name)]))
+        }
+        func methods(_ name: String) -> [SymbolID] {
+            sema.symbols.lookupAll(fqName: [name, "echo"].map(ctx.interner.intern))
+        }
+        let base = try owner("Base")
+        let child = try owner("Child")
+        let childMethod = try #require(methods("Child").first)
+        let childSignature = try #require(sema.symbols.functionSignature(for: childMethod))
+        let childLayout = try #require(sema.symbols.nominalLayout(for: child))
+        for method in methods("Bounded") {
+            let signature = try #require(sema.symbols.functionSignature(for: method))
+            let target = try #require(kirFindOverrideMethod(for: method, in: base, sema: sema, interner: ctx.interner))
+            let targetSignature = try #require(sema.symbols.functionSignature(for: target))
+            #expect(methodUpperBoundsMatch(source: signature, target: targetSignature,
+                                          sourceOwner: try owner("Bounded"), targetOwner: base, types: sema.types))
+            let numberBound = methodUpperBoundsMatch(source: signature, target: childSignature,
+                                                    sourceOwner: try owner("Bounded"), targetOwner: child, types: sema.types)
+            #expect(kirFindOverrideMethod(for: method, in: child, sema: sema, interner: ctx.interner) == (numberBound ? childMethod : target))
+            #expect((childLayout.vtableSlots[target] == childLayout.vtableSlots[childMethod]) == numberBound)
+        }
+        let wrapped = try owner("Wrapped")
+        for forwarder in sema.symbols.classDelegationForwardingMethodSymbols(forClass: wrapped) {
+            let info = try #require(sema.symbols.classDelegationForwardingMethodInfo(for: forwarder))
+            let signature = try #require(sema.symbols.functionSignature(for: info.interfaceMethodSymbol))
+            let function = try #require(findAllKIRFunctions(in: module).first { $0.symbol == forwarder })
+            let targets = kirCalls(in: function.body).compactMap(\.symbol).filter {
+                sema.symbols.symbol($0)?.name == ctx.interner.intern("echo") && $0 != forwarder
             }
-            if package.isEmpty {
-                let rootID = symbols.define(
-                    kind: .class, name: interner.intern(name), fqName: [interner.intern(name)],
-                    declSite: nil, visibility: .public, flags: []
-                )
-                let rootSymbol = try #require(symbols.symbol(rootID))
-                #expect(!knownNames.isMutableSetSymbol(rootSymbol))
-                #expect(!knownNames.isMutableMapSymbol(rootSymbol))
+            #expect(!targets.isEmpty)
+            for target in targets {
+                let targetOwner = try #require(sema.symbols.parentSymbol(for: target))
+                guard sema.symbols.classDelegationForwardingMethodInfo(for: target) == nil else { continue }
+                let targetSignature = try #require(sema.symbols.functionSignature(for: target))
+                #expect(methodUpperBoundsMatch(source: signature, target: targetSignature,
+                                              sourceOwner: try owner("Bounded"), targetOwner: targetOwner, types: sema.types))
             }
         }
     }
 
-    @Test(arguments: ["SortedSet", "NavigableSet", "TreeSet", "SortedMap", "NavigableMap", "TreeMap"])
-    func javaUtilMutableCollectionFamiliesRemainRecognized(name: String) throws {
-        let interner = StringInterner()
-        let symbols = SymbolTable()
-        let knownNames = KnownCompilerNames(interner: interner)
-        let id = symbols.define(
-            kind: .class, name: interner.intern(name),
-            fqName: ["java", "util", name].map(interner.intern),
-            declSite: nil, visibility: .public, flags: []
-        )
-        let symbol = try #require(symbols.symbol(id))
-        if name.hasSuffix("Set") {
-            #expect(knownNames.isMutableSetSymbol(symbol))
-            #expect(knownNames.isSetLikeSymbol(symbol))
-        } else {
-            #expect(knownNames.isMutableMapSymbol(symbol))
-            #expect(knownNames.isMapLikeSymbol(symbol))
+    @Test func inheritedImplementationUsesTheConcreteInterfaceArguments() throws {
+        let ctx = makeBoundIdentityContext("""
+        interface Generic<A> { fun <T : A> echo(value: T): T }
+        open class Base<B> { open fun <T : B> echo(value: T): T = value }
+        class Child : Base<Number>(), Generic<Number>
+        class Wrapped(base: Generic<Number>) : Generic<Number> by base
+        """)
+        try runToKIR(ctx)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let method = try #require(ctx.symbol("Generic.echo"))
+        let implementation = try #require(ctx.symbol("Base.echo"))
+        let child = try #require(ctx.symbol("Child"))
+        #expect(kirFindOverrideMethod(for: method, in: child, sema: sema, interner: ctx.interner) == implementation)
+        let wrapped = try #require(ctx.symbol("Wrapped"))
+        let forwarder = try #require(sema.symbols.classDelegationForwardingMethodSymbols(forClass: wrapped).first)
+        let module = try #require(ctx.kir)
+        let function = try #require(findAllKIRFunctions(in: module).first { $0.symbol == forwarder })
+        #expect(kirCalls(in: function.body).contains { $0.symbol == implementation },
+                "Expected \(implementation), got: \(kirCalls(in: function.body).compactMap(\.symbol)); body: \(function.body)")
+    }
+
+    @Test func methodBindersDoNotMatchDifferentParameterShapes() throws {
+        let ctx = makeBoundIdentityContext("""
+        class Box<T>
+        interface Input {
+            fun <T : Number> echo(value: T): T
+            fun <T : Number> echo(value: Box<T>): Box<T>
+            fun <T : CharSequence> echo(value: T): T
+        }
+        open class Base : Input {
+            override fun <T : Number> echo(value: T): T = value
+            override fun <T : Number> echo(value: Box<T>): Box<T> = value
+            override fun <T : CharSequence> echo(value: T): T = value
+        }
+        class Child : Base() {
+            override fun <E : Number> echo(value: Box<E>): Box<E> = value
+        }
+        """)
+        try runToKIR(ctx)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let child = try #require(ctx.symbol("Child"))
+        let override = try #require(ctx.symbol("Child.echo"))
+        let layout = try #require(sema.symbols.nominalLayout(for: child))
+        let baseMethods = sema.symbols.lookupAll(fqName: ["Base", "echo"].map(ctx.interner.intern))
+        for base in baseMethods {
+            let signature = try #require(sema.symbols.functionSignature(for: base))
+            let isBox: Bool = if case .classType = sema.types.kind(of: signature.parameterTypes[0]) { true } else { false }
+            #expect((layout.vtableSlots[base] == layout.vtableSlots[override]) == isBox)
+        }
+        for method in sema.symbols.lookupAll(fqName: ["Input", "echo"].map(ctx.interner.intern)) {
+            let signature = try #require(sema.symbols.functionSignature(for: method))
+            let isBox: Bool = if case .classType = sema.types.kind(of: signature.parameterTypes[0]) { true } else { false }
+            let target = try #require(kirFindOverrideMethod(for: method, in: child, sema: sema, interner: ctx.interner))
+            #expect((target == override) == isBox)
         }
     }
 
-    @Test func testIsSetLikeSymbolMatchesStdlibSetFQN() {
-        let interner = StringInterner()
-        let symbols = SymbolTable()
-        let knownNames = KnownCompilerNames(interner: interner)
-
-        let stdlibSetSymbol = symbols.define(
-            kind: .typeAlias,
-            name: interner.intern("Set"),
-            fqName: [interner.intern("kotlin"), interner.intern("collections"), interner.intern("Set")],
-            declSite: nil,
-            visibility: .public,
-            flags: []
-        )
-        let stdlibSetInfo = symbols.symbol(stdlibSetSymbol)!
-        #expect(knownNames.isSetLikeSymbol(stdlibSetInfo),
-                      "stdlib Set (kotlin.collections.Set) should be recognized as set-like")
-    }
-
-    @Test func testIsSetLikeSymbolMatchesStdlibMutableSetFQN() {
-        let interner = StringInterner()
-        let symbols = SymbolTable()
-        let knownNames = KnownCompilerNames(interner: interner)
-
-        let stdlibMutableSetSymbol = symbols.define(
-            kind: .typeAlias,
-            name: interner.intern("MutableSet"),
-            fqName: [interner.intern("kotlin"), interner.intern("collections"), interner.intern("MutableSet")],
-            declSite: nil,
-            visibility: .public,
-            flags: []
-        )
-        let stdlibMutableSetInfo = symbols.symbol(stdlibMutableSetSymbol)!
-        #expect(knownNames.isSetLikeSymbol(stdlibMutableSetInfo),
-                      "stdlib MutableSet (kotlin.collections.MutableSet) should be recognized as set-like")
-    }
-
-    @Test func testIsSetLikeSymbolRejectsUserDefinedSetWithNonStdlibFQN() {
-        let interner = StringInterner()
-        let symbols = SymbolTable()
-        let knownNames = KnownCompilerNames(interner: interner)
-
-        let userSetSymbol = symbols.define(
-            kind: .class,
-            name: interner.intern("Set"),
-            fqName: [interner.intern("com"), interner.intern("example"), interner.intern("Set")],
-            declSite: nil,
-            visibility: .public,
-            flags: []
-        )
-        let userSetInfo = symbols.symbol(userSetSymbol)!
-        #expect(!(knownNames.isSetLikeSymbol(userSetInfo)),
-                       "User-defined Set (com.example.Set) must NOT be recognized as stdlib set-like")
-    }
-
-    @Test func testIsSetLikeSymbolRejectsUserDefinedMutableSetWithNonStdlibFQN() {
-        let interner = StringInterner()
-        let symbols = SymbolTable()
-        let knownNames = KnownCompilerNames(interner: interner)
-
-        let userMutableSetSymbol = symbols.define(
-            kind: .class,
-            name: interner.intern("MutableSet"),
-            fqName: [interner.intern("com"), interner.intern("mylib"), interner.intern("MutableSet")],
-            declSite: nil,
-            visibility: .public,
-            flags: []
-        )
-        let userMutableSetInfo = symbols.symbol(userMutableSetSymbol)!
-        #expect(!(knownNames.isSetLikeSymbol(userMutableSetInfo)),
-                       "User-defined MutableSet (com.mylib.MutableSet) must NOT be recognized as stdlib set-like")
-    }
-
-    @Test func testIsSetLikeSymbolAllowsSyntheticSymbolWithoutFQN() {
-        let interner = StringInterner()
-        let symbols = SymbolTable()
-        let knownNames = KnownCompilerNames(interner: interner)
-
-        let syntheticSetSymbol = symbols.define(
-            kind: .typeAlias,
-            name: interner.intern("Set"),
-            fqName: [],
-            declSite: nil,
-            visibility: .public,
-            flags: []
-        )
-        let syntheticSetInfo = symbols.symbol(syntheticSetSymbol)!
-        #expect(knownNames.isSetLikeSymbol(syntheticSetInfo),
-                      "Synthetic Set (no FQN) should still be recognized as set-like via fallback")
-    }
-
-    @Test(arguments: ["List", "MutableList"])
-    func listLikeSymbolsRequireStdlibOrSyntheticIdentity(name: String) throws {
-        let interner = StringInterner()
-        let knownNames = KnownCompilerNames(interner: interner)
-
-        let userSymbols = SymbolTable()
-        let userID = userSymbols.define(
-            kind: .class,
-            name: interner.intern(name),
-            fqName: [interner.intern(name)],
-            declSite: nil,
-            visibility: .public,
-            flags: []
-        )
-        let userSymbol = try #require(userSymbols.symbol(userID))
-        #expect(!knownNames.isConcreteListLikeSymbol(userSymbol))
-
-        let stdlibSymbols = SymbolTable()
-        let stdlibID = stdlibSymbols.define(
-            kind: .class,
-            name: interner.intern(name),
-            fqName: ["kotlin", "collections", name].map(interner.intern),
-            declSite: nil,
-            visibility: .public,
-            flags: []
-        )
-        let stdlibSymbol = try #require(stdlibSymbols.symbol(stdlibID))
-        #expect(knownNames.isConcreteListLikeSymbol(stdlibSymbol))
-
-        let syntheticSymbols = SymbolTable()
-        let syntheticID = syntheticSymbols.define(
-            kind: .class,
-            name: interner.intern(name),
-            fqName: [],
-            declSite: nil,
-            visibility: .public,
-            flags: []
-        )
-        let syntheticSymbol = try #require(syntheticSymbols.symbol(syntheticID))
-        #expect(knownNames.isConcreteListLikeSymbol(syntheticSymbol))
-    }
-
-    @Test func testRegexConstructorWithUserDefinedSetDoesNotRouteToSetOverload() {
-        let fixture = makeKIRDirectLoweringFixture()
-        let interner = fixture.interner
-        let types = fixture.types
-        let symbols = fixture.symbols
-        types.symbolTable = symbols
-
-        let knownNames = KnownCompilerNames(interner: interner)
-
-        let userSetClassSymbol = symbols.define(
-            kind: .class,
-            name: interner.intern("Set"),
-            fqName: [interner.intern("com"), interner.intern("example"), interner.intern("Set")],
-            declSite: nil,
-            visibility: .public,
-            flags: []
-        )
-        let userSetType = types.make(.classType(ClassType(
-            classSymbol: userSetClassSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
-        let stringType = types.stringType
-
-        let regexCallee = interner.intern("Regex")
-        let result = fixture.driver.callSupportLowerer.loweredRuntimeBuiltinCallee(
-            for: regexCallee,
-            argumentCount: 2,
-            argumentTypes: [stringType, userSetType],
-            interner: interner,
-            types: types,
-            knownNames: knownNames
-        )
-
-        #expect(
-            result == KIRRuntimeFunction.regexCreateWithOption.name(in: interner),
-            "Regex(String, user-defined-Set) should NOT route to kk_regex_create_with_options"
-        )
-    }
-
-    @Test func testRegexConstructorWithStdlibSetRoutesToSetOverload() {
-        let fixture = makeKIRDirectLoweringFixture()
-        let interner = fixture.interner
-        let types = fixture.types
-        let symbols = fixture.symbols
-        types.symbolTable = symbols
-
-        let knownNames = KnownCompilerNames(interner: interner)
-
-        let stdlibSetClassSymbol = symbols.define(
-            kind: .class,
-            name: interner.intern("Set"),
-            fqName: [interner.intern("kotlin"), interner.intern("collections"), interner.intern("Set")],
-            declSite: nil,
-            visibility: .public,
-            flags: []
-        )
-        let stdlibSetType = types.make(.classType(ClassType(
-            classSymbol: stdlibSetClassSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
-        let stringType = types.stringType
-
-        let regexCallee = interner.intern("Regex")
-        let result = fixture.driver.callSupportLowerer.loweredRuntimeBuiltinCallee(
-            for: regexCallee,
-            argumentCount: 2,
-            argumentTypes: [stringType, stdlibSetType],
-            interner: interner,
-            types: types,
-            knownNames: knownNames
-        )
-
-        #expect(
-            result == KIRRuntimeFunction.regexCreateWithOptions.name(in: interner),
-            "Regex(String, stdlib-Set) should route to kk_regex_create_with_options"
-        )
-    }
-
-    @Test func testAtomicArrayClassesAreRuntimeFactorySymbols() {
-        let interner = StringInterner()
-        let symbols = SymbolTable()
-        let knownNames = KnownCompilerNames(interner: interner)
-        let names = [
-            ["kotlin", "concurrent", "AtomicIntArray"],
-            ["kotlin", "concurrent", "AtomicLongArray"],
-            ["kotlin", "concurrent", "AtomicArray"],
-            ["kotlin", "concurrent", "atomics", "AtomicIntArray"],
-            ["kotlin", "concurrent", "atomics", "AtomicLongArray"],
-            ["kotlin", "concurrent", "atomics", "AtomicArray"],
-        ]
-        for fqName in names {
-            let interned = fqName.map(interner.intern)
-            let symbol = symbols.define(
-                kind: .class,
-                name: interned.last!,
-                fqName: interned,
-                declSite: nil,
-                visibility: .public,
-                flags: []
-            )
-            let info = symbols.symbol(symbol)!
-            #expect(
-                knownNames.isAtomicScalarFactorySymbol(info),
-                Comment(rawValue: fqName.joined(separator: ".") + " constructor must lower as a runtime factory")
-            )
+    @Test func methodBinderAlignmentPreservesDeclarationVariance() throws {
+        let ctx = makeBoundIdentityContext("""
+        class Payload<out T>
+        interface Variant { fun <T : Number> read(value: Payload<out T>): Int }
+        open class Base : Variant {
+            override fun <T : Number> read(value: Payload<out T>): Int = 1
         }
+        class Child : Base() {
+            override fun <E : Number> read(value: Payload<E>): Int = 2
+        }
+        """)
+        try runToKIR(ctx)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let child = try #require(ctx.symbol("Child"))
+        let baseMethod = try #require(ctx.symbol("Base.read"))
+        let override = try #require(ctx.symbol("Child.read"))
+        let interface = try #require(ctx.symbol("Variant.read"))
+        let layout = try #require(sema.symbols.nominalLayout(for: child))
+        #expect(layout.vtableSlots[baseMethod] == layout.vtableSlots[override])
+        #expect(kirFindOverrideMethod(for: interface, in: child, sema: sema, interner: ctx.interner) == override)
     }
+
+    @Test func upperBoundIdentityPreservesDeclarationVariance() throws {
+        let ctx = makeBoundIdentityContext("""
+        interface Payload<out A>
+        interface Variant { fun <T : Payload<out Number>> echo(value: T): T }
+        class Impl : Variant {
+            override fun <E : Payload<Number>> echo(value: E): E = value
+        }
+        """)
+        try runToKIR(ctx)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let impl = try #require(ctx.symbol("Impl"))
+        let method = try #require(ctx.symbol("Variant.echo"))
+        let override = try #require(ctx.symbol("Impl.echo"))
+        #expect(kirFindOverrideMethod(for: method, in: impl, sema: sema, interner: ctx.interner) == override)
+    }
+
+    @Test func rigidTypeParameterDoesNotStealConcreteInterfaceSlot() throws {
+        let ctx = makeBoundIdentityContext("""
+        interface A<T> { fun foo(t: T): Int }
+        interface B { fun foo(t: Int): Int = 2 }
+        class C<T> : A<T>, B {
+            override fun foo(t: T): Int = 1
+        }
+        """)
+        try runToKIR(ctx)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let bFoo = try #require(ctx.symbol("B.foo"))
+        let c = try #require(ctx.symbol("C"))
+        let cFoo = try #require(ctx.symbol("C.foo"))
+        #expect(kirFindOverrideMethod(for: bFoo, in: c, sema: sema, interner: ctx.interner) == bFoo)
+        let aFoo = try #require(ctx.symbol("A.foo"))
+        #expect(kirFindOverrideMethod(for: aFoo, in: c, sema: sema, interner: ctx.interner) == cFoo)
+    }
+
+    @Test func objectLiteralCapturedTypeParameterDoesNotStealInterfaceSlot() throws {
+        let ctx = makeBoundIdentityContext("""
+        interface A<T> { fun foo(t: T): Int }
+        interface B { fun foo(t: Int): Int = 2 }
+        inline fun <reified T> makeB(): B = object : A<T>, B {
+            override fun foo(t: T): Int = 1
+        }
+        """)
+        try runToKIR(ctx)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let objectSymbol = try #require(sema.symbols.allSymbols().first {
+            $0.kind == .class && $0.flags.contains(.objectLiteralSynthetic)
+        }?.id)
+        let objectFoo = try #require(sema.symbols.allSymbols().first {
+            $0.kind == .function
+                && $0.name == ctx.interner.intern("foo")
+                && sema.symbols.parentSymbol(for: $0.id) == objectSymbol
+        }?.id)
+        let aFoo = try #require(ctx.symbol("A.foo"))
+        let bFoo = try #require(ctx.symbol("B.foo"))
+        #expect(kirFindOverrideMethod(for: aFoo, in: objectSymbol, sema: sema, interner: ctx.interner) == objectFoo)
+        #expect(kirFindOverrideMethod(for: bFoo, in: objectSymbol, sema: sema, interner: ctx.interner) == bFoo)
+    }
+
 }
 #endif

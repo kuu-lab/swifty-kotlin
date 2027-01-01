@@ -157,7 +157,15 @@ struct FlowBuilderRewriteLoweringTests {
                 params: [], returnType: .invalid, body: body + [.returnUnit], isSuspend: false, isInline: false)))
         }
         _ = function(SymbolID(rawValue: 200), "caller", caller)
+        let foreign = SymbolID(rawValue: 209)
+        _ = function(SymbolID(rawValue: 210), "unrelatedCaller", [
+            .constValue(result: late, value: .symbolRef(foreign)),
+            .call(callee: flow, arguments: [late, payload], result: nil, canThrow: false),
+            .virtualCall(callee: flow, receiver: payload, arguments: [], result: nil,
+                         canThrow: false, dispatch: .vtable(slot: 0)),
+        ])
         let probes: [(SymbolID, String, Bool)] = [
+            (foreign, "foreign", false),
             (selected, "selected", true), (stale, "stale", false),
             (virtualTarget, "virtualTarget", true), (copyTarget, "copyTarget", false),
             (SymbolID(rawValue: 205), "kk_lambda_\(copied.rawValue)", true),

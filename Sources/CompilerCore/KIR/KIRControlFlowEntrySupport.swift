@@ -242,7 +242,9 @@ enum LeanKIRLabelRelocation {
     private static func encodeRow(of instruction: KIRInstruction) -> (kind: UInt64, target: Int32)? {
         switch instruction {
         case let .label(id): return (0, id)
-        case let .jump(target): return (1, target)
+        // Lean's unbounded Int can negate Int32.min. Send this operand as a
+        // plain target so it relocates together with its local definition.
+        case let .jump(target): return (target == .min ? 2 : 1, target)
         case let .jumpIfEqual(_, _, target): return (2, target)
         case let .jumpIfNotNull(_, target): return (2, target)
         case let .beginNonLocalReturnScope(_, target, _): return (2, target)

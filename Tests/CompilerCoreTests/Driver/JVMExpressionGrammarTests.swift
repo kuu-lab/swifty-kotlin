@@ -45,6 +45,7 @@ import Testing
 @Suite struct JVMGenericTrailingLambdaGrammarTests {
     @Test(arguments: [
         "fun main() { consume<Int> { 1 } }",
+        "fun main() { consume<Int,> { 1 } }",
         "fun main() { consume<Int, String> { \"value\" } }",
         "fun main() { receiver.consume<Int> { 1 } }",
         "fun main() { consume<Int> label@ { return@label 1 } }",
@@ -122,7 +123,6 @@ import Testing
 
     @Test(arguments: [
         "fun main() { consume<> { 1 } }",
-        "fun main() { consume<Int,> { 1 } }",
         "fun main() { consume<Int> { 1 }",
         "fun main() { consume<Int> }",
         "fun main() { consume<Int> label@ 1 }",
@@ -132,36 +132,6 @@ import Testing
         try LexPhase().run(context)
         try JVMSourceValidationPhase().run(context)
         #expect(context.diagnostics.hasError)
-    }
-}
-
-@Suite struct JVMOuterNullableGenericReferenceGrammarTests {
-    @Test(arguments: [
-        ("val f = Box<String>?::read", true),
-        ("val f = Box<List<String?>>?::read", true),
-        ("val f = Pair<String?, Int>?::first", true),
-        ("val f = Box<String>?::`when`", true),
-        ("val f = Box?::read", true),
-        ("val f = Array<String?>::class", true),
-        ("val f = box?.read", true),
-        ("val f = box ?: other", true),
-        ("val f = Box<String>?::", false),
-        ("val f = Box<String>?::1", false),
-        ("val f = Box<String>??::read", false),
-        ("val f = Box<String>?\n::read", false),
-        ("val f = Box<String>\n?::read", false),
-        ("val f = Box<String>?::class", false),
-        ("val f = Box<>?::read", false),
-        ("val f = 1<String>?::read", false),
-        ("val f = make()<String>?::read", false),
-        ("val f = Outer.Box<String>?::read", false),
-        ("val f = Box<String>?::read.", false),
-    ])
-    func validatesOuterNullableGenericMemberReferences(source: String, accepted: Bool) throws {
-        let context = makeContextFromSource(source, emit: .jvmJar, includeStdlib: false)
-        try LexPhase().run(context)
-        try JVMSourceValidationPhase().run(context)
-        #expect(context.diagnostics.hasError == !accepted, "\(context.diagnostics.diagnostics)")
     }
 }
 

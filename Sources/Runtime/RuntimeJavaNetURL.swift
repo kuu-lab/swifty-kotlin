@@ -30,6 +30,11 @@ private final class RuntimeURLConnectionBox {
     init(spec: String) {
         self.spec = spec
     }
+
+    func firstHeader(_ nameRaw: Int) -> String? {
+        let name = (javaNetString(nameRaw) ?? "").lowercased()
+        return headerFields.first { $0.0.lowercased() == name }?.1.first
+    }
 }
 
 private func javaNetURLConnection(_ raw: Int) -> RuntimeURLConnectionBox? {
@@ -182,13 +187,9 @@ private func javaNetPerformConnect(
         if nsError.code == NSURLErrorTimedOut {
             outThrown?.pointee = javaNetSocketTimeout()
         } else if nsError.code == NSURLErrorCannotFindHost || nsError.code == NSURLErrorDNSLookupFailed {
-            outThrown?.pointee = runtimeAllocateJavaNetExceptionShared(
-            "java.net.UnknownHostException", "UnknownHostException",
-            ["java.io.IOException"], url.host ?? spec)
+            outThrown?.pointee = runtimeAllocateUnknownHostException(url.host ?? spec)
         } else {
-            outThrown?.pointee = runtimeAllocateJavaNetExceptionShared(
-            "java.net.SocketException", "SocketException",
-            ["java.io.IOException"], error.localizedDescription)
+            outThrown?.pointee = runtimeAllocateSocketException(error.localizedDescription)
         }
         return false
     }
@@ -215,10 +216,7 @@ private func javaNetPerformConnect(
 }
 
 private func javaNetSocketTimeout() -> Int {
-    runtimeAllocateJavaNetExceptionShared(
-        "java.net.SocketTimeoutException", "SocketTimeoutException",
-        ["java.io.InterruptedIOException", "java.io.IOException"], "connect timed out"
-    )
+    runtimeAllocateSocketTimeoutException("connect timed out")
 }
 
 // Shared byte-level HTTP field validation for URLConnection and HTTP client requests.
@@ -370,8 +368,7 @@ public func __kk_net_url_connection_body_text(_ boxRaw: Int) -> Int {
 @_cdecl("__kk_net_url_connection_header")
 public func __kk_net_url_connection_header(_ boxRaw: Int, _ nameRaw: Int) -> Int {
     guard let box = javaNetURLConnection(boxRaw) else { return runtimeNullSentinelInt }
-    let name = (javaNetString(nameRaw) ?? "").lowercased()
-    guard let value = box.headerFields.first(where: { $0.0.lowercased() == name })?.1.first else {
+    guard let value = box.firstHeader(nameRaw) else {
         return runtimeNullSentinelInt
     }
     return runtimeMakeUTF8StringRaw(value)
@@ -380,8 +377,7 @@ public func __kk_net_url_connection_header(_ boxRaw: Int, _ nameRaw: Int) -> Int
 @_cdecl("__kk_net_url_connection_header_long")
 public func __kk_net_url_connection_header_long(_ boxRaw: Int, _ nameRaw: Int) -> Int {
     guard let box = javaNetURLConnection(boxRaw) else { return 0 }
-    let name = (javaNetString(nameRaw) ?? "").lowercased()
-    guard let value = box.headerFields.first(where: { $0.0.lowercased() == name })?.1.first,
+    guard let value = box.firstHeader(nameRaw),
           let parsed = Int(value.trimmingCharacters(in: .whitespaces))
     else { return 0 }
     return parsed

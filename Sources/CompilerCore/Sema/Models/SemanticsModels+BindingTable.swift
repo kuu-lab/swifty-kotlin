@@ -1148,6 +1148,15 @@ public final class BindingTable {
         declSymbols[decl]
     }
 
+    /// Invert the current declaration bindings, retaining the first declaration
+    /// encountered for each symbol just as the independent consumers did.
+    func declarationsBySymbol() -> [SymbolID: DeclID] {
+        Dictionary(
+            declSymbols.lazy.map { ($0.value, $0.key) },
+            uniquingKeysWith: { first, _ in first }
+        )
+    }
+
     public func isSuperCallExpr(_ expr: ExprID) -> Bool {
         superCallExprs.contains(expr)
     }

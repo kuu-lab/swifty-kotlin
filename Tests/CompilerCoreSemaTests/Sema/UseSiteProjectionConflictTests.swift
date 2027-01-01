@@ -35,7 +35,7 @@ struct UseSiteProjectionConflictTests {
     func rejectsConflictingProjection(type: String, local: Bool) throws {
         let use = local ? "fun use() { val value: \(type)? = null }" : "fun use(value: \(type)) {}"
         // Put the use first to exercise variance metadata for forward classes.
-        let diagnostics = try check(use + "\n" + declarations)
+        let diagnostics = try semaDiagnosticsFromTemporarySource(use + "\n" + declarations)
         #expect(diagnostics.contains { $0.severity == .error && $0.code == "KSWIFTK-SEMA-PROJECTION-CONFLICT" }, "\(diagnostics)")
     }
 
@@ -48,7 +48,7 @@ struct UseSiteProjectionConflictTests {
     ], [false, true])
     func preservesLegalProjection(type: String, local: Bool) throws {
         let use = local ? "fun use() { val value: \(type)? = null }" : "fun use(value: \(type)) {}"
-        let diagnostics = try check(use + "\n" + declarations)
+        let diagnostics = try semaDiagnosticsFromTemporarySource(use + "\n" + declarations)
         #expect(!diagnostics.contains { $0.severity == .error }, "\(diagnostics)")
     }
 
@@ -57,13 +57,13 @@ struct UseSiteProjectionConflictTests {
         "typealias Forward<T> = Consumer<out T>\ntypealias Consumer<T> = (T) -> Unit",
     ])
     func rejectsUnusedInvalidAliasBeforeNormalization(source: String) throws {
-        let diagnostics = try check(source)
+        let diagnostics = try semaDiagnosticsFromTemporarySource(source)
         #expect(diagnostics.contains { $0.code == "KSWIFTK-SEMA-PROJECTION-CONFLICT" }, "\(diagnostics)")
     }
 
     @Test(arguments: [("A", "out Int", true), ("out A", "in Int", false)])
     func distinguishesInnerOwnArguments(outer: String, argument: String, rejects: Bool) throws {
-        let diagnostics = try check("""
+        let diagnostics = try semaDiagnosticsFromTemporarySource("""
         class Outer<\(outer)> {
             inner class Inner<in B>
             private fun use(value: Inner<\(argument)>) {}
@@ -97,7 +97,7 @@ struct UseSiteProjectionConflictTests {
         ("Projected<in Int>", true),
     ])
     func validatesSupertypesBeforeAliasProjectionMerging(supertype: String, rejects: Bool) throws {
-        let diagnostics = try check("""
+        let diagnostics = try semaDiagnosticsFromTemporarySource("""
         interface Carrier<T>
         interface Source<out T>
         typealias Projected<T> = Carrier<out T>
@@ -164,16 +164,6 @@ struct UseSiteProjectionConflictTests {
             #expect(sema.symbols.functionSignature(for: function)?.parameterTypes == [sema.types.doubleType])
         }
     }
-
-    private func check(_ source: String) throws -> [Diagnostic] {
-        var diagnostics: [Diagnostic] = []
-        try withTemporaryFile(contents: source) { path in
-            let context = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(context)
-            diagnostics = context.diagnostics.diagnostics
-        }
-        return diagnostics
-    }
 }
 
 extension UseSiteProjectionConflictTests {
@@ -238,5 +228,209 @@ extension UseSiteProjectionConflictTests {
         )
         let otherAlias = TypeArgumentValidationKey.AliasUse(symbol: first, arguments: [.invariant(type)], substitutions: key)
         #expect(Set([alias, sameAlias, otherAlias]).count == 2)
+    }
+}
+
+extension UseSiteProjectionConflictTests {
+    @Test(arguments: [
+        "Boolean", "Int", "Long", "UInt", "Double", "Char",
+        "Boolean?", "Number", "Parent", "Parent?",
+    ])
+    func equalDeclaredProjectionIntervalAllowsInvariantReturn(bound: String) throws {
+        let diagnostics = try semaDiagnosticsFromTemporarySource("""
+        open class Parent
+        class Bounded<T : \(bound)>(val value: T)
+        fun restore(value: Bounded<in \(bound)>): Bounded<\(bound)> = value
+        """)
+        #expect(!diagnostics.contains { $0.severity == .error }, "\(diagnostics)")
+    }
+
+    @Test(arguments: [
+        ("Boolean", "*", "Boolean"),
+        ("Boolean", "out Boolean", "Boolean"),
+        ("Number", "in Int", "Int"),
+        ("Boolean?", "in Boolean", "Boolean"),
+        ("Any?", "in Boolean", "Boolean"),
+    ])
+    func unequalDeclaredProjectionIntervalRejectsInvariantReturn(
+        bound: String, projection: String, target: String
+    ) throws {
+        let diagnostics = try semaDiagnosticsFromTemporarySource("""
+        class Bounded<T : \(bound)>(val value: T)
+        fun restore(value: Bounded<\(projection)>): Bounded<\(target)> = value
+        """)
+        let errors = diagnostics.filter { $0.severity == .error }
+        #expect(errors.map(\.code) == ["KSWIFTK-SEMA-0469"], "\(errors)")
+    }
+
+    @Test
+    func dependentProjectionBoundDoesNotCollapseUnequalInterval() throws {
+        let diagnostics = try semaDiagnosticsFromTemporarySource("""
+        class Bounded<A, B : A>(val value: B)
+        fun restore(value: Bounded<Number, in Int>): Bounded<Number, Int> = value
+        """)
+        let errors = diagnostics.filter { $0.severity == .error }
+        #expect(errors.map(\.code) == ["KSWIFTK-SEMA-0469"], "\(errors)")
+    }
+
+    @Test
+    func collapsedProjectionConsultsImportedOwnerSlotNotSharedParameter() {
+        let (_, symbols, types, interner) = makeSemaModule()
+        let binderName = interner.intern("T")
+        let binder = symbols.define(
+            kind: .typeParameter, name: binderName, fqName: [binderName],
+            declSite: nil, visibility: .public
+        )
+        symbols.setTypeParameterUpperBounds([types.booleanType], for: binder)
+
+        func owner(_ name: String, bounds: [TypeID]?) -> SymbolID {
+            let name = interner.intern(name)
+            let result = symbols.define(
+                kind: .class, name: name, fqName: [name], declSite: nil,
+                visibility: .public, flags: [.importedLibrary]
+            )
+            types.setNominalTypeParameterSymbols([binder], for: result)
+            types.setNominalTypeParameterVariances([.invariant], for: result)
+            if let bounds {
+                types.setNominalTypeParameterUpperBounds([bounds], for: result)
+            }
+            return result
+        }
+        func collapses(_ owner: SymbolID, _ bound: TypeID) -> Bool {
+            types.isSubtype(
+                types.make(.classType(ClassType(classSymbol: owner, args: [.in(bound)]))),
+                types.make(.classType(ClassType(classSymbol: owner, args: [.invariant(bound)])))
+            )
+        }
+        let first = owner("First", bounds: [types.intType])
+        let second = owner("Second", bounds: [types.booleanType])
+        let absent = owner("Absent", bounds: nil)
+        #expect(collapses(first, types.intType))
+        #expect(!collapses(first, types.booleanType))
+        #expect(collapses(second, types.booleanType))
+        #expect(!collapses(second, types.intType))
+        #expect(!collapses(absent, types.booleanType))
+
+        let nullable = types.makeNullable(types.booleanType)
+        #expect(collapses(owner("Nullable", bounds: [nullable]), nullable))
+        let platform = types.withNullability(.platformType, for: types.booleanType)
+        #expect(!collapses(owner("Platform", bounds: [platform]), platform))
+        #expect(!collapses(owner("Unresolved", bounds: [types.errorType]), types.errorType))
+        let dependent = types.make(.typeParam(TypeParamType(symbol: binder)))
+        #expect(!collapses(owner("Dependent", bounds: [dependent]), dependent))
+
+        let unresolvedNominals: [(String, SymbolFlags)] = [
+            ("Synthetic", [.synthetic]),
+            ("UnresolvedImport", [.synthetic, .importedLibrary]),
+            ("NoDeclaration", []),
+        ]
+        for (name, flags) in unresolvedNominals {
+            let symbolName = interner.intern(name)
+            let symbol = symbols.define(
+                kind: .class, name: symbolName, fqName: [symbolName], declSite: nil,
+                visibility: .public, flags: flags
+            )
+            let bound = types.make(.classType(ClassType(classSymbol: symbol)))
+            #expect(!collapses(owner(name + "Owner", bounds: [bound]), bound))
+        }
+    }
+
+    @Test
+    func collapsedProjectionRequiresActualAuthoredParameterOwner() throws {
+        let context = try semaContext(from: """
+        class First<T : Boolean>(val value: T)
+        class Second<T : Boolean>(val value: T)
+        """, includeStdlib: false)
+        let sema = try #require(context.sema)
+        let first = try #require(context.symbol("First"))
+        let second = try #require(context.symbol("Second"))
+        let parameter = try #require(sema.types.nominalTypeParameterSymbols(for: first).first)
+        func collapses(_ owner: SymbolID) -> Bool {
+            let bound = sema.types.booleanType
+            return sema.types.isSubtype(
+                sema.types.make(.classType(ClassType(classSymbol: owner, args: [.in(bound)]))),
+                sema.types.make(.classType(ClassType(classSymbol: owner, args: [.invariant(bound)])))
+            )
+        }
+        #expect(collapses(first))
+        #expect(collapses(second))
+        sema.symbols.setParentSymbol(second, for: parameter)
+        #expect(!collapses(first))
+        sema.symbols.setParentSymbol(first, for: parameter)
+        #expect(collapses(first))
+        // A malformed owner registration must not borrow an authored
+        // parameter merely because its symbol and global bound exist.
+        sema.types.setNominalTypeParameterSymbols([parameter], for: second)
+        #expect(!collapses(first))
+        #expect(!collapses(second))
+    }
+}
+
+extension UseSiteProjectionConflictTests {
+    @Test
+    func equalProjectionIntervalUsesFreshIndependentNominalMetadata() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        func provider(_ module: String, package: String, bound: String) throws -> URL {
+            let declaration = bound == "Parent" ? "open class Parent" : ""
+            let context = try semaContext(from: """
+            package \(package)
+            \(declaration)
+            class Bounded<T : \(bound)>(val value: T)
+            """, moduleName: module, includeStdlib: false)
+            let sema = try #require(context.sema)
+            let encoder = MetadataEncoder()
+            let records = encoder.buildRecords(
+                symbols: sema.symbols, types: sema.types, moduleName: module,
+                interner: context.interner, functionLinkNames: [:],
+                includeSynthetic: false, includeSyntheticNominalAnchors: false
+            )
+            let metadata = encoder.serializeCompactIndexed(records)
+            let record = try #require(MetadataDecoder().decode(metadata).first {
+                $0.fqName == "\(package).Bounded"
+            })
+            try #require(record.typeParameterUpperBoundsSignatures.count == 1)
+            try #require(record.typeParameterUpperBoundsSignatures[0].count == 1)
+            let artifact = directory.appendingPathComponent("\(module).kklib")
+            try FileManager.default.createDirectory(at: artifact, withIntermediateDirectories: true)
+            let target = context.options.target
+            let manifest = """
+            {"formatVersion":2,"sourceVarargStorageABI":"array-v1","moduleName":"\(module)","kotlinLanguageVersion":"2.4.20","target":"\(target.arch)-\(target.vendor)-\(target.os)","metadata":"metadata.bin"}
+            """
+            try manifest.write(to: artifact.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
+            try metadata.write(to: artifact.appendingPathComponent("metadata.bin"))
+            return artifact
+        }
+        let boolean = try provider("BooleanOwner", package: "first", bound: "Boolean")
+        let integer = try provider("IntOwner", package: "second", bound: "Int")
+        let nominal = try provider("NominalOwner", package: "third", bound: "Parent")
+        let consumer = directory.appendingPathComponent("Consumer.kt")
+        try """
+        import first.Bounded as BooleanBound
+        import second.Bounded as IntBound
+        import third.Bounded as ParentBound
+        import third.Parent
+        fun restoreBoolean(value: BooleanBound<in Boolean>): BooleanBound<Boolean> = value
+        fun restoreInt(value: IntBound<in Int>): IntBound<Int> = value
+        fun restoreParent(value: ParentBound<in Parent>): ParentBound<Parent> = value
+        """.write(to: consumer, atomically: true, encoding: .utf8)
+        let context = makeCompilationContext(
+            inputs: [consumer.path], searchPaths: [boolean.path, integer.path, nominal.path],
+            includeStdlib: false, allowDefaultStdlibLibrary: false
+        )
+        try runSema(context)
+        #expect(!context.diagnostics.hasError, "\(context.errorDiagnostics)")
+        let sema = try #require(context.sema)
+        let parent = try #require(sema.symbols.lookupNominal(fqName: ["third", "Parent"].map(context.interner.intern)))
+        #expect(sema.symbols.importedProjectProvider(for: parent) != nil)
+        let parentType = sema.types.make(.classType(ClassType(classSymbol: parent)))
+        for (pkg, bound) in [
+            ("first", sema.types.booleanType), ("second", sema.types.intType), ("third", parentType),
+        ] {
+            let owner = try #require(sema.symbols.lookupNominal(fqName: [pkg, "Bounded"].map(context.interner.intern)))
+            #expect(sema.types.nominalTypeParameterUpperBounds(for: owner) == [[bound]])
+        }
     }
 }

@@ -5,6 +5,127 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    func mappedCatalogThrowablePropertyUsesPhysicalSetter(mode: EmitMode) throws {
+        let source = """
+        import java.lang.StackTraceElement
+        class MyException : Exception("child")
+        class Namesake(var stackTrace: Int)
+        private var events = ""
+        fun target(t: Throwable?): Throwable? { events += "R"; return t }
+        fun trace(): Array<StackTraceElement> {
+            events += "V"
+            return arrayOf(StackTraceElement("Owner", "method", "Source.kt", 7))
+        }
+        fun main() {
+            val t = Exception("x")
+            t.stackTrace = emptyArray()
+            println(t.stackTrace.size)
+            val child = MyException()
+            target(child)?.stackTrace = trace()
+            println(child.stackTrace.size)
+            target(null)?.stackTrace = trace()
+            println(events)
+            val own = Namesake(1)
+            own.stackTrace = 2
+            println(own.stackTrace)
+        }
+        """
+        try withWorkspace { root in
+            let compiled = try compile(source, root: root, mode: mode)
+            try #require(compiled.0 == 0, "\(compiled.1.map(\.message))")
+            let app = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes")
+            let result = try java(["-cp", app.path + ":" + m11Runtime(), "HelloKt"])
+            #expect(result.exitCode == 0, "\(result.stderr)")
+            #expect(result.stdout == "0\n1\nRVR\n2\n")
+            #expect(result.stderr.isEmpty)
+            let code = try javap(["-c", "-p", "-classpath", app.path, "HelloKt"])
+            try #require(code.exitCode == 0, "\(code.stderr)")
+            let setter = "java/lang/Throwable.setStackTrace:([Ljava/lang/StackTraceElement;)V"
+            #expect(code.stdout.components(separatedBy: setter).count - 1 == 3)
+            #expect(code.stdout.contains("Namesake.setStackTrace:(I)V"))
+        }
+    }
+
+    @Test
+    func catalogMappedMutablePropertyRequiresExactSourceAndPhysicalAuthority() throws {
+        try withWorkspace { root in
+            let input = root.appendingPathComponent("Property.kt")
+            try """
+            class Namesake(var stackTrace: Array<java.lang.StackTraceElement>)
+            fun main() { Exception("x").stackTrace = emptyArray() }
+            """.write(to: input, atomically: true, encoding: .utf8)
+            let result = CompilerDriver().runFrontend(options: CompilerOptions(
+                moduleName: "MappedProperty", inputs: [input.path], outputPath: root.appendingPathComponent("classes").path,
+                emit: .jvmClass, target: .hostDefault(), includeStdlib: false
+            ))
+            let context = result.context
+            try #require(!context.diagnostics.hasError, "\(result.diagnostics.map(\.message))")
+            let builder = try JVMProgramBuilder(context: context)
+            let symbols = builder.sema.symbols
+            let id = try #require(symbols.lookup(fqName: ["kotlin", "Throwable", "stackTrace"].map(context.interner.intern)))
+            let namesake = try #require(symbols.lookup(fqName: ["Namesake", "stackTrace"].map(context.interner.intern)))
+            let file = try #require(symbols.symbol(id)?.declSite?.start.file)
+            let property = try #require(builder.catalogMappedMutableProperty(for: id))
+            let setter = try #require(property.setter)
+            #expect(property.getter.owner == "java/lang/Throwable")
+            #expect(property.getter.descriptor == "()[Ljava/lang/StackTraceElement;")
+            #expect(setter.owner == "java/lang/Throwable")
+            #expect(setter.descriptor == "([Ljava/lang/StackTraceElement;)V")
+            #expect(builder.catalogMappedMutableProperty(for: namesake) == nil)
+
+            context.jvmStdlibDeclarationFiles.remove(file)
+            #expect(builder.catalogMappedMutableProperty(for: id) == nil)
+            context.jvmStdlibDeclarationFiles.insert(file)
+            let imports = try #require(context.jvmImports)
+            let info = try #require(imports.hierarchyClassInfo("java/lang/Throwable"))
+            context.jvmImports = JVMClasspathIndex()
+            #expect(builder.catalogMappedMutableProperty(for: id) == nil)
+            context.jvmImports = imports
+
+            func matches(_ info: JVMClassInfo) -> Bool {
+                JVMProgramBuilder.catalogMappedMutableAccessors(in: info, name: property.name, type: property.type) != nil
+            }
+            #expect(matches(info))
+            var missing = info
+            missing.methods.removeAll { $0.name == setter.name }
+            #expect(!matches(missing))
+            var wrong = missing
+            wrong.methods.append(JVMForeignMethod(owner: setter.owner, name: setter.name, descriptor: "(I)V",
+                parameters: [.int], result: .unit, isStatic: false, isInterface: false, isAbstract: false))
+            #expect(!matches(wrong))
+            var hidden = setter
+            hidden.isProtected = true
+            wrong.methods = missing.methods + [hidden]
+            #expect(!matches(wrong))
+            wrong.methods = missing.methods + [setter.withOwner("lookalike/Throwable")]
+            #expect(!matches(wrong))
+            wrong.methods = info.methods + [setter]
+            #expect(!matches(wrong))
+            wrong.methods = info.methods + [property.getter]
+            #expect(!matches(wrong))
+            wrong.methods = info.methods.filter { $0.name != property.getter.name }
+            #expect(!matches(wrong))
+            wrong.methods = missing.methods + [JVMForeignMethod(owner: setter.owner, name: setter.name,
+                descriptor: setter.descriptor, parameters: setter.parameters, result: .unit,
+                isStatic: true, isInterface: false, isAbstract: false)]
+            #expect(!matches(wrong))
+        }
+    }
+
+    @Test(arguments: [
+        ("fun main() { Exception().stackTrace = arrayOf(1) }", "KSWIFTK-SEMA-0470"),
+        ("fun main() { Exception().message = \"wrong\" }", "KSWIFTK-SEMA-0014"),
+        ("class Namesake(val stackTrace: Int); fun main() { Namesake(1).stackTrace = 2 }", "KSWIFTK-SEMA-0014"),
+    ])
+    func mappedCatalogPropertyDoesNotBypassOrdinaryWriteChecks(source: String, expected: String) throws {
+        try withWorkspace { root in
+            let result = try compile(source, root: root)
+            #expect(result.0 != 0)
+            #expect(result.1.contains { $0.code == expected })
+        }
+    }
+
     @Test
     func throwableMembersDelegateToJDK() throws {
         let mode: EmitMode = .jvmClass

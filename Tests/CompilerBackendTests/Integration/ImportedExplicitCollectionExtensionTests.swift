@@ -14,7 +14,7 @@ struct ImportedExplicitCollectionExtensionTests {
                 inputs: [file],
                 outputPath: artifact.path,
                 emit: .library,
-                target: defaultTargetTriple(),
+                target: TargetTriple.hostDefault(),
                 includeStdlib: false,
                 allowDefaultStdlibLibrary: false
             ))

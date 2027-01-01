@@ -59,7 +59,7 @@ struct BundledLinkedExtensionSignatureTests {
             )
         }
         var index = BundledDeclarationIndex.build(
-            ast: ast, symbols: SymbolTable(), types: TypeSystem(),
+            ast: ast,
             sourceManager: ctx.sourceManager, interner: i, includeUserSources: true
         )
         #expect(index.contains(owner: owner, name: i.intern("decode"), arity: 0))
@@ -220,7 +220,7 @@ struct BundledLinkedMemberSignatureTests {
         func buffer(_ type: BundledLinkedNominalType) -> [BundledLinkedExtensionParameter] {
             [BundledLinkedExtensionParameter(name: i.intern("buffer"), type: type)]
         }
-        var index = BundledDeclarationIndex.build(ast: ast, symbols: SymbolTable(), types: TypeSystem(),
+        var index = BundledDeclarationIndex.build(ast: ast,
             sourceManager: ctx.sourceManager, interner: i, includeUserSources: true)
         let arrayKey = signature("write", buffer(array), link: "write_shared")
         let listKey = signature("write", buffer(projectedList), link: "write_shared")
