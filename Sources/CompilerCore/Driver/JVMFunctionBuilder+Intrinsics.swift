@@ -702,7 +702,7 @@ extension JVMFunctionBuilder {
                 // in Kotlin, so it keeps the closure path and rejects a non-local return.
                 let inlined: InlineLambda? = {
                     guard signature.params.count == 1, case .lambdaLiteral = arena.expr(args[0].expr) else { return nil }
-                    return InlineLambda(id: args[0].expr, scopes: scopes, dispatch: thisValue, receiver: extensionValue, contexts: contextualReceivers, returns: inlineReturns, arguments: inlineArguments, lexicalLambda: lambdaID, stack: inlineStack)
+                    return captureInlineLambda(args[0].expr)
                 }()
                 let callback = inlined == nil ? try requireValue(args[0].expr) : nil
                 let iterator = try jdkMapEntryIterator(source)
