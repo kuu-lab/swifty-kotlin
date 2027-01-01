@@ -69,7 +69,10 @@ struct SignedFloatingConversionSourceTests {
                 #expect(targets.count == 1, "\(owner).\(name)")
                 #expect(signature.returnType == result)
                 #expect(!signature.canThrow)
-                #expect(symbol.flags.contains(.compilerDefinedMember) == nominal)
+                #expect(symbol.flags.contains(.compilerDefinedMember) == (nominal || owner == "Int"))
+                #expect(sema.symbols.annotations(for: id).contains {
+                    $0.annotationFQName == "kotlin.internal.KsPrimitiveMember"
+                } == (bundled && owner == "Int"))
                 let sourceExpected = bundled && receiver != result
                 #expect(symbol.flags.contains(.synthetic) != sourceExpected)
                 #expect(sema.symbols.externalLinkName(for: id) == linkName)
@@ -251,5 +254,123 @@ struct SignedIntegerConversionSourceTests {
                 #expect(sourcePath == (bundled ? bridgePath : nil))
             }
         }
+    }
+}
+
+extension SignedFloatingConversionSourceTests {
+    @Test(arguments: [false, true])
+    func intToFloatDirectSafeAndNullableLexicalAreOrdinary(bundled: Bool) throws {
+        let files = bundled ? ["kotlin/internal/Annotations.kt", "native/SignedFloatingConversions.kt"] : []
+        let context = try semaContext(from: """
+        fun Int?.toFloat(): String = "nullable"
+        fun direct(value: Int): Float = value.toFloat()
+        fun safe(value: Int?): Float? = value?.toFloat()
+        fun nullable(value: Int?): String = value.toFloat()
+        """, bundledStdlibFiles: files)
+        #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+        let ast = try #require(context.ast)
+        let sema = try #require(context.sema)
+        var direct = 0, safe = 0, lexical = 0
+        var selected: Set<SymbolID> = []
+        for index in ast.arena.exprs.indices {
+            let id = ExprID(rawValue: Int32(index))
+            guard let range = ast.arena.exprRange(id),
+                  context.sourceManager.origin(of: range.start.file) == .user
+            else { continue }
+            let isSafe: Bool
+            switch ast.arena.expr(id) {
+            case .memberCall: isSafe = false
+            case .safeMemberCall: isSafe = true
+            default: continue
+            }
+            let binding = try #require(sema.bindings.callBinding(for: id))
+            let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
+            let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
+            #expect(signature.parameterTypes.isEmpty && binding.parameterMapping.isEmpty)
+            if signature.receiverType == sema.types.makeNullable(sema.types.intType) {
+                #expect(!isSafe)
+                #expect(signature.returnType == sema.types.stringType)
+                #expect(sema.bindings.exprType(for: id) == sema.types.stringType)
+                #expect(symbol.declSite.flatMap { context.sourceManager.origin(of: $0.start.file) } == .user)
+                #expect(!symbol.flags.contains(.compilerDefinedMember))
+                lexical += 1
+            } else {
+                #expect(signature.receiverType == sema.types.intType)
+                #expect(signature.returnType == sema.types.floatType && !signature.canThrow)
+                #expect(symbol.fqName == (bundled ? ["kotlin", "toFloat"] : ["kotlin", "Int", "toFloat"]).map(context.interner.intern))
+                #expect(symbol.flags.contains(.compilerDefinedMember))
+                #expect(sema.symbols.externalLinkName(for: binding.chosenCallee) == "kk_int_to_float")
+                #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee) == bundled)
+                #expect(sema.bindings.exprType(for: id) == (isSafe ? sema.types.makeNullable(sema.types.floatType) : sema.types.floatType))
+                selected.insert(binding.chosenCallee)
+                if isSafe { safe += 1 } else { direct += 1 }
+            }
+        }
+        #expect(direct == 1 && safe == 1 && lexical == 1)
+        #expect(selected.count == 1)
+    }
+
+    @Test(arguments: [false, true])
+    func intToFloatMemberBeatsShadowButExplicitGenericUsesLexical(bundled: Bool) throws {
+        let files = bundled ? ["kotlin/internal/Annotations.kt", "native/SignedFloatingConversions.kt"] : []
+        let context = try semaContext(from: """
+        fun Int.toFloat(): String = "shadow"
+        fun Int.implicitFloat(): Float = toFloat()
+        fun direct(value: Int): Float = value.toFloat()
+        fun safe(value: Int?): Float? = value?.toFloat()
+        fun generic(value: Int): String {
+            fun <T> Int.toFloat(): String = "generic"
+            return value.toFloat<String>()
+        }
+        fun safeGeneric(value: Int?): String? {
+            fun <T> Int.toFloat(): String = "generic"
+            return value?.toFloat<String>()
+        }
+        """, bundledStdlibFiles: files)
+        #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+        let ast = try #require(context.ast)
+        let sema = try #require(context.sema)
+        var ordinary = 0, generic = 0, implicit = 0
+        for index in ast.arena.exprs.indices {
+            let id = ExprID(rawValue: Int32(index))
+            guard let range = ast.arena.exprRange(id),
+                  context.sourceManager.origin(of: range.start.file) == .user else { continue }
+            switch ast.arena.expr(id) {
+            case .call, .memberCall, .safeMemberCall:
+                let binding = try #require(sema.bindings.callBinding(for: id))
+                let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
+                let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
+                if signature.typeParameterSymbols.isEmpty {
+                    #expect(symbol.flags.contains(.compilerDefinedMember))
+                    #expect(signature.returnType == sema.types.floatType)
+                    #expect(sema.symbols.externalLinkName(for: binding.chosenCallee) == "kk_int_to_float")
+                    ordinary += 1
+                    if case .call = ast.arena.expr(id) { implicit += 1 }
+                } else {
+                    #expect(!symbol.flags.contains(.compilerDefinedMember))
+                    #expect(symbol.declSite.flatMap { context.sourceManager.origin(of: $0.start.file) } == .user)
+                    #expect(signature.returnType == sema.types.stringType)
+                    generic += 1
+                }
+            default: continue
+            }
+        }
+        #expect(ordinary == 3 && generic == 2 && implicit == 1)
+        let invalid = try semaContext(from: """
+        fun bad(value: Int): Float = value.toFloat<String>()
+        fun badSafe(value: Int?): Float? = value?.toFloat<String>()
+        """, expecting: [.error(count: 2)], bundledStdlibFiles: files)
+        let invalidSema = try #require(invalid.sema)
+        let invalidAST = try #require(invalid.ast)
+        let calls = invalidAST.arena.exprs.indices.map { ExprID(rawValue: Int32($0)) }.filter {
+            guard let range = invalidAST.arena.exprRange($0),
+                  invalid.sourceManager.origin(of: range.start.file) == .user else { return false }
+            switch invalidAST.arena.expr($0) {
+            case .memberCall, .safeMemberCall: return true
+            default: return false
+            }
+        }
+        #expect(calls.count == 2)
+        #expect(calls.allSatisfy { invalidSema.bindings.callBinding(for: $0) == nil })
     }
 }
