@@ -6,17 +6,8 @@ structure Input where
   argumentCount : UInt8
   usesThrownChannel : Bool
 
-structure Result where
-  appendContinuationPlaceholder : Bool
-  appendOutValueSlot : Bool
-  appendOutThrownArgument : Bool
-  allocateOutThrownSlot : Bool
-
 -- @describe scalar
-def run (input : Input) : Result :=
-  let selection := ParserProofs.ChannelReceiveCallPlan.plan
-    input.argumentCount.toNat input.usesThrownChannel
-  ⟨selection.appendContinuationPlaceholder, selection.appendOutValueSlot,
-    selection.appendOutThrownArgument, selection.allocateOutThrownSlot⟩
+def run (input : Input) : ParserProofs.ChannelReceiveCallPlan.Plan :=
+  ParserProofs.ChannelReceiveCallPlan.plan input.argumentCount.toNat input.usesThrownChannel
 
 end ParserProofs.Runtime.ChannelReceiveCallPlan
