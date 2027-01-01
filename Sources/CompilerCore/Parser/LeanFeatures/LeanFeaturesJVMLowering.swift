@@ -861,17 +861,6 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    typealias JVMReifiedTypeShape = LeanBindings.JVMReifiedType.Shape
-    typealias JVMReifiedTypeStep = LeanBindings.JVMReifiedType.Step
-
-    private static let jvmReifiedTypeBinding = JVMReifiedTypeScalar(resolve: resolveFeatureSymbol)
-
-    static func jvmReifiedTypeStep(for shape: JVMReifiedTypeShape) -> JVMReifiedTypeStep {
-        requireLeanResult(jvmReifiedTypeBinding?.call(JVMReifiedTypeInput(shape: shape))?.step)
-    }
-}
-
-extension LeanParser {
     /// Runs the typed String.format scan. Four output words per vararg flag
     /// plus the fixed response header cover the largest legal evaluation plan.
     static func jvmStringFormat(_ input: JVMStringFormatInput) -> JVMStringFormatResult? {

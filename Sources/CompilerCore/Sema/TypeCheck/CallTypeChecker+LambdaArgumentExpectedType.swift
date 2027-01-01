@@ -906,6 +906,24 @@ extension CallTypeChecker {
             return (substituted, false, false, false)
         }
 
+        // An explicit type-argument list may prove one ordinary SAM
+        // overload's shape even when the other overloads supply conflicting
+        // structural lambda hints. Contextualize only the actual mapped SAM
+        // lambda, not the entire argument list or overload candidate set.
+        if let proved = uniqueExplicitSAMLambdaContextCandidate(
+            at: index, args: args, callRange: callRange, candidates: candidates,
+            explicitTypeArgs: explicitTypeArgs, receiverType: effectiveReceiverType, ctx: ctx
+        ), let substituted = contextualLambdaParameterType(
+            at: index, args: args, callRange: callRange, candidate: proved.candidate,
+            explicitTypeArgs: explicitTypeArgs, receiverType: effectiveReceiverType,
+            contextualCallResultType: contextualCallResultType,
+            inferredNonLambdaArgTypes: inferredNonLambdaArgTypes,
+            lambdaInputAnnotations: lambdaInputAnnotations, resolver: resolver,
+            fixReceiverBeforeInferenceInputs: false, sema: sema, ctx: ctx
+        ), substituted == proved.expectedType {
+            return (substituted, false, false, false)
+        }
+
         let parameterCandidates = lambdaParameterCandidates(
             at: index,
             args: args,
@@ -968,6 +986,78 @@ extension CallTypeChecker {
             return (nil, false, contextualCandidates.count > 1, isImplicitSingleParameterAmbiguous)
         }
         return (sharedType, true, false, false)
+    }
+
+    private func uniqueExplicitSAMLambdaContextCandidate(
+        at index: Int, args: [CallArgument], callRange: SourceRange,
+        candidates: [SymbolID], explicitTypeArgs: [TypeID],
+        receiverType: TypeID?, ctx: TypeInferenceContext
+    ) -> (candidate: SymbolID, expectedType: TypeID)? {
+        let sema = ctx.sema
+        let types = sema.types
+        guard candidates.count > 1, args.count > 1, args.indices.contains(index),
+              !explicitTypeArgs.isEmpty,
+              explicitTypeArgs.allSatisfy({
+                  $0 != TypeID.invalid && !typeContainsErrorType($0, sema: sema)
+                      && !types.typeContainsAnyTypeParam($0)
+              }),
+              receiverType == nil, ctx.implicitReceiverMemberLookupEntries().isEmpty,
+              ctx.builderInference == nil, !args.contains(where: \.isSpread),
+              case let .lambdaLiteral(parameters, _, _, _) = ctx.ast.arena.expr(args[index].expr),
+              !parameters.isEmpty
+        else { return nil }
+
+        var matching: (SymbolID, FunctionSignature)?
+        for candidate in candidates {
+            // With no class-owned, constructor or context parameters, the
+            // ordinary resolver's explicit own arity is exactly this count.
+            // Any candidate outside that proved domain leaves context alone.
+            guard let symbol = sema.symbols.symbol(candidate), symbol.kind == .function,
+                  !symbol.flags.contains(.localFunction),
+                  let signature = sema.symbols.functionSignature(for: candidate),
+                  signature.receiverType == nil, signature.classTypeParameterCount == 0,
+                  signature.contextParameterSymbols.isEmpty,
+                  signature.contextParameterTypes.isEmpty,
+                  signature.contextReceiverTypes.isEmpty,
+                  !symbol.fqName.isEmpty
+            else { return nil }
+            let packagePath = Array(symbol.fqName.dropLast())
+            if let parent = sema.symbols.parentSymbol(for: candidate) {
+                guard let owner = sema.symbols.symbol(parent),
+                      owner.kind == .package, owner.fqName == packagePath
+                else { return nil }
+            } else if !packagePath.isEmpty {
+                // Source headers may omit the package parent edge. Only
+                // accept a known package path with no competing owner kind.
+                let owners = sema.symbols.lookupAll(fqName: packagePath)
+                guard !owners.isEmpty, owners.allSatisfy({
+                    sema.symbols.symbol($0)?.kind == .package
+                }) else { return nil }
+            }
+            guard signature.typeParameterSymbols.count == explicitTypeArgs.count else { continue }
+            guard matching == nil else { return nil }
+            matching = (candidate, signature)
+        }
+        guard let (candidate, signature) = matching,
+              !signature.valueParameterIsVararg.contains(true),
+              let mapping = parameterMappingForCallArguments(args, in: signature, callRange: callRange, ctx: ctx),
+              mapping.count == args.count, let slot = mapping[index],
+              signature.parameterTypes.indices.contains(slot)
+        else { return nil }
+        let specialized = applyExplicitTypeArgs(
+            to: signature.parameterTypes[slot], signature: signature,
+            candidate: candidate, explicitTypeArgs: explicitTypeArgs, sema: sema
+        )
+        guard !types.typeContainsAnyTypeParam(specialized),
+              !typeContainsErrorType(specialized, sema: sema),
+              let sam = driver.helpers.samFunctionType(for: specialized, sema: sema),
+              sam.receiver == nil, sam.contextReceivers.isEmpty, !sam.isSuspend,
+              sam.throws.isEmpty, sam.params.count == parameters.count,
+              (sam.params + [sam.returnType]).allSatisfy({
+                  !types.typeContainsAnyTypeParam($0) && !typeContainsErrorType($0, sema: sema)
+              })
+        else { return nil }
+        return (candidate, specialized)
     }
 
     func typeMentionsTypeParameter(_ type: TypeID, sema: SemaModule) -> Bool {

@@ -132,8 +132,7 @@ extension ExprLowerer {
                 // body resolves the class-level stub. Preserve the property
                 // symbol so EnumEntriesLoweringPass routes it to `entries$get`
                 // (KUU-3544).
-                let valueID = arena.appendExpr(.symbolRef(symbol), type: resultType)
-                instructions.append(.constValue(result: valueID, value: .symbolRef(symbol)))
+                let valueID = emitConstant(.symbolRef(symbol), type: resultType, arena: arena, into: &instructions)
                 return valueID
             }
             let result = arena.appendTemporary(type: resultType)
@@ -681,8 +680,7 @@ extension ExprLowerer {
         }
         if let boundIdentifierSymbol = sema.bindings.identifierSymbols[exprID] {
             if boundIdentifierSymbol == sema.types.unitClassSymbol {
-                let unit = arena.appendExpr(.unit, type: sema.types.unitType)
-                instructions.append(.constValue(result: unit, value: .unit))
+                let unit = emitConstant(.unit, type: sema.types.unitType, arena: arena, into: &instructions)
                 return unit
             }
             // A bare `ClassName` value expression (not `ClassName.member()`,
@@ -770,8 +768,7 @@ extension ExprLowerer {
             {
                 let value: KIRExprID
                 if sema.symbols.symbol(symbol)?.flags.contains(.mutable) == true {
-                    let zero = arena.appendExpr(.intLiteral(0), type: sema.types.intType)
-                    instructions.append(.constValue(result: zero, value: .intLiteral(0)))
+                    let zero = emitConstant(.intLiteral(0), type: sema.types.intType, arena: arena, into: &instructions)
                     let localType = driver.ctx.localDeclaredType(for: symbol)
                         ?? sema.bindings.capturedLocalType(for: symbol)
                         ?? sema.types.anyType
@@ -832,9 +829,7 @@ extension ExprLowerer {
                    ?? sema.symbols.constValueExprKind(for: symbol),
                !symInfo.flags.contains(.mutable)
             {
-                let id = arena.appendExpr(constant, type: boundType)
-                instructions.append(.constValue(result: id, value: constant))
-                return id
+                return emitConstant(constant, type: boundType, arena: arena, into: &instructions)
             }
             let externalPropertyOwnerKind = sema.symbols.parentSymbol(for: symbol).flatMap {
                 sema.symbols.symbol($0)?.kind
@@ -1088,8 +1083,7 @@ extension ExprLowerer {
                     interner: interner,
                     instructions: &instructions
                 )
-                let receiver = arena.appendExpr(.symbolRef(receiverSymbol), type: receiverType)
-                instructions.append(.constValue(result: receiver, value: .symbolRef(receiverSymbol)))
+                let receiver = emitConstant(.symbolRef(receiverSymbol), type: receiverType, arena: arena, into: &instructions)
                 let resultType = boundType
                     ?? sema.symbols.propertyType(for: symbol)
                     ?? sema.types.anyType
@@ -1199,12 +1193,10 @@ extension ExprLowerer {
                     instructions: &instructions
                 )
             }
-            let id = arena.appendExpr(.symbolRef(symbol), type: boundType)
-            instructions.append(.constValue(result: id, value: .symbolRef(symbol)))
+            let id = emitConstant(.symbolRef(symbol), type: boundType, arena: arena, into: &instructions)
             return id
         }
-        let id = arena.appendExpr(.unit, type: boundType ?? sema.types.errorType)
-        instructions.append(.constValue(result: id, value: .unit))
+        let id = emitConstant(.unit, type: boundType ?? sema.types.errorType, arena: arena, into: &instructions)
         return id
     }
 

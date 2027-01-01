@@ -17,3 +17,9 @@ public fun <T> Collection<T>.randomOrNull(random: Random): T? {
     if (isEmpty()) return null
     return elementAt(random.nextInt(size))
 }
+
+public fun <T> Iterable<T>.shuffled(): List<T> {
+    val result = toMutableList()
+    java.util.Collections.shuffle(result)
+    return result
+}

@@ -993,7 +993,7 @@ public final class CodegenPhase: CompilerPhase {
             else {
                 continue
             }
-            if ctx.options.stdlibOnly, !function.isInlineOnly, !function.body.isEmpty {
+            if !function.isInlineOnly, !function.body.isEmpty {
                 emittedSourceBodySymbols.insert(function.symbol)
             }
             let functionName = ctx.interner.resolve(function.name)
@@ -1040,9 +1040,10 @@ public final class CodegenPhase: CompilerPhase {
             interner: ctx.interner,
             functionLinkNames: functionLinkNamesBySymbol,
             inlineFunctionSymbols: inlineFunctionSymbols,
-            callableBodyOrigins: ctx.options.stdlibOnly ? MetadataEncoder.callableBodyOrigins(
-                ast: ctx.ast, sema: sema, emittedFunctions: emittedSourceBodySymbols
-            ) : [:],
+            callableBodyOrigins: MetadataEncoder.callableBodyOrigins(
+                ast: ctx.ast, sema: sema, emittedFunctions: emittedSourceBodySymbols,
+                includeSyntheticStubs: ctx.options.stdlibOnly
+            ),
             includeGeneratedEnumHelperBodyOrigins: !ctx.options.stdlibOnly,
             includeNonPublic: ctx.options.stdlibOnly,
             requiredNonPublicSymbols: requiredNonPublicSymbols,

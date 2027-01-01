@@ -46,11 +46,11 @@ private final class Observed: @unchecked Sendable {
 @Suite(.runtimeIsolation(.gcAndMetadata))
 struct RuntimeGCFrameEnterExitTests {
     @Test func abiSpecListsTheMergedFrameEntryPoints() throws {
-        let enter = try #require(RuntimeABISpec.gcFunctions.first { $0.name == "kk_gc_frame_enter" })
+        let enter = try #require(RuntimeABISpec.gcFunctions.first { $0.name == "__kk_gc_frame_enter" })
         #expect(enter.parameters.map(\.type) == [.nullableOpaquePointer, .intptr])
-        let traced = try #require(RuntimeABISpec.gcFunctions.first { $0.name == "kk_gc_frame_enter_traced" })
+        let traced = try #require(RuntimeABISpec.gcFunctions.first { $0.name == "__kk_gc_frame_enter_traced" })
         #expect(traced.parameters.map(\.type) == [.nullableOpaquePointer, .intptr, .intptr, .intptr, .intptr, .intptr])
-        let exit = try #require(RuntimeABISpec.gcFunctions.first { $0.name == "kk_gc_frame_exit" })
+        let exit = try #require(RuntimeABISpec.gcFunctions.first { $0.name == "__kk_gc_frame_exit" })
         #expect(exit.parameters.map(\.type) == [.intptr, .intptr])
     }
 

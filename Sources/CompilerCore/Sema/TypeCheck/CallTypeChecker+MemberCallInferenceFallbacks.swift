@@ -63,10 +63,10 @@ extension CallTypeChecker {
         return finalType
     }
 
-    func isSyntheticStringMemberCandidate(
+    private func isSyntheticStringMemberCandidate(
         _ symbolID: SymbolID,
         named calleeName: InternedString,
-        receiverType actualReceiverType: TypeID? = nil,
+        receiverType actualReceiverType: TypeID,
         sema: SemaModule,
         interner: StringInterner
     ) -> Bool {
@@ -86,13 +86,10 @@ extension CallTypeChecker {
         guard isSyntheticStringLikeType(candidateReceiverType, sema: sema) else {
             return false
         }
-        if let actualReceiverType {
-            return sema.types.isSubtype(
-                sema.types.makeNonNullable(actualReceiverType),
-                sema.types.makeNonNullable(candidateReceiverType)
-            )
-        }
-        return true
+        return sema.types.isSubtype(
+            sema.types.makeNonNullable(actualReceiverType),
+            sema.types.makeNonNullable(candidateReceiverType)
+        )
     }
 
     func syntheticCharSequenceType(sema: SemaModule) -> TypeID? {

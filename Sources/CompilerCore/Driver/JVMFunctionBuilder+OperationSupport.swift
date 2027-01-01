@@ -310,6 +310,19 @@ extension JVMFunctionBuilder {
                   isBuiltinArraySizeProperty(binding.property)
         {
             raw = try textLength(object)
+        } else if let owner = program.sema.symbols.parentSymbol(for: binding.property),
+                  let ownerKind = program.sema.symbols.symbol(owner)?.kind,
+                  ownerKind == .class || ownerKind == .interface,
+                  program.sema.symbols.extensionPropertyReceiverType(for: binding.property) == nil,
+                  let property = resolvedPropertyBinding(for: binding.property),
+                  property.field == nil, !property.getter.isStatic,
+                  property.getter.parameters.isEmpty,
+                  context.jvmImports?.classes[property.getter.owner]?.methods.contains(where: {
+                      $0.name == property.getter.name && $0.descriptor == property.getter.descriptor && !$0.isStatic
+                  }) == true {
+            // Use the existing physical instance getter selected for the property;
+            // receiver and getter are evaluated once before the selected invoke.
+            raw = try readProperty(property, receiver: object, at: id, special: isSuper(receiver), superReceiver: receiver)
         } else {
             throw fail("Unsupported JVM callable property.", id)
         }

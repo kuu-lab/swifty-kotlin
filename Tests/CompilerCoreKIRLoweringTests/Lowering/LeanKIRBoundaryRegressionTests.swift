@@ -54,7 +54,7 @@ struct RuntimeArrayComponentPlanTests {
             return (fixture.interner.resolve(callee), arguments, result)
         }
         #expect(calls.map { $0.0 } == [
-            "__kk_ktype_component_descriptor", "kk_type_register_iface", "__kk_array_component_type",
+            "__kk_ktype_component_descriptor", "__kk_type_register_iface", "__kk_array_component_type",
         ])
         try #require(calls.count == 3)
         let captured = try #require(calls[0].1.first)

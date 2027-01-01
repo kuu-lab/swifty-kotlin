@@ -84,7 +84,7 @@ struct DurationBindingTests {
             "kotlin.time.toDouble": (duration, [unit], double),
             "kotlin.time.toLong": (duration, [unit], long),
             "kotlin.time.toInt": (duration, [unit], int),
-            "kotlin.time.toString": (duration, [unit, int], string),
+            "kotlin.time.Duration.toString": (duration, [unit, int], string),
             prefix + "convert": (companion, [double, unit, unit], double),
         ]
         var getters: [String] = []
@@ -112,7 +112,7 @@ struct DurationBindingTests {
                 #expect(sig.parameterTypes == params)
                 #expect(sig.returnType == result)
                 #expect(sema.bindings.exprTypes[expr] == result)
-                if name == "kotlin.time.toString" {
+                if name == "kotlin.time.Duration.toString" {
                     #expect(sig.valueParameterHasDefaultValues == [false, true])
                 }
                 calls.append(name)

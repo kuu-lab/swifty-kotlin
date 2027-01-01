@@ -117,7 +117,19 @@ struct AnnotatedFunctionTypeLeanTests {
     private let interner = StringInterner()
     private let diagnostics = DiagnosticEngine()
 
+    private let markers = ["kotlin/ExtensionFunctionType.kt", "kotlin/ContextFunctionTypeParams.kt"]
     private let extensionAnnotation = AnnotationNode(name: "kotlin.ExtensionFunctionType")
+
+    init() {
+        for marker in ["ExtensionFunctionType", "ContextFunctionTypeParams"] {
+            let name = interner.intern(marker)
+            let symbol = symbols.define(
+                kind: .annotationClass, name: name, fqName: [interner.intern("kotlin"), name],
+                declSite: nil, visibility: .public
+            )
+            symbols.markImportedStdlibSymbol(symbol)
+        }
+    }
 
     private func contextAnnotation(_ arguments: [String]) -> AnnotationNode {
         AnnotationNode(name: "kotlin.ContextFunctionTypeParams", arguments: arguments)
@@ -127,6 +139,8 @@ struct AnnotatedFunctionTypeLeanTests {
         ExtensionFunctionTypeSupport.normalizeAnnotatedType(
             baseType: type,
             annotations: annotations,
+            file: ASTFile(fileID: FileID(rawValue: 0), packageFQName: [], imports: [], topLevelDecls: [], scriptBody: []),
+            sourceManager: nil,
             symbols: symbols,
             types: types,
             interner: interner,
@@ -193,7 +207,6 @@ struct AnnotatedFunctionTypeLeanTests {
     func maximumFunctionArityReportsExpectedCountWithoutOverflow() throws {
         _ = try semaContext(
             from: """
-            annotation class ExtensionFunctionType
             interface Function9223372036854775807<T>
             interface Host {
                 val block: @ExtensionFunctionType Function9223372036854775807<Unit>
@@ -203,8 +216,83 @@ struct AnnotatedFunctionTypeLeanTests {
                 "KSWIFTK-SEMA-EXTFN-TYPE",
                 containing: "Function9223372036854775807 to have exactly 9223372036854775808 type arguments."
             )],
-            includeStdlib: false
+            bundledStdlibFiles: ["kotlin/ExtensionFunctionType.kt"]
         )
+    }
+
+    @Test
+    func importedFunctionTypeMarkersPreserveContextReceiverAndParameterOrder() throws {
+        let context = try semaContext(from: """
+        package sample
+        import kotlin.ContextFunctionTypeParams as Contexts
+        import kotlin.ExtensionFunctionType as Receiver
+        typealias Extension = kotlin.ExtensionFunctionType
+        interface Parent<T>
+        interface Host : Parent<@Contexts(1) @Receiver Function3<String, Int, Double, Unit>> {
+            val action: @Contexts(1) @Extension Function3<String, Int, Double, Unit>
+        }
+        """, bundledStdlibFiles: markers)
+        let sema = try #require(context.sema)
+        let action = try #require(context.symbol("sample.Host.action"))
+        let type = try #require(sema.symbols.propertyType(for: action))
+        let host = try #require(context.symbol("sample.Host"))
+        let parent = try #require(context.symbol("sample.Parent"))
+        #expect(sema.symbols.supertypeTypeArgs(for: host, supertype: parent) == [.invariant(type)])
+        #expect(sema.types.kind(of: type) == .functionType(FunctionType(
+            contextReceivers: [sema.types.stringType],
+            receiver: sema.types.intType,
+            params: [sema.types.doubleType],
+            returnType: sema.types.unitType,
+            isSuspend: false,
+            nullability: .nonNull
+        )))
+    }
+
+    @Test
+    func foreignFunctionTypeMarkersLeaveTheBaseTypeUnchanged() throws {
+        let context = try semaContext(from: """
+        package foreign
+        @Target(AnnotationTarget.TYPE) annotation class ExtensionFunctionType
+        @Target(AnnotationTarget.TYPE) annotation class ContextFunctionTypeParams(val count: Int)
+        interface Host {
+            val plain: Function2<String, Int, Unit>
+            val annotated: @ContextFunctionTypeParams(5) @ExtensionFunctionType Function2<String, Int, Unit>
+            val text: @ExtensionFunctionType String
+        }
+        """, bundledStdlibFiles: markers)
+        let sema = try #require(context.sema)
+        let plain = try #require(context.symbol("foreign.Host.plain"))
+        let annotated = try #require(context.symbol("foreign.Host.annotated"))
+        let expected = try #require(sema.symbols.propertyType(for: plain))
+        #expect(sema.symbols.propertyType(for: annotated) == expected)
+    }
+
+    @Test
+    func userDefinedKotlinMarkersCannotAuthorizeFunctionTypeNormalization() throws {
+        _ = try semaContext(from: """
+        package kotlin
+        @Target(AnnotationTarget.TYPE) annotation class ExtensionFunctionType
+        interface Host {
+            val text: @kotlin.ExtensionFunctionType String
+        }
+        """)
+    }
+
+    @Test
+    func invalidAliasedAndUnresolvedMarkersReportDistinctDiagnostics() throws {
+        _ = try semaContext(from: """
+        import kotlin.ContextFunctionTypeParams as Contexts
+        import kotlin.ExtensionFunctionType as Receiver
+        interface Host {
+            val missing: @missing.ExtensionFunctionType Function0<Unit>
+            val empty: @Receiver Function0<Unit>
+            val tooMany: @Contexts(2) Function1<String, Int>
+        }
+        """, expecting: [
+            .error("KSWIFTK-SEMA-0022", containing: "missing.ExtensionFunctionType"),
+            .error("KSWIFTK-SEMA-EXTFN-TYPE"),
+            .error("KSWIFTK-SEMA-CONTEXT-FN-TYPE"),
+        ], bundledStdlibFiles: markers)
     }
 }
 

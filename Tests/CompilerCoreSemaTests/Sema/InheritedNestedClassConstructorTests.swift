@@ -20,6 +20,12 @@ struct InheritedNestedClassConstructorTests {
         return ctx
     }
 
+    private func sourceSemaContext(_ source: String) throws -> CompilationContext {
+        let ctx = try context(source, library: false)
+        try runSema(ctx)
+        return ctx
+    }
+
     @Test
     func inheritedConstructorsUseNormalOverloadAndShadowingRules() throws {
         let source = """
@@ -61,15 +67,14 @@ struct InheritedNestedClassConstructorTests {
     // subclass's generic supertype, even when the nullable argument is null.
     @Test
     func innerConstructorUsesOuterTypeArgumentFromGenericSuperclass() throws {
-        let ctx = try context("""
+        let ctx = try sourceSemaContext("""
         open class C<T> {
             inner class A<U>(val x: T?, val y: U)
             class D : C<Nothing>() {
                 fun f() = A<String>(null, "OK")
             }
         }
-        """, library: false)
-        try runSema(ctx)
+        """)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -196,8 +201,7 @@ struct InheritedNestedClassConstructorTests {
             }
         }
         """
-        let ctx = try context(source, library: false)
-        try runSema(ctx)
+        let ctx = try sourceSemaContext(source)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -219,8 +223,7 @@ struct InheritedNestedClassConstructorTests {
             fun value(input: Both) = Entry(input)
         }
         """
-        let ctx = try context(source, library: false)
-        try runSema(ctx)
+        let ctx = try sourceSemaContext(source)
         let errors = ctx.errorDiagnostics
         #expect(errors.count == 1, "\(errors)")
         #expect(errors.first?.code == "KSWIFTK-SEMA-0003", "\(errors)")
@@ -235,8 +238,7 @@ struct InheritedNestedClassConstructorTests {
             fun value() = MissingEntry(1)
         }
         """
-        let ctx = try context(source, library: false)
-        try runSema(ctx)
+        let ctx = try sourceSemaContext(source)
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0023" })
         #expect(!ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0002" })
     }
@@ -252,8 +254,7 @@ struct InheritedNestedClassConstructorTests {
             fun create(): Int = Marker(1).value
         }
         """
-        let ctx = try context(source, library: false)
-        try runSema(ctx)
+        let ctx = try sourceSemaContext(source)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -268,8 +269,7 @@ struct InheritedNestedClassConstructorTests {
             fun create(): Int = Marker(1).value
         }
         """
-        let ctx = try context(source, library: false)
-        try runSema(ctx)
+        let ctx = try sourceSemaContext(source)
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0023" })
     }
 
@@ -285,8 +285,7 @@ struct InheritedNestedClassConstructorTests {
             fun fromSubclass(): Int = Owner.Explicit(2).value
         }
         """
-        let ctx = try context(source, library: false)
-        try runSema(ctx)
+        let ctx = try sourceSemaContext(source)
         let protectedErrors = ctx.diagnostics.diagnostics.filter {
             $0.severity == .error && $0.code == "KSWIFTK-SEMA-0041"
         }
@@ -304,8 +303,7 @@ struct InheritedNestedClassConstructorTests {
             val x = I()
         }
         """
-        let ctx = try context(source, library: false)
-        try runSema(ctx)
+        let ctx = try sourceSemaContext(source)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -318,8 +316,7 @@ struct InheritedNestedClassConstructorTests {
             val x = I()
         }
         """
-        let ctx = try context(source, library: false)
-        try runSema(ctx)
+        let ctx = try sourceSemaContext(source)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -331,8 +328,7 @@ struct InheritedNestedClassConstructorTests {
             val x = Nested()
         }
         """
-        let ctx = try context(source, library: false)
-        try runSema(ctx)
+        let ctx = try sourceSemaContext(source)
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0023" })
     }
 
@@ -345,8 +341,7 @@ struct InheritedNestedClassConstructorTests {
             val x = I()
         }
         """
-        let ctx = try context(source, library: false)
-        try runSema(ctx)
+        let ctx = try sourceSemaContext(source)
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0023" })
     }
 
@@ -358,8 +353,7 @@ struct InheritedNestedClassConstructorTests {
             val x = Outer.I()
         }
         """
-        let ctx = try context(source, library: false)
-        try runSema(ctx)
+        let ctx = try sourceSemaContext(source)
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0437" })
     }
 
@@ -371,8 +365,7 @@ struct InheritedNestedClassConstructorTests {
             val f = { I() }
         }
         """
-        let ctx = try context(source, library: false)
-        try runSema(ctx)
+        let ctx = try sourceSemaContext(source)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 

@@ -5,6 +5,11 @@ import Testing
 @testable import CompilerTestSupport
 
 extension LibMetadataSerializationTests {
+    private func roundTripRecord(_ record: MetadataRecord) -> [MetadataRecord] {
+        let serialized = MetadataEncoder().serialize([record])
+        return MetadataDecoder().decode(serialized)
+    }
+
     @Test func testMetadataRoundTripForInterface() {
         let record = MetadataRecord(
             kind: .interface,
@@ -15,11 +20,7 @@ extension LibMetadataSerializationTests {
             declaredVtableSize: 2,
             declaredItableSize: 0
         )
-        let encoder = MetadataEncoder()
-        let serialized = encoder.serialize([record])
-
-        let decoder = MetadataDecoder()
-        let decoded = decoder.decode(serialized)
+        let decoded = roundTripRecord(record)
         #expect(decoded.count == 1)
         #expect(decoded[0].kind == .interface)
         #expect(decoded[0].fqName == "demo.IFoo")
@@ -34,11 +35,7 @@ extension LibMetadataSerializationTests {
             declaredFieldCount: 0,
             declaredInstanceSizeWords: 1
         )
-        let encoder = MetadataEncoder()
-        let serialized = encoder.serialize([record])
-
-        let decoder = MetadataDecoder()
-        let decoded = decoder.decode(serialized)
+        let decoded = roundTripRecord(record)
         #expect(decoded.count == 1)
         #expect(decoded[0].kind == .object)
         #expect(decoded[0].fqName == "demo.Singleton")
@@ -54,11 +51,7 @@ extension LibMetadataSerializationTests {
             declaredInstanceSizeWords: 1,
             isSealedClass: true
         )
-        let encoder = MetadataEncoder()
-        let serialized = encoder.serialize([record])
-
-        let decoder = MetadataDecoder()
-        let decoded = decoder.decode(serialized)
+        let decoded = roundTripRecord(record)
         #expect(decoded.count == 1)
         #expect(decoded[0].kind == .enumClass)
         #expect(decoded[0].fqName == "demo.Color")
@@ -73,11 +66,7 @@ extension LibMetadataSerializationTests {
             declaredFieldCount: 0,
             declaredInstanceSizeWords: 0
         )
-        let encoder = MetadataEncoder()
-        let serialized = encoder.serialize([record])
-
-        let decoder = MetadataDecoder()
-        let decoded = decoder.decode(serialized)
+        let decoded = roundTripRecord(record)
         #expect(decoded.count == 1)
         #expect(decoded[0].kind == .annotationClass)
         #expect(decoded[0].fqName == "demo.MyAnno")
@@ -88,8 +77,7 @@ extension LibMetadataSerializationTests {
         symbols=1
         constructor _kk_demo_init fq=demo.Foo.init schema=v1 arity=2 suspend=0 inline=0
         """
-        let decoder = MetadataDecoder()
-        let decoded = decoder.decode(metadata)
+        let decoded = MetadataDecoder().decode(metadata)
         #expect(decoded.count == 1)
         #expect(decoded[0].kind == .constructor)
         #expect(decoded[0].fqName == "demo.Foo.init")
@@ -176,10 +164,7 @@ extension LibMetadataSerializationTests {
             fqName: "demo.old",
             annotations: annotations
         )
-        let encoder = MetadataEncoder()
-        let serialized = encoder.serialize([record])
-        let decoder = MetadataDecoder()
-        let decoded = decoder.decode(serialized)
+        let decoded = roundTripRecord(record)
 
         #expect(decoded.count == 1)
         #expect(decoded[0].annotations.count == 1)
@@ -204,10 +189,7 @@ extension LibMetadataSerializationTests {
             fqName: "demo.cfg",
             annotations: annotations
         )
-        let encoder = MetadataEncoder()
-        let serialized = encoder.serialize([record])
-        let decoder = MetadataDecoder()
-        let decoded = decoder.decode(serialized)
+        let decoded = roundTripRecord(record)
 
         #expect(decoded.count == 1)
         #expect(decoded[0].annotations.count == 1)
@@ -231,10 +213,7 @@ extension LibMetadataSerializationTests {
             fqName: "demo.foo",
             annotations: annotations
         )
-        let encoder = MetadataEncoder()
-        let serialized = encoder.serialize([record])
-        let decoder = MetadataDecoder()
-        let decoded = decoder.decode(serialized)
+        let decoded = roundTripRecord(record)
 
         #expect(decoded.count == 1)
         #expect(decoded[0].annotations.count == 3)
@@ -260,10 +239,7 @@ extension LibMetadataSerializationTests {
             fqName: "demo.stable",
             annotations: annotations
         )
-        let encoder = MetadataEncoder()
-        let serialized = encoder.serialize([record])
-        let decoder = MetadataDecoder()
-        let decoded = decoder.decode(serialized)
+        let decoded = roundTripRecord(record)
 
         #expect(decoded.count == 1)
         #expect(decoded[0].annotations.count == 1)

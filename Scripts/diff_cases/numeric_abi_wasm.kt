@@ -1,5 +1,6 @@
 // DIFF_WASM
 
+import kotlin.uuid.Uuid
 import kotlin.comparisons.compareValues
 import kotlin.comparisons.naturalOrder
 import kotlin.math.hypot
@@ -1488,6 +1489,11 @@ private fun runPublicTextUTF16Domain() {
     println(firstHalf.padEnd(3, secondHalf[0]) == "😀" + secondHalf)
     println("β\uDC00\uD800γ".reversed())
     println(original.startsWith("\uDE00", 3))
+    println("é".replace("", "*"))
+    println("😀".replace("", "*") == "*\uD83D*\uDE00*")
+    println("😀".replace("", "\uDE00\uD83D", ignoreCase = true) == "\uDE00\uD83D😀😀\uDE00\uD83D")
+    println("".replace("", "β"))
+    println(original.replace("", "") == original)
     println("😀".replaceFirst('\uD83D', 'A') == "A\uDE00")
     println("😀".replaceFirst('\uDE00', 'A') == "\uD83DA")
     println("😀😀".replaceFirst('\uD83D', 'A') == "A\uDE00😀")
@@ -1634,6 +1640,37 @@ private fun printNullableStringOrder(lhs: String?, rhs: String?) {
     println(compareValues(lhs, rhs))
 }
 
+private fun printUuidBits(high: Long, low: Long) {
+    val value = Uuid.fromLongs(high, low)
+    val copy = Uuid.fromLongs(high, low)
+    val parsed = Uuid.parse(value.toString())
+    val erased: Any = value
+    val erasedCopy: Any = copy
+    println(value.toString())
+    println(value.toLongs { most, least -> most == high && least == low })
+    println(value == copy)
+    println(value === copy)
+    println(erased == erasedCopy)
+    println(erased.hashCode() == erasedCopy.hashCode())
+    println(value == parsed)
+    println(parsed == value)
+    println(Uuid.fromByteArray(value.toByteArray()) == value)
+    println(Uuid.fromULongs(high.toULong(), low.toULong()) == value)
+    println(value.hashCode())
+    println(value.compareTo(Uuid.NIL))
+}
+
+private fun caseUuidFromLongs() {
+    println("[wasm_uuid_from_longs]")
+    println(Uuid.NIL.toString())
+    println(Uuid.NIL == Uuid.fromLongs(0L, 0L))
+    println(Uuid.parse(Uuid.NIL.toString()) == Uuid.NIL)
+    printUuidBits(Long.MIN_VALUE, Long.MAX_VALUE)
+    printUuidBits(Long.MAX_VALUE, Long.MIN_VALUE)
+    printUuidBits(0x0123456789ABCDEFL, -0x0123456789ABCDF0L)
+    println(Uuid.fromLongs(0L, -1L).compareTo(Uuid.fromLongs(0L, 1L)))
+}
+
 private fun runGenericStringOrderingDomain() {
     println("[wasm_list_view_render]")
     val root = mutableListOf(1, 2, 3, 4)
@@ -1690,6 +1727,7 @@ fun main() {
     runPublicTextUTF16Domain()
     runStringCompareUTF16Domain()
     runGenericStringOrderingDomain()
+    caseUuidFromLongs()
     println(setOfNotNull<Int>(null).size)
     println(setOfNotNull<Any>(null, 0, Long.MIN_VALUE).size)
     println(setOf<Int?>(null, 0).size)

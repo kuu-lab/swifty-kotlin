@@ -33,9 +33,7 @@ extension ExprLowerer {
         // A folded Int constant expression widened to Long (`-(1 shl 31)`) must not
         // be re-evaluated from its Int operand at the wider type.
         if let constValue = sema.bindings.constExprValue(for: exprID) {
-            let constResult = arena.appendExpr(constValue, type: boundType ?? sema.types.anyType)
-            instructions.append(.constValue(result: constResult, value: constValue))
-            return constResult
+            return emitConstant(constValue, type: boundType ?? sema.types.anyType, arena: arena, into: &instructions)
         }
         let operandID = lowerExpr(
             operandExpr,
@@ -73,8 +71,7 @@ extension ExprLowerer {
                     arena: arena, instructions: &instructions
                 )
             }
-            let zero = arena.appendExpr(.intLiteral(0), type: intType)
-            instructions.append(.constValue(result: zero, value: .intLiteral(0)))
+            let zero = emitConstant(.intLiteral(0), type: intType, arena: arena, into: &instructions)
             let result = arena.appendTemporary(type: boundType ?? intType)
             instructions.append(.binary(op: .subtract, lhs: zero, rhs: operandID, result: result))
             return result
@@ -165,8 +162,7 @@ extension ExprLowerer {
         arena: KIRArena,
         instructions: inout [KIRInstruction]
     ) -> KIRExprID {
-        let falseValue = arena.appendExpr(.boolLiteral(false), type: boolType)
-        instructions.append(.constValue(result: falseValue, value: .boolLiteral(false)))
+        let falseValue = emitConstant(.boolLiteral(false), type: boolType, arena: arena, into: &instructions)
         let result = arena.appendTemporary(type: resultType)
         instructions.append(.binary(op: .equal, lhs: value, rhs: falseValue, result: result))
         return result

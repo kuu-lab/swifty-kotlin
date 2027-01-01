@@ -6,6 +6,18 @@ import Testing
 
 @Suite
 struct CompilerOptionsTests {
+    private func options(_ flags: [String]) -> CompilerOptions {
+        CompilerOptions(
+            moduleName: "Test",
+            inputs: [],
+            outputPath: "/out",
+            emit: .kirDump,
+            target: defaultTargetTriple(),
+            frontendFlags: flags,
+            includeStdlib: false
+        )
+    }
+
     // MARK: - TargetTriple
 
     @Test func testTargetTripleInit() {
@@ -140,85 +152,34 @@ struct CompilerOptionsTests {
     }
 
     @Test func testFrontendJobsParsesFromFlag() {
-        let opts = CompilerOptions(
-            moduleName: "Test",
-            inputs: [],
-            outputPath: "/out",
-            emit: .kirDump,
-            target: defaultTargetTriple(),
-            frontendFlags: ["jobs=8"],
-            includeStdlib: false
-        )
+        let opts = options(["jobs=8"])
         #expect(opts.frontendJobs == 8)
     }
 
     @Test func testFrontendJobsIgnoresInvalidValues() {
-        let opts = CompilerOptions(
-            moduleName: "Test",
-            inputs: [],
-            outputPath: "/out",
-            emit: .kirDump,
-            target: defaultTargetTriple(),
-            frontendFlags: ["jobs=0"],
-            includeStdlib: false
-        )
+        let opts = options(["jobs=0"])
         // jobs=0 is < 1, so should fall back to the default worker count.
         #expect(opts.frontendJobs == CompilerOptions.defaultFrontendJobs)
     }
 
     @Test func testFrontendJobsIgnoresNonNumeric() {
-        let opts = CompilerOptions(
-            moduleName: "Test",
-            inputs: [],
-            outputPath: "/out",
-            emit: .kirDump,
-            target: defaultTargetTriple(),
-            frontendFlags: ["jobs=abc"],
-            includeStdlib: false
-        )
+        let opts = options(["jobs=abc"])
         #expect(opts.frontendJobs == CompilerOptions.defaultFrontendJobs)
     }
 
     @Test func testFrontendJobsIgnoresUnrelatedFlags() {
-        let opts = CompilerOptions(
-            moduleName: "Test",
-            inputs: [],
-            outputPath: "/out",
-            emit: .kirDump,
-            target: defaultTargetTriple(),
-            frontendFlags: ["sema-cache", "debug-mode"],
-            includeStdlib: false
-        )
+        let opts = options(["sema-cache", "debug-mode"])
         #expect(opts.frontendJobs == CompilerOptions.defaultFrontendJobs)
     }
 
     @Test func testFrontendJobsUsesFirstMatch() {
-        let opts = CompilerOptions(
-            moduleName: "Test",
-            inputs: [],
-            outputPath: "/out",
-            emit: .kirDump,
-            target: defaultTargetTriple(),
-            frontendFlags: ["jobs=4", "jobs=8"],
-            includeStdlib: false
-        )
+        let opts = options(["jobs=4", "jobs=8"])
         #expect(opts.frontendJobs == 4)
     }
 
     // MARK: - semaParallelEnabled
 
     @Test func testSemaParallelEnabledFollowsFrontendJobs() {
-        func options(_ flags: [String]) -> CompilerOptions {
-            CompilerOptions(
-                moduleName: "Test",
-                inputs: [],
-                outputPath: "/out",
-                emit: .kirDump,
-                target: defaultTargetTriple(),
-                frontendFlags: flags,
-                includeStdlib: false
-            )
-        }
         #expect(options(["jobs=4"]).semaParallelEnabled)
         #expect(!options(["jobs=1"]).semaParallelEnabled)
         #expect(!options(["jobs=4", "sema-serial"]).semaParallelEnabled)
@@ -240,84 +201,36 @@ struct CompilerOptionsTests {
     }
 
     @Test func testLazyThreadSafetyModeNone() {
-        let opts = CompilerOptions(
-            moduleName: "Test",
-            inputs: [],
-            outputPath: "/out",
-            emit: .kirDump,
-            target: defaultTargetTriple(),
-            frontendFlags: ["lazy-thread-safety=NONE"],
-            includeStdlib: false
-        )
+        let opts = options(["lazy-thread-safety=NONE"])
         #expect(opts.lazyThreadSafetyMode == .none)
     }
 
     @Test func testLazyThreadSafetyModeSynchronized() {
-        let opts = CompilerOptions(
-            moduleName: "Test",
-            inputs: [],
-            outputPath: "/out",
-            emit: .kirDump,
-            target: defaultTargetTriple(),
-            frontendFlags: ["lazy-thread-safety=SYNCHRONIZED"],
-            includeStdlib: false
-        )
+        let opts = options(["lazy-thread-safety=SYNCHRONIZED"])
         #expect(opts.lazyThreadSafetyMode == .synchronized)
     }
 
     @Test func testLazyThreadSafetyModePublication() {
-        let opts = CompilerOptions(
-            moduleName: "Test",
-            inputs: [],
-            outputPath: "/out",
-            emit: .kirDump,
-            target: defaultTargetTriple(),
-            frontendFlags: ["lazy-thread-safety=PUBLICATION"],
-            includeStdlib: false
-        )
+        let opts = options(["lazy-thread-safety=PUBLICATION"])
         #expect(opts.lazyThreadSafetyMode == .publication)
     }
 
     @Test func testLazyThreadSafetyModeIsCaseInsensitive() {
-        let opts = CompilerOptions(
-            moduleName: "Test",
-            inputs: [],
-            outputPath: "/out",
-            emit: .kirDump,
-            target: defaultTargetTriple(),
-            frontendFlags: ["lazy-thread-safety=none"],
-            includeStdlib: false
-        )
+        let opts = options(["lazy-thread-safety=none"])
         #expect(opts.lazyThreadSafetyMode == .none)
     }
 
     @Test func testLazyThreadSafetyModeUnknownValueDefaultsSynchronized() {
-        let opts = CompilerOptions(
-            moduleName: "Test",
-            inputs: [],
-            outputPath: "/out",
-            emit: .kirDump,
-            target: defaultTargetTriple(),
-            frontendFlags: ["lazy-thread-safety=UNKNOWN"],
-            includeStdlib: false
-        )
+        let opts = options(["lazy-thread-safety=UNKNOWN"])
         #expect(opts.lazyThreadSafetyMode == .synchronized)
     }
 
     @Test func testAdvancedTypeInferenceFlagsAreDetected() {
-        let opts = CompilerOptions(
-            moduleName: "Test",
-            inputs: [],
-            outputPath: "/out",
-            emit: .kirDump,
-            target: defaultTargetTriple(),
-            frontendFlags: [
-                "new-inference",
-                "unrestricted-builder-inference",
-                "ProperTypeInferenceConstraintsProcessing",
-            ],
-            includeStdlib: false
-        )
+        let opts = options([
+            "new-inference",
+            "unrestricted-builder-inference",
+            "ProperTypeInferenceConstraintsProcessing",
+        ])
 
         #expect(opts.useNewInference)
         #expect(opts.useUnrestrictedBuilderInference)

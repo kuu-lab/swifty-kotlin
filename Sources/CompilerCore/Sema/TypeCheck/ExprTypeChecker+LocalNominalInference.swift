@@ -61,14 +61,7 @@ extension ExprTypeChecker {
                 locals: &locals
             )
             sema.symbols.insertFlags(.localDeclSynthetic, for: classSymbol)
-            let typeArgs = sema.types.nominalTypeParameterSymbols(for: classSymbol).map { typeParameterSymbol in
-                TypeArg.invariant(sema.types.make(.typeParam(TypeParamType(symbol: typeParameterSymbol))))
-            }
-            let classType = sema.types.make(.classType(ClassType(
-                classSymbol: classSymbol,
-                args: typeArgs,
-                nullability: .nonNull
-            )))
+            let classType = objectLiteralType(for: classSymbol, sema: sema)
             // Scope insertion lives here rather than inside
             // `ensureLocalClassSymbol`: member-function bodies are
             // type-checked twice under different scopes, and the early
@@ -1024,12 +1017,7 @@ extension ExprTypeChecker {
             else {
                 continue
             }
-            let outerOwnerArgs = sema.types.nominalTypeParameterSymbols(for: outerOwner).map {
-                TypeArg.invariant(sema.types.make(.typeParam(TypeParamType(symbol: $0))))
-            }
-            let outerOwnerType = sema.types.make(.classType(ClassType(
-                classSymbol: outerOwner, args: outerOwnerArgs, nullability: .nonNull
-            )))
+            let outerOwnerType = objectLiteralType(for: outerOwner, sema: sema)
             var receiverCandidates: [(type: TypeID, symbol: SymbolID?)] = ctx.outerReceiverTypes.map {
                 (type: $0.type, symbol: $0.symbol)
             }
