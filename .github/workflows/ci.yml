@@ -37,6 +37,23 @@ on:
       - '.github/actions/setup-swift-compilation-cache/**'
       - '.github/workflows/ci.yml'
   workflow_dispatch:
+    inputs:
+      cas_experiment:
+        description: "Manual CAS experiment mode (ordinary CI is unchanged)"
+        type: choice
+        options:
+          - normal
+          - restore
+          - cold
+        default: normal
+      experiment_head:
+        description: "Exact checked-out commit SHA (required for restore/cold)"
+        type: string
+        default: ""
+      experiment_base:
+        description: "Exact comparison commit SHA (required for restore/cold)"
+        type: string
+        default: ""
 
 concurrency:
   group: ${{ github.event_name == 'push' && format('ci-cache-{0}', github.ref) || format('ci-{0}-{1}', github.event_name, github.run_id) }}
@@ -60,6 +77,33 @@ jobs:
       SWIFT_XSWIFTC_FLAGS: -Xswiftc -swift-version -Xswiftc 6 -Xswiftc -strict-concurrency=complete -Xswiftc -warn-concurrency
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Validate CAS experiment inputs
+        if: github.event_name == 'workflow_dispatch' && inputs.cas_experiment != 'normal'
+        env:
+          EXPERIMENT_MODE: ${{ inputs.cas_experiment }}
+          EXPERIMENT_HEAD: ${{ inputs.experiment_head }}
+          EXPERIMENT_BASE: ${{ inputs.experiment_base }}
+        run: |
+          case "$EXPERIMENT_MODE" in
+            restore|cold) ;;
+            *) echo "::error::Invalid CAS experiment mode"; exit 1 ;;
+          esac
+          for sha in "$EXPERIMENT_HEAD" "$EXPERIMENT_BASE"; do
+            if [[ ! "$sha" =~ ^[0-9a-f]{40}$ || "$sha" == 0000000000000000000000000000000000000000 ]]; then
+              echo "::error::CAS experiment requires exact nonzero commit SHAs"
+              exit 1
+            fi
+          done
+          if [[ "$(git rev-parse HEAD)" != "$EXPERIMENT_HEAD" ]]; then
+            echo "::error::CAS experiment checkout does not match requested HEAD"
+            exit 1
+          fi
+          if ! git cat-file -e "$EXPERIMENT_BASE^{commit}" 2>/dev/null; then
+            git fetch --no-tags --depth=1 origin "$EXPERIMENT_BASE"
+          fi
+          git cat-file -e "$EXPERIMENT_BASE^{commit}"
+          printf 'CAS experiment: %s\nHead: %s\nBase: %s\n' \
+            "$EXPERIMENT_MODE" "$EXPERIMENT_HEAD" "$EXPERIMENT_BASE" >> "$GITHUB_STEP_SUMMARY"
       - name: Repository checks
         run: |
           if [[ -e Scripts/lean_checks || -L Scripts/lean_checks ]]; then
@@ -68,9 +112,9 @@ jobs:
           fi
           python3 Scripts/check_action_pins.py
       - name: Review new test growth
-        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+        if: github.event_name == 'pull_request' || github.event_name == 'merge_group' || (github.event_name == 'workflow_dispatch' && inputs.cas_experiment != 'normal')
         env:
-          TEST_GROWTH_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          TEST_GROWTH_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || (github.event_name == 'workflow_dispatch' && inputs.cas_experiment != 'normal' && inputs.experiment_base) }}
         run: |
           if [[ ! "$TEST_GROWTH_BASE" =~ ^[0-9a-f]{40}$ ]]; then
             echo "::warning::Skipping test-growth review: no comparison SHA"
@@ -106,8 +150,22 @@ jobs:
       - name: Check Runtime ABI snapshots and link fixture
         run: bash Scripts/check_runtime_abi_snapshot.sh
       - name: Restore Swift compilation CAS
-        if: github.event_name != 'push'
+        if: github.event_name != 'push' && !(github.event_name == 'workflow_dispatch' && inputs.cas_experiment == 'cold')
         uses: ./.github/actions/setup-swift-compilation-cache
+      - name: Verify CAS experiment starting state
+        if: github.event_name == 'workflow_dispatch' && inputs.cas_experiment != 'normal'
+        env:
+          EXPERIMENT_MODE: ${{ inputs.cas_experiment }}
+        run: |
+          populated=""
+          if [[ -d "$SWIFT_CAS_PATH" ]]; then
+            populated="$(find "$SWIFT_CAS_PATH" -type f -size +0c -print -quit)"
+          fi
+          case "$EXPERIMENT_MODE" in
+            restore) [[ -n "$populated" ]] || { echo "::error::CAS restore experiment had no usable restored files"; exit 1; } ;;
+            cold) [[ -z "$populated" ]] || { echo "::error::CAS cold experiment did not start empty"; exit 1; } ;;
+          esac
+          df -Pk "$GITHUB_WORKSPACE"
       - name: Configure build and test parallelism
         run: |
           worker_count="$(nproc)"
@@ -123,7 +181,7 @@ jobs:
       - name: Resolve PR CI test sources
         id: test_sources
         env:
-          CI_COMPARE_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before || '' }}
+          CI_COMPARE_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before || (github.event_name == 'workflow_dispatch' && inputs.cas_experiment != 'normal' && inputs.experiment_base) || '' }}
         run: |
           # Checkout is shallow; reuse the comparison fetched by test growth
           # review, or fetch just the missing base. The resolver includes ABI
@@ -142,9 +200,24 @@ jobs:
           python3 -c 'import json,sys; print("runtime_abi_parity=" + str("RuntimeTests" in json.load(sys.stdin)).lower())' \
             <<< "$sources" >> "$GITHUB_OUTPUT"
           echo "bundled_stdlib=$(python3 Scripts/resolve_ci_test_sources.py --needs-bundled-stdlib-check "$CI_COMPARE_BASE")" >> "$GITHUB_OUTPUT"
+      - name: Record CAS experiment selection
+        if: github.event_name == 'workflow_dispatch' && inputs.cas_experiment != 'normal'
+        env:
+          EXPERIMENT_ABI_PARITY: ${{ steps.test_sources.outputs.runtime_abi_parity }}
+          EXPERIMENT_BUNDLED_STDLIB: ${{ steps.test_sources.outputs.bundled_stdlib }}
+        run: |
+          selection="$(printf '%s\n' "$KSWIFTK_CI_TEST_SOURCES_JSON" | shasum -a 256)"
+          {
+            printf 'Selected source SHA256: %s\n' "${selection%% *}"
+            printf 'Runtime ABI parity: %s\n' "$EXPERIMENT_ABI_PARITY"
+            printf 'Bundled stdlib check: %s\n' "$EXPERIMENT_BUNDLED_STDLIB"
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Build compiler, Runtime, and PR test targets
         id: build
         run: bash Scripts/build_swift_tests.sh -j "$SWIFT_TEST_BUILD_JOBS" $SWIFT_XSWIFTC_FLAGS
+      - name: Record CAS experiment disk usage after build
+        if: github.event_name == 'workflow_dispatch' && inputs.cas_experiment != 'normal'
+        run: df -Pk "$GITHUB_WORKSPACE"
       - name: Publish Swift compilation CAS
         if: github.event_name == 'push' && github.ref == 'refs/heads/master' && steps.build.outcome == 'success'
         uses: ./.github/actions/setup-swift-compilation-cache
