@@ -175,6 +175,26 @@ extension JVMBackendTests {
             _ = try jvmTool("javac", ["Probe.java"], root: root)
 
             let referenceClasspath = root.path + ":" + root.appendingPathComponent("reference.jar").path + ":" + runtime
+            try """
+            fun main() {
+                val holder = Holder()
+                holder.mutableInstance += 3
+                Obj.mutable += 2
+                CompanionHolder.mutable += 2
+                check(holder.mutableInstance == 7 && Obj.mutable == 9 && CompanionHolder.mutable == 17)
+                check(holder.exposed == 11 && Obj.value == 42 && CompanionHolder.exposed == 13)
+                check(holder.ordinary == 5 && holder.custom == 6)
+                println("OK")
+            }
+            """.write(to: root.appendingPathComponent("FieldConsumer.kt"), atomically: true, encoding: .utf8)
+            let consumer = root.appendingPathComponent("consumer.jar").path
+            let build = try jvmTool("kotlinc", ["FieldConsumer.kt", "-cp", artifact + ":" + runtime, "-d", consumer], root: root)
+            try #require(build.exitCode == 0, "\(build.stderr)")
+            for provider in [referenceClasspath, artifact + ":" + runtime] {
+                let result = try java(["-cp", consumer + ":" + provider, "FieldConsumerKt"])
+                #expect(result.exitCode == 0, "\(result.stderr)")
+                #expect(result.stdout == "OK\n")
+            }
             let reference = try java(["-cp", referenceClasspath, "Probe"])
             let candidate = try java(["-cp", root.path + ":" + artifact + ":" + runtime, "Probe"])
             #expect(candidate.stdout == reference.stdout)
