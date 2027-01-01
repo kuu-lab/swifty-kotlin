@@ -1,6 +1,3 @@
-/// `properties` also remains here: unlike its `member`/`declaredMember`
-/// siblings, it is not a real kotlin-stdlib name, and diff cases rely on
-/// being able to freely shadow it with a real user-declared extension.
 extension CallLowerer {
 
     private static let kclassAnyMemberCallees: [String: String] = [
@@ -10,7 +7,6 @@ extension CallLowerer {
         "typeParameters": "__kk_kclass_type_parameters",
         "supertypes": "__kk_kclass_supertypes",
         "visibility": "__kk_kclass_visibility",
-        "properties": "__kk_kclass_properties",
     ]
 
     func lowerKClassReifiedTypeNameHint(
@@ -86,11 +82,6 @@ extension CallLowerer {
         guard Self.kclassMembers.contains(memberName) else { return false }
         if memberName == "isInstance" {
             return isSelectedKClassIsInstance(exprID, sema: sema, interner: interner)
-        }
-        if memberName == "properties" {
-            // Only the unbound compatibility property uses reflection metadata.
-            return sema.bindings.callBindings[exprID] == nil
-                && sema.bindings.identifierSymbol(for: exprID) == nil
         }
         // Reified associated-object lookup has an ordinary extension
         // declaration. Only that selected declaration uses the runtime bridge.
@@ -695,13 +686,22 @@ extension CallLowerer {
                 return lhs.0.id.rawValue < rhs.0.id.rawValue
             }
 
+            // The declaration range belongs to this value snapshot. Only
+            // reorder its pure containment check when parent/predicate reads
+            // cannot materialize metadata or become recorded dependencies.
+            let canSkipUncontained = !sema.symbols.hasLazySymbolMaterialization
+                && !sema.symbols.isRecordingOverloadReads
             var best: (SemanticSymbol, Int)?
             for candidate in sema.symbols.allSymbols() {
+                let candidateRange = candidate.declSite
+                if canSkipUncontained, candidateRange?.contains(classRange) != true {
+                    continue
+                }
                 guard candidate.id != classSymbol,
                       sema.symbols.parentSymbol(for: candidate.id) != classSymbol,
                       predicate(candidate),
-                      let candidateRange = candidate.declSite,
-                      candidateRange.contains(classRange)
+                      let candidateRange,
+                      canSkipUncontained || candidateRange.contains(classRange)
                 else {
                     continue
                 }

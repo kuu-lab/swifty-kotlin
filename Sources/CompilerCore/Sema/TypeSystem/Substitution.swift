@@ -1,9 +1,10 @@
 extension CapturedTypeBounds {
     /// A projected receiver opened for a mixed callback has a declaration
-    /// identity and a forbidden write. Neither an ordinary type-only capture
-    /// nor a readable star projection carries both.
+    /// identity and a forbidden write. Property projections may also carry
+    /// both, but only an explicitly opened callback owns this scoped authority.
     var isDeclarationBoundProjection: Bool {
         writeForbidden && origin?.receiverDeclaration != nil
+            && origin?.role == .openedCallbackReceiver
     }
 }
 
@@ -248,9 +249,10 @@ public extension TypeSystem {
         var covariantSub: [TypeVarID: TypeID] = [:]
         var writeForbidden: Set<SymbolID> = []
 
-        for (tpSymbol, arg) in zip(typeParamSymbols, arguments) {
+        for (slot, pair) in zip(typeParamSymbols, arguments).enumerated() {
+            let (tpSymbol, arg) = pair
             guard let typeVar = typeVarBySymbol[tpSymbol] else { continue }
-            let resolved = resolveVarianceArg(arg, tpSymbol: tpSymbol)
+            let resolved = resolveVarianceArg(arg, tpSymbol: tpSymbol, owner: classType.classSymbol, slot: slot)
             covariantSub[typeVar] = resolved.type
             if resolved.writeForbidden { writeForbidden.insert(tpSymbol) }
         }
@@ -263,7 +265,7 @@ public extension TypeSystem {
     }
 
     private func resolveVarianceArg(
-        _ arg: TypeArg, tpSymbol: SymbolID
+        _ arg: TypeArg, tpSymbol: SymbolID, owner: SymbolID, slot: Int
     ) -> (type: TypeID, writeForbidden: Bool) {
         switch arg {
         case let .invariant(type):
@@ -280,9 +282,15 @@ public extension TypeSystem {
         case let .out(type):
             return (type, true)
         case .in:
-            return (effectiveUpperBound(for: tpSymbol), false)
+            return (effectiveUpperBound(of: declaredUpperBounds(
+                forNominal: owner, parameter: tpSymbol, parameterIndex: slot,
+                includeEnclosingParameters: true
+            )), false)
         case .star:
-            return (effectiveUpperBound(for: tpSymbol), true)
+            return (effectiveUpperBound(of: declaredUpperBounds(
+                forNominal: owner, parameter: tpSymbol, parameterIndex: slot,
+                includeEnclosingParameters: true
+            )), true)
         }
     }
 
@@ -527,6 +535,12 @@ public extension TypeSystem {
             case .original:
                 return type
             case .wrapNullable:
+                if case let .typeParam(parameter) = self.kind(of: concrete), let capture = parameter.capture {
+                    return make(.typeParam(TypeParamType(
+                        symbol: parameter.symbol, nullability: .nullable,
+                        capture: capture, isMarkedNullableCapture: true
+                    )))
+                }
                 return makeNullable(concrete)
             case .useConcretePlain:
                 return concrete
@@ -639,7 +653,7 @@ public extension TypeSystem {
             contextReceivers: newContextReceivers,
             receiver: newReceiver, params: newParams, returnType: newReturn,
             isSuspend: functionType.isSuspend, isCallableReference: functionType.isCallableReference,
-            nullability: functionType.nullability
+            nullability: functionType.nullability, receiverDslMarkers: functionType.receiverDslMarkers
         )))
     }
 }

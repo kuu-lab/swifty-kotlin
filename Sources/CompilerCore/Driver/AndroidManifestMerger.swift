@@ -68,20 +68,12 @@ package enum AndroidManifestMerger {
         private var keyIDs: [String: UInt64] = [:]
         private var stringIDs: [String: UInt64] = [:]
         private var idStrings: [UInt64: String] = [:]
-        private let removalPaths: [[UInt64]]
+        private var removalPaths: [[UInt64]] = []
 
         init(removalKeyPaths: Set<[String]>) {
-            var keyTable: [String: UInt64] = [:]
-            func keyID(of key: String) -> UInt64 {
-                if let existing = keyTable[key] { return existing }
-                let assigned = UInt64(keyTable.count + 1)
-                keyTable[key] = assigned
-                return assigned
-            }
             removalPaths = removalKeyPaths.map { path in
                 path.map { keyID(of: $0) }
             }
-            keyIDs = keyTable
         }
 
         private func keyID(of key: String) -> UInt64 {

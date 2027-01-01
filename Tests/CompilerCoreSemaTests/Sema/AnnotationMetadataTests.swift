@@ -6,73 +6,115 @@ import Testing
 
 @Suite(.serialized)
 struct AnnotationRetentionMetadataTests {
-    @Test
-    func syntheticMetaAnnotationRegistrationKeepsPairOrderAndExistingMetadata() throws {
-        let previousIndex = BundledSyntheticStubRegistration.bundledIndex
-        let previousTypes = BundledSyntheticStubRegistration.types
-        let previousSkippedCount = BundledSyntheticStubRegistration.skippedCount
-        defer {
-            BundledSyntheticStubRegistration.bundledIndex = previousIndex
-            BundledSyntheticStubRegistration.types = previousTypes
-            BundledSyntheticStubRegistration.skippedCount = previousSkippedCount
+    @Test(arguments: [false, true])
+    func primaryPropertyAnnotationTargetsUseTheDeclaringFilesImports(reverseFiles: Bool) throws {
+        let declaration = """
+        package definitions
+        import kotlin.annotation.Target as Choose
+        @Choose(AnnotationTarget.PROPERTY) annotation class PropertyMark
+        @Choose(AnnotationTarget.PROPERTY, AnnotationTarget.VALUE_PARAMETER) annotation class DualMark
+        """
+        let consumer = """
+        package use
+        import definitions.PropertyMark as Mark
+        import definitions.DualMark
+        class Holder(@Mark val implicit: Int, @property:Mark val explicit: Int,
+            @DualMark val parameter: Int, @property:DualMark val property: Int,
+            val plain: Int) {
+            class Nested(@Mark val nested: Int)
         }
-        for preexisting in [false, true] {
-            let phase = DataFlowSemaPhase()
-            let symbols = SymbolTable()
-            let types = TypeSystem()
-            let interner = StringInterner()
-            types.symbolTable = symbols
-            BundledSyntheticStubRegistration.bundledIndex = .empty
-            BundledSyntheticStubRegistration.types = types
-            BundledSyntheticStubRegistration.skippedCount = 0
-            let packageFQName = phase.ensurePackage(path: ["kotlin", "annotation"], symbols: symbols, interner: interner)
-            let packageSymbol = try #require(symbols.lookup(fqName: packageFQName))
-            let existingMarker = MetadataAnnotationRecord(annotationFQName: "ExistingMarker")
-            let targetRecord = MetadataAnnotationRecord(
-                annotationFQName: "kotlin.annotation.Target", arguments: ["AnnotationTarget.ANNOTATION_CLASS"]
+        """
+        let unrelated = (0..<12).map { "class Plain\($0)(val ordinary: Int)" }.joined(separator: "\n")
+        let sources = [declaration, consumer, "package unrelated\n" + unrelated]
+        try withTemporaryFiles(contents: reverseFiles ? Array(sources.reversed()) : sources) { paths in
+            let context = try makeCompilationContext(
+                inputs: paths, bundledStdlibFiles: ["kotlin/Annotation.kt", "kotlin/annotation/Annotations.kt"]
             )
-            var existingTarget: SymbolID?
-            if preexisting {
-                let name = interner.intern("Target")
-                let id = symbols.define(
-                    kind: .annotationClass, name: name, fqName: packageFQName + [name],
-                    declSite: nil, visibility: .private, flags: []
-                )
-                symbols.setAnnotations([existingMarker], for: id)
-                existingTarget = id
-            }
-            var previousIDs: [SymbolID] = []
-            for _ in 0 ..< 2 {
-                phase.registerSyntheticKotlinAnnotationStubs(symbols: symbols, types: types, interner: interner)
-                var ids: [SymbolID] = []
-                for name in ["Target", "MustBeDocumented", "Repeatable", "Retention"] {
-                    let path = packageFQName + [interner.intern(name)]
-                    let candidates = symbols.lookupAll(fqName: path)
-                    try #require(candidates.count == 1)
-                    let id = try #require(candidates.first)
-                    let info = try #require(symbols.symbol(id))
-                    #expect(info.kind == .annotationClass)
-                    #expect(info.flags == (id == existingTarget ? [] : [.synthetic]))
-                    #expect(info.visibility == (id == existingTarget ? .private : .public))
-                    #expect(symbols.parentSymbol(for: id) == packageSymbol)
-                    #expect(symbols.annotations(for: id) == (id == existingTarget ? [existingMarker, targetRecord] : [targetRecord]))
-                    ids.append(id)
+            try runSema(context)
+            try #require(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+            let sema = try #require(context.sema)
+            for (name, annotationName) in [
+                ("use.Holder.implicit", "definitions.PropertyMark"),
+                ("use.Holder.explicit", "definitions.PropertyMark"),
+                ("use.Holder.parameter", nil),
+                ("use.Holder.property", "definitions.DualMark"),
+                ("use.Holder.plain", nil),
+                ("use.Holder.Nested.nested", "definitions.PropertyMark"),
+                ("unrelated.Plain0.ordinary", nil),
+            ] {
+                let property = try #require(context.symbol(name))
+                let annotations = sema.symbols.annotations(for: property).filter {
+                    $0.annotationFQName == "definitions.PropertyMark" || $0.annotationFQName == "definitions.DualMark"
                 }
-                for name in ["AnnotationTarget", "AnnotationRetention"] {
-                    let id = try #require(symbols.lookup(fqName: packageFQName + [interner.intern(name)]))
-                    #expect(symbols.symbol(id)?.kind == .enumClass)
-                    ids.append(id)
-                }
-                #expect(ids.map(\.rawValue) == ids.map(\.rawValue).sorted())
-                if let existingTarget {
-                    #expect(ids.first == existingTarget)
-                }
-                if !previousIDs.isEmpty {
-                    #expect(ids == previousIDs)
-                }
-                previousIDs = ids
+                #expect(annotations.map(\.annotationFQName) == (annotationName.map { [$0] } ?? []))
+                let parameter = try #require(sema.bindings.primaryConstructorPropertyParameters[property])
+                #expect(sema.symbols.parentSymbol(for: property) == sema.symbols.parentSymbol(for: parameter.constructor))
+                #expect(parameter.type == sema.symbols.propertyType(for: property))
             }
         }
+    }
+
+    @Test
+    func bareSemaDoesNotDeclareStdlibAnnotations() throws {
+        let ctx = try semaContext(
+            from: "import kotlin.annotation.AnnotationTarget\nfun use(target: AnnotationTarget) {}",
+            expecting: [.error("KSWIFTK-SEMA-UNRESOLVED-IMPORT"), .error("KSWIFTK-SEMA-0025", containing: "AnnotationTarget")]
+        )
+        let sema = try #require(ctx.sema)
+        #expect(sema.types.annotationInterfaceSymbol == nil)
+        for name in [
+            "kotlin.Annotation", "kotlin.Deprecated", "kotlin.DeprecatedSinceKotlin", "kotlin.ReplaceWith",
+            "kotlin.Suppress", "kotlin.WasExperimental", "kotlin.IntroducedAt", "kotlin.DslMarker",
+            "kotlin.annotation.Target", "kotlin.annotation.Retention", "kotlin.annotation.Repeatable",
+            "kotlin.annotation.MustBeDocumented", "kotlin.annotation.AnnotationTarget", "kotlin.annotation.AnnotationRetention",
+        ] {
+            #expect(ctx.symbol(name) == nil, "\(name)")
+        }
+    }
+
+    @Test
+    func bundledAnnotationDeclarationsOwnTheirMetadataAndSupertypes() throws {
+        let ctx = try semaContext(
+            from: "annotation class Marker\nfun asAnnotation(value: Marker): Annotation = value",
+            bundledStdlibFiles: ["kotlin/Annotation.kt", "kotlin/annotation/Annotations.kt"]
+        )
+        let sema = try #require(ctx.sema)
+        let symbols = sema.symbols
+        let annotation = try #require(ctx.symbol("kotlin.Annotation"))
+        #expect(sema.types.annotationInterfaceSymbol == annotation)
+        #expect(symbols.symbol(annotation)?.kind == .interface)
+        #expect(!symbols.isSyntheticStubSymbol(annotation))
+        let annotationFile = try #require(symbols.sourceFileID(for: annotation))
+        #expect(ctx.sourceManager.path(of: annotationFile) == "__bundled_kotlin/Annotation.kt")
+        let any = try #require(ctx.symbol("kotlin.Any"))
+        #expect(symbols.directSupertypes(for: annotation).contains(any))
+        #expect(sema.types.isNominalSubtypeSymbol(annotation, of: any))
+        let marker = try #require(ctx.symbol("Marker"))
+        #expect(symbols.directSupertypes(for: marker).contains(annotation))
+        #expect(ctx.diagnosticsWithCode("KSWIFTK-SEMA-0102").isEmpty)
+        for name in ["Target", "Retention", "Repeatable", "MustBeDocumented", "AnnotationTarget", "AnnotationRetention"] {
+            let path = ["kotlin", "annotation", name].map(ctx.interner.intern)
+            let ids = symbols.lookupAll(fqName: path)
+            try #require(ids.count == 1)
+            let id = try #require(ids.first)
+            let declaration = try #require(symbols.symbol(id))
+            #expect(!declaration.flags.contains(.synthetic))
+            #expect(declaration.visibility == .public)
+            let file = try #require(symbols.sourceFileID(for: id))
+            #expect(ctx.sourceManager.origin(of: file) == .bundledStdlib)
+            #expect(ctx.sourceManager.path(of: file) == "__bundled_kotlin/annotation/Annotations.kt")
+            if name == "AnnotationTarget" || name == "AnnotationRetention" {
+                #expect(declaration.kind == .enumClass)
+            } else {
+                #expect(declaration.kind == .annotationClass)
+                let targets = symbols.annotations(for: id).filter { $0.annotationFQName == "kotlin.annotation.Target" }
+                #expect(targets.map(\.arguments) == [["AnnotationTarget.ANNOTATION_CLASS"]])
+            }
+        }
+        let retention = try #require(ctx.symbol("kotlin.annotation.Retention.<init>"))
+        let signature = try #require(symbols.functionSignature(for: retention))
+        #expect(signature.valueParameterHasDefaultValues == [true])
+        #expect(!symbols.isSyntheticStubSymbol(retention))
     }
 
     @Test
@@ -101,7 +143,9 @@ struct AnnotationRetentionMetadataTests {
         @SourceMark @BinaryMark @DefaultMark @Hidden class Tagged
         """
         try withTemporaryFiles(contents: [source]) { paths in
-            let context = makeCompilationContext(inputs: paths, includeStdlib: false)
+            let context = try makeCompilationContext(
+                inputs: paths, bundledStdlibFiles: ["kotlin/Annotation.kt", "kotlin/annotation/Annotations.kt"]
+            )
             try runSema(context)
             #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
             let sema = try #require(context.sema)
@@ -152,7 +196,9 @@ struct AnnotationRetentionMetadataTests {
         @Visible class RuntimeTagged
         """
         try withTemporaryFiles(contents: [root, imported, source]) { paths in
-            let context = makeCompilationContext(inputs: paths, includeStdlib: false)
+            let context = try makeCompilationContext(
+                inputs: paths, bundledStdlibFiles: ["kotlin/Annotation.kt", "kotlin/annotation/Annotations.kt"]
+            )
             try runSema(context)
             #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
             let sema = try #require(context.sema)

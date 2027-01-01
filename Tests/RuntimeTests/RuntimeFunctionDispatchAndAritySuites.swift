@@ -1,4 +1,5 @@
 @testable import Runtime
+import RuntimeABI
 import Testing
 
 @Suite(.runtimeIsolation(.all))
@@ -378,6 +379,22 @@ struct RuntimeFunctionObjectDispatchTests {
         #expect(thrown == 0)
     }
 
+    @Test func extractsBothValuesFromCapturedRawAndCallableFunctions() {
+        let raw = unsafeBitCast(rawIncrement, to: Int.self)
+        var thrown = 0
+        let captured = kk_function_create_1(unsafeBitCast(capturedIncrement, to: Int.self), 17, &thrown)
+        let object = makeCallable(1)
+        #expect(thrown == 0)
+        for (function, expected) in [(raw, 0), (captured, 17), (object, object)] {
+            var environment = -1
+            let pointer = kk_function_value_pair(function, &environment)
+            #expect(pointer == kk_function_value_fn_ptr(function))
+            #expect(environment == kk_function_value_closure_raw(function))
+            #expect(kk_function_value_pair(function, nil) == pointer)
+            #expect(environment == expected)
+        }
+    }
+
     @Test func dispatchesMultiArityFunctionObjectsByRequestedArity() {
         let object = makeCallableSupportingArities([0, 1])
         var thrown = 0
@@ -395,6 +412,53 @@ struct RuntimeFunctionObjectDispatchTests {
         #expect(kk_function_invoke(function, 3, &thrown) == 13)
         #expect(kk_function_create_1(function, 0, &thrown) == function)
         #expect(thrown == 0)
+    }
+
+    @Test(arguments: [false, true])
+    func invocationDescriptorsMatchTheExportedSignatures(suspended: Bool) throws {
+        let base = suspended ? "kk_suspend_function_invoke" : "kk_function_invoke"
+        let maximum = suspended ? 6 : 22
+        for arity in 0 ... maximum {
+            let name = arity == 1 ? base : "\(base)_\(arity)"
+            let descriptor = try #require(RuntimeFunctionInvocation.lookup(arity: arity, isSuspend: suspended))
+            #expect(descriptor.arity == arity)
+            #expect(descriptor.spec == RuntimeABISpec.byName[name])
+            #expect(descriptor.spec == RuntimeFunctionInvocation.byName[name]?.spec)
+            #expect(descriptor.spec.isThrowing)
+            #expect(descriptor.supportsWasm == (!suspended && arity <= 6))
+            var parameters = ["functionRaw"]
+            parameters += (0 ..< arity).map { arity == 1 ? "arg" : "arg\($0 + 1)" }
+            if suspended { parameters.append("continuation") }
+            parameters.append("outThrown")
+            #expect(descriptor.spec.parameters.map(\.name) == parameters)
+            let factory = arity <= 6 ? "kk_function_create_\(arity)" : "kk_function_create_high_arity"
+            #expect(descriptor.factory == RuntimeABISpec.byName[factory])
+        }
+        #expect(RuntimeFunctionInvocation.lookup(arity: -1, isSuspend: suspended) == nil)
+        #expect(RuntimeFunctionInvocation.lookup(arity: maximum + 1, isSuspend: suspended) == nil)
+        #expect(RuntimeFunctionInvocation.byName[base + "_1"] == nil)
+        #expect(RuntimeFunctionInvocation.byName["invoke"] == nil)
+    }
+
+    @Test
+    func capturesHighArityEnvironmentsAndRejectsUnsupportedWidths() {
+        let sum: KKClosureFunctionEntryPoint7 = { capture, a, b, c, d, e, f, g, thrown in
+            thrown?.pointee = 0
+            return capture + a + b + c + d + e + f + g
+        }
+        let pointer = unsafeBitCast(sum, to: Int.self)
+        var thrown = 0
+        let function = kk_function_create_high_arity(pointer, 8, 7, &thrown)
+        #expect(thrown == 0)
+        #expect(kk_function_invoke_7(function, 1, 2, 3, 4, 5, 6, 7, &thrown) == 36)
+        #expect(thrown == 0)
+        #expect(kk_function_create_high_arity(function, 0, 7, &thrown) == function)
+        #expect(thrown == 0)
+        for arity in [6, 23] {
+            thrown = 0
+            #expect(kk_function_create_high_arity(pointer, 0, arity, &thrown) == 0)
+            #expect(thrown != 0)
+        }
     }
 
     @Test

@@ -72,35 +72,37 @@ extension CallTypeChecker {
         func component(_ index: Int) -> UInt64 {
             index < fqName.count ? word(fqName[index]) : 0
         }
-        let rows = args.map { argument in
-            CoroutineLauncherLambdaInput(
-                symbolName: word(symbol.name),
-                kindIsFunction: kindIsFunction,
-                sourceBacked: sourceBacked,
-                hasFile: file != nil,
-                fileBundledStdlib: fileBundledStdlib,
-                importedStdlib: importedStdlib,
-                externalLink: externalLink,
-                fqLength: UInt64(fqName.count),
-                fq0: component(0),
-                fq1: component(1),
-                fq2: component(2),
-                fq3: component(3),
-                kotlinX: word(interner.intern("kotlinx")),
-                coroutines: word(interner.intern("coroutines")),
-                flowPackage: word(interner.intern("flow")),
-                channelsPackage: word(interner.intern("channels")),
-                testPackage: word(interner.intern("test")),
-                channelFlowName: word(channelFlowName),
-                callbackFlowName: word(callbackFlowName),
-                produceName: word(interner.intern("produce")),
-                actorName: word(interner.intern("actor")),
-                runTestName: word(runTestName),
-                argIsLambdaLiteral: isLambdaLiteralArg(argument.expr, ast: ctx.ast)
-            )
-        }
-        let results = requireLeanResult(LeanParser.coroutineLauncherLambdaMarks(rows))
-        for (argument, result) in zip(args, results) where result.mark {
+        // Declaration eligibility is identical for every argument. Ask Lean
+        // once whether a lambda literal would be marked, then select literals
+        // locally; marksLauncherLambda is eligible && argIsLambdaLiteral.
+        let row = CoroutineLauncherLambdaInput(
+            symbolName: word(symbol.name),
+            kindIsFunction: kindIsFunction,
+            sourceBacked: sourceBacked,
+            hasFile: file != nil,
+            fileBundledStdlib: fileBundledStdlib,
+            importedStdlib: importedStdlib,
+            externalLink: externalLink,
+            fqLength: UInt64(fqName.count),
+            fq0: component(0),
+            fq1: component(1),
+            fq2: component(2),
+            fq3: component(3),
+            kotlinX: word(interner.intern("kotlinx")),
+            coroutines: word(interner.intern("coroutines")),
+            flowPackage: word(interner.intern("flow")),
+            channelsPackage: word(interner.intern("channels")),
+            testPackage: word(interner.intern("test")),
+            channelFlowName: word(channelFlowName),
+            callbackFlowName: word(callbackFlowName),
+            produceName: word(interner.intern("produce")),
+            actorName: word(interner.intern("actor")),
+            runTestName: word(runTestName),
+            argIsLambdaLiteral: true
+        )
+        let result = requireLeanResult(LeanParser.coroutineLauncherLambdaMarks([row])?.first)
+        guard result.mark else { return }
+        for argument in args where isLambdaLiteralArg(argument.expr, ast: ctx.ast) {
             ctx.sema.bindings.markCoroutineLauncherLambdaExpr(argument.expr)
         }
     }

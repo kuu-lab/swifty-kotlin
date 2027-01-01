@@ -1839,6 +1839,16 @@ private fun case_string_ignore_case_final_sigma() {
     println("ς".endsWith("σ", ignoreCase = true))
     println("aςb".indexOf("σ", ignoreCase = true))
     println("aςb".lastIndexOf("σ", ignoreCase = true))
+    val supplementarySearch = "x\uD801\uDC00\uD801\uDC28y"
+    println(supplementarySearch.indexOf("\uD801\uDC28", ignoreCase = true))
+    println(supplementarySearch.lastIndexOf("\uD801\uDC00", ignoreCase = true))
+    println(supplementarySearch.indexOf("\uD801\uDC28", startIndex = 2, ignoreCase = true))
+    println(supplementarySearch.lastIndexOf("\uD801\uDC28", startIndex = 2, ignoreCase = true))
+    println(supplementarySearch.indexOf("\uD801\uDC28", ignoreCase = false))
+    println(supplementarySearch.indexOf("\uD801", startIndex = 2, ignoreCase = true))
+    println("x\uD801\uDC00\uD801".contains("\uD801\uDC28", ignoreCase = true))
+    val indexedSupplementary: CharSequence = StringBuilder("x\uD801\uDC00")
+    println(indexedSupplementary.indexOf("\uD801\uDC28", ignoreCase = true))
     println("ς".contentEquals("σ", ignoreCase = true))
     println("ς".equals("σ", ignoreCase = true))
     println("ς".compareTo("σ", ignoreCase = true))
@@ -2557,6 +2567,14 @@ private fun case_string_unicode_case_split_edges() {
     println('ᾀ'.uppercaseChar().code)
     println('ß'.uppercaseChar().code)
     println("İ".equals("i", ignoreCase = true))
+    println("\uD801\uDC00".equals("\uD801\uDC28", ignoreCase = true))
+    println("\uD801\uDCB0".equals("\uD801\uDCD8", ignoreCase = true))
+    println("\uD801\uDC00".equals("\uD801\uDC28", ignoreCase = false))
+    println("\uD801\uDC00".equals("\uD801\uDC29", ignoreCase = true))
+    println("x\uD801\uDC00Y".equals("X\uD801\uDC28y", ignoreCase = true))
+    println("\uD801".equals("\uD801", ignoreCase = true))
+    println("\uDC00".equals("\uDC28", ignoreCase = true))
+    println("ß".equals("SS", ignoreCase = true))
 
     // replace(Char, Char, ignoreCase) compares like Char.equals(ignoreCase).
     println("ςσΣ".replace('σ', '*', ignoreCase = true))
@@ -4379,6 +4397,38 @@ private fun caseEdgeStringHOFTakeDropWhile() {
     val exceptionText: String = "abc"
     try { exceptionText.takeLastWhile { if (it == 'b') error("while-predicate-failure"); true } }
     catch (error: IllegalStateException) { println(error.message) }
+}
+
+private fun caseStringPredicateSliceBoundaries() {
+    fun checkSlice(text: String, stop: Int, fail: Boolean) {
+        for (kind in 0..3) {
+            val visits = mutableListOf<Int>()
+            val failure = IllegalStateException("predicate")
+            val predicate: (Char) -> Boolean = { ch ->
+                visits.add(ch.code)
+                if (fail && visits.size == stop) throw failure
+                visits.size != stop
+            }
+            try {
+                val result: String = when (kind) {
+                    0 -> text.takeWhile(predicate)
+                    1 -> text.takeLastWhile(predicate)
+                    2 -> text.dropWhile(predicate)
+                    else -> text.dropLastWhile(predicate)
+                }
+                println(result.map { it.code })
+            } catch (caught: IllegalStateException) {
+                println(caught === failure)
+            }
+            println(visits)
+        }
+    }
+    checkSlice("", 1, true)
+    checkSlice("abc", 1, false)
+    checkSlice("\u0000\uD83D\uDE00\u0000", 3, false)
+    checkSlice("\uDC00a\uD800", 2, false)
+    checkSlice("\uD800\u0000\uDC00", 4, false)
+    checkSlice("\u0000\uD83D\uDE00\u0000", 2, true)
 }
 
 private fun caseEdgeStringPureKotlinAccessors() {
@@ -7943,6 +7993,7 @@ fun main() {
     caseTextReduceOrNull()
     println("[edge_string_hoftake_drop_while]")
     caseEdgeStringHOFTakeDropWhile()
+    caseStringPredicateSliceBoundaries()
     println("[edge_string_pure_kotlin_accessors]")
     caseEdgeStringPureKotlinAccessors()
     println("[edge_string_pure_kotlin_number_parsing]")

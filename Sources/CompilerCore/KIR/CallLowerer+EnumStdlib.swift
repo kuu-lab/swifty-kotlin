@@ -280,8 +280,7 @@ func emitEnumLazyInitGuard(
         }
         initializer = (symbol, importedInfo.name)
     case let .forwardReferenceMarker(symbol):
-        let marker = arena.appendExpr(.symbolRef(symbol), type: sema.types.anyType)
-        instructions.append(.constValue(result: marker, value: .symbolRef(symbol)))
+        let marker = emitConstant(.symbolRef(symbol), type: sema.types.anyType, arena: arena, into: &instructions)
         return
     }
     instructions.append(.call(

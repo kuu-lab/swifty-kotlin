@@ -196,6 +196,7 @@ struct SequenceProvenanceFactsTests {
         })
         let masks = [Facts(), box, object, box.union(object), all,
                      all.subtracting(box), all.subtracting(object)]
+            + Classification.allCases.map { Facts($0) }
         for sourceFacts in masks {
             for destinationFacts in masks {
                 var state = State()

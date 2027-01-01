@@ -1,0 +1,206 @@
+name: Run a fresh CAS experiment arm
+description: Manual experiment only; no cache publication or fallback.
+inputs:
+  mode:
+    description: restore or cold
+    required: true
+  measure-cas-layout:
+    description: Record inode-based CAS disk telemetry in separate step timings.
+    default: "false"
+    required: false
+  capture-cache-diagnostics:
+    description: Record the complete existing native test bundle discovery in a separate step.
+    default: "false"
+    required: false
+  sample-disk-highwater:
+    description: Sample whole-arm workspace disk usage at a nominal 250ms interval.
+    default: "false"
+    required: false
+outputs:
+  selection:
+    description: Exact selected source JSON SHA256
+    value: ${{ steps.test_sources.outputs.selection }}
+  runtime_abi_parity:
+    description: Whether Runtime ABI parity is required
+    value: ${{ steps.test_sources.outputs.runtime_abi_parity }}
+  bundled_stdlib:
+    description: Whether bundled stdlib check is required
+    value: ${{ steps.test_sources.outputs.bundled_stdlib }}
+  discovery:
+    description: Optional sorted full test discovery SHA256
+    value: ${{ steps.discovery.outputs.sha }}
+  discovery_count:
+    description: Optional count of discovered test IDs, retaining duplicates
+    value: ${{ steps.discovery.outputs.count }}
+
+runs:
+  using: composite
+  steps:
+    - name: Start disk high-water sampler (telemetry only)
+      if: inputs.sample-disk-highwater == 'true'
+      shell: bash
+      env:
+        ARM_MODE: ${{ inputs.mode }}
+      run: PYTHONDONTWRITEBYTECODE=1 python3 Scripts/ci_cas_experiment.py peak-start "$ARM_MODE"
+    - name: Start isolated arm
+      shell: bash
+      env:
+        ARM_MODE: ${{ inputs.mode }}
+      run: python3 Scripts/ci_cas_experiment.py start "$ARM_MODE"
+    - name: Resolve and verify exact trusted donor
+      id: donor
+      if: inputs.mode == 'restore'
+      shell: bash
+      env:
+        CACHE_OS: ${{ runner.os }}
+        CACHE_ARCH: ${{ runner.arch }}
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        toolchain="$(swift --version)"
+        compatibility="$(printf '%s\n' \
+          "${ImageOS:-unknown}" \
+          "$toolchain" \
+          "optimize_core=${KSWIFTK_OPTIMIZE_COMPILER_CORE:-0}" \
+          "fast_build=${KSWIFTK_CI_FAST_BUILD:-0}" \
+          "dynamic_build=${KSWIFTK_DYNAMIC_BUILD:-0}" \
+          "disable_reflection=${KSWIFTK_DISABLE_REFLECTION_METADATA:-1}" \
+          "xswiftc=${SWIFT_XSWIFTC_FLAGS:-}" \
+          | shasum -a 256)"
+        prefix="swift-compilation-cas-v1-${CACHE_OS}-${CACHE_ARCH}-${compatibility%% *}-"
+        key="$(python3 Scripts/ci_cas_experiment.py donor-key "$prefix")"
+        gh api -X GET "repos/$GITHUB_REPOSITORY/actions/caches" -f key="$key" \
+          | python3 Scripts/ci_cas_experiment.py validate-donor
+        echo "key=$key" >> "$GITHUB_OUTPUT"
+    - name: Restore exact Swift compilation CAS
+      id: restore
+      if: inputs.mode == 'restore'
+      uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      with:
+        path: .build/out/CompilationCache.noindex
+        key: ${{ steps.donor.outputs.key }}
+        fail-on-cache-miss: "true"
+    - name: Confirm exact donor restore
+      if: inputs.mode == 'restore'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        DONOR_KEY: ${{ steps.donor.outputs.key }}
+        CACHE_HIT: ${{ steps.restore.outputs.cache-hit }}
+        CACHE_PRIMARY_KEY: ${{ steps.restore.outputs.cache-primary-key }}
+        CACHE_MATCHED_KEY: ${{ steps.restore.outputs.cache-matched-key }}
+      run: |
+        [[ "$CACHE_HIT" == true && "$CACHE_PRIMARY_KEY" == "$DONOR_KEY" && "$CACHE_MATCHED_KEY" == "$DONOR_KEY" ]] ||
+          { echo "::error::CAS restore did not match the exact pinned key"; exit 1; }
+        gh api -X GET "repos/$GITHUB_REPOSITORY/actions/caches" -f key="$DONOR_KEY" \
+          | python3 Scripts/ci_cas_experiment.py validate-donor
+    - name: Verify arm starting state
+      shell: bash
+      env:
+        ARM_MODE: ${{ inputs.mode }}
+      run: python3 Scripts/ci_cas_experiment.py check-start "$ARM_MODE"
+    - name: Measure starting CAS layout (telemetry only)
+      if: inputs.measure-cas-layout == 'true'
+      shell: bash
+      env:
+        ARM_MODE: ${{ inputs.mode }}
+      run: python3 Scripts/ci_cas_experiment.py measure-start "$ARM_MODE"
+    - name: Resolve PR CI test sources
+      id: test_sources
+      shell: bash
+      run: |
+        git cat-file -e "$CI_COMPARE_BASE^{commit}"
+        sources="$(python3 Scripts/resolve_ci_test_sources.py --comparison-base "$CI_COMPARE_BASE")"
+        {
+          echo 'KSWIFTK_CI_TEST_SOURCES_JSON<<CI_TEST_SOURCE_JSON'
+          printf '%s\n' "$sources"
+          echo 'CI_TEST_SOURCE_JSON'
+        } >> "$GITHUB_ENV"
+        python3 -c 'import json,sys; print("runtime_abi_parity=" + str("RuntimeTests" in json.load(sys.stdin)).lower())' \
+          <<< "$sources" >> "$GITHUB_OUTPUT"
+        echo "bundled_stdlib=$(python3 Scripts/resolve_ci_test_sources.py --needs-bundled-stdlib-check "$CI_COMPARE_BASE")" >> "$GITHUB_OUTPUT"
+        selection="$(printf '%s\n' "$sources" | shasum -a 256)"
+        echo "selection=${selection%% *}" >> "$GITHUB_OUTPUT"
+    - name: Build compiler, Runtime, and PR test targets
+      shell: bash
+      run: bash Scripts/build_swift_tests.sh -j "$SWIFT_TEST_BUILD_JOBS" $SWIFT_XSWIFTC_FLAGS
+    - name: Measure pre-cleanup CAS layout (telemetry only)
+      if: inputs.measure-cas-layout == 'true'
+      shell: bash
+      env:
+        ARM_MODE: ${{ inputs.mode }}
+      run: python3 Scripts/ci_cas_experiment.py measure-before-tests "$ARM_MODE"
+    - name: Free disk space before running tests
+      shell: bash
+      env:
+        ARM_MODE: ${{ inputs.mode }}
+      run: python3 Scripts/ci_cas_experiment.py before-tests "$ARM_MODE"
+    - name: Record actual test discovery (diagnostics only)
+      id: discovery
+      if: inputs.capture-cache-diagnostics == 'true'
+      shell: bash
+      env:
+        KSWIFTK_FORBID_STDLIB_BUILD_IN_TESTS: "1"
+      run: |
+        # The test wrapper combines stderr with stdout for failure summaries.
+        # Use SwiftPM's discovery command directly so its warnings stay on stderr.
+        source Scripts/lib/common.sh
+        command=(swift test list --skip-build)
+        kswiftk_append_fast_build_flags command "$PWD"
+        kswiftk_append_build_system_flag command
+        kswiftk_append_testing_plugin_path command
+        kswiftk_setup_compile_cache_env "${command[@]}" $SWIFT_XSWIFTC_FLAGS
+        kswiftk_append_compile_cache_flags command
+        discovered="$("${command[@]}" -j "$SWIFT_TEST_BUILD_JOBS" $SWIFT_XSWIFTC_FLAGS)"
+        [[ -n "$discovered" ]] || { echo "::error::Empty actual test discovery"; exit 1; }
+        # Preserve all IDs and duplicates. Reject unrecognized stdout rather
+        # than silently comparing a filtered subset of the test bundle.
+        while IFS= read -r id; do
+          [[ "$id" =~ ^[A-Za-z_][A-Za-z0-9_]*\.[^/]+/.+ ]] ||
+            { printf 'CAS-PAIR unexpected discovery stdout: %q\n' "$id"; echo "::error::Unexpected actual test discovery output"; exit 1; }
+          printf 'CAS-PAIR discovered %s\n' "$id"
+        done <<< "$discovered"
+        canonical="$(printf '%s\n' "$discovered" | LC_ALL=C sort)"
+        digest="$(printf '%s\n' "$canonical" | shasum -a 256)"
+        count="$(printf '%s\n' "$canonical" | wc -l | tr -d '[:space:]')"
+        {
+          echo "sha=${digest%% *}"
+          echo "count=$count"
+        } >> "$GITHUB_OUTPUT"
+    - name: Verify stdlib-free compiler guard
+      shell: bash
+      run: timeout 120s bash Scripts/check_stdlib_free_ci.sh
+    - name: Run Lean FFI regression checks
+      shell: bash
+      env:
+        KSWIFTK_FORBID_STDLIB_BUILD_IN_TESTS: "1"
+        LEAN_CHECK_SKIP_ENUM_GEN: "1"
+      run: LEAN_CHECK_SCOPE=ffi bash Scripts/check_lean.sh --skip-build $SWIFT_XSWIFTC_FLAGS
+    - name: Run Runtime ABI parity checks
+      if: steps.test_sources.outputs.runtime_abi_parity == 'true'
+      shell: bash
+      env:
+        KSWIFTK_FORBID_STDLIB_BUILD_IN_TESTS: "1"
+      run: |
+        # Fail if either suite is absent from the already-built test bundle.
+        discovered="$(bash Scripts/swift_test.sh --skip-build --list-tests $SWIFT_XSWIFTC_FLAGS)"
+        for suite in ABIMismatchRuntimeExportParityTests ABIMismatchTests; do
+          grep -q "^RuntimeTests\.$suite/" <<< "$discovered" ||
+            { echo "::error::Runtime ABI parity suite missing: $suite"; exit 1; }
+        done
+        bash Scripts/swift_test.sh --skip-build --no-parallel \
+          --filter '^RuntimeTests\.(ABIMismatchRuntimeExportParityTests|ABIMismatchTests)/' $SWIFT_XSWIFTC_FLAGS
+    - name: Check bundled stdlib sources compile
+      if: steps.test_sources.outputs.bundled_stdlib != 'false'
+      shell: bash
+      run: timeout 900s bash Scripts/check_bundled_stdlib.sh
+    - name: Remove isolated arm build
+      shell: bash
+      env:
+        ARM_MODE: ${{ inputs.mode }}
+      run: python3 Scripts/ci_cas_experiment.py finish "$ARM_MODE"
+    - name: Report disk high-water sample (telemetry only)
+      if: always() && inputs.sample-disk-highwater == 'true'
+      shell: bash
+      env:
+        ARM_MODE: ${{ inputs.mode }}
+      run: PYTHONDONTWRITEBYTECODE=1 python3 Scripts/ci_cas_experiment.py peak-finish "$ARM_MODE"

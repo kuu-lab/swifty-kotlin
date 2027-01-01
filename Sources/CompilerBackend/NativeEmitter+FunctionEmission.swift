@@ -151,10 +151,11 @@ extension NativeEmitter.FunctionEmissionContext {
         // anywhere in the original body, including dead tails.
         for instruction in function.body {
             if iteratorResults.isEmpty, pairs.isEmpty { break }
-            let uses = useExpressions(for: instruction)
-            iteratorResults.subtract(uses)
-            if !pairs.isEmpty {
-                for use in uses { reads[use]? += 1 }
+            forEachUseExpression(for: instruction) { use in
+                iteratorResults.remove(use)
+                if !pairs.isEmpty {
+                    reads[use]? += 1
+                }
             }
         }
 
@@ -376,6 +377,9 @@ extension NativeEmitter.FunctionEmissionContext {
             computeFunctionLivenessAnalysis()
         }
 
+        let functionPointer = interner.intern("kk_function_value_fn_ptr")
+        let functionEnvironment = interner.intern("kk_function_value_closure_raw")
+        var pendingEnvironment: (result: KIRExprID, value: LLVMCAPIBindings.LLVMValueRef)?
         let iteratorNext = interner.intern("kk_iterator_next")
         let iteratorNextDiscard = interner.intern("__kk_iterator_next_discard")
         let unused = unusedCallResults(iteratorNext: iteratorNext)
@@ -653,8 +657,27 @@ extension NativeEmitter.FunctionEmissionContext {
                     storeResult(result, operandValue)
                 }
 
-            case let .call(symbol, callee, arguments, result, usesThrownChannel, thrownResult, isSuperCall, _):
+            case let .call(symbol, callee, arguments, result, usesThrownChannel, thrownResult, isSuperCall, qualifiedSuperType):
                 if unused.intConversions.contains(instructionIndex) { break }
+                if let pending = pendingEnvironment, pending.result == result {
+                    pendingEnvironment = nil
+                    rawResultValues[pending.result.rawValue] = pending.value
+                    storeResult(pending.result, pending.value)
+                    break
+                }
+                if callee == functionPointer, symbol == nil, !usesThrownChannel, thrownResult == nil,
+                   !isSuperCall, qualifiedSuperType == nil, arguments.count == 1,
+                   let result, result != arguments[0], instructionIndex + 1 < function.body.count,
+                   case let .call(nil, next, inputs, environment?, false, nil, false, nil) = function.body[instructionIndex + 1],
+                   next == functionEnvironment, arguments == inputs, result != environment, environment != arguments[0],
+                   internalFunctionsByLookupKey[.init(name: interner.resolve(callee), parameterCount: 1)] == nil,
+                   internalFunctionsByLookupKey[.init(name: interner.resolve(next), parameterCount: 1)] == nil,
+                   let pair = emitFunctionValuePair(resolveValue(arguments[0]), at: instructionIndex) {
+                    rawResultValues[result.rawValue] = pair.pointer
+                    storeResult(result, pair.pointer)
+                    pendingEnvironment = (environment, pair.environment)
+                    break
+                }
                 let discardIteratorValue = callee == iteratorNext && usesThrownChannel
                     && !isSuperCall && arguments.count == 1
                     && (result.map { unused.iteratorResults.contains($0) } ?? true)

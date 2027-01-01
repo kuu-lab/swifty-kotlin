@@ -300,9 +300,7 @@ struct SequenceRightReductionRoutingTests {
         let listLink = try #require(StdlibSurfaceSpec.collectionHOFMember(
             ownerKind: .list, memberName: "forEach", arity: 1
         )).runtimeLinkName
-        let sequenceLink = try #require(StdlibSurfaceSpec.collectionHOFMember(
-            ownerKind: .sequence, memberName: "count", arity: 0
-        )).runtimeLinkName
+        let iterableCount = try #require(RuntimeABISpec.byName["kk_sequence_count"])
         for (packageName, name) in [
             (["kotlin", "collections"], "List"),
             (["kotlin", "collections"], "Set"),
@@ -334,7 +332,7 @@ struct SequenceRightReductionRoutingTests {
                 #expect(RuntimeABISpec.byName[sequenceSortedBy] != nil)
             }
             #expect(route("forEach", arity: 1) == (name == "List" ? listLink : nil))
-            #expect(route("count", arity: 0) == (["Sequence", "Iterable"].contains(name) ? sequenceLink : nil))
+            #expect(route("count", arity: 0) == (name == "Iterable" ? iterableCount.name : nil))
             #expect(route("unrelatedMember", arity: 1) == nil)
         }
     }

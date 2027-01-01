@@ -1838,10 +1838,10 @@ final class JVMClasspathIndex {
                         source += "external " + functionDeclaration(method, asExtension: suspend.receiverIsNullable != nil) + "\n"
                         continue
                     }
-                    let composeABI = method.kotlinComposeABI
-                    let defaults = (composeABI?.defaults ?? 0) > 0
+                    let projection = JVMFrameworkClasspathExposureRules.functionSourceProjection(method, role: .fileFacade)
+                    let defaults = projection?.hasDefaultArguments == true
                         || info.isKotlinFileFacade == true && defaultArgumentMethod(for: method, in: info) != nil
-                    let annotation = ComposePlugin.jvmSourceAnnotationPrefix(composable: composeABI != nil)
+                    let annotation = projection?.annotationPrefix ?? ""
                     source += annotation + "external " + functionDeclaration(method, acceptsDefaults: defaults) + "\n"
 
                 }
@@ -1853,9 +1853,7 @@ final class JVMClasspathIndex {
                 }
                 for (property, getter) in topLevelProperties {
                     let receiver = property.receiver.map { kotlinKeywordEscapedType($0) + "." } ?? ""
-                    let isComposable = ComposePlugin.hasJVMComposableAnnotation(getter.annotations)
-                    let isReadOnly = isComposable && ComposePlugin.hasJVMReadOnlyComposableAnnotation(getter.annotations)
-                    let annotation = ComposePlugin.jvmSourceAnnotationPrefix(composable: isComposable, readOnly: isReadOnly)
+                    let annotation = JVMFrameworkClasspathExposureRules.propertySourceAnnotation(getter, role: .fileFacade) ?? ""
                     let (generics, whereClause) = kotlinTypeParameterSyntax(property.typeParameters)
                     source += "val \(generics)\(receiver)`\(property.name)`: \(kotlinKeywordEscapedType(property.result))\(whereClause) \(annotation)get() = null!!\n"
                 }
@@ -2277,10 +2275,9 @@ final class JVMClasspathIndex {
             if charSequenceBridged, method.name == "subSequence" { overrides = true }
             if charSequenceBridged, isCharSequenceGet(method) { overrides = true }
             if appendableBridged, isAppendableMember(method) { overrides = true }
-            let composeABI = method.kotlinComposeABI
-            if composeABI != nil {
-                source += ComposePlugin.jvmSourceAnnotationPrefix(composable: true,
-                    readOnly: ComposePlugin.hasJVMReadOnlyComposableAnnotation(method.annotations))
+            let projection = JVMFrameworkClasspathExposureRules.functionSourceProjection(method, role: .nominalMember)
+            if let projection {
+                source += projection.annotationPrefix
             }
             if method.isProtected { source += "protected " }
             if !info.isInterface && method.isFinal { source += "final " }
@@ -2313,7 +2310,7 @@ final class JVMClasspathIndex {
             source += functionDeclaration(
                 method,
                 acceptsDefaults: !usesErasedOverride
-                    && ((composeABI?.defaults ?? 0) > 0 || defaultArgumentMethod(for: method, in: info) != nil),
+                    && (projection?.hasDefaultArguments == true || defaultArgumentMethod(for: method, in: info) != nil),
                 usesKotlinMetadata: usesKotlinMetadata,
                 forcedResult: (usesErasedOverride ? covariantKotlinSelfOverrideResult(method, owner: info) : nil)
                     ?? javaTypeParameterResult
@@ -2428,15 +2425,13 @@ final class JVMClasspathIndex {
             } else if !info.isInterface && !getter.isFinal {
                 source += "open "
             }
-            let composable = getter.composePropertyABI(hasReceiver: false)
-            let readonly = composable && ComposePlugin.hasJVMReadOnlyComposableAnnotation(getter.annotations)
-            let annotations = ComposePlugin.jvmSourceAnnotationSuffix(composable: composable, readOnly: readonly)
+            let annotations = JVMFrameworkClasspathExposureRules.propertySourceAnnotation(getter, role: .nominalMember)
             let isMutable = property.isVar && (property.setter != nil || property.hiddenSetter != nil)
                 || property.getter.isAccessorlessField && info.kotlinFieldProperties[name]?.isVar == true
             source += (isMutable ? "var" : "val") + " `\(name)`: \(kotlinKeywordEscapedType(property.sourceType))"
-            if !info.isInterface || composable
+            if !info.isInterface || annotations != nil
                 || hasLegacyDefaultGetter(for: name, getter: getter, in: info, properties: kotlinProperties) {
-                source += "\(annotations) get() = null!!"
+                source += "\(annotations ?? "") get() = null!!"
                 if isMutable {
                     let setter = property.setter ?? property.hiddenSetter
                     source += setter?.isProtected == true ? " protected set(value) {}" : " set(value) {}"

@@ -80,6 +80,57 @@ struct RuntimeExternalVTableMetadataTests {
         ) == nil)
     }
 
+    @Test
+    func internalProviderSlotsRequirePublishedABI() throws {
+        let ctx = try semaContext(from: """
+            import java.io.Reader
+            fun read(reader: Reader, bytes: CharArray) = reader.read(bytes)
+            """, bundledStdlibFiles: ["native/Reader.kt"])
+        let sema = try #require(ctx.sema)
+        let reader = ["java", "io", "Reader", "read"].map(ctx.interner.intern)
+        let method = try #require(sema.symbols.lookupAll(fqName: reader).first {
+            sema.symbols.functionSignature(for: $0)?.parameterTypes.count == 1
+        })
+        let files = Set(ctx.sourceManager.fileIDs().filter {
+            ctx.sourceManager.origin(of: $0)?.isBundledStdlib == true
+        }.map(\.rawValue))
+        sema.symbols.setVisibility(.internal, for: method)
+        let symbol = try #require(sema.symbols.symbol(method))
+        for annotation in ["", "other.PublishedApi", "kotlin.PublishedApi"] {
+            let metadata = annotation.isEmpty ? [] : [MetadataAnnotationRecord(annotationFQName: annotation)]
+            sema.symbols.setAnnotations(metadata, for: method)
+            let link = MetadataEncoder.referencedRuntimeClassMethodLink(
+                symbol, symbols: sema.symbols, types: sema.types, bundledSourceFileIDs: files
+            )
+            #expect(link == (annotation == "kotlin.PublishedApi" ? "__kk_reader_read" : nil))
+        }
+    }
+
+    @Test
+    func legacyJobSupportCancelCompatibilityRequiresExactSlotAndPhysicalLinks() {
+        let interner = StringInterner()
+        let exact = ["kotlinx", "coroutines", "JobSupport", "cancel"]
+        let checked = "__kk_job_cancel_with_cause_checked"
+        let legacy = "kk_job_cancel_with_cause"
+        let rows: [([String], Int, Int, String, String, Bool)] = [
+            (exact, 1, 7, legacy, checked, true),
+            (exact, 0, 7, legacy, checked, false),
+            (exact, 1, 8, legacy, checked, false),
+            (["other", "JobSupport", "cancel"], 1, 7, legacy, checked, false),
+            (exact, 1, 7, "kk_job_cancel", checked, false),
+            (exact, 1, 7, legacy, "__kk_job_complete_checked", false),
+            (exact, 1, 7, checked, checked, false),
+        ]
+        for (fqName, arity, slot, oldLink, newLink, expected) in rows {
+            let reference = RuntimeExternalVTableReference(
+                fqName: fqName.map(interner.intern), arity: arity,
+                typeSignature: "F1<RLkotlinx.coroutines.JobSupport;,Q<A>,U>",
+                externalLinkName: oldLink, slot: slot, metadataPath: "provider.kklib"
+            )
+            #expect(DataFlowSemaPhase.isLegacyJobSupportCancelSlot(reference, providerLink: newLink, interner: interner) == expected)
+        }
+    }
+
     @Test(arguments: [false, true])
     func pendingReferencesResolveAgainstActualCurrentProviderLayout(bundled: Bool) throws {
         let ctx = try semaContext(from: """

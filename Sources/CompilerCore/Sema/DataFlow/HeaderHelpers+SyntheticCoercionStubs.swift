@@ -4,7 +4,8 @@ extension DataFlowSemaPhase {
         symbols: SymbolTable,
         types: TypeSystem,
         interner: StringInterner,
-        nativeSourceIndex: BundledDeclarationIndex
+        nativeSourceIndex: BundledDeclarationIndex,
+        jvmSourceIndex: BundledDeclarationIndex
     ) {
         let kotlinPkg: [InternedString] = [interner.intern("kotlin")]
 
@@ -132,6 +133,9 @@ extension DataFlowSemaPhase {
                     continue
                 }
                 if stub.isExtension {
+                    guard !jvmSourceIndex.containsSourceTopLevelFunctionExtension(
+                        ownerFQName: owner, name: interner.intern(stub.name), arity: 0
+                    ) else { continue }
                     registerSyntheticPackageExtensionFunctionIfAbsent(
                         named: stub.name, packageFQName: kotlinPkg, receiverType: stub.receiver,
                         externalLinkName: stub.link, returnType: stub.result,

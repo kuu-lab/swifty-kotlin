@@ -6,10 +6,6 @@ import Foundation
 
 @Suite
 struct ContextualKeywordParameterNameTests {
-    private func buildAST(from source: String) throws -> (ASTModule, CompilationContext) {
-        try buildASTModule(from: source, includeStdlib: false)
-    }
-
     @Test
     func testModifierKeywordsRemainDeclarationNames() throws {
         let source = """
@@ -20,7 +16,7 @@ struct ContextualKeywordParameterNameTests {
         interface operator
         typealias override = Int
         """
-        let (ast, ctx) = try buildAST(from: source)
+        let (ast, ctx) = try buildASTModule(from: source)
 
         let innerClass = try #require(firstClassDecl(named: "inner", in: ast, interner: ctx.interner))
         #expect(innerClass.superTypeEntries.count == 1)
@@ -38,7 +34,7 @@ struct ContextualKeywordParameterNameTests {
             tag: Int
         ): Int = inner + tag
         """
-        let (ast, ctx) = try buildAST(from: source)
+        let (ast, ctx) = try buildASTModule(from: source)
         let funDecl = try #require(firstFunDecl(named: "makeIt", in: ast, interner: ctx.interner))
 
         #expect(funDecl.valueParams.map(\.name) == ["inner", "tag"].map(ctx.interner.intern))
@@ -50,7 +46,7 @@ struct ContextualKeywordParameterNameTests {
         package demo
         fun read(out: Int): Int = out
         """
-        let (ast, ctx) = try buildAST(from: source)
+        let (ast, ctx) = try buildASTModule(from: source)
         let funDecl = try #require(firstFunDecl(named: "read", in: ast, interner: ctx.interner))
 
         #expect(funDecl.valueParams.map(\.name) == [ctx.interner.intern(SoftKeyword.out.rawValue)])
@@ -62,7 +58,7 @@ struct ContextualKeywordParameterNameTests {
         package demo
         fun makeIt(inner: Int, tag: Int): Int = inner + tag
         """
-        let (ast, ctx) = try buildAST(from: source)
+        let (ast, ctx) = try buildASTModule(from: source)
         let funDecl = try #require(firstFunDecl(named: "makeIt", in: ast, interner: ctx.interner))
 
         #expect(funDecl.valueParams.map(\.name) == ["inner", "tag"].map(ctx.interner.intern))
@@ -74,7 +70,7 @@ struct ContextualKeywordParameterNameTests {
         package demo
         data class Holder(val inner: Int, val tag: Int)
         """
-        let (ast, ctx) = try buildAST(from: source)
+        let (ast, ctx) = try buildASTModule(from: source)
         let classDecl = try #require(firstClassDecl(named: "Holder", in: ast, interner: ctx.interner))
 
         #expect(classDecl.primaryConstructorParams.map(\.name) == ["inner", "tag"].map(ctx.interner.intern))
@@ -92,7 +88,7 @@ struct ContextualKeywordParameterNameTests {
         package demo
         fun makeIt(\(keyword): Int, tag: Int): Int = \(keyword) + tag
         """
-        let (ast, ctx) = try buildAST(from: source)
+        let (ast, ctx) = try buildASTModule(from: source)
         let funDecl = try #require(firstFunDecl(named: "makeIt", in: ast, interner: ctx.interner))
 
         #expect(funDecl.valueParams.map(\.name) == [keyword, "tag"].map(ctx.interner.intern))
@@ -104,7 +100,7 @@ struct ContextualKeywordParameterNameTests {
         package demo
         fun sum(vararg nums: Int): Int = 0
         """
-        let (ast, ctx) = try buildAST(from: source)
+        let (ast, ctx) = try buildASTModule(from: source)
         let funDecl = try #require(firstFunDecl(named: "sum", in: ast, interner: ctx.interner))
         let param = try #require(funDecl.valueParams.first)
 
@@ -118,7 +114,7 @@ struct ContextualKeywordParameterNameTests {
         package demo
         class Box(val override: Int)
         """
-        let (ast, ctx) = try buildAST(from: source)
+        let (ast, ctx) = try buildASTModule(from: source)
         let classDecl = try #require(firstClassDecl(named: "Box", in: ast, interner: ctx.interner))
         let param = try #require(classDecl.primaryConstructorParams.first)
 
@@ -134,7 +130,7 @@ struct ContextualKeywordParameterNameTests {
         interface Named { val name: String }
         class Person(override val name: String) : Named
         """
-        let (ast, ctx) = try buildAST(from: source)
+        let (ast, ctx) = try buildASTModule(from: source)
         let classDecl = try #require(firstClassDecl(named: "Person", in: ast, interner: ctx.interner))
         let param = try #require(classDecl.primaryConstructorParams.first)
 
@@ -148,7 +144,7 @@ struct ContextualKeywordParameterNameTests {
         package demo
         class Box { fun f(\(keyword): Int) = 0 }
         """
-        let (_, ctx) = try buildAST(from: source)
+        let (_, ctx) = try buildASTModule(from: source)
         #expect(ctx.diagnostics.hasError, "Expected '\(keyword)' as parameter name to be rejected")
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-PARSE-0002" })
     }
@@ -159,7 +155,7 @@ struct ContextualKeywordParameterNameTests {
         package demo
         class Box { fun f(this) { } }
         """
-        let (_, ctx) = try buildAST(from: source)
+        let (_, ctx) = try buildASTModule(from: source)
         #expect(ctx.diagnostics.hasError)
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-PARSE-0002" })
     }
@@ -177,7 +173,7 @@ struct ContextualKeywordParameterNameTests {
         package demo
         \(declaration)
         """
-        let (_, ctx) = try buildAST(from: source)
+        let (_, ctx) = try buildASTModule(from: source)
         #expect(ctx.diagnostics.hasError, "Expected 'this' parameter to be rejected in: \(declaration)")
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-PARSE-0002" })
     }
@@ -191,7 +187,7 @@ struct ContextualKeywordParameterNameTests {
             val g = fun(this: Int): Int { return 0 }
         }
         """
-        let (_, ctx) = try buildAST(from: source)
+        let (_, ctx) = try buildASTModule(from: source)
         #expect(ctx.diagnostics.hasError)
         #expect(ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-PARSE-0002" }.count == 2)
     }
@@ -202,7 +198,7 @@ struct ContextualKeywordParameterNameTests {
         package demo
         class Box { fun f(`this`: Int) = 0 }
         """
-        let (ast, ctx) = try buildAST(from: source)
+        let (ast, ctx) = try buildASTModule(from: source)
         let funDecl = try #require(firstFunDecl(named: "f", in: ast, interner: ctx.interner))
         #expect(!ctx.diagnostics.hasError, "Backticked `this` should stay valid: \(ctx.diagnostics.diagnostics)")
         #expect(funDecl.valueParams.map(\.name) == [ctx.interner.intern("this")])
@@ -214,7 +210,7 @@ struct ContextualKeywordParameterNameTests {
         package demo
         class Box { fun f(123) = 0 }
         """
-        let (_, ctx) = try buildAST(from: source)
+        let (_, ctx) = try buildASTModule(from: source)
         #expect(ctx.diagnostics.hasError)
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-PARSE-0002" })
     }
@@ -222,15 +218,6 @@ struct ContextualKeywordParameterNameTests {
 
 @Suite
 struct SoftKeywordLocalDeclarationNameTests {
-    private func buildAST(from source: String) throws -> (ASTModule, CompilationContext) {
-        let fakePath = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString + ".kt").path
-        let ctx = makeCompilationContext(inputs: [fakePath], includeStdlib: false)
-        _ = ctx.sourceManager.addFile(path: fakePath, contents: Data(source.utf8))
-        try runFrontend(ctx)
-        return (try #require(ctx.ast), ctx)
-    }
-
     /// Names of `Expr.localDecl` nodes in the module. `runFrontend` stops after
     /// `BuildASTPhase`, which is the phase that contains the defect, so the
     /// assertions below read the AST directly rather than waiting for a Sema
@@ -271,7 +258,7 @@ struct SoftKeywordLocalDeclarationNameTests {
 
     @Test
     func localValNamedOutIsDeclared() throws {
-        let (ast, ctx) = try buildAST(from: """
+        let (ast, ctx) = try buildASTModule(from: """
         fun f(): Int {
             val out = 1
             return out
@@ -289,7 +276,7 @@ struct SoftKeywordLocalDeclarationNameTests {
 
     @Test
     func localVarNamedOutIsDeclaredAndAssignable() throws {
-        let (ast, ctx) = try buildAST(from: """
+        let (ast, ctx) = try buildASTModule(from: """
         fun f(): Int {
             var out = 1
             out = out + 1
@@ -310,7 +297,7 @@ struct SoftKeywordLocalDeclarationNameTests {
 
     @Test
     func localFunctionNamedOutIsDeclared() throws {
-        let (ast, ctx) = try buildAST(from: """
+        let (ast, ctx) = try buildASTModule(from: """
         fun f(): Int {
             fun out(): Int = 7
             return out()
@@ -324,7 +311,7 @@ struct SoftKeywordLocalDeclarationNameTests {
 
     @Test
     func localExtensionNamedOutPreservesReceiver() throws {
-        let (ast, ctx) = try buildAST(from: """
+        let (ast, ctx) = try buildASTModule(from: """
         fun f(): Int {
             fun Int.out(): Int = this
             return 7.out()
@@ -340,7 +327,7 @@ struct SoftKeywordLocalDeclarationNameTests {
 
     @Test
     func blockExpressionLocalNamedOutIsDeclared() throws {
-        let (ast, ctx) = try buildAST(from: """
+        let (ast, ctx) = try buildASTModule(from: """
         fun f(flag: Boolean): Int {
             val result = if (flag) {
                 val out = 2
@@ -362,7 +349,7 @@ struct SoftKeywordLocalDeclarationNameTests {
 
     @Test(arguments: ["out", "out,", "out: Int", "out: Int,"])
     func setterParameterNamedOutIsBound(parameter: String) throws {
-        let (ast, ctx) = try buildAST(from: """
+        let (ast, ctx) = try buildASTModule(from: """
         class C {
             var x: Int = 0
                 set(\(parameter)) { field = out + 1 }
@@ -381,7 +368,7 @@ struct SoftKeywordLocalDeclarationNameTests {
 
     @Test
     func objectLiteralSetterParameterNamedOutIsBound() throws {
-        let (ast, ctx) = try buildAST(from: """
+        let (ast, ctx) = try buildASTModule(from: """
         interface Holder { var y: Int }
 
         fun make(): Holder = object : Holder {
@@ -406,7 +393,7 @@ struct SoftKeywordLocalDeclarationNameTests {
 
     @Test
     func typeParameterVarianceStillParses() throws {
-        let (ast, ctx) = try buildAST(from: """
+        let (ast, ctx) = try buildASTModule(from: """
         class Box<out T>(val v: T)
         """)
         let box = ast.arena.declarations().compactMap { decl -> ClassDecl? in

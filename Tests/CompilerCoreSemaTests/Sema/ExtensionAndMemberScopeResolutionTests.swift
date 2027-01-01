@@ -340,7 +340,7 @@ struct MemberApplicabilityScopeTests {
         let result = try #require(driver.callChecker.resolveOuterImplicitReceiverExtensionCall(
             candidates: candidates, args: [],
             preparedArgs: .init(
-                argTypes: [], lambdaLiteralIndices: [], inputOnlyLambdaIndices: [],
+                argTypes: [], fixedFunctionArguments: [:], lambdaLiteralIndices: [], inputOnlyLambdaIndices: [],
                 blockedLambdaRefinement: false, hasUnresolvableImplicitLambdaParameter: false
             ),
             range: makeRange(start: 0, end: 1), calleeName: name, explicitTypeArgs: [],

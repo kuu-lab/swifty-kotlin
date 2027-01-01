@@ -383,9 +383,6 @@ extension BuildASTPhase {
         if seenModifiers.contains("abstract") {
             astArena.markLocalAbstractFunction(declaration)
         }
-        if isTailrec {
-            astArena.markLocalTailrecFunction(declaration)
-        }
         if seenModifiers.contains("inline") {
             astArena.markLocalInlineFunction(declaration)
         }
