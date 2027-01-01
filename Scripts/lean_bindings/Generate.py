@@ -1944,7 +1944,38 @@ def local_function_header_result():
     ]
 
 
+def local_declaration_result():
+    return [
+        "    struct Result: Sendable {",
+        "        let annotation: (tokens: Range<Int>, diagnosticIndex: Int)?",
+        "        let initializerMarker: Int?",
+        "        let isDelegated: Bool",
+        "    }",
+    ], "Result?", [
+        "        guard status <= 1, let span, span.marker >= 0, span.marker <= count,",
+        "              span.marker < count || status == 0 else { return nil }",
+        "        let annotation: (Range<Int>, Int)?",
+        "        if span.diagnostic == count {",
+        "            guard span.start == count, span.end == count else { return nil }",
+        "            annotation = nil",
+        "        } else {",
+        "            guard span.start >= 1, span.start <= span.end, span.end <= count,",
+        "                  span.diagnostic >= 0, span.diagnostic < count else { return nil }",
+        "            annotation = (span.start ..< span.end, span.diagnostic)",
+        "        }",
+        "        return Result(annotation: annotation, initializerMarker: span.marker == count ? nil : span.marker,",
+        "                      isDelegated: status == 1)",
+    ]
+
+
 BORROWED_TOKEN_CALLBACKS = {
+    "TypeArguments.FFI.scanLocalDeclarationTailFrom": TokenCallback(
+        "LocalDeclarationTailBorrowedScan", "kswiftk_lean_parser_scan_local_declaration_tail",
+        "kswiftk_lean_local_declaration_tail", (),
+        "TypeArguments.FFI.writeLocalDeclarationTail", "kswiftk_lean_write_local_declaration_tail",
+        (("USize", "start"), ("USize", "end"), ("USize", "diagnostic"), ("USize", "marker")),
+        decode=local_declaration_result,
+    ),
     "TypeArguments.FFI.localFunctionHeaderTailFrom": TokenCallback(
         "LocalFunctionHeaderTailBorrowedScan", "kswiftk_lean_parser_scan_local_function_header_tail",
         "kswiftk_lean_local_function_header_tail", (("USize", "start"), ("UInt8", "allowsWhereClause")),

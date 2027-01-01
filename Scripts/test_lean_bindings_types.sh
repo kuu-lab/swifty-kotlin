@@ -2026,6 +2026,34 @@ def localFunctionHeaderTailFrom (ctx count start : USize) (allow : UInt8) : IO U
   return if allow != 0 then count.toUInt64 else endIndex.toUInt64
 end TypeArguments.FFI
 
+namespace TypeArguments.FFI
+@[extern "kswiftk_lean_write_local_declaration_tail"]
+opaque writeLocalDeclarationTail (ctx first last diagnostic marker : USize) : IO Unit
+@[export kswiftk_lean_local_declaration_tail]
+def scanLocalDeclarationTailFrom (ctx count : USize) : IO UInt64 := do
+  if count == 0 then
+    writeLocalDeclarationTail ctx 0 0 0 0
+    return 0
+  if count == 1 then throw (IO.userError "test declaration IO failure")
+  if count == 2 then return 0
+  if count == 3 then
+    writeLocalDeclarationTail ctx 1 3 0 3
+    return 1
+  if count == 4 then
+    writeLocalDeclarationTail ctx 1 5 0 4
+    return 0
+  if count == 5 then
+    writeLocalDeclarationTail ctx 1 2 5 3
+    return 0
+  if count == 6 then
+    writeLocalDeclarationTail ctx 6 6 6 1
+    return 2
+  let last := count - 1
+  let kind := ParserProofs.Runtime.BorrowedTokenTests.read ctx last
+  writeLocalDeclarationTail ctx 1 last last last
+  return kind.toUInt64
+end TypeArguments.FFI
+
 namespace ParserProofs.Runtime.SecondaryConstructorDelegation
 @[extern "kswiftk_lean_emit_secondary_constructor_delegation"]
 opaque emitScan (context keywordIndex argumentsStart argumentsEnd : USize) : IO Unit
@@ -2889,6 +2917,7 @@ echo "PASS: Describe.lean rejected all unsupported inductive/Option/callback for
 #describe borrowedQueryScan ParserProofs.Runtime.AnnotationHead.scanFrom ParserProofs.Runtime.AnnotationHead.emitHead
 #describe borrowedQueryScan TypeArguments.FFI.scanBracketLiteralFrom TypeArguments.FFI.parseBracketElement
 #describe borrowedQueryScan TypeArguments.FFI.localFunctionHeaderTailFrom TypeArguments.FFI.writeLocalFunctionReturnTypeEnd
+#describe borrowedQueryScan TypeArguments.FFI.scanLocalDeclarationTailFrom TypeArguments.FFI.writeLocalDeclarationTail
 #describe borrowedQueryScan ParserProofs.Runtime.SecondaryConstructorDelegation.scanFrom ParserProofs.Runtime.SecondaryConstructorDelegation.emitScan
 #describe borrowedTokenScan TypeArguments.FFI.annotationTypeArgumentEndFrom
 #describe borrowedTokenScan TypeArguments.FFI.delegateSemicolonSpanFFI
@@ -3016,6 +3045,7 @@ extern lean_object *kswiftk_lean_primary_constructor_header(size_t, size_t, size
 extern lean_object *kswiftk_lean_annotation_head(size_t, size_t, size_t, uint8_t);
 extern lean_object *kswiftk_lean_scan_bracket_literal(size_t, size_t, size_t);
 extern lean_object *kswiftk_lean_local_function_header_tail(size_t, size_t, size_t, uint8_t);
+extern lean_object *kswiftk_lean_local_declaration_tail(size_t, size_t);
 extern lean_object *kswiftk_lean_secondary_constructor_delegation(size_t, size_t, size_t);
 extern lean_object *kswiftk_lean_annotation_type_argument_end(size_t, size_t, size_t);
 extern lean_object *kswiftk_lean_delegate_semicolon_span(size_t, size_t, size_t);
@@ -3510,6 +3540,24 @@ withUnsafeMutablePointer(to: &localTailState) { state in
     let same = localTailScan.call(state, startReader, Int.max, start, 0)!
     precondition(same.returnTypeEnd == start + 1 && same.bodyStart == start + 1)
     precondition(state.pointee.reads == 2)
+}
+let declarationTailScan = LocalDeclarationTailBorrowedScan(resolve: LeanParser.resolve)!
+var declarationTailState = BorrowedStartState(index: Int.max - 1, value: 1)
+withUnsafeMutablePointer(to: &declarationTailState) { state in
+    failPreparation(1)
+    precondition(declarationTailScan.call(state, startReader, Int.max) == nil)
+    failPreparation(0)
+    let empty = declarationTailScan.call(state, startReader, 0)!
+    precondition(empty.annotation == nil && empty.initializerMarker == nil && !empty.isDelegated)
+    for count in 1 ... 6 {
+        precondition(declarationTailScan.call(state, startReader, count) == nil)
+    }
+    precondition(state.pointee.reads == 0)
+    let tail = declarationTailScan.call(state, startReader, Int.max)!
+    precondition(tail.annotation?.tokens == 1 ..< (Int.max - 1))
+    precondition(tail.annotation?.diagnosticIndex == Int.max - 1)
+    precondition(tail.initializerMarker == Int.max - 1 && tail.isDelegated)
+    precondition(state.pointee.reads == 1)
 }
 let delegationScan = SecondaryConstructorDelegationBorrowedScan(resolve: LeanParser.resolve)!
 precondition(SecondaryConstructorDelegationBorrowedScan(resolve: { _ in nil }) == nil)

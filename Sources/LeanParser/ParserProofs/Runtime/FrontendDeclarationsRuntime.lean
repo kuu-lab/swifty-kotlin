@@ -502,6 +502,7 @@ def scanLocalDeclarationTail (input : Input) : LocalDeclarationTail :=
 opaque writeLocalDeclarationTail (context annotationStart annotationEnd diagnosticIndex initializerMarker : USize) :
     IO Unit
 
+-- @describe borrowedQueryScan TypeArguments.FFI.scanLocalDeclarationTailFrom TypeArguments.FFI.writeLocalDeclarationTail
 @[export kswiftk_lean_local_declaration_tail]
 def scanLocalDeclarationTailFrom (context count : USize) : IO UInt64 := do
   let plan := scanLocalDeclarationTail (callbackInput context count)
