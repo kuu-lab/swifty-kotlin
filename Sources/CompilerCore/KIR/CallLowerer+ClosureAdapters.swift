@@ -110,8 +110,7 @@ extension CallLowerer {
         }
         var body: [KIRInstruction] = [.beginBlock]
         let captureRefs = parameters.map { parameter in
-            let ref = arena.appendExpr(.symbolRef(parameter.symbol), type: parameter.type)
-            body.append(.constValue(result: ref, value: .symbolRef(parameter.symbol)))
+            let ref = emitConstant(.symbolRef(parameter.symbol), type: parameter.type, arena: arena, into: &body)
             return ref
         }
         let scope = arena.appendTemporary(type: receiverType)
@@ -904,8 +903,7 @@ extension CallLowerer {
         }
 
         var body: [KIRInstruction] = [.beginBlock]
-        let closureExpr = arena.appendExpr(.symbolRef(closureParam.symbol), type: closureParam.type)
-        body.append(.constValue(result: closureExpr, value: .symbolRef(closureParam.symbol)))
+        let closureExpr = emitConstant(.symbolRef(closureParam.symbol), type: closureParam.type, arena: arena, into: &body)
 
         // The original callable is always collection-HOF-shaped here (callers
         // guard on isCollectionHOFLambdaExpr before building this adapter), so
@@ -918,8 +916,7 @@ extension CallLowerer {
         // original closure has zero captures.
         var callArguments = [closureExpr]
         for param in valueParams {
-            let paramExpr = arena.appendExpr(.symbolRef(param.symbol), type: param.type)
-            body.append(.constValue(result: paramExpr, value: .symbolRef(param.symbol)))
+            let paramExpr = emitConstant(.symbolRef(param.symbol), type: param.type, arena: arena, into: &body)
             callArguments.append(paramExpr)
         }
 
@@ -1039,8 +1036,7 @@ extension CallLowerer {
         }
         var body: [KIRInstruction] = [.beginBlock]
         let arguments = params.map { param in
-            let ref = arena.appendExpr(.symbolRef(param.symbol), type: param.type)
-            body.append(.constValue(result: ref, value: .symbolRef(param.symbol)))
+            let ref = emitConstant(.symbolRef(param.symbol), type: param.type, arena: arena, into: &body)
             return ref
         }
         let result = arena.appendTemporary(type: concreteType.returnType)
@@ -1098,8 +1094,7 @@ extension CallLowerer {
         }
         var body: [KIRInstruction] = [.beginBlock]
         let arguments = params.map { param in
-            let ref = arena.appendExpr(.symbolRef(param.symbol), type: param.type)
-            body.append(.constValue(result: ref, value: .symbolRef(param.symbol)))
+            let ref = emitConstant(.symbolRef(param.symbol), type: param.type, arena: arena, into: &body)
             return ref
         }
         let result = arena.appendTemporary(type: sema.types.nullableAnyType)
@@ -1482,8 +1477,7 @@ extension CallLowerer {
         )
 
         var body: [KIRInstruction] = [.beginBlock]
-        let closureExpr = arena.appendExpr(.symbolRef(closureParam.symbol), type: closureParam.type)
-        body.append(.constValue(result: closureExpr, value: .symbolRef(closureParam.symbol)))
+        let closureExpr = emitConstant(.symbolRef(closureParam.symbol), type: closureParam.type, arena: arena, into: &body)
 
         let callArguments: [KIRExprID]
         if let callableInfo, !callableInfo.hasClosureParam {
