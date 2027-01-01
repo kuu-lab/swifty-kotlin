@@ -2,6 +2,13 @@ import Foundation
 @testable import Runtime
 import Testing
 
+/// Write UTF-8 into a unique temporary file; the caller owns cleanup.
+func runtimeTestWriteTemporaryUTF8File(contents: String) throws -> URL {
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try contents.write(to: url, atomically: true, encoding: .utf8)
+    return url
+}
+
 func runtimeTestStringValue(_ raw: Int) -> String {
     extractString(from: UnsafeMutableRawPointer(bitPattern: raw)) ?? ""
 }
