@@ -182,6 +182,10 @@ public struct JVMProperty {
     var accessesForeignField = false
     package internal(set) var usesAuthoredFieldAccess = false
     var usesPrivateBackingField = false
+
+    package var isAccessorlessMemberField: Bool {
+        usesAuthoredFieldAccess && !getter.isStatic
+    }
 }
 
 public struct JVMClass {
