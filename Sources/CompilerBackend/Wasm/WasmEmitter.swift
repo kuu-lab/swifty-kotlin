@@ -468,6 +468,21 @@ final class WasmModuleContext {
         {
             return nil
         }
+        // The generic collection join helper consumes a collection box, not
+        // an IntArray. Preserve its selected fixed materialized declaration.
+        if inner == "joinToString", argumentCount == 4, let symbols, let types,
+           symbols.symbol(symbol)?.fqName.map(interner.resolve) == ["kotlin", "collections", "joinToString"],
+           let signature = symbols.functionSignature(for: symbol),
+           let receiver = signature.receiverType,
+           case let .classType(owner) = types.kind(of: receiver),
+           owner.nullability == .nonNull,
+           symbols.symbol(owner.classSymbol)?.fqName.map(interner.resolve) == ["kotlin", "IntArray"],
+           signature.parameterTypes == [types.stringType, types.stringType, types.stringType],
+           signature.returnType == types.stringType,
+           !signature.valueParameterIsVararg.contains(true)
+        {
+            return nil
+        }
         let probes = LeanWasmMaterializedShim.probes(
             hasLinkPrefix: hasLinkPrefix,
             isImportedLibrary: isImportedLibrary,
