@@ -187,6 +187,9 @@ use `env -u DIFF_STDLIB_LIBRARY DIFF_NATIVE_STDLIB_MODE=source DIFF_KSWIFTC_FLAG
 - [Collection views](../diff_source_cases/collection_views.kt) checks inferred
   and erased view types and backing-list mutation. The cached counterpart
   stays in `collection_views.kt`.
+- [Classes and delegation](../diff_source_cases/classes_delegation.kt) runs
+  local subclass capture initialization with the source stdlib. The cached
+  cases stay in `classes_delegation.kt`.
 
 The system_output_close.kt case irreversibly closes System.out; a shared
 executable would suppress every subsequent case. Keep this one process distinct.
