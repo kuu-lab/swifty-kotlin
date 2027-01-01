@@ -234,6 +234,45 @@ struct RuntimeCheckedCollectionSizeTests {
 }
 
 @Suite(.runtimeIsolation(.all))
+struct RuntimeCheckedCollectionIsEmptyTests {
+    @Test
+    func successfulReadsClearThrownAndRespectAnIndependentOverride() {
+        let receiver = makeSizeCollection(collectionSizeGetter)
+        var thrown = 99
+        #expect(kk_collection_isEmpty_checked(runtimeMakeListRaw([]), &thrown) == 1)
+        #expect(thrown == 0)
+        #expect(kk_collection_isEmpty_checked(receiver, &thrown) == 0)
+
+        // The source method reports empty even though the size getter returns seven.
+        let isEmpty: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { _, _ in 1 }
+        _ = kk_object_register_itable_method(receiver, 0, RuntimeCollectionInterfaceSlots.Collection.isEmpty,
+                                             unsafeBitCast(isEmpty, to: Int.self))
+        thrown = 99
+        #expect(kk_collection_isEmpty_checked(receiver, &thrown) == 1)
+        #expect(thrown == 0)
+        #expect(kk_collection_isEmpty(receiver) == 1)
+    }
+
+    @Test(arguments: [false, true])
+    func forwardsOriginalExceptionWithoutRetryingSize(hasOverride: Bool) throws {
+        let exception = runtimeAllocateIllegalStateException(message: "empty-stop")
+        let receiver = makeSizeCollection(
+            hasOverride ? collectionSizeGetter : collectionSizeThrowingGetter,
+            exception: exception
+        )
+        if hasOverride {
+            _ = kk_object_register_itable_method(receiver, 0, RuntimeCollectionInterfaceSlots.Collection.isEmpty,
+                                                 unsafeBitCast(collectionSizeThrowingGetter, to: Int.self))
+        }
+        let box = try #require(tryCast(UnsafeMutableRawPointer(bitPattern: receiver)!, to: RuntimeObjectBox.self))
+        var thrown = 99
+        #expect(kk_collection_isEmpty_checked(receiver, &thrown) == 0)
+        #expect(thrown == exception)
+        #expect(box.elements[1] == 1)
+    }
+}
+
+@Suite(.runtimeIsolation(.all))
 struct RuntimeCheckedListSizeTests {
     @Test(arguments: [false, true])
     func sourceSizeWinsOverAttachedNativeBacking(backed: Bool) throws {

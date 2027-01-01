@@ -596,6 +596,7 @@ enum WasmRuntimeHelpers {
 
     private static let fixedArityHelpers: [String: Int] = [
         "__kk_array_list_new_checked": 1,
+        "__kk_collection_isEmpty_checked": 1,
         "__kk_throwable_captureStackTrace": 1,
         "__kk_array_new_same_component": 2,
         "__kk_type_register_super": 2,
@@ -3082,9 +3083,9 @@ enum WasmRuntimeHelpers {
         case "kk_iterable_iterator":
             extraLocals = 1
             emitIterableIteratorBody(&code, ctx: ctx)
-        case "__kk_collection_size", "__kk_collection_size_checked":
+        case "__kk_collection_size", "__kk_collection_size_checked", "__kk_collection_isEmpty_checked":
             extraLocals = 2
-            emitCollectionSizeBody(&code, ctx: ctx)
+            emitCollectionSizeOrEmptyBody(&code, ctx: ctx, isEmpty: name == "__kk_collection_isEmpty_checked")
         case "kk_char_code":
             // The Wasm Char ABI carries a raw UTF-16 unit even through its
             // primitive boxing lane. No text decoding or heap read is needed.
