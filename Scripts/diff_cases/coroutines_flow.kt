@@ -31,6 +31,9 @@ import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.onSubscription
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
@@ -2482,6 +2485,22 @@ private fun caseFixtureCoroutinesFlowKsp499() = runBlocking {
     println(source.reduce { acc, value -> acc + value })
 }
 
+private fun caseFlowSubscriptionActionsAndCounters() = runBlocking {
+    val shared = MutableSharedFlow<Int>(replay = 1)
+    val sharedCount = shared.subscriptionCount
+    shared.tryEmit(3)
+    val decorated = shared.onSubscription { emit(1) }.onSubscription { emit(2) }
+    println(decorated.take(3).toList())
+    println(shared.subscriptionCount === sharedCount)
+    println(sharedCount.value)
+
+    val state = MutableStateFlow(5)
+    val stateCount = state.subscriptionCount
+    println(state.onSubscription { emit(4) }.take(2).toList())
+    println(state.subscriptionCount === stateCount)
+    println(stateCount.value)
+}
+
 @OptIn(ExperimentalCoroutinesApi::class)
 private fun caseCombineWaitsForOtherSourcesAfterAnEmptySourceCompletes() = runBlocking<Unit> {
     val started = CompletableDeferred<Unit>()
@@ -2653,6 +2672,8 @@ fun main() {
     println("[migrated_suspend_try_finally]")
     caseMigratedSuspendTryFinally()
 
+    println("[flow_subscription_actions_and_counters]")
+    caseFlowSubscriptionActionsAndCounters()
     println("[flow_combine_empty_source_completion]")
     caseCombineWaitsForOtherSourcesAfterAnEmptySourceCompletes()
     println("[flow_latest_cancels_previous_suspending_work]")

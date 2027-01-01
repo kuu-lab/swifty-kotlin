@@ -295,8 +295,6 @@ internal fun <T, R> combineInternal(
                             missingValues -= 1
                         }
                         latest[event.index] = event.value
-                    }
-                    if (!event.completed) {
                         if (lastReceivedEpoch[event.index] == currentEpoch) break
                         lastReceivedEpoch[event.index] = currentEpoch
                     }
@@ -305,12 +303,7 @@ internal fun <T, R> combineInternal(
                     event = next.getOrThrow()
                 }
                 if (batchHasValue && missingValues == 0) {
-                    val values = arrayOfNulls<Any?>(count)
-                    var index = 0
-                    while (index < count) {
-                        values[index] = latest[index]
-                        index += 1
-                    }
+                    val values = latest.copyOf()
                     @Suppress("UNCHECKED_CAST")
                     transform(collector, values as Array<T>)
                 }
@@ -399,7 +392,6 @@ public fun <T> Flow<T>.debounce(timeoutMillis: Long): Flow<T> {
                         if (result.isSuccess) {
                             last = result.getOrThrow()
                             pending = true
-                            timeoutJob?.cancel()
                             timeoutJob = if (timeoutMillis == Long.MAX_VALUE) null else launch {
                                 delay(timeoutMillis)
                             }
