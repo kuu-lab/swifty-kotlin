@@ -146,6 +146,7 @@ def parseBracketElementAt (context : USize) (input : Input) (index : Nat) : IO B
 
 /-- Scan a bracket literal starting at `start` (the token after `[`).
 Encodes `(endIndex - start) * 2 + accepted`. -/
+-- @describe borrowedQueryScan TypeArguments.FFI.scanBracketLiteralFrom TypeArguments.FFI.parseBracketElement
 @[export kswiftk_lean_scan_bracket_literal]
 def scanBracketLiteralFrom (context count start : USize) : IO UInt64 := do
   let input := callbackInput context count

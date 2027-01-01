@@ -1997,6 +1997,17 @@ def scanFrom (ctx count start : USize) (allow : UInt8) : IO UInt64 := do
   return 0
 end ParserProofs.Runtime.AnnotationHead
 
+namespace TypeArguments.FFI
+@[extern "kswiftk_lean_parse_bracket_element"]
+opaque parseBracketElement (context index : USize) : IO UInt64
+@[export kswiftk_lean_scan_bracket_literal]
+def scanBracketLiteralFrom (ctx count start : USize) : IO UInt64 := do
+  if start > count then throw (IO.userError "test bracket IO failure")
+  if start == count then return 0
+  if ParserProofs.Runtime.BorrowedTokenTests.read ctx start == 9 then return 3
+  parseBracketElement ctx start
+end TypeArguments.FFI
+
 namespace ParserProofs.Runtime.SecondaryConstructorDelegation
 @[extern "kswiftk_lean_emit_secondary_constructor_delegation"]
 opaque emitScan (context keywordIndex argumentsStart argumentsEnd : USize) : IO Unit
@@ -2858,6 +2869,7 @@ echo "PASS: Describe.lean rejected all unsupported inductive/Option/callback for
 #describe borrowedTokenScan ParserProofs.Runtime.CompoundAssignmentFFI.scanFFI
 #describe borrowedQueryScan ParserProofs.Runtime.PrimaryConstructorHeaderFFI.scanFrom ParserProofs.Runtime.PrimaryConstructorHeaderFFI.emitItem
 #describe borrowedQueryScan ParserProofs.Runtime.AnnotationHead.scanFrom ParserProofs.Runtime.AnnotationHead.emitHead
+#describe borrowedQueryScan TypeArguments.FFI.scanBracketLiteralFrom TypeArguments.FFI.parseBracketElement
 #describe borrowedQueryScan ParserProofs.Runtime.SecondaryConstructorDelegation.scanFrom ParserProofs.Runtime.SecondaryConstructorDelegation.emitScan
 #describe borrowedTokenScan TypeArguments.FFI.annotationTypeArgumentEndFrom
 #describe borrowedTokenScan TypeArguments.FFI.delegateSemicolonSpanFFI
@@ -2983,6 +2995,7 @@ extern lean_object *kswiftk_lean_context_parameter_function_offset(size_t, size_
 extern lean_object *kswiftk_lean_compound_assignment_scan(size_t, size_t);
 extern lean_object *kswiftk_lean_primary_constructor_header(size_t, size_t, size_t);
 extern lean_object *kswiftk_lean_annotation_head(size_t, size_t, size_t, uint8_t);
+extern lean_object *kswiftk_lean_scan_bracket_literal(size_t, size_t, size_t);
 extern lean_object *kswiftk_lean_secondary_constructor_delegation(size_t, size_t, size_t);
 extern lean_object *kswiftk_lean_annotation_type_argument_end(size_t, size_t, size_t);
 extern lean_object *kswiftk_lean_delegate_semicolon_span(size_t, size_t, size_t);
@@ -3433,6 +3446,31 @@ withUnsafeMutablePointer(to: &headEvents) { state in
     precondition(headScan.call(state, headReader, headEmitter, Int.max, start, 1) == 0)
     precondition(headScan.call(state, headReader, headEmitter, 7, 3, 0) == 0)
     precondition(state.pointee == [[start], [start + 2, Int.max, start, 0], [3], [5, 7, 0, 3]])
+}
+let bracketScan = BracketLiteralBorrowedScan(resolve: LeanParser.resolve)!
+struct BracketTrace {
+    var reads: [Int] = []
+    var elements: [Int] = []
+}
+let bracketReader: BracketLiteralBorrowedScan.Reader = { state, index in
+    state.assumingMemoryBound(to: BracketTrace.self).pointee.reads.append(index)
+    return index == 0 ? 9 : 19
+}
+let bracketElement: BracketLiteralBorrowedScan.Callback = { state, index in
+    state.assumingMemoryBound(to: BracketTrace.self).pointee.elements.append(index)
+    return 0x8000_0000_0000_0001
+}
+var bracketTrace = BracketTrace()
+withUnsafeMutablePointer(to: &bracketTrace) { state in
+    failPreparation(1)
+    precondition(bracketScan.call(state, bracketReader, bracketElement, 4, 1) == .max)
+    failPreparation(0)
+    precondition(bracketScan.call(state, bracketReader, bracketElement, 0, 1) == .max)
+    precondition(bracketScan.call(state, bracketReader, bracketElement, 0, 0) == 0)
+    precondition(bracketScan.call(state, bracketReader, bracketElement, 1, 0) == 3)
+    precondition(bracketScan.call(state, bracketReader, bracketElement, Int.max, Int.max - 2) == 0x8000_0000_0000_0001)
+    precondition(state.pointee.reads == [0, Int.max - 2])
+    precondition(state.pointee.elements == [Int.max - 2])
 }
 let delegationScan = SecondaryConstructorDelegationBorrowedScan(resolve: LeanParser.resolve)!
 precondition(SecondaryConstructorDelegationBorrowedScan(resolve: { _ in nil }) == nil)
