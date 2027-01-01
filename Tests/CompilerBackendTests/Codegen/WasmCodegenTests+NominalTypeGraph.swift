@@ -5,6 +5,12 @@ import Testing
 extension WasmCodegenTests {
     @Test
     func followsAllNominalTypeBranchesForIndependentQueriesUnderNodeWASI() throws {
+        for name in ["__kk_type_register_super", "__kk_type_register_iface"] {
+            #expect(WasmRuntimeHelpers.isEmittedHelperName(name, argumentCount: 2))
+            #expect(!WasmRuntimeHelpers.isEmittedHelperName(name, argumentCount: 1))
+            #expect(!WasmRuntimeHelpers.isEmittedHelperName(name, argumentCount: 3))
+            #expect(!WasmRuntimeHelpers.isEmittedHelperName(String(name.dropFirst(2))))
+        }
         guard nodePath() != nil else { return }
         let arena = KIRArena()
         let main = SymbolID(rawValue: 1)
@@ -33,16 +39,16 @@ extension WasmCodegenTests {
         func edge(_ helper: String, _ source: String, _ target: String) {
             _ = call(helper, [integer(id(source)), integer(id(target))])
         }
-        edge("kk_type_register_iface", "Left", "Top")
-        edge("kk_type_register_iface", "Right", "Top")
-        edge("kk_type_register_iface", "Leaf", "Left")
-        edge("kk_type_register_iface", "Leaf", "Right")
-        edge("kk_type_register_super", "Leaf", "Base")
-        edge("kk_type_register_super", "Leaf", "Base")
+        edge("__kk_type_register_iface", "Left", "Top")
+        edge("__kk_type_register_iface", "Right", "Top")
+        edge("__kk_type_register_iface", "Leaf", "Left")
+        edge("__kk_type_register_iface", "Leaf", "Right")
+        edge("__kk_type_register_super", "Leaf", "Base")
+        edge("__kk_type_register_super", "Leaf", "Base")
         // The valid source diamond stays separate from this graph-level
         // termination control (Kotlin itself rejects circular inheritance).
-        edge("kk_type_register_iface", "CycleA", "CycleB")
-        edge("kk_type_register_iface", "CycleB", "CycleA")
+        edge("__kk_type_register_iface", "CycleA", "CycleB")
+        edge("__kk_type_register_iface", "CycleB", "CycleA")
         let leaf = call("kk_object_new", [integer(0), integer(id("Leaf"))])
         let cyclic = call("kk_object_new", [integer(0), integer(id("CycleA"))])
         let queries: [(KIRExprID, String, Bool)] = [
@@ -76,5 +82,50 @@ extension WasmCodegenTests {
         let output = try #require(result)
         #expect(output.status == 0, "\(output.stderr)")
         #expect(output.stdout == "Leaf\nBase\nLeft\nRight\nTop\nUnrelated\nTop\nLeft\nAny\nCycleB\nTop\nCycleA\nTop\n")
+    }
+
+    @Test(arguments: [TargetTriple.wasmJS, .wasmWASI])
+    func uuidConstructionRegistersCanonicalNominalTypeEdges(target: TargetTriple) throws {
+        let arena = KIRArena()
+        var declarations: [KIRDeclID] = []
+        appendWasmRuntimeWrapperDeclarations([
+            ("uuid", "__kk_uuid_fromLongs", 2),
+            ("compare", "__kk_wasm_uuid_compare", 2),
+            ("isType", "kk_op_is", 2),
+        ], arena: arena, type: TypeSystem().anyType, interner: interner,
+           declarations: &declarations, buildWrapper: makeFunction)
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)], arena: arena)
+        let emission = try WasmEmitter().emitModule(module: module, interner: interner, symbols: nil,
+            types: nil, entrySymbol: nil, target: target, diagnostics: nil)
+        #expect(emission.stubbedCallees.isEmpty)
+        guard emission.stubbedCallees.isEmpty, nodePath() != nil else { return }
+        func token(_ name: String) -> Int64 {
+            (WasmRuntimeHelpers.stableNominalTypeID(name) << 9) | 6
+        }
+        let script = """
+            import fs from 'node:fs';
+            import { WASI } from 'node:wasi';
+            const wasi = \(target.isWASI) ? new WASI({version:'preview1',args:[],env:{}}) : null;
+            const {instance} = await WebAssembly.instantiate(fs.readFileSync(process.argv[2]),
+                wasi ? {wasi_snapshot_preview1:wasi.wasiImport} : {});
+            if (wasi) wasi.initialize(instance);
+            const e=instance.exports, nil=e.uuid(0n,0n), other=e.uuid(0n,1n);
+            const high=e.uuid(-9223372036854775808n,0n), belowHigh=e.uuid(9223372036854775807n,0n);
+            const low=e.uuid(0n,-1n);
+            console.log(nil===e.uuid(0n,0n));
+            console.log(nil!==other);
+            console.log(e.isType(nil,\(token("kotlin.uuid.Uuid"))n)===1n);
+            console.log(e.isType(nil,\(token("kotlin.Comparable"))n)===1n);
+            console.log(e.isType(nil,\(token("kotlin.String"))n)===1n);
+            console.log(e.compare(nil,other).toString());
+            console.log(e.compare(high,belowHigh).toString());
+            console.log(e.compare(low,other).toString());
+            console.log(e.compare(other,e.uuid(0n,1n)).toString());
+            """
+        let output = try #require(try runUnderNode(emission.bytes, script: script))
+        #expect(output.status == 0, Comment(rawValue: output.stderr))
+        // Pinned Kotlin 2.4.20: NIL identity, nominal Comparable and
+        // unsigned comparison of the two UUID words (not Long ordering).
+        #expect(output.stdout == "true\ntrue\ntrue\ntrue\nfalse\n-1\n1\n1\n0\n")
     }
 }

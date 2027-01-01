@@ -136,7 +136,7 @@ struct DefinitePropertyInitializationTests {
             var mutable: Int
             constructor() {}
         }
-        """, missing: 4)
+        """, missing: 4, bundledStdlibFiles: ["kotlin/Annotation.kt", "kotlin/annotation/Annotations.kt"])
     }
 
     @Test
@@ -190,7 +190,7 @@ struct DefinitePropertyInitializationTests {
             val value: @TypeAnn("1") Int
                 get(): Int = 123
         }
-        """, missing: 0)
+        """, missing: 0, bundledStdlibFiles: ["kotlin/Annotation.kt", "kotlin/annotation/Annotations.kt"])
         try check("class Stored { val uninitialized: Int }", missing: 1)
     }
 
@@ -216,8 +216,12 @@ struct DefinitePropertyInitializationTests {
         try check("class Box { var value: Int; constructor(other: Box) { other.value = 1 } }", missing: 1)
     }
 
-    private func check(_ source: String, missing: Int) throws {
-        let ctx = try semaContext(from: source, expecting: missing == 0 ? [] : [.anySeverity("KSWIFTK-SEMA-0424", count: missing, atLeast: true)], includeStdlib: false)
+    private func check(_ source: String, missing: Int, bundledStdlibFiles: [String] = []) throws {
+        let ctx = try semaContext(
+            from: source,
+            expecting: missing == 0 ? [] : [.anySeverity("KSWIFTK-SEMA-0424", count: missing, atLeast: true)],
+            bundledStdlibFiles: bundledStdlibFiles
+        )
         let errors = ctx.errorDiagnostics
         #expect(errors.filter { $0.code == "KSWIFTK-SEMA-0424" }.count == missing, "\(source): \(errors)")
         if missing == 0 { #expect(errors.isEmpty, "\(source): \(errors)") }

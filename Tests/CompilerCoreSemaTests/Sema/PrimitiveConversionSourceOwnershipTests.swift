@@ -5,23 +5,16 @@ import Testing
 
 @Suite
 struct CharDoubleConversionOwnershipTests {
-    @Test(arguments: [false, true])
-    func bundledCharDoubleConversionPreservesTypeAndRoute(hasBundledSource: Bool) throws {
+    @Test func bundledCharDoubleConversionPreservesTypeAndRoute() throws {
         let path = "char-double-probe.kt"
-        let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
+        let ctx = try makeCompilationContext(
+            inputs: [path],
+            bundledStdlibFiles: ["kotlin/text/CharCodeUnitConversions.kt"]
+        )
         let caller = """
         fun asDouble(value: Char): Double = value.toDouble()
         """
         _ = ctx.sourceManager.addFile(path: path, contents: Data(caller.utf8))
-        if hasBundledSource {
-            let root = (0..<4).reduce(URL(fileURLWithPath: #filePath)) { path, _ in
-                path.deletingLastPathComponent()
-            }
-            let source = try Data(contentsOf: root.appendingPathComponent(
-                "Sources/CompilerCore/Stdlib/kotlin/text/CharCodeUnitConversions.kt"
-            ))
-            _ = ctx.sourceManager.addFile(path: "char-double-bundled.kt", contents: source, origin: .bundledStdlib)
-        }
         try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         #expect(!ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0102" })
@@ -33,7 +26,7 @@ struct CharDoubleConversionOwnershipTests {
         }
         #expect(matching.count == 1)
         let chosen = try #require(matching.first)
-        #expect(sema.symbols.isSourceBackedSymbol(chosen) == hasBundledSource)
+        #expect(sema.symbols.isSourceBackedSymbol(chosen))
         #expect(sema.symbols.functionSignature(for: chosen)?.returnType == sema.types.doubleType)
         #expect(sema.bindings.callBindings.values.contains { $0.chosenCallee == chosen })
         let body = try findKIRFunctionBody(named: "asDouble", in: module, interner: ctx.interner)
@@ -46,24 +39,31 @@ struct CharDoubleConversionOwnershipTests {
 
 @Suite
 struct CharNullableConversionOwnershipTests {
-    @Test(arguments: [false, true])
-    func bundledCharNullableConversionsPreserveTypesAndRoute(hasBundledSource: Bool) throws {
+    @Test(arguments: ["toDouble", "toIntOrNull", "toDoubleOrNull"])
+    func conversionsRequireStdlib(name: String) throws {
+        let ctx = makeContextFromSource("fun convert(c: Char) = c.\(name)()")
+        try runSema(ctx)
+        #expect(ctx.diagnostics.diagnostics.contains {
+            $0.code == "KSWIFTK-SEMA-0024" && $0.message.contains(name)
+        })
+        let sema = try #require(ctx.sema)
+        let fqName = ["kotlin", "text", name].map(ctx.interner.intern)
+        #expect(!sema.symbols.lookupAll(fqName: fqName).contains {
+            sema.symbols.functionSignature(for: $0)?.receiverType == sema.types.charType
+        })
+    }
+
+    @Test func bundledCharNullableConversionsPreserveTypesAndRoute() throws {
         let path = "char-nullable-probe.kt"
-        let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
+        let ctx = try makeCompilationContext(
+            inputs: [path],
+            bundledStdlibFiles: ["kotlin/text/CharNullableConversions.kt"]
+        )
         let caller = """
         fun asInt(value: Char): Int? = value.toIntOrNull()
         fun asDouble(value: Char): Double? = value.toDoubleOrNull()
         """
         _ = ctx.sourceManager.addFile(path: path, contents: Data(caller.utf8))
-        if hasBundledSource {
-            let root = (0..<4).reduce(URL(fileURLWithPath: #filePath)) { path, _ in
-                path.deletingLastPathComponent()
-            }
-            let source = try Data(contentsOf: root.appendingPathComponent(
-                "Sources/CompilerCore/Stdlib/kotlin/text/CharNullableConversions.kt"
-            ))
-            _ = ctx.sourceManager.addFile(path: "char-nullable-bundled.kt", contents: source, origin: .bundledStdlib)
-        }
         try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         #expect(!ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0102" })
@@ -79,7 +79,7 @@ struct CharNullableConversionOwnershipTests {
             }
             #expect(matching.count == 1)
             let chosen = try #require(matching.first)
-            #expect(sema.symbols.isSourceBackedSymbol(chosen) == hasBundledSource)
+            #expect(sema.symbols.isSourceBackedSymbol(chosen))
             #expect(sema.symbols.functionSignature(for: chosen)?.returnType == sema.types.makeNullable(primitive))
             #expect(sema.bindings.callBindings.values.contains { $0.chosenCallee == chosen })
             let body = try findKIRFunctionBody(named: function, in: module, interner: ctx.interner)
@@ -134,8 +134,7 @@ struct IntUnsignedConversionSourceTests {
                 ("Int", "toULong", sema.types.intType, sema.types.ulongType, "kk_int_to_ulong"),
             ]
             for (owner, name, receiver, result, linkName) in cases {
-                let nominal = !bundled && owner != "ULong"
-                let fqName = (nominal ? ["kotlin", owner, name] : ["kotlin", name]).map(context.interner.intern)
+                let fqName = ["kotlin", name].map(context.interner.intern)
                 let overloads = sema.symbols.lookupAll(fqName: fqName).filter { symbol in
                     guard let signature = sema.symbols.functionSignature(for: symbol) else { return false }
                     return signature.receiverType == receiver && signature.parameterTypes.isEmpty
@@ -148,14 +147,12 @@ struct IntUnsignedConversionSourceTests {
                 #expect(targets.count == 1, "\(owner).\(name)")
                 #expect(signature.returnType == result)
                 #expect(symbol.flags.contains(.synthetic) != bundled)
-                #expect(symbol.flags.contains(.compilerDefinedMember) == nominal)
-                if owner != "ULong" {
-                    let otherOwner = (nominal ? ["kotlin", name] : ["kotlin", owner, name]).map(context.interner.intern)
-                    #expect(!sema.symbols.lookupAll(fqName: otherOwner).contains {
-                        guard let signature = sema.symbols.functionSignature(for: $0) else { return false }
-                        return signature.receiverType == receiver && signature.parameterTypes.isEmpty
-                    })
-                }
+                #expect(!symbol.flags.contains(.compilerDefinedMember))
+                let otherOwner = ["kotlin", owner, name].map(context.interner.intern)
+                #expect(!sema.symbols.lookupAll(fqName: otherOwner).contains {
+                    guard let signature = sema.symbols.functionSignature(for: $0) else { return false }
+                    return signature.receiverType == receiver && signature.parameterTypes.isEmpty
+                })
                 #expect(sema.symbols.externalLinkName(for: id) == linkName)
                 let sourcePath = symbol.declSite.map { context.sourceManager.path(of: $0.start.file) }
                 #expect(sourcePath == (bundled ? bridgePath : nil))
@@ -207,8 +204,7 @@ struct LongUnsignedConversionSourceTests {
                 ("Long", "toULong", sema.types.longType, sema.types.ulongType, "kk_long_to_ulong"),
             ]
             for (owner, name, receiver, result, linkName) in cases {
-                let nominal = !bundled && owner != "ULong"
-                let fqName = (nominal ? ["kotlin", owner, name] : ["kotlin", name]).map(context.interner.intern)
+                let fqName = ["kotlin", name].map(context.interner.intern)
                 let overloads = sema.symbols.lookupAll(fqName: fqName).filter { symbol in
                     guard let signature = sema.symbols.functionSignature(for: symbol) else { return false }
                     return signature.receiverType == receiver && signature.parameterTypes.isEmpty
@@ -221,14 +217,12 @@ struct LongUnsignedConversionSourceTests {
                 #expect(targets.count == 1, "\(owner).\(name)")
                 #expect(signature.returnType == result)
                 #expect(symbol.flags.contains(.synthetic) != bundled)
-                #expect(symbol.flags.contains(.compilerDefinedMember) == nominal)
-                if owner != "ULong" {
-                    let otherOwner = (nominal ? ["kotlin", name] : ["kotlin", owner, name]).map(context.interner.intern)
-                    #expect(!sema.symbols.lookupAll(fqName: otherOwner).contains {
-                        guard let signature = sema.symbols.functionSignature(for: $0) else { return false }
-                        return signature.receiverType == receiver && signature.parameterTypes.isEmpty
-                    })
-                }
+                #expect(!symbol.flags.contains(.compilerDefinedMember))
+                let otherOwner = ["kotlin", owner, name].map(context.interner.intern)
+                #expect(!sema.symbols.lookupAll(fqName: otherOwner).contains {
+                    guard let signature = sema.symbols.functionSignature(for: $0) else { return false }
+                    return signature.receiverType == receiver && signature.parameterTypes.isEmpty
+                })
                 #expect(sema.symbols.externalLinkName(for: id) == linkName)
                 let sourcePath = symbol.declSite.map { context.sourceManager.path(of: $0.start.file) }
                 #expect(sourcePath == (bundled ? bridgePath : nil))
@@ -351,5 +345,65 @@ struct PrimitiveConversionExplicitTypeArgumentTests {
         fun g(x: Short): UByte = x.toUByte()
         fun h(x: Byte?): UShort? = x?.toUShort()
         """, bundledStdlibFiles: sourceFiles(withSource))
+    }
+}
+
+@Suite
+struct SignedUnsignedExtensionLexicalAuthorityTests {
+    @Test(arguments: [false, true], [false, true])
+    func intLongUnsignedConversionsUseOrdinaryLexicalExtensions(bundled: Bool, sameResult: Bool) throws {
+        let cases = ["Int", "Long"].flatMap { receiver in
+            ["UByte", "UShort", "UInt", "ULong"].map { result in (receiver, result) }
+        }
+        let usage = cases.enumerated().map { index, row in
+            let (receiver, result) = row
+            let name = "to\(result)"
+            let type = sameResult ? result : "String"
+            let value = sameResult ? (result == "ULong" ? "7UL" : "7u") : "\"lexical\""
+            return """
+            fun \(receiver).\(name)(): \(type) = \(value)
+            fun \(receiver)?.\(name)(): \(type) = \(value)
+            fun direct\(index)(x: \(receiver)): \(type) = x.\(name)()
+            fun safe\(index)(x: \(receiver)?): \(type)? = x?.\(name)()
+            fun \(receiver).implicit\(index)(): \(type) = \(name)()
+            fun reference\(index)(x: \(receiver)): () -> \(type) = x::\(name)
+            fun nullable\(index)(x: \(receiver)?): \(type) = x.\(name)()
+            fun generic\(index)(x: \(receiver)): String {
+                fun <T> \(receiver).\(name)(): String = "generic"
+                return x.\(name)<String>()
+            }
+            """
+        }.joined(separator: "\n")
+        let files = bundled ? [
+            "kotlin/internal/Annotations.kt", "native/IntUnsignedConversions.kt",
+            "native/LongUnsignedConversions.kt",
+        ] : []
+        let context = try semaContext(from: usage, bundledStdlibFiles: files)
+        #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+        let ast = try #require(context.ast)
+        let sema = try #require(context.sema)
+        var selected = 0
+        for (index, expr) in ast.arena.exprs.enumerated() {
+            let id = ExprID(rawValue: Int32(index))
+            guard let range = ast.arena.exprRange(id),
+                  context.sourceManager.origin(of: range.start.file) == .user else { continue }
+            let chosen: SymbolID?
+            switch expr {
+            case .call, .memberCall, .safeMemberCall:
+                chosen = sema.bindings.callBinding(for: id)?.chosenCallee
+            case .callableRef:
+                chosen = sema.bindings.callableReferenceBinding(for: id)?.chosenCallee
+                    ?? sema.bindings.identifierSymbol(for: id)
+            default: continue
+            }
+            guard let symbol = chosen.flatMap(sema.symbols.symbol) else {
+                Issue.record("Missing ordinary signed-to-unsigned lexical call binding")
+                continue
+            }
+            #expect(symbol.declSite?.start.file == range.start.file)
+            #expect(!symbol.flags.contains(.compilerDefinedMember))
+            selected += 1
+        }
+        #expect(selected == 48)
     }
 }

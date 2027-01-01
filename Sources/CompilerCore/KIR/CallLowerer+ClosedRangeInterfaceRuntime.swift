@@ -130,6 +130,159 @@ extension CallLowerer {
         return interner.intern(linkName)
     }
 
+    func emitIntRangeBoxProbe<C: RangeReplaceableCollection>(
+        receiverID: KIRExprID,
+        sema: SemaModule,
+        arena: KIRArena,
+        interner: StringInterner,
+        instructions: inout C,
+        emitDirect: (inout C) -> Void
+    ) -> Int32 where C.Element == KIRInstruction {
+        let probed = arena.appendTemporary(type: sema.types.nullableAnyType)
+        instructions.append(.call(
+            callee: interner.intern("__kk_int_range_box_or_null"),
+            arguments: [receiverID], result: probed, canThrow: false
+        ))
+        let null = emitConstant(.null, type: sema.types.nullableAnyType, arena: arena, into: &instructions)
+        let interfaceLabel = driver.ctx.makeLoopLabel()
+        let endLabel = driver.ctx.makeLoopLabel()
+        instructions.append(.jumpIfEqual(lhs: probed, rhs: null, target: interfaceLabel))
+        emitDirect(&instructions)
+        instructions.append(.jump(endLabel))
+        instructions.append(.label(interfaceLabel))
+        return endLabel
+    }
+
+    func emitLinkedOpenRangeDispatch<C: RangeReplaceableCollection>(
+        chosenCallee: SymbolID?,
+        receiverExpr: ExprID,
+        receiverType: TypeID,
+        receiverID: KIRExprID,
+        ast: ASTModule?,
+        arguments: [KIRExprID],
+        result: KIRExprID,
+        isSuperCall: Bool = false,
+        sema: SemaModule,
+        arena: KIRArena,
+        interner: StringInterner,
+        instructions: inout C
+    ) -> Bool where C.Element == KIRInstruction {
+        let types = sema.types
+        let symbols = sema.symbols
+        guard !isSuperCall,
+              case let .classType(receiver) = types.kind(of: types.makeNonNullable(receiverType)),
+              receiver.args.count == 1,
+              case let .invariant(element)? = receiver.args.first,
+              element == types.intType || element == types.floatType || element == types.doubleType,
+              let chosenCallee, let callee = symbols.symbol(chosenCallee), callee.kind == .function,
+              let ownerID = symbols.parentSymbol(for: chosenCallee),
+              ownerID == receiver.classSymbol,
+              let owner = symbols.symbol(ownerID), owner.kind == .interface,
+              owner.fqName == KnownCompilerNames(interner: interner).kotlinRangesOpenEndRangeFQName,
+              Self.isNominalRangeMember(callee, owner: owner),
+              isBundledOpenRangeDeclaration(callee, sema: sema),
+              isBundledOpenRangeDeclaration(owner, sema: sema),
+              let signature = symbols.functionSignature(for: chosenCallee),
+              signature.receiverType != nil, !signature.isSuspend, signature.returnType == types.booleanType,
+              let link = symbols.externalLinkName(for: chosenCallee),
+              arguments.first == receiverID
+        else { return false }
+        let member = interner.resolve(callee.name)
+        guard (member == "contains" && link == "__kk_range_contains" && signature.parameterTypes.count == 1 && arguments.count == 2)
+                || (member == "isEmpty" && link == "__kk_range_isEmpty" && signature.parameterTypes.isEmpty && arguments.count == 1),
+              let dispatch = resolveVirtualDispatch(
+                  callee: chosenCallee, receiverTypeID: receiverType, sema: sema, interner: interner
+              ),
+              case .itableDynamic = dispatch
+        else { return false }
+        if isProvenImmediateFloatingOpenRangeFactory(
+            receiverExpr: receiverExpr, receiverID: receiverID, element: element,
+            ast: ast, sema: sema, interner: interner, instructions: instructions
+        ) {
+            return false
+        }
+        let valueType = arguments.dropFirst().first.flatMap(arena.exprType)
+        guard member != "contains" || valueType != nil else { return false }
+        let probeEndLabel: Int32
+        if element == types.intType {
+            probeEndLabel = emitIntRangeBoxProbe(
+                receiverID: receiverID, sema: sema, arena: arena,
+                interner: interner, instructions: &instructions
+            ) {
+                $0.append(.call(callee: interner.intern(link), arguments: arguments, result: result, canThrow: false))
+            }
+        } else {
+            guard let end = emitFloatingPointRangeMemberProbe(
+                chosenCallee: chosenCallee, receiverID: receiverID,
+                arguments: arguments, result: result, sema: sema, arena: arena, interner: interner,
+                linkedOpenEndRange: true, instructions: &instructions
+            ) else { return false }
+            probeEndLabel = end
+        }
+        var virtualArguments = Array(arguments.dropFirst())
+        if let valueType, let value = virtualArguments.first {
+            // The external declaration's direct ABI is not the erased
+            // Kotlin interface ABI. Box the value only on the virtual arm.
+            virtualArguments[0] = boxValueForAnySlot(
+                value, sourceType: valueType, types: types, symbols: symbols,
+                interner: interner, arena: arena, requireNonNull: true,
+                sema: sema, into: &instructions
+            )
+        }
+        instructions.append(.virtualCall(
+            symbol: chosenCallee, callee: callee.name, receiver: receiverID,
+            arguments: virtualArguments, result: result,
+            canThrow: true, dispatch: dispatch
+        ))
+        instructions.append(.label(probeEndLabel))
+        return true
+    }
+
+    // A range mark on a parameter, receiver, local or returned value is
+    // semantic classification, not a native-box guarantee. Check the
+    // actual unique producer of an immediate builtin open factory.
+    func isProvenImmediateFloatingOpenRangeFactory<C: Collection>(
+        receiverExpr: ExprID, receiverID: KIRExprID, element: TypeID,
+        ast: ASTModule?, sema: SemaModule, interner: StringInterner,
+        instructions: C
+    ) -> Bool where C.Element == KIRInstruction {
+        let bindings = sema.bindings
+        let types = sema.types
+        guard element == types.floatType || element == types.doubleType else { return false }
+        if case .binary(.rangeUntil, _, _, _)? = ast?.arena.expr(receiverExpr),
+           bindings.isOpenFloatingPointRangeExpr(receiverExpr),
+           bindings.floatingPointRangeElementType(forExpr: receiverExpr) == element
+        {
+            let factory = element == types.floatType
+                ? KIRRuntimeRangeFactory.floatOpen : KIRRuntimeRangeFactory.doubleOpen
+            let factoryName = interner.intern(factory.rawValue)
+            var producerCount = 0
+            var isFactory = false
+            for instruction in instructions {
+                InlineDefinedExprIndex.forEachDefinedExpr(of: instruction) {
+                    if $0 == receiverID { producerCount += 1 }
+                }
+                if case let .call(symbol, callee, values, destination, canThrow, thrown, _, _) = instruction,
+                   symbol == nil, callee == factoryName, values.count == 2,
+                   destination == receiverID, !canThrow, thrown == nil
+                {
+                    isFactory = true
+                }
+            }
+            return producerCount == 1 && isFactory
+        }
+        return false
+    }
+
+    func isBundledOpenRangeDeclaration(_ declaration: SemanticSymbol, sema: SemaModule) -> Bool {
+        if declaration.flags.contains(.importedLibrary) {
+            return sema.symbols.isImportedStdlibSymbol(declaration.id)
+        }
+        guard let source = sema.symbols.sourceFileID(for: declaration.id) ?? declaration.declSite?.start.file
+        else { return false }
+        return driver.ctx.sourceManager?.origin(of: source)?.isBundledStdlib == true
+    }
+
     private static func rangeTypeHandle(_ type: TypeID?) -> UInt64 {
         type.map { UInt64(UInt32(bitPattern: $0.rawValue)) + 1 } ?? 0
     }

@@ -46,11 +46,11 @@ expr e@11:30#2 memberCall recv=e@11:30#1 callee=SIZE_BYTES args=[] type=Int call
 expr e@11:5 localDecl explicitBytes mutable=0 type=Int init=e@11:30#2 type=Unit ref=__local_7.explicitBytes[kind=local;type=Int;origin=fixture]
 expr e@12:30 name(Byte) type=kotlin.Byte.Companion ref=kotlin.Byte[kind=class]
 expr e@12:30#1 memberCall recv=e@12:30 callee=MAX_VALUE args=[] type=Byte call=kotlin.MAX_VALUE.$get[kind=fun;recv=kotlin.Byte.Companion;params=;ret=Byte]
-expr e@12:30#2 memberCall recv=e@12:30#1 callee=toByte args=[] type=Byte
+expr e@12:30#2 memberCall recv=e@12:30#1 callee=toByte args=[] type=Byte call=kotlin.Byte.toByte[kind=fun;recv=Byte;params=;ret=Byte]
 expr e@12:5 localDecl maxRoundTrip mutable=0 type=Byte init=e@12:30#2 type=Unit ref=__local_8.maxRoundTrip[kind=local;type=Byte;origin=fixture]
 expr e@13:30 name(Byte) type=kotlin.Byte.Companion ref=kotlin.Byte[kind=class]
 expr e@13:30#1 memberCall recv=e@13:30 callee=MIN_VALUE args=[] type=Byte call=kotlin.MIN_VALUE.$get[kind=fun;recv=kotlin.Byte.Companion;params=;ret=Byte]
-expr e@13:30#2 memberCall recv=e@13:30#1 callee=toByte args=[] type=Byte
+expr e@13:30#2 memberCall recv=e@13:30#1 callee=toByte args=[] type=Byte call=kotlin.Byte.toByte[kind=fun;recv=Byte;params=;ret=Byte]
 expr e@13:5 localDecl minRoundTrip mutable=0 type=Byte init=e@13:30#2 type=Unit ref=__local_9.minRoundTrip[kind=local;type=Byte;origin=fixture]
 expr e@14:27 name(Byte) type=kotlin.Byte.Companion ref=kotlin.Byte[kind=class]
 expr e@14:27#1 memberCall recv=e@14:27 callee=SIZE_BITS args=[] type=Int call=kotlin.SIZE_BITS.$get[kind=fun;recv=kotlin.Byte.Companion;params=;ret=Int]

@@ -168,22 +168,14 @@ final class KotlinLexer {
         let ch = byte(at: offset)
 
         if ch == 0x22 {
-            if starts(with: "\"\"\"") {
-                return scanRawString(leadingTrivia: leadingTrivia, start: start)
-            }
             return scanString(leadingTrivia: leadingTrivia, start: start)
         }
 
         if ch == 0x24 {
             let dollarCount = countConsecutiveDollars(at: offset)
-            if dollarCount >= 2 {
-                let afterDollars = offset + dollarCount
-                if afterDollars < byteCount(), byte(at: afterDollars) == 0x22 {
-                    if starts(with: "\"\"\"", at: afterDollars) {
-                        return scanMultiDollarRawString(leadingTrivia: leadingTrivia, start: start, dollarCount: dollarCount)
-                    }
-                    return scanMultiDollarString(leadingTrivia: leadingTrivia, start: start, dollarCount: dollarCount)
-                }
+            let quote = offset + dollarCount
+            if dollarCount >= 2, quote < byteCount(), byte(at: quote) == 0x22 {
+                return scanString(leadingTrivia: leadingTrivia, start: start, dollarCount: dollarCount)
             }
         }
 

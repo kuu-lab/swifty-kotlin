@@ -1331,7 +1331,7 @@ private func runtimeFloatingFloorMod<T: BinaryFloatingPoint>(_ lhs: T, _ rhs: T)
     return remainder
 }
 
-@_cdecl("kk_op_dfloor_mod")
+@_cdecl("__kk_op_dfloor_mod")
 public func kk_op_dfloor_mod(_ lhs: Int, _ rhs: Int) -> Int {
     kk_double_to_bits(runtimeFloatingFloorMod(kk_bits_to_double(lhs), kk_bits_to_double(rhs)))
 }
@@ -1392,7 +1392,7 @@ public func kk_op_fmod(_ lhs: Int, _ rhs: Int) -> Int {
     kk_float_to_bits(kk_bits_to_float(lhs).truncatingRemainder(dividingBy: kk_bits_to_float(rhs)))
 }
 
-@_cdecl("kk_op_ffloor_mod")
+@_cdecl("__kk_op_ffloor_mod")
 public func kk_op_ffloor_mod(_ lhs: Int, _ rhs: Int) -> Int {
     kk_float_to_bits(runtimeFloatingFloorMod(kk_bits_to_float(lhs), kk_bits_to_float(rhs)))
 }

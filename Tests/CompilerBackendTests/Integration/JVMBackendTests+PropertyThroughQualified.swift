@@ -302,5 +302,93 @@ extension JVMBackendTests {
         }
     }
 
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    func zeroReceiverPropertyInheritsItsPhysicalInvocation(mode: EmitMode) throws {
+        try withWorkspace { root in
+            let runtime = try m11Runtime().components(separatedBy: ":")
+            let consumer = """
+                package propertyouter
+                import kotlin.reflect.KProperty0
+                fun direct(property: KProperty0<Int>): Int = property()
+                fun explicit(property: KProperty0<Int>): Int = property.invoke()
+                fun converted(property: KProperty0<Int>): () -> Int = property
+                fun widened(property: KProperty0<Int>): () -> Number = property
+                fun nullable(property: KProperty0<Int>?): (() -> Int)? = property
+                fun ordinary(property: KProperty0<Int>): Int = property.get()
+                fun getter(property: KProperty0<Int>): Int = property.getter.invoke()
+                fun delegate(property: KProperty0<Int>): Any? = property.getDelegate()
+                """
+            let oracle = """
+                import propertyouter.*
+                val sample = 23
+                fun main() {
+                    val p = ::sample
+                    println(direct(p))
+                    println(explicit(p))
+                    println(converted(p) === p)
+                    println(widened(p) === p)
+                    println(nullable(p) === p)
+                    println(nullable(null) == null)
+                    println(converted(p)())
+                    println(widened(p)())
+                    println(ordinary(p))
+                    println(getter(p))
+                    println(delegate(p) == null)
+                }
+                """
+            let wrong = """
+                import kotlin.reflect.KProperty0
+                fun wrong(property: KProperty0<Int>): () -> String = property
+                """
+            try consumer.write(to: root.appendingPathComponent("Consumer.kt"), atomically: true, encoding: .utf8)
+            try oracle.write(to: root.appendingPathComponent("Oracle.kt"), atomically: true, encoding: .utf8)
+            try wrong.write(to: root.appendingPathComponent("Wrong.kt"), atomically: true, encoding: .utf8)
+            let reference = root.appendingPathComponent("reference.jar")
+            let referenceBuild = try jvmTool("kotlinc", ["Consumer.kt", "-d", reference.path], root: root)
+            try #require(referenceBuild.exitCode == 0, "\(referenceBuild.stderr)")
+            let caller = root.appendingPathComponent("oracle.jar")
+            let callerBuild = try jvmTool("kotlinc", ["Oracle.kt", "-cp", reference.path, "-d", caller.path], root: root)
+            try #require(callerBuild.exitCode == 0, "\(callerBuild.stderr)")
+            let referenceRun = try java(["-cp", ([reference.path, caller.path] + runtime).joined(separator: ":"), "OracleKt"])
+            #expect(referenceRun.stdout == "23\n23\ntrue\ntrue\ntrue\ntrue\n23\n23\n23\n23\ntrue\n")
+            let (app, exit, diagnostics) = try m22Build(root: root, sources: [("Consumer.kt", consumer)],
+                name: mode == .jvmJar ? "property.jar" : "property-classes", mode: mode, classpath: runtime)
+            try #require(exit == 0, "\(diagnostics.map(\.message))")
+            let appCP = ([app.path, caller.path] + runtime).joined(separator: ":")
+            let run = try java(["-cp", appCP, "OracleKt"])
+            #expect(run.stdout == referenceRun.stdout)
+            #expect(run.stderr.isEmpty)
+            let listing = try javap(["-p", "-c", "-s", "-classpath", appCP, "propertyouter.ConsumerKt"])
+            try #require(listing.exitCode == 0, "\(listing.stderr)")
+            for method in ["direct", "explicit", "getter"] {
+                let body = try #require(listing.stdout.components(separatedBy: " " + method + "(").dropFirst().first?
+                    .components(separatedBy: "  public static ").first)
+                #expect(body.contains("kotlin/jvm/functions/Function0.invoke:()Ljava/lang/Object;"))
+            }
+            for method in ["converted", "widened", "nullable"] {
+                let body = try #require(listing.stdout.components(separatedBy: " " + method + "(").dropFirst().first?
+                    .components(separatedBy: "  public static ").first)
+                #expect(body.contains("descriptor: (Lkotlin/reflect/KProperty0;)Lkotlin/jvm/functions/Function0;"))
+            }
+            for descriptor in ["KProperty0.get:()Ljava/lang/Object;", "KProperty0.getDelegate:()Ljava/lang/Object;",
+                               "KProperty0.getGetter:()Lkotlin/reflect/KProperty0$Getter;"] {
+                #expect(listing.stdout.contains("kotlin/reflect/" + descriptor))
+            }
+            let officialNegative: CommandResult
+            do {
+                officialNegative = try jvmTool("kotlinc", ["Wrong.kt", "-d", "wrong-reference.jar"], root: root)
+            } catch let CommandRunnerError.nonZeroExit(result) {
+                officialNegative = result
+            }
+            try #require(officialNegative.exitCode != 0)
+            #expect(officialNegative.stderr.contains("return type mismatch"), "\(officialNegative.stderr)")
+            let (_, negativeExit, negativeDiagnostics) = try m22Build(root: root,
+                sources: [("Wrong.kt", wrong)], name: mode == .jvmJar ? "wrong.jar" : "wrong-classes",
+                mode: mode, classpath: runtime)
+            #expect(negativeExit != 0)
+            #expect(negativeDiagnostics.contains { $0.code == "KSWIFTK-SEMA-0469" })
+        }
+    }
+
 }
 #endif

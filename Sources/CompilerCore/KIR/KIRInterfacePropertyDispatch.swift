@@ -14,8 +14,8 @@ func kirEnumEntryDispatchHelper(
     sema: SemaModule,
     interner: StringInterner
 ) -> SymbolID? {
-    guard sema.symbols.symbol(enumSymbol)?.kind == .enumClass,
-          let enumInfo = sema.symbols.symbol(enumSymbol)
+    guard let enumInfo = sema.symbols.symbol(enumSymbol),
+          enumInfo.kind == .enumClass
     else {
         return nil
     }
@@ -338,10 +338,8 @@ func appendItableMethodRegistration<C: RangeReplaceableCollection>(
     arena: KIRArena,
     instructions: inout C
 ) where C.Element == KIRInstruction {
-    let methodSlotExpr = arena.appendExpr(.intLiteral(methodSlot), type: intType)
-    instructions.append(.constValue(result: methodSlotExpr, value: .intLiteral(methodSlot)))
-    let methodFnExpr = arena.appendExpr(.symbolRef(method), type: intType)
-    instructions.append(.constValue(result: methodFnExpr, value: .symbolRef(method)))
+    let methodSlotExpr = emitConstant(.intLiteral(methodSlot), type: intType, arena: arena, into: &instructions)
+    let methodFnExpr = emitConstant(.symbolRef(method), type: intType, arena: arena, into: &instructions)
     let registerResult = arena.appendTemporary(type: intType)
     instructions.append(.call(
         callee: registerCallee,
@@ -381,8 +379,7 @@ func appendObjectItablePropertyGetterRegistrations<C: RangeReplaceableCollection
         }
 
         let ifaceSlot = Int64(objectLayout.itableSlots[interfaceSymbol] ?? 0)
-        let ifaceSlotExpr = arena.appendExpr(.intLiteral(ifaceSlot), type: intType)
-        instructions.append(.constValue(result: ifaceSlotExpr, value: .intLiteral(ifaceSlot)))
+        let ifaceSlotExpr = emitConstant(.intLiteral(ifaceSlot), type: intType, arena: arena, into: &instructions)
 
         for getterSlot in getterSlots {
             let implGetter: SymbolID?
@@ -577,8 +574,7 @@ func appendObjectItablePropertySetterRegistrations<C: RangeReplaceableCollection
         }
 
         let ifaceSlot = Int64(objectLayout.itableSlots[interfaceSymbol] ?? 0)
-        let ifaceSlotExpr = arena.appendExpr(.intLiteral(ifaceSlot), type: intType)
-        instructions.append(.constValue(result: ifaceSlotExpr, value: .intLiteral(ifaceSlot)))
+        let ifaceSlotExpr = emitConstant(.intLiteral(ifaceSlot), type: intType, arena: arena, into: &instructions)
 
         for setterSlot in setterSlots {
             let interfaceSetter = sema.symbols.extensionPropertySetterAccessor(for: setterSlot.propertySymbol)

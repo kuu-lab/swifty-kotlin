@@ -19,25 +19,23 @@ extension LeanParser {
         case u4 = 4
     }
 
-    private typealias JVMClassCursorScan = @convention(c) (
-        UnsafePointer<UInt8>?, Int, UnsafeMutablePointer<Int>, UInt8, UInt64
-    ) -> UInt64
-
-    private static let jvmClassCursorScan = featureSymbol(
-        "kswiftk_lean_parser_scan_jvm_class_cursor", as: JVMClassCursorScan.self
-    )
-
     static func scanJVMClassCursor(
         _ bytes: [UInt8], position: inout Int, width: JVMClassCursorWidth, distance: Int = 0
     ) -> UInt32? {
         guard position >= 0 else { return nil }
-        let scan = requireLeanResult(jvmClassCursorScan)
-        let word = bytes.withUnsafeBufferPointer { buffer in
-            scan(buffer.baseAddress, buffer.count, &position, width.rawValue, UInt64(bitPattern: Int64(distance)))
+        let offset = position
+        let count = min(Int(width.rawValue), bytes.count - offset)
+        func byte(_ index: Int) -> UInt8 {
+            index < count ? bytes[offset + index] : 0
         }
-        let invalidCursor = UInt64(UInt32.max) + 1
-        precondition(word <= invalidCursor, "The bundled Lean library failed to scan the JVM class cursor.")
-        return UInt32(exactly: word)
+        let input = JVMClassCursorInput(
+            size: UInt64(bytes.count), offset: UInt64(offset),
+            width: width.rawValue, distance: UInt64(bitPattern: Int64(distance)),
+            b0: byte(0), b1: byte(1), b2: byte(2), b3: byte(3)
+        )
+        let result = requireLeanResult(try? wordTransport?.call(input))
+        position = Int(result.next)
+        return result.valid ? UInt32(result.value) : nil
     }
 }
 
@@ -368,6 +366,51 @@ package enum LeanJVMRawClassfile {
         )
         guard let result = LeanParser.runScan(input), result.length != 0 else { return nil }
         return Int(result.length)
+    }
+
+    package static func classSignature(_ signature: String?) throws -> (parameters: [String], bounds: [String: [String]], supertypes: [String: String]) {
+        guard let signature else { return ([], [:], [:]) }
+        let bytes = Array(signature.utf8)
+        // Each four-word span accounts for at least two signature bytes.
+        let scan = requireLeanResult(LeanParser.runScan(
+            JVMClassSignatureScanInput(bytes: bytes),
+            capacityBoost: 2 * bytes.count
+        ))
+        let spans = scan.spans
+        guard scan.valid == 1, spans.count.isMultiple(of: 4) else { throw JVMClassfileFormatError() }
+
+        var names: [String] = []
+        var bounds: [String: [String]] = [:]
+        var supertypes: [String: String] = [:]
+        for index in stride(from: 0, to: spans.count, by: 4) {
+            guard let start = Int(exactly: spans[index + 1]),
+                  let end = Int(exactly: spans[index + 2]),
+                  start < end, end <= bytes.count
+            else { throw JVMClassfileFormatError() }
+
+            switch spans[index] {
+            case 0:
+                names.append(String(decoding: bytes[start ..< end], as: UTF8.self))
+            case 1:
+                guard let name = names.last else { throw JVMClassfileFormatError() }
+                let bound = String(decoding: bytes[start ..< end], as: UTF8.self)
+                // The first bound decides the erased type of the parameter, so a
+                // leading `Ljava/lang/Object;` must be kept — dropping it would
+                // shift the erasure onto a later interface bound (e.g. Runnable).
+                if bound != "Ljava/lang/Object;" || bounds[name]?.isEmpty != false {
+                    bounds[name, default: []].append(bound)
+                }
+            case 2:
+                guard let keyEnd = Int(exactly: spans[index + 3]) else { throw JVMClassfileFormatError() }
+                if keyEnd == 0 { continue }
+                guard start + 1 < keyEnd, keyEnd < end else { throw JVMClassfileFormatError() }
+                let name = String(decoding: bytes[start + 1 ..< keyEnd], as: UTF8.self)
+                supertypes[name] = String(decoding: bytes[start ..< end], as: UTF8.self)
+            default:
+                throw JVMClassfileFormatError()
+            }
+        }
+        return (names, bounds, supertypes)
     }
 
     private static func scanJVMRawLayout(

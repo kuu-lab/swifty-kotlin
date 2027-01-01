@@ -383,11 +383,16 @@ extension JVMFunctionBuilder {
             return try inlinedReference(id, symbol: symbol, receiver: receiver, unbound: unbound)
         }
         if let text = try textReference(id, symbol: symbol, receiver: receiver, unbound: unbound) { return text }
-        if let binding = program.sema.bindings.callableReferenceBinding(for: id), let function = functionType(id),
+        let binding = program.sema.bindings.callableReferenceBinding(for: id)
+        let enumReference = isEnumFunctionReference(symbol)
+        if binding != nil || enumReference, let function = functionType(id),
            let signature = program.sema.symbols.functionSignature(for: symbol) {
             let unitConversion = try program.type(function.returnType) == .unit && program.type(signature.returnType) != .unit
-            if binding.isCallableReferenceAdapter || function.isSuspend != signature.isSuspend || unitConversion {
-                return try adaptedReference(id, symbol: symbol, receiver: receiver, unbound: unbound)
+            let adapted = binding?.isCallableReferenceAdapter == true || function.isSuspend != signature.isSuspend || unitConversion
+            if adapted || enumReference {
+                return try adaptedReference(
+                    id, symbol: symbol, receiver: receiver, unbound: unbound, isAdapted: adapted
+                )
             }
         }
         let sourceBacked = program.textLibraryMethods[symbol].flatMap { $0.adaptation == nil ? $0 : nil }
@@ -421,6 +426,24 @@ extension JVMFunctionBuilder {
            )
         {
             return direct
+        }
+        if let ref, !suspended, bound == nil, ref.parameters.count == arity,
+           let expected = program.sema.bindings.nominalFunctionExpectedTypes[id],
+           case let .classType(nominal) = program.sema.types.kind(of: expected),
+           try JVMClasspathIndex.callableReferenceSupertype(nominal, sema: program.sema, ctx: context) != nil {
+            let generated = program.facadeName + "$Reference" + String(program.nextClosure)
+            program.nextClosure += 1
+            var direct = try program.closureClass(
+                generated, captures: [], inputs: ref.parameters, result: ref.result,
+                helper: ref, superclass: "kotlin/jvm/internal/FunctionReferenceImpl"
+            )
+            try initializeReferenceSuperclass(
+                &direct, arity: arity, bound: nil, sourceOwner: ownerName, sourceName: name,
+                signatureName: targetName, sourceDescriptor: ref.descriptor, flags: 1
+            )
+            program.functionArities.insert(arity)
+            program.closureClasses.append(direct)
+            return try constructJDK(generated, parameters: [], arguments: [])
         }
         let signature = try value(.string)
         instructions.append(.callableSignature(ownerName, targetName, ref?.descriptor ?? method!.descriptor, signature))
@@ -549,6 +572,49 @@ extension JVMFunctionBuilder {
         let empty = try objectArray([])
         return try jdkCall("java/util/ArrayList", "toArray", [empty.type], empty.type, receiver: list, arguments: [empty])!
     }
+
+    private func catalogReflectionInterface(of member: SemanticSymbol) throws -> (id: SymbolID, name: String)? {
+        let symbols = program.sema.symbols
+        guard !context.options.stdlibOnly,
+              let file = member.declSite?.start.file, context.jvmStdlibDeclarationFiles.contains(file),
+              let parent = symbols.parentSymbol(for: member.id),
+              let nominal = symbols.symbol(parent), nominal.kind == .interface, nominal.declSite?.start.file == file
+        else { return nil }
+        let owner = try program.className(parent)
+        guard context.jvmImports?.hasClassFile(owner) != true else { return nil }
+        return (parent, owner)
+    }
+
+    private func catalogPropertyAccessor(_ id: ExprID, receiver: ExprID) throws -> JVMIntrinsicResult? {
+        let sema = program.sema
+        guard let selected = sema.bindings.identifierSymbol(for: id) ?? sema.bindings.callBinding(for: id)?.chosenCallee
+        else { return nil }
+        let symbol = sema.symbols.propertySymbol(forAccessor: selected)
+            ?? sema.symbols.accessorOwnerProperty(for: selected) ?? selected
+        guard let property = sema.symbols.symbol(symbol), property.kind == .property,
+              let declaring = try catalogReflectionInterface(of: property),
+              let result = sema.symbols.propertyType(for: symbol)
+        else { return nil }
+        if declaring.id == sema.types.kClassInterfaceSymbol {
+            guard try program.type(result).referenceName == "java/util/List" else { return nil }
+        } else if declaring.id != sema.types.kCallableInterfaceSymbol {
+            guard case let .classType(accessor) = sema.types.kind(of: result),
+                  sema.symbols.parentSymbol(for: accessor.classSymbol) == declaring.id,
+                  sema.symbols.symbol(accessor.classSymbol)?.kind == .interface
+            else { return nil }
+        }
+        let owner = declaring.name
+        let name = context.interner.resolve(property.name)
+        let booleanIs = name.hasPrefix("is") && name.dropFirst(2).first?.isUppercase == true
+        let method = try program.explicitAccessorJvmName(for: symbol, target: "get")
+            ?? (booleanIs ? name : "get" + name.prefix(1).uppercased() + name.dropFirst())
+        return JVMIntrinsicResult(value: try jdkCall(
+            owner, method, [], program.type(result),
+            receiver: convert(requireValue(receiver), to: .reference(owner, nullable: false)),
+            interface: true, resolved: program.expressionType(id)
+        ))
+    }
+
     func reflectionMember(_ receiverID: ExprID, name: String, args: [CallArgument], id: ExprID) throws -> JVMIntrinsicResult? {
         let resolved = try? program.expressionType(receiverID)
         guard let sourceType = resolved ?? (program.sema.bindings.classRefTargetType(for: receiverID) == nil ? nil : .reference("kotlin/reflect/KClass", nullable: false)) else { return nil }
@@ -649,6 +715,24 @@ extension JVMFunctionBuilder {
             return JVMIntrinsicResult(value: try jdkCall("kotlin/reflect/KCallable", "callBy", [mapType], object, receiver: convert(receiver, to: .reference("kotlin/reflect/KCallable", nullable: false)), arguments: [arguments], interface: true, resolved: resultType))
         }
         let propertyOwner = ownerName.hasPrefix("kotlin/reflect/KMutableProperty") ? ownerName : (ownerName.hasPrefix("kotlin/reflect/KProperty") ? ownerName : nil)
+        if propertyOwner != nil, name == "getDelegate", !args.isEmpty, arena.isExplicitCall(id) {
+            let sema = program.sema
+            let binding = sema.bindings.callBinding(for: id)
+            guard let selected = binding?.chosenCallee ?? sema.bindings.identifierSymbol(for: id),
+                  let method = sema.symbols.symbol(selected), method.kind == .function,
+                  method.name == context.interner.intern(name),
+                  let owner = try catalogReflectionInterface(of: method)?.name,
+                  let signature = sema.symbols.functionSignature(for: selected),
+                  signature.parameterTypes.count == args.count, signature.returnType == sema.types.nullableAnyType
+            else { return nil }
+            let parameters = try signature.parameterTypes.map(program.erasedType)
+            let receiver = try convert(requireValue(receiverID), to: .reference(owner, nullable: false))
+            let values = try arguments(args, binding: binding, parameters: parameters, declarations: nil, id: id)
+            return JVMIntrinsicResult(value: try jdkCall(
+                owner, name, parameters, object, receiver: receiver, arguments: values.values,
+                interface: true, resolved: program.expressionType(id)
+            ))
+        }
         if let propertyOwner, name == "getDelegate", args.isEmpty, arena.isExplicitCall(id),
            ["kotlin/reflect/KProperty0", "kotlin/reflect/KMutableProperty0"].contains(propertyOwner) {
             let type = JVMValueType.reference("kotlin/reflect/KProperty0", nullable: false)
@@ -704,6 +788,9 @@ extension JVMFunctionBuilder {
                 let receiver = try requireValue(receiverID)
                 return JVMIntrinsicResult(value: try jdkCall(accessorOwner, "get" + kind, [], accessor,
                     receiver: convert(receiver, to: type), interface: true, resolved: program.expressionType(id)))
+            }
+            if isCallable, let accessor = try catalogPropertyAccessor(id, receiver: receiverID) {
+                return accessor
             }
             let callableProperties = ["name", "parameters", "returnType", "isInline", "isOperator", "isSuspend", "isLateinit", "isConst"]
             let classProperties = ["simpleName", "qualifiedName", "members", "constructors", "nestedClasses", "objectInstance", "isFinal", "isOpen", "isAbstract", "isSealed", "isData", "isInner", "isCompanion", "isFun", "isValue"]

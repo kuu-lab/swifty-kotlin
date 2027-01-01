@@ -1,32 +1,5 @@
 
 extension MemberLowerer {
-    func lowerMemberDecls(
-        memberFunctions: [DeclID],
-        memberProperties: [DeclID],
-        nestedClasses: [DeclID],
-        nestedObjects: [DeclID],
-        ast: ASTModule,
-        sema: SemaModule,
-        arena: KIRArena,
-        interner: StringInterner,
-        propertyConstantInitializers: [SymbolID: KIRExprKind],
-        compilationCtx: CompilationContext? = nil,
-        isInterfaceContext: Bool = false
-    ) -> (directMembers: [KIRDeclID], allDecls: [KIRDeclID]) {
-        lowerMemberDecls(
-            memberFunctions: memberFunctions,
-            memberProperties: memberProperties,
-            nestedClasses: nestedClasses,
-            nestedObjects: nestedObjects,
-            shared: KIRLoweringSharedContext(
-                ast: ast, sema: sema, arena: arena, interner: interner,
-                propertyConstantInitializers: propertyConstantInitializers
-            ),
-            compilationCtx: compilationCtx,
-            isInterfaceContext: isInterfaceContext
-        )
-    }
-
     func lowerDelegateAccessor(
         propertySymbol: SymbolID,
         propertyType: TypeID,
@@ -188,8 +161,7 @@ extension MemberLowerer {
             let valueParamSymbol = SyntheticSymbolScheme.setterValueParameterSymbol(for: propertySymbol)
             params.append(KIRParameter(symbol: valueParamSymbol, type: propertyType))
 
-            let valueExprID = arena.appendExpr(.symbolRef(valueParamSymbol), type: propertyType)
-            body.append(.constValue(result: valueExprID, value: .symbolRef(valueParamSymbol)))
+            let valueExprID = emitConstant(.symbolRef(valueParamSymbol), type: propertyType, arena: arena, into: &body)
             let delegateHandleExprID = loadDelegateHandle(
                 delegateStorageSymbol: delegateStorageSymbol,
                 propertySymbol: propertySymbol,
@@ -443,8 +415,7 @@ extension MemberLowerer {
         if let receiver = driver.ctx.activeImplicitReceiverExprID() {
             thisRefExprID = receiver
         } else {
-            thisRefExprID = arena.appendExpr(.null, type: sema.types.nullableAnyType)
-            body.append(.constValue(result: thisRefExprID, value: .null))
+            thisRefExprID = emitConstant(.null, type: sema.types.nullableAnyType, arena: arena, into: &body)
         }
         let kPropertyExprID = driver.emitKPropertyStubCreate(
             propertySymbol: propertySymbol,
@@ -782,6 +753,27 @@ extension MemberLowerer {
         allDecls.append(contentsOf: driver.ctx.drainGeneratedCallableDecls())
     }
 
+    private func storedPropertyAccessorContext(
+        propertySymbol: SymbolID, ownerSymbol: SymbolID, sema: SemaModule
+    ) -> (ownerSym: SemanticSymbol, fieldKey: SymbolID, isEnumOwned: Bool, fieldOffset: Int?,
+          propType: TypeID, ownerType: TypeID, receiverSymbol: SymbolID)? {
+        guard let ownerSym = sema.symbols.symbol(ownerSymbol) else { return nil }
+        let fieldKey = sema.symbols.backingFieldSymbol(for: propertySymbol) ?? propertySymbol
+        let isEnumOwned = ownerSym.kind == .enumClass
+            && sema.symbols.symbol(propertySymbol)?.flags.contains(.abstractType) != true
+        let fieldOffset = sema.symbols.nominalLayout(for: ownerSymbol)?.fieldOffsets[fieldKey]
+        guard isEnumOwned || fieldOffset != nil else {
+            return nil
+        }
+        let propType = sema.symbols.propertyType(for: propertySymbol) ?? sema.types.anyType
+
+        let ownerType = sema.types.make(
+            .classType(ClassType(classSymbol: ownerSym.id, args: [], nullability: .nonNull))
+        )
+        let receiverSymbol = driver.callSupportLowerer.syntheticReceiverParameterSymbol(functionSymbol: propertySymbol)
+        return (ownerSym, fieldKey, isEnumOwned, fieldOffset, propType, ownerType, receiverSymbol)
+    }
+
     func synthesizeStoredPropertyGetterAccessor(
         propertySymbol: SymbolID,
         ownerSymbol: SymbolID,
@@ -790,20 +782,9 @@ extension MemberLowerer {
         interner: StringInterner,
         allDecls: inout [KIRDeclID]
     ) {
-        guard let ownerSym = sema.symbols.symbol(ownerSymbol) else { return }
-        let fieldKey = sema.symbols.backingFieldSymbol(for: propertySymbol) ?? propertySymbol
-        let isEnumOwned = ownerSym.kind == .enumClass
-            && sema.symbols.symbol(propertySymbol)?.flags.contains(.abstractType) != true
-        let fieldOffset = sema.symbols.nominalLayout(for: ownerSymbol)?.fieldOffsets[fieldKey]
-        guard isEnumOwned || fieldOffset != nil else {
-            return
-        }
-        let propType = sema.symbols.propertyType(for: propertySymbol) ?? sema.types.anyType
-
-        let ownerType = sema.types.make(
-            .classType(ClassType(classSymbol: ownerSym.id, args: [], nullability: .nonNull))
-        )
-        let receiverSymbol = driver.callSupportLowerer.syntheticReceiverParameterSymbol(functionSymbol: propertySymbol)
+        guard let (ownerSym, fieldKey, isEnumOwned, fieldOffset, propType, ownerType, receiverSymbol) =
+            storedPropertyAccessorContext(propertySymbol: propertySymbol, ownerSymbol: ownerSymbol, sema: sema)
+        else { return }
         // An itable/vtable-dispatched enum receiver arrives already boxed
         // (`kk_enum_box_ordinal`); typing it as the enum would re-box the
         // box pointer as if it were an ordinal.
@@ -859,20 +840,9 @@ extension MemberLowerer {
         interner: StringInterner,
         allDecls: inout [KIRDeclID]
     ) {
-        guard let ownerSym = sema.symbols.symbol(ownerSymbol) else { return }
-        let fieldKey = sema.symbols.backingFieldSymbol(for: propertySymbol) ?? propertySymbol
-        let isEnumOwned = ownerSym.kind == .enumClass
-            && sema.symbols.symbol(propertySymbol)?.flags.contains(.abstractType) != true
-        let fieldOffset = sema.symbols.nominalLayout(for: ownerSymbol)?.fieldOffsets[fieldKey]
-        guard isEnumOwned || fieldOffset != nil else {
-            return
-        }
-        let propType = sema.symbols.propertyType(for: propertySymbol) ?? sema.types.anyType
-
-        let ownerType = sema.types.make(
-            .classType(ClassType(classSymbol: ownerSym.id, args: [], nullability: .nonNull))
-        )
-        let receiverSymbol = driver.callSupportLowerer.syntheticReceiverParameterSymbol(functionSymbol: propertySymbol)
+        guard let (ownerSym, fieldKey, isEnumOwned, fieldOffset, propType, ownerType, receiverSymbol) =
+            storedPropertyAccessorContext(propertySymbol: propertySymbol, ownerSymbol: ownerSymbol, sema: sema)
+        else { return }
         let valueParamSymbol = SyntheticSymbolScheme.setterValueParameterSymbol(for: propertySymbol)
         let receiverKIRType = isEnumOwned ? sema.types.anyType : ownerType
         let params = [

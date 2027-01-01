@@ -1,4 +1,5 @@
 @testable import CompilerCore
+import RuntimeABI
 import Testing
 @testable import CompilerTestSupport
 
@@ -194,25 +195,20 @@ struct MemberRuntimeDispatchTests {
     }
 
     @Test func testCollectionRuntimeDispatchUsesStdlibSurfaceSpec() {
-        let cases: [(MemberDispatchReceiverKind, String, Int, String)] = [
-            (.list, "forEach", 1, runtimeABIName(.listForEach)),
-            (.sequence, "firstOrNull", 0, runtimeABIName(.sequenceFirstOrNull)),
-        ]
-
-        for (receiverKind, memberName, arity, expectedLinkName) in cases {
-            let key = MemberDispatchKey(receiverKind: receiverKind, memberName: memberName, arity: arity)
-            #expect(
-                MemberRuntimeDispatch.collectionRuntimeLinkName(for: key) == expectedLinkName,
-                "\(receiverKind.rawValue).\(memberName)/\(arity)"
-            )
+        for spec in StdlibSurfaceSpec.collectionHOFMembers where spec.ownerKind == .sequence {
+            let sequence = MemberDispatchKey(receiverKind: .sequence, memberName: spec.memberName, arity: spec.arity.minimum)
+            #expect(MemberRuntimeDispatch.collectionRuntimeLinkName(for: sequence) == spec.runtimeLinkName)
         }
     }
 
     @Test func testCollectionRuntimeDispatchIgnoresNonSurfaceMembers() {
         let cases: [(MemberDispatchReceiverKind, String, Int)] = [
             (.list, "size", 0),
+            (.list, "forEach", 1),
             (.map, "getValue", 1),
             (.sequence, "toList", 0),
+            (.sequence, "first", 0),
+            (.sequence, "firstOrNull", 0),
             (.intRange, "map", 1),
             // KSP-435: Iterable firstNotNullOf declarations are bundled Kotlin
             // source; their private Runtime bridges are not surface entries.

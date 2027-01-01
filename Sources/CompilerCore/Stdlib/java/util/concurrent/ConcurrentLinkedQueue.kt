@@ -1,6 +1,7 @@
 package java.util.concurrent
 
 import java.util.Queue
+import kotlin.internal.KsPlatformType
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
 
@@ -26,9 +27,9 @@ public class ConcurrentLinkedQueue<E> private constructor(
 
     override fun offer(element: E): Boolean = add(element)
 
-    override fun poll(): E? = synchronized(guard) { storage.removeFirstOrNull() }
+    override fun poll(): @KsPlatformType E = synchronized(guard) { storage.removeFirstOrNull() }
 
-    override fun peek(): E? = synchronized(guard) { storage.firstOrNull() }
+    override fun peek(): @KsPlatformType E = synchronized(guard) { storage.firstOrNull() }
 
     override fun element(): E = synchronized(guard) {
         if (storage.isEmpty()) throw NoSuchElementException()

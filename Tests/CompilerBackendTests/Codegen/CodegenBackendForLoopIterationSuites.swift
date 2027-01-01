@@ -235,22 +235,39 @@ struct CodegenBackendInterfaceIterableForLoopTests {
         let source = """
         class Rerouted : ArrayList<Int>() {
             override fun iterator(): MutableIterator<Int> = mutableListOf(30).iterator()
+            override fun listIterator(): MutableListIterator<Int> = mutableListOf(40).listIterator()
         }
 
         class Plain : ArrayList<Int>()
 
         fun overList(values: List<Int>) { for (value in values) println(value) }
 
+        fun explicit(values: List<Int>) = println(values.iterator().next())
+        fun explicitList(values: List<Int>) = println(values.listIterator().next())
+        fun explicitIterable(values: Iterable<Int>) = println(values.iterator().next())
+        fun each(values: List<Int>) = values.forEach { println(it) }
+        fun mapped(values: List<Int>) = println(values.map { it })
+        fun filtered(values: Iterable<Int>) = println(values.filter { true })
+        fun summed(values: List<Int>) = println(values.sum())
+
         fun main() {
             val rerouted = Rerouted()
             rerouted.add(0)
             for (value in rerouted) println(value)
             overList(rerouted)
+            explicit(rerouted)
+            explicitList(rerouted)
+            explicitIterable(rerouted)
+            each(rerouted)
+            mapped(rerouted)
+            filtered(rerouted)
+            summed(rerouted)
             println(rerouted.hashCode())
             println(rerouted == listOf(0))
             val plain = Plain()
             plain.add(2)
             overList(plain)
+            explicitList(plain)
         }
         """
         try withTemporaryFile(contents: source) { path in
@@ -265,7 +282,7 @@ struct CodegenBackendInterfaceIterableForLoopTests {
             try LinkPhase().run(ctx)
 
             let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            #expect(result.stdout == "30\n30\n31\ntrue\n2\n")
+            #expect(result.stdout == "30\n30\n30\n40\n30\n30\n[30]\n[30]\n30\n31\ntrue\n2\n2\n")
         }
     }
 }

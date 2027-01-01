@@ -85,20 +85,11 @@ final class EnumEntriesLoweringPass: LoweringPass {
         entriesGetName: InternedString
     ) -> SymbolID? {
         guard let enumClassSymbol = sema.symbols.nearestEnumClassAncestor(of: propertySymbol),
-              let classSym = sema.symbols.symbol(enumClassSymbol)
-        else {
-            return nil
-        }
-        let getterFQName = classSym.fqName + [entriesGetName]
-        let companionFQName = sema.symbols.companionObjectSymbol(for: enumClassSymbol)
-            .flatMap { sema.symbols.symbol($0)?.fqName }
-        return sema.symbols.lookupAll(fqName: getterFQName).first(where: { id in
-            sema.symbols.symbol(id).map { $0.kind == .function } ?? false
-        }) ?? companionFQName.flatMap { fq in
-            sema.symbols.lookupAll(fqName: fq + [entriesGetName]).first(where: { id in
-                sema.symbols.symbol(id).map { $0.kind == .function } ?? false
-            })
-        }
+              let type = sema.symbols.propertyType(for: propertySymbol)
+        else { return nil }
+        return sema.symbols.generatedEnumEntriesGetter(
+            for: enumClassSymbol, named: entriesGetName, returning: type
+        )
     }
 
     private func normalizePropertyResult(

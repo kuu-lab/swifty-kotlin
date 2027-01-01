@@ -84,6 +84,28 @@ private func runtimeUuidBits(from rawValue: Int) -> RuntimeUuidBits? {
 }
 
 private let runtimeUuidClassID: Int64 = runtimeStableNominalTypeID(fqName: "kotlin.uuid.Uuid")
+private let runtimeUuidComparableTypeID: Int64 = runtimeStableNominalTypeID(fqName: "kotlin.Comparable")
+
+private let runtimeUuidCompareToItableThunk: @convention(c) (
+    Int,
+    Int,
+    UnsafeMutablePointer<Int>?
+) -> Int = { receiver, other, outThrown in
+    runtimeThrowingBridge(outThrown) {
+        // The erased Comparable bridge owns the nominal parameter check.
+        // Only Uuid values have the layout accepted by this typed method.
+        guard runtimeObjectTypeID(rawValue: receiver) == runtimeUuidClassID,
+              runtimeObjectTypeID(rawValue: other) == runtimeUuidClassID,
+              let lhs = runtimeUuidBits(from: receiver),
+              let rhs = runtimeUuidBits(from: other)
+        else {
+            throw RuntimeThrownHandle(runtimeAllocateClassCastException(
+                message: "Uuid.compareTo expected Uuid arguments"
+            ))
+        }
+        return runtimeCompareUuidLexically(lhs, rhs)
+    }
+}
 
 private func runtimeUuidObjectRaw(mostSignificantBits: Int64, leastSignificantBits: Int64) -> Int {
     // Uuid values are created here rather than by the Kotlin constructor, so its
@@ -96,6 +118,11 @@ private func runtimeUuidObjectRaw(mostSignificantBits: Int64, leastSignificantBi
     }
     box[2] = Int(mostSignificantBits)
     box[3] = Int(leastSignificantBits)
+    // Runtime-created values do not execute the source constructor's
+    // Comparable registration. Install the actual nominal method witness.
+    runtimeRegisterTypeEdge(childTypeID: runtimeUuidClassID, parentTypeID: runtimeUuidComparableTypeID)
+    _ = kk_object_register_itable_iface(raw, Int(runtimeUuidComparableTypeID), 0)
+    _ = kk_object_register_itable_method(raw, 0, 0, unsafeBitCast(runtimeUuidCompareToItableThunk, to: Int.self))
     return raw
 }
 

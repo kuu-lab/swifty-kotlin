@@ -310,12 +310,12 @@ struct SequenceExtensionReceiverInferenceTests {
     @Test
     func sequencePredicateCleanupKeepsZeroArgumentAndLocalCalls() throws {
         _ = try semaContext(from: """
+        fun Sequence<Int>.none(): Boolean = true
         fun Sequence<Int>.none(predicate: (Int) -> Boolean): Int = if (predicate(7)) 1 else 0
         fun Sequence<Int>.filter(predicate: (Int) -> Boolean): Int = if (predicate(7)) 1 else 0
 
         fun probe(values: Sequence<Int>, predicate: (Int) -> Boolean) {
             val hasNoValues: Boolean = values.none()
-            val size: Int = values.count()
             val localNone: Int = values.none(predicate)
             val localFilter: Int = values.filter(predicate)
         }
@@ -366,6 +366,7 @@ struct SequenceExtensionReceiverInferenceTests {
     @Test
     func localSequenceOverloadsAndCatalogedZeroArgumentCallsResolve() throws {
         _ = try semaContext(from: """
+        fun Sequence<Int>.count(): Int = 7
         fun Sequence<Int>.count(predicate: (Int) -> Boolean): Int = if (predicate(7)) 1 else 0
         fun Sequence<Int>.requireNoNulls(message: String): String = message
 

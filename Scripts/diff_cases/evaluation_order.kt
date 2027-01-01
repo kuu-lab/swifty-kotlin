@@ -1402,6 +1402,15 @@ private fun caseUserDefinedIteratorOverInstanceFieldIntArray() {
 }
 
 
+private fun observeSafeEquality(initial: ReceiverSnapshot?, replacement: ReceiverSnapshot?, update: Boolean) {
+    var selected = initial
+    val equal = (if (update) { selected = replacement; 10 } else 10) == selected?.value
+    println("safe_equal=$equal:${selected === replacement}")
+    selected = initial
+    val unequal = (if (update) { selected = replacement; 10 } else 10) != selected?.value
+    println("safe_unequal=$unequal:${selected === replacement}")
+}
+
 private fun caseSafeMemberReceiverSnapshot(present: Boolean) {
     val first = ReceiverSnapshot(10)
     val second = DerivedReceiverSnapshot(20)
@@ -1413,6 +1422,12 @@ private fun caseSafeMemberReceiverSnapshot(present: Boolean) {
     val virtual = selected?.addVirtual(if (first !== second) { selected = second; 5 } else 0)
     println("safe_virtual=$virtual:${selected === second}")
     println("safe_receiver_control=${selected?.addVirtual(1)}")
+
+    val initial = if (present) first else null
+    observeSafeEquality(initial, first, true)
+    observeSafeEquality(initial, second, true)
+    observeSafeEquality(initial, null, true)
+    observeSafeEquality(initial, second, false)
 }
 
 private class IdentityNullFoldBox

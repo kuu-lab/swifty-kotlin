@@ -214,16 +214,17 @@ struct TailrecLoweringTests {
         #expect(!TailrecLoweringPass().shouldRun(module: module, ctx: ctx))
     }
 
-    @Test
-    func testTailrecPreservesDefaultStubCallWithNonZeroMask() throws {
+    private func lowerDefaultStubFixture(
+        baseSymbol: Int32, zeroMask: Bool, temporaryMask: Bool, moduleName: String
+    ) throws -> (lowered: KIRFunction, defaultStubSymbol: SymbolID) {
         let interner = StringInterner()
         let arena = KIRArena()
         let types = TypeSystem()
 
-        let fnSymbol = SymbolID(rawValue: 400)
+        let fnSymbol = SymbolID(rawValue: baseSymbol)
         let defaultStubSymbol = SyntheticSymbolScheme.defaultStubSymbol(for: fnSymbol)
-        let paramN = SymbolID(rawValue: 401)
-        let paramAcc = SymbolID(rawValue: 402)
+        let paramN = SymbolID(rawValue: baseSymbol + 1)
+        let paramAcc = SymbolID(rawValue: baseSymbol + 2)
 
         let intType = types.make(.primitive(.int, .nonNull))
         let nExpr = arena.appendExpr(.symbolRef(paramN))
@@ -231,13 +232,15 @@ struct TailrecLoweringTests {
         let zeroExpr = arena.appendExpr(.intLiteral(0))
         let oneExpr = arena.appendExpr(.intLiteral(1))
         let subResult = arena.appendExpr(.temporary(0))
-        let sentinelExpr = arena.appendExpr(.intLiteral(0))
-        let maskExpr = arena.appendExpr(.intLiteral(2))
-        let callResult = arena.appendExpr(.temporary(1))
+        let accumulatorExpr = arena.appendExpr(zeroMask ? .temporary(1) : .intLiteral(0))
+        let maskValue: Int64 = zeroMask ? 0 : 2
+        let maskExpr = arena.appendExpr(temporaryMask ? .temporary(99) : .intLiteral(maskValue))
+        let callResult = arena.appendExpr(.temporary(zeroMask ? 2 : 1))
+        let name = zeroMask ? "fact" : "countdown"
 
         let tailrecFunction = KIRFunction(
             symbol: fnSymbol,
-            name: interner.intern("countdown"),
+            name: interner.intern(name),
             params: [KIRParameter(symbol: paramN, type: intType), KIRParameter(symbol: paramAcc, type: intType)],
             returnType: intType,
             body: [
@@ -246,12 +249,13 @@ struct TailrecLoweringTests {
                 .constValue(result: accExpr, value: .symbolRef(paramAcc)),
                 .jumpIfEqual(lhs: nExpr, rhs: zeroExpr, target: 1),
                 .binary(op: .subtract, lhs: nExpr, rhs: oneExpr, result: subResult),
-                .constValue(result: sentinelExpr, value: .intLiteral(0)),
-                .constValue(result: maskExpr, value: .intLiteral(2)),
+                zeroMask ? .binary(op: .multiply, lhs: nExpr, rhs: accExpr, result: accumulatorExpr)
+                    : .constValue(result: accumulatorExpr, value: .intLiteral(0)),
+                .constValue(result: maskExpr, value: .intLiteral(maskValue)),
                 .call(
                     symbol: defaultStubSymbol,
-                    callee: interner.intern("countdown$default"),
-                    arguments: [subResult, sentinelExpr, maskExpr],
+                    callee: interner.intern("\(name)$default"),
+                    arguments: [subResult, accumulatorExpr, maskExpr],
                     result: callResult,
                     canThrow: false
                 ),
@@ -267,7 +271,15 @@ struct TailrecLoweringTests {
 
         let lowered = try runTailrecPass(
             function: tailrecFunction, arena: arena,
-            moduleName: "TailrecDefaultStub", interner: interner
+            moduleName: moduleName, interner: interner
+        )
+        return (lowered, defaultStubSymbol)
+    }
+
+    @Test
+    func testTailrecPreservesDefaultStubCallWithNonZeroMask() throws {
+        let (lowered, defaultStubSymbol) = try lowerDefaultStubFixture(
+            baseSymbol: 400, zeroMask: false, temporaryMask: false, moduleName: "TailrecDefaultStub"
         )
 
         let hasDefaultStubCall = lowered.body.contains { instruction in
@@ -289,58 +301,8 @@ struct TailrecLoweringTests {
 
     @Test
     func testTailrecRewritesDefaultStubCallWithZeroMask() throws {
-        let interner = StringInterner()
-        let arena = KIRArena()
-        let types = TypeSystem()
-
-        let fnSymbol = SymbolID(rawValue: 450)
-        let defaultStubSymbol = SyntheticSymbolScheme.defaultStubSymbol(for: fnSymbol)
-        let paramN = SymbolID(rawValue: 451)
-        let paramAcc = SymbolID(rawValue: 452)
-
-        let intType = types.make(.primitive(.int, .nonNull))
-        let nExpr = arena.appendExpr(.symbolRef(paramN))
-        let accExpr = arena.appendExpr(.symbolRef(paramAcc))
-        let zeroExpr = arena.appendExpr(.intLiteral(0))
-        let oneExpr = arena.appendExpr(.intLiteral(1))
-        let subResult = arena.appendExpr(.temporary(0))
-        let mulResult = arena.appendExpr(.temporary(1))
-        let maskExpr = arena.appendExpr(.intLiteral(0))
-        let callResult = arena.appendExpr(.temporary(2))
-
-        let tailrecFunction = KIRFunction(
-            symbol: fnSymbol,
-            name: interner.intern("fact"),
-            params: [KIRParameter(symbol: paramN, type: intType), KIRParameter(symbol: paramAcc, type: intType)],
-            returnType: intType,
-            body: [
-                .beginBlock,
-                .constValue(result: nExpr, value: .symbolRef(paramN)),
-                .constValue(result: accExpr, value: .symbolRef(paramAcc)),
-                .jumpIfEqual(lhs: nExpr, rhs: zeroExpr, target: 1),
-                .binary(op: .subtract, lhs: nExpr, rhs: oneExpr, result: subResult),
-                .binary(op: .multiply, lhs: nExpr, rhs: accExpr, result: mulResult),
-                .constValue(result: maskExpr, value: .intLiteral(0)),
-                .call(
-                    symbol: defaultStubSymbol,
-                    callee: interner.intern("fact$default"),
-                    arguments: [subResult, mulResult, maskExpr],
-                    result: callResult,
-                    canThrow: false
-                ),
-                .returnValue(callResult),
-                .label(1),
-                .returnValue(accExpr),
-                .endBlock,
-            ],
-            isSuspend: false,
-            isInline: false,
-            isTailrec: true
-        )
-
-        let lowered = try runTailrecPass(
-            function: tailrecFunction, arena: arena,
-            moduleName: "TailrecDefaultZeroMask", interner: interner
+        let (lowered, defaultStubSymbol) = try lowerDefaultStubFixture(
+            baseSymbol: 450, zeroMask: true, temporaryMask: false, moduleName: "TailrecDefaultZeroMask"
         )
 
         let hasDefaultStubCall = lowered.body.contains { instruction in
@@ -370,58 +332,8 @@ struct TailrecLoweringTests {
 
     @Test
     func testTailrecPreservesDefaultStubCallWithTemporaryNonZeroMask() throws {
-        let interner = StringInterner()
-        let arena = KIRArena()
-        let types = TypeSystem()
-
-        let fnSymbol = SymbolID(rawValue: 500)
-        let defaultStubSymbol = SyntheticSymbolScheme.defaultStubSymbol(for: fnSymbol)
-        let paramN = SymbolID(rawValue: 501)
-        let paramAcc = SymbolID(rawValue: 502)
-
-        let intType = types.make(.primitive(.int, .nonNull))
-        let nExpr = arena.appendExpr(.symbolRef(paramN))
-        let accExpr = arena.appendExpr(.symbolRef(paramAcc))
-        let zeroExpr = arena.appendExpr(.intLiteral(0))
-        let oneExpr = arena.appendExpr(.intLiteral(1))
-        let subResult = arena.appendExpr(.temporary(0))
-        let sentinelExpr = arena.appendExpr(.intLiteral(0))
-        let maskTemp = arena.appendExpr(.temporary(99))
-        let callResult = arena.appendExpr(.temporary(1))
-
-        let tailrecFunction = KIRFunction(
-            symbol: fnSymbol,
-            name: interner.intern("countdown"),
-            params: [KIRParameter(symbol: paramN, type: intType), KIRParameter(symbol: paramAcc, type: intType)],
-            returnType: intType,
-            body: [
-                .beginBlock,
-                .constValue(result: nExpr, value: .symbolRef(paramN)),
-                .constValue(result: accExpr, value: .symbolRef(paramAcc)),
-                .jumpIfEqual(lhs: nExpr, rhs: zeroExpr, target: 1),
-                .binary(op: .subtract, lhs: nExpr, rhs: oneExpr, result: subResult),
-                .constValue(result: sentinelExpr, value: .intLiteral(0)),
-                .constValue(result: maskTemp, value: .intLiteral(2)),
-                .call(
-                    symbol: defaultStubSymbol,
-                    callee: interner.intern("countdown$default"),
-                    arguments: [subResult, sentinelExpr, maskTemp],
-                    result: callResult,
-                    canThrow: false
-                ),
-                .returnValue(callResult),
-                .label(1),
-                .returnValue(accExpr),
-                .endBlock,
-            ],
-            isSuspend: false,
-            isInline: false,
-            isTailrec: true
-        )
-
-        let lowered = try runTailrecPass(
-            function: tailrecFunction, arena: arena,
-            moduleName: "TailrecSlowPathMask", interner: interner
+        let (lowered, defaultStubSymbol) = try lowerDefaultStubFixture(
+            baseSymbol: 500, zeroMask: false, temporaryMask: true, moduleName: "TailrecSlowPathMask"
         )
 
         let hasDefaultStubCall = lowered.body.contains { instruction in
@@ -443,58 +355,8 @@ struct TailrecLoweringTests {
 
     @Test
     func testTailrecRewritesDefaultStubCallWithTemporaryZeroMask() throws {
-        let interner = StringInterner()
-        let arena = KIRArena()
-        let types = TypeSystem()
-
-        let fnSymbol = SymbolID(rawValue: 550)
-        let defaultStubSymbol = SyntheticSymbolScheme.defaultStubSymbol(for: fnSymbol)
-        let paramN = SymbolID(rawValue: 551)
-        let paramAcc = SymbolID(rawValue: 552)
-
-        let intType = types.make(.primitive(.int, .nonNull))
-        let nExpr = arena.appendExpr(.symbolRef(paramN))
-        let accExpr = arena.appendExpr(.symbolRef(paramAcc))
-        let zeroExpr = arena.appendExpr(.intLiteral(0))
-        let oneExpr = arena.appendExpr(.intLiteral(1))
-        let subResult = arena.appendExpr(.temporary(0))
-        let mulResult = arena.appendExpr(.temporary(1))
-        let maskTemp = arena.appendExpr(.temporary(99))
-        let callResult = arena.appendExpr(.temporary(2))
-
-        let tailrecFunction = KIRFunction(
-            symbol: fnSymbol,
-            name: interner.intern("fact"),
-            params: [KIRParameter(symbol: paramN, type: intType), KIRParameter(symbol: paramAcc, type: intType)],
-            returnType: intType,
-            body: [
-                .beginBlock,
-                .constValue(result: nExpr, value: .symbolRef(paramN)),
-                .constValue(result: accExpr, value: .symbolRef(paramAcc)),
-                .jumpIfEqual(lhs: nExpr, rhs: zeroExpr, target: 1),
-                .binary(op: .subtract, lhs: nExpr, rhs: oneExpr, result: subResult),
-                .binary(op: .multiply, lhs: nExpr, rhs: accExpr, result: mulResult),
-                .constValue(result: maskTemp, value: .intLiteral(0)),
-                .call(
-                    symbol: defaultStubSymbol,
-                    callee: interner.intern("fact$default"),
-                    arguments: [subResult, mulResult, maskTemp],
-                    result: callResult,
-                    canThrow: false
-                ),
-                .returnValue(callResult),
-                .label(1),
-                .returnValue(accExpr),
-                .endBlock,
-            ],
-            isSuspend: false,
-            isInline: false,
-            isTailrec: true
-        )
-
-        let lowered = try runTailrecPass(
-            function: tailrecFunction, arena: arena,
-            moduleName: "TailrecSlowPathZeroMask", interner: interner
+        let (lowered, defaultStubSymbol) = try lowerDefaultStubFixture(
+            baseSymbol: 550, zeroMask: true, temporaryMask: true, moduleName: "TailrecSlowPathZeroMask"
         )
 
         let hasDefaultStubCall = lowered.body.contains { instruction in

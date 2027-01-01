@@ -156,7 +156,7 @@ theorem localBodylessAccessorRequiresVisibleSetter
 theorem accessorParametersStopAtOuterClose
     (close : (input.get index).kind = .closeParen) :
     accessorParameterEnd input index 1 (work + 1) = some (index + 1) := by
-  simp [accessorParameterEnd, accessorParameterStep, close]
+  simp [accessorParameterEnd, scanFunctionTypeParenClose, close]
 
 theorem accessorTypeFindsBodyMarkerAtTopLevel
     (top : depth.isTopLevel = true) (marker : token.kind = .assign ∨ token.kind = .openBrace) :

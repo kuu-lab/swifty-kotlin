@@ -13,7 +13,7 @@ file fstdlib_kotlin_collections_AbstractMap_AbstractMap_n package=golden.sema
   decl golden.sema.ProbeMap[kind=class;origin=fixture] class ProbeMap sym=golden.sema.ProbeMap[kind=class;origin=fixture]
   decl golden.sema.abstractMapSurface[kind=fun;params=kotlin.collections.AbstractMap<String,Int?>,Any?,String,Int?;ret=Int?;names=[values,other,key,amount];origin=fixture] fun abstractMapSurface sym=golden.sema.abstractMapSurface[kind=fun;params=kotlin.collections.AbstractMap<String,Int?>,Any?,String,Int?;ret=Int?;names=[values,other,key,amount];origin=fixture]
   decl golden.sema.readMap[kind=fun;params=kotlin.collections.Map<String,Int?>;ret=Int?;names=[values];origin=fixture] fun readMap sym=golden.sema.readMap[kind=fun;params=kotlin.collections.Map<String,Int?>;ret=Int?;names=[values];origin=fixture]
-expr e@10:17 call callee=e@10:17#1 args=[] type=kotlin.collections.Map<String, out Int?> call=kotlin.collections.emptyMap[kind=fun;params=;ret=kotlin.collections.Map<T0,T1>;gen=2] targs=[String,Int?]
+expr e@10:17 call callee=e@10:17#1 args=[] type=kotlin.collections.Map<String, Int?> call=kotlin.collections.emptyMap[kind=fun;params=;ret=kotlin.collections.Map<T0,T1>;gen=2] targs=[String,Int?]
 expr e@10:17#2 memberCall recv=e@10:17 callee=entries args=[] type=kotlin.collections.Set<kotlin.collections.Map.Entry<String, Int?>> ref=kotlin.collections.Map.entries[kind=prop;type=kotlin.collections.Set<kotlin.collections.Map.Entry<T0,T1>>]
 expr e@19:5 name(values) type=kotlin.collections.AbstractMap<String, Int?> ref=golden.sema.abstractMapSurface.$0.values[kind=vparam;origin=fixture]
 expr e@19:24 name(key) type=String ref=golden.sema.abstractMapSurface.$0.key[kind=vparam;origin=fixture]
@@ -61,7 +61,7 @@ expr e@37:24 string(missing) type=String
 expr e@37:5#1 memberCall recv=e@37:5 callee=containsKey args=[_:e@37:24] type=Boolean call=kotlin.collections.Map.containsKey[kind=fun;recv=kotlin.collections.Map<T0,T1>;params=T0;ret=Boolean;gen=2;classGen=2;names=[key]] targs=[String,Int?]
 expr e@38:5 name(values) type=kotlin.collections.Map<String, Int?> ref=golden.sema.readMap.$1.values[kind=vparam;origin=fixture]
 expr e@38:26 name(null) type=Nothing?
-expr e@38:5#1 memberCall recv=e@38:5 callee=containsValue args=[_:e@38:26] type=Boolean call=kotlin.collections.Map.containsValue[kind=fun;recv=kotlin.collections.Map<T0,T1>;params=T1;ret=Boolean;gen=2;classGen=2;names=[value]]
+expr e@38:5#1 memberCall recv=e@38:5 callee=containsValue args=[_:e@38:26] type=Boolean call=kotlin.collections.Map.containsValue[kind=fun;recv=kotlin.collections.Map<T0,T1>;params=T1;ret=Boolean;gen=2;classGen=2;names=[value]] targs=[String,Int?]
 expr e@39:5 name(values) type=kotlin.collections.Map<String, Int?> ref=golden.sema.readMap.$1.values[kind=vparam;origin=fixture]
 expr e@39:5#1 memberCall recv=e@39:5 callee=entries args=[] type=kotlin.collections.Set<kotlin.collections.Map.Entry<String, Int?>> ref=kotlin.collections.Map.entries[kind=prop;type=kotlin.collections.Set<kotlin.collections.Map.Entry<T0,T1>>]
 expr e@40:5 name(values) type=kotlin.collections.Map<String, Int?> ref=golden.sema.readMap.$1.values[kind=vparam;origin=fixture]

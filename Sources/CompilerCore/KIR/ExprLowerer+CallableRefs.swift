@@ -39,8 +39,7 @@ extension ExprLowerer {
                 )
             } else {
                 let encoded = RuntimeTypeCheckToken.encode(type: classRefTargetType, sema: sema, interner: interner)
-                tokenExpr = arena.appendExpr(.intLiteral(encoded), type: intType)
-                instructions.append(.constValue(result: tokenExpr, value: .intLiteral(encoded)))
+                tokenExpr = emitConstant(.intLiteral(encoded), type: intType, arena: arena, into: &instructions)
             }
 
             // kk_kclass_create ABI expects (Int, Int) — both parameters are
@@ -52,11 +51,9 @@ extension ExprLowerer {
             if let name = RuntimeTypeCheckToken.qualifiedName(of: classRefTargetType, sema: sema, interner: interner)
                 ?? RuntimeTypeCheckToken.simpleName(of: classRefTargetType, sema: sema, interner: interner) {
                 let internedName = interner.intern(name)
-                nameHintExpr = arena.appendExpr(.stringLiteral(internedName), type: intType)
-                instructions.append(.constValue(result: nameHintExpr, value: .stringLiteral(internedName)))
+                nameHintExpr = emitConstant(.stringLiteral(internedName), type: intType, arena: arena, into: &instructions)
             } else {
-                nameHintExpr = arena.appendExpr(.intLiteral(0), type: intType)
-                instructions.append(.constValue(result: nameHintExpr, value: .intLiteral(0)))
+                nameHintExpr = emitConstant(.intLiteral(0), type: intType, arena: arena, into: &instructions)
             }
 
             let kClassFallback = sema.types.makeKClassType(argument: classRefTargetType)

@@ -2,6 +2,13 @@ import Foundation
 @testable import Runtime
 import Testing
 
+/// Write UTF-8 into a unique temporary file; the caller owns cleanup.
+func runtimeTestWriteTemporaryUTF8File(contents: String) throws -> URL {
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try contents.write(to: url, atomically: true, encoding: .utf8)
+    return url
+}
+
 func runtimeTestStringValue(_ raw: Int) -> String {
     extractString(from: UnsafeMutableRawPointer(bitPattern: raw)) ?? ""
 }
@@ -98,6 +105,15 @@ func runtimeString(_ text: String) -> Int {
     text.withCString { cstr in
         cstr.withMemoryRebound(to: UInt8.self, capacity: text.utf8.count) { ptr in
             Int(bitPattern: kk_string_from_utf8(ptr, Int32(text.utf8.count)))
+        }
+    }
+}
+
+/// Exercise the UTF-8 C bridge with at least one byte of rebound capacity, even when the input is empty.
+func runtimeTestStringRawWithNonemptyBuffer(_ value: String) -> Int {
+    value.withCString { cstr in
+        cstr.withMemoryRebound(to: UInt8.self, capacity: max(1, value.utf8.count)) { ptr in
+            Int(bitPattern: kk_string_from_utf8(ptr, Int32(value.utf8.count)))
         }
     }
 }
