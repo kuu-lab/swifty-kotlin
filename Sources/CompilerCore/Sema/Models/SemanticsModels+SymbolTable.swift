@@ -1335,6 +1335,16 @@ public final class SymbolTable {
         byParentFQName.reserveCapacity(byParentFQName.count + count / 2)
     }
 
+    /// Test FQName membership in an earlier append-only storage prefix.
+    /// Unlike lookup, this neither materializes imports nor records reads.
+    func containsStoredFQName(_ fqName: [InternedString], before count: Int) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return byFQName[fqName]?.contains { id in
+            id.rawValue >= 0 && Int(id.rawValue) < count
+        } ?? false
+    }
+
     public func lookup(fqName: [InternedString]) -> SymbolID? {
         lock.lock()
         defer { lock.unlock() }
