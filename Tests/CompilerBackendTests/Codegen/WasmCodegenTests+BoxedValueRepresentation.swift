@@ -1,9 +1,68 @@
 @testable import CompilerBackend
 @testable import CompilerCore
+@testable import CompilerTestSupport
 import Foundation
 import Testing
 
 extension WasmCodegenTests {
+    @Test
+    func erasedValueClassesRecoverPrimitiveAndStringPayloadsUnderNodeWASI() throws {
+        let source = """
+        value class Signed(val bits: Long)
+        value class Unsigned(val bits: ULong)
+        value class Text(val value: String)
+
+        fun boxSigned(value: Signed): Any = value
+        fun boxUnsigned(value: Unsigned): Any = value
+        fun erase(value: Any?): Any? = value
+
+        fun main(): Int {
+            val minimum = -9223372036854775807L - 1L
+            val high = 9223372036854775808uL
+            val signed = boxSigned(Signed(minimum))
+            val unsigned = boxUnsigned(Unsigned(high))
+            val original = "payload"
+            val text = erase(Text(original))
+            var flags = 0
+            if ((signed as Signed).bits == minimum) flags += 1
+            if (signed == erase(Signed(minimum))) flags += 2
+            if ((unsigned as Unsigned).bits == high) flags += 4
+            if (unsigned == erase(Unsigned(high))) flags += 8
+            if (signed != unsigned) flags += 16
+            if (text is Text) flags += 32
+            if ((text as Text).value == original) flags += 64
+            if (text != erase(original)) flags += 128
+            return flags
+        }
+        """
+        try withTemporaryFile(contents: source) { input in
+            let context = makeCompilationContext(
+                inputs: [input], moduleName: "WasmErasedValues", emit: .executable, target: .wasmWASI
+            )
+            try runToLowering(context)
+            try #require(!context.diagnostics.hasError)
+            let module = try #require(context.kir)
+            let sema = try #require(context.sema)
+            let emission = try WasmEmitter().emitModule(
+                module: module, interner: context.interner, symbols: sema.symbols, types: sema.types,
+                entrySymbol: nil, target: .wasmWASI, diagnostics: context.diagnostics
+            )
+            try #require(!context.diagnostics.hasError)
+            guard nodePath() != nil else { return }
+            let run = try runUnderNode(emission.bytes, script: """
+            import fs from 'node:fs';
+            import { WASI } from 'node:wasi';
+            const wasi = new WASI({ version: 'preview1', args: [], env: {}, returnOnExit: true });
+            const { instance } = await WebAssembly.instantiate(fs.readFileSync(process.argv[2]),
+              { wasi_snapshot_preview1: wasi.wasiImport });
+            console.log(instance.exports.main().toString());
+            """)
+            let output = try #require(run)
+            #expect(output.status == 0, Comment(rawValue: output.stderr))
+            #expect(output.stdout == "255\n")
+        }
+    }
+
     @Test
     func arrayAndObjectWordCountsAreCheckedBeforeMultiplication() throws {
         let context = WasmModuleContext(

@@ -26,6 +26,9 @@ private fun caseRegexFindStartsAtRequestedOffset() {
     showRegexStartIndex("atEnd", Regex("a*"), "aa", 2)
     showRegexStartIndex("highSurrogate", Regex("."), "x\uD83D\uDE00y", 1)
     showRegexStartIndex("lowSurrogate", Regex("."), "x\uD83D\uDE00y", 2)
+    showRegexStartIndex("literalLowFromStart", Regex("\uDE00"), "x\uD83D\uDE00y", 0)
+    showRegexStartIndex("literalLowInsidePair", Regex("\uDE00"), "x\uD83D\uDE00y", 2)
+    showRegexStartIndex("literalLowThenIsolated", Regex("\uDE00"), "x\uD83D\uDE00y\uD83D\uDE00z\uDE00", 2)
     showRegexStartIndex("afterSurrogatePair", Regex("(?<=\uD83D\uDE00)y"), "x\uD83D\uDE00y", 3)
 }
 

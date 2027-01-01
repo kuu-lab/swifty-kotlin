@@ -92,6 +92,15 @@ assert report["top_level_phase_seconds"]["Codegen"]["serial"] == 9
 assert "nested overlap" not in report["top_level_phase_seconds"]
 assert report["top_level_phase_seconds"]["TOTAL"]["capped"] == 7.8
 
+# The explicitly partitioned serial schedule is not the comparator baseline.
+partitioned = copy.deepcopy(baseline)
+partitioned["codegen_serial_partitions"] = True
+write(before, partitioned, summary(9000))
+assert "not the monolithic same-compiler baseline" in run().stderr
+write(before, dict(baseline, codegen_serial_partitions=False), summary(9000))
+assert run().returncode == 0
+write(before, baseline, summary(9000))
+
 # Distinct receipts/caches must also have distinct phase log identities.
 # Copied equal bytes are still legitimate separate files; the pair is not
 # intended to prove that independently recorded content is authentic.

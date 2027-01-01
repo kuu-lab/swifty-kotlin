@@ -235,6 +235,45 @@ struct EnumConstructorPropertyCallTests {
         ) == EnumConstructorPropertyParseOutcome.noMatch)
     }
 
+    @Test(arguments: [false, true])
+    func placeholderParseMemoKeepsUnresolvedIDsAndExactInputShape(synchronized: Bool) throws {
+        let interner = StringInterner()
+        let memo = EnumConstructorPropertyParseMemo(interner: interner, synchronized: synchronized)
+        let pending = InternedString(rawValue: Int32(interner.internedStringCount))
+        #expect(memo.parse(callee: pending, argumentCount: 1, symbolIsNil: true) == .noMatch)
+        let composed = interner.intern("$enumConstructorProperty$7$é")
+        #expect(pending == composed)
+        let decomposed = interner.intern("$enumConstructorProperty$7$e\u{301}")
+        #expect(composed != decomposed)
+        // A transport-invalid count is nil, not a successful noMatch.
+        #expect(memo.parse(callee: composed, argumentCount: -1, symbolIsNil: true) == nil)
+        #expect(memo.parse(callee: composed, argumentCount: -1, symbolIsNil: true) == nil)
+        for callee in [composed, decomposed] {
+            let name = interner.resolve(callee)
+            let expected = try #require(LeanParser.enumConstructorPropertyParse(
+                callee: name, argumentCount: 1, symbolIsNil: true
+            ))
+            guard case let .match(placeholder) = expected else {
+                Issue.record("Expected a real placeholder parse"); continue
+            }
+            for _ in 0..<4 {
+                let parsed = try #require(memo.parse(callee: callee, argumentCount: 1, symbolIsNil: true))
+                guard case let .match(observed) = parsed else {
+                    Issue.record("Previously unresolved or repeated name must parse"); continue
+                }
+                #expect(Array(observed.propertyName.utf8) == Array(placeholder.propertyName.utf8))
+                #expect(Array(observed.helperName.utf8) == Array(placeholder.helperName.utf8))
+                #expect(memo.parse(callee: callee, argumentCount: 2, symbolIsNil: true) == .noMatch)
+                #expect(memo.parse(callee: callee, argumentCount: 1, symbolIsNil: false) == .noMatch)
+            }
+        }
+        let separate = StringInterner()
+        let other = separate.intern("ordinary")
+        #expect(other == composed)
+        #expect(EnumConstructorPropertyParseMemo(interner: separate, synchronized: synchronized)
+            .parse(callee: other, argumentCount: 1, symbolIsNil: true) == .noMatch)
+    }
+
     private struct EnumFixture {
         let sema: SemaModule
         let symbols: SymbolTable
@@ -357,6 +396,52 @@ struct EnumConstructorPropertyCallTests {
             throw NSError(domain: "EnumConstructorPropertyCallLeanMigrationTests", code: 1)
         }
         return LoweredPlaceholder(original: original, body: lowered.body, arena: arena)
+    }
+
+    @Test(arguments: [false, true])
+    func repeatedPlaceholderCallsRetainPerCallRewriteAndRejectionAcrossFunctions(parallel: Bool) throws {
+        let fixture = makeEnumFixture()
+        let arena = KIRArena()
+        let receiver = arena.appendExpr(.intLiteral(0), type: fixture.types.intType)
+        let value = arena.appendExpr(.intLiteral(1), type: fixture.types.intType)
+        let getter = fixture.interner.intern("\(EnumPropertyHelperNames.getterPrefix)\(fixture.ownerSymbol.rawValue)$value")
+        let result = arena.appendTemporary(type: fixture.types.stringType)
+        let selected = SymbolID(rawValue: 8_000)
+        let wrongArity = KIRInstruction.call(callee: getter, arguments: [receiver, value], result: nil, canThrow: false)
+        let selectedCall = KIRInstruction.call(symbol: selected, callee: getter, arguments: [receiver], result: nil, canThrow: false)
+        let original: [KIRInstruction] = [
+            .call(callee: getter, arguments: [receiver], result: nil, canThrow: false),
+            wrongArity, selectedCall,
+            .call(callee: getter, arguments: [receiver], result: result, canThrow: false),
+            .returnUnit,
+        ]
+        let count = parallel ? 6 : 3
+        let declarations = (0..<count).map { index in
+            arena.appendDecl(.function(KIRFunction(
+                symbol: SymbolID(rawValue: Int32(9_000 + index)), name: fixture.interner.intern("caller\(index)"),
+                params: [], returnType: fixture.types.unitType, body: original, isSuspend: false, isInline: false
+            )))
+        }
+        let module = KIRModule(files: [], arena: arena)
+        arena.isParallelTransformActive = parallel
+        defer { arena.isParallelTransformActive = false }
+        try EnumNameAccessLoweringPass().run(module: module, ctx: makeKIRContext(interner: fixture.interner, sema: fixture.sema))
+        var temporaries: Set<KIRExprID> = []
+        for declaration in declarations {
+            let body = try #require(arena.decl(declaration)?.function).body
+            #expect(body[1] == wrongArity)
+            #expect(body[2] == selectedCall)
+            guard case let .call(first, _, _, temporary?, _, _, _, _) = body[0],
+                  case let .call(second, _, _, existing?, _, _, _, _) = body[3] else {
+                Issue.record("Expected both valid calls to rewrite"); continue
+            }
+            #expect(first == fixture.getterHelperSymbol)
+            #expect(second == fixture.getterHelperSymbol)
+            #expect(existing == result)
+            #expect(arena.exprType(temporary) == fixture.types.stringType)
+            #expect(temporaries.insert(temporary).inserted)
+        }
+        #expect(temporaries.count == count)
     }
 
     @Test

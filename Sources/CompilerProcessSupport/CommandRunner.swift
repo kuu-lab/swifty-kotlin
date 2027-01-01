@@ -245,14 +245,7 @@ package enum CommandRunner {
         var didExit = wait(for: terminatedSemaphore, timeout: timeout)
         let didTimeOut = !didExit
         if !didExit {
-            process.terminate()
-            didExit = wait(for: terminatedSemaphore, timeout: terminationGracePeriodSeconds)
-            if !didExit {
-                if process.isRunning {
-                    _ = kill(process.processIdentifier, SIGKILL)
-                }
-                didExit = wait(for: terminatedSemaphore, timeout: terminationGracePeriodSeconds)
-            }
+            didExit = terminateAndWait(process, exitSignal: terminatedSemaphore)
         }
 
         let didDrain = wait(for: drainGroup, timeout: drainTimeoutSeconds)
@@ -301,6 +294,13 @@ package enum CommandRunner {
             throw CommandRunnerError.nonZeroExit(result)
         }
         return result
+    }
+
+    package static func terminateAndWait(_ process: Process, exitSignal: DispatchSemaphore) -> Bool {
+        if process.isRunning { process.terminate() }
+        if wait(for: exitSignal, timeout: terminationGracePeriodSeconds) { return true }
+        if process.isRunning { _ = kill(process.processIdentifier, SIGKILL) }
+        return wait(for: exitSignal, timeout: terminationGracePeriodSeconds)
     }
 
     private static func wait(for group: DispatchGroup, timeout: TimeInterval) -> Bool {

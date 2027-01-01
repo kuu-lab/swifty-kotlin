@@ -5,13 +5,7 @@ extension WasmRuntimeHelpers {
   // Shared record layout: reglist_add prepends the entries. Keep the
   // original registration order when materializing the independent list.
   private static func emitIsClassListRecord(_ code: inout WasmCode, entry: Int, sealed: Bool) {
-    emitLoadAt(&code, baseLocal: entry, byteOffset: 16)
-    code.i64Const(sealed ? 3 : 4)
-    code.op(WasmOpcode.i64Eq)
-    emitLoadAt(&code, baseLocal: entry, byteOffset: 24)
-    code.i64Const(2)
-    code.op(WasmOpcode.i64Eq)
-    code.op(WasmOpcode.i32And)
+    emitKClassRegistrationKindAndArityMatch(&code, entry: entry, kind: sealed ? 3 : 4, arity: 2)
     if !sealed {
       emitLoadAt(&code, baseLocal: entry, byteOffset: 32)
       code.i64Const(0)
@@ -115,13 +109,7 @@ extension WasmRuntimeHelpers {
       code.i64Const(0)
       code.localSet(index)
       emitBeginReglistLoop(&code, entryLocal: entry)
-      emitLoadAt(&code, baseLocal: entry, byteOffset: 16)
-      code.i64Const(1)
-      code.op(WasmOpcode.i64Eq)
-      emitLoadAt(&code, baseLocal: entry, byteOffset: 24)
-      code.i64Const(7)
-      code.op(WasmOpcode.i64Eq)
-      code.op(WasmOpcode.i32And)
+      emitKClassRegistrationKindAndArityMatch(&code, entry: entry, kind: 1, arity: 7)
       code.openIf()
       emitLoadAt(&code, baseLocal: entry, byteOffset: 56)
       code.i64Const(2)

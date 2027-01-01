@@ -24,6 +24,10 @@ extension WasmRuntimeHelpers {
         emitLoadAt(&code, baseLocal: receiver, byteOffset: L.typeIDOffset)
         code.i64Const(stableNominalTypeID("kotlin.time.Instant"))
         code.op(WasmOpcode.i64Ne)
+        emitLoadAt(&code, baseLocal: receiver, byteOffset: L.metaOffset)
+        code.i64Const(4)
+        code.op(WasmOpcode.i64Ne)
+        code.op(WasmOpcode.i32Or)
         code.openIf()
         code.op(WasmOpcode.unreachable)
         code.end()
@@ -130,6 +134,148 @@ extension WasmRuntimeHelpers {
             code.end()
         }
         code.i64Const(0)
+    }
+
+    static func emitInstantUntilBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
+        let seconds = 2, nanos = 3
+        let millis = seconds
+        let maxMillis = Int64.max / 2
+        let maxNanosInMillis: Int64 = 4_611_686_018_426
+        let nanosPerMilli: Int64 = 1_000_000
+
+        func returnInfinityOutside(_ limit: Int64, local: Int) {
+            code.localGet(local)
+            code.i64Const(limit)
+            code.op(WasmOpcode.i64GtS)
+            code.returnIf(Int64.max)
+            code.localGet(local)
+            code.i64Const(-limit)
+            code.op(WasmOpcode.i64LtS)
+            code.returnIf(-Int64.max + 2)
+        }
+
+        emitInstantReceiverGuard(&code, ctx: ctx, receiver: 0)
+        emitInstantReceiverGuard(&code, ctx: ctx, receiver: 1)
+        emitLoadAt(&code, baseLocal: 1, byteOffset: L.instantEpochSecondsOffset)
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.instantEpochSecondsOffset)
+        code.op(WasmOpcode.i64Sub)
+        code.localSet(seconds)
+        returnInfinityOutside(maxMillis / 1_000, local: seconds)
+
+        emitLoadAt(&code, baseLocal: 1, byteOffset: L.instantNanoOfSecondOffset)
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.instantNanoOfSecondOffset)
+        code.op(WasmOpcode.i64Sub)
+        code.localSet(nanos)
+        code.localGet(seconds)
+        code.i64Const(1_000)
+        code.op(WasmOpcode.i64Mul)
+        code.localGet(nanos)
+        code.i64Const(nanosPerMilli)
+        code.op(WasmOpcode.i64DivS)
+        code.op(WasmOpcode.i64Add)
+        code.localSet(millis)
+        returnInfinityOutside(maxMillis, local: millis)
+
+        code.localGet(millis)
+        code.i64Const(-maxNanosInMillis)
+        code.op(WasmOpcode.i64GeS)
+        code.localGet(millis)
+        code.i64Const(maxNanosInMillis)
+        code.op(WasmOpcode.i64LeS)
+        code.op(WasmOpcode.i32And)
+        code.openIf(result: .i64)
+        code.localGet(millis)
+        code.i64Const(nanosPerMilli)
+        code.op(WasmOpcode.i64Mul)
+        code.localGet(nanos)
+        code.i64Const(nanosPerMilli)
+        code.op(WasmOpcode.i64RemS)
+        code.op(WasmOpcode.i64Add)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Shl)
+        code.elseBranch()
+        code.localGet(millis)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Shl)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Or)
+        code.end()
+    }
+
+    private static func emitUnboxInstantDuration(
+        _ code: inout WasmCode, ctx: WasmModuleContext, duration: Int
+    ) {
+        emitIsHeapObject(&code, ctx: ctx, valueLocal: duration)
+        code.openIf()
+        emitLoadAt(&code, baseLocal: duration, byteOffset: L.typeIDOffset)
+        code.i64Const(stableNominalTypeID("kotlin.time.Duration"))
+        code.op(WasmOpcode.i64Eq)
+        code.openIf()
+        emitLoadAt(&code, baseLocal: duration, byteOffset: L.metaOffset)
+        code.i64Const(3)
+        code.op(WasmOpcode.i64Ne)
+        emitLoadAt(&code, baseLocal: duration, byteOffset: L.valueClassBoxMarkerOffset)
+        code.i64Const(L.valueClassBoxMarker)
+        code.op(WasmOpcode.i64Ne)
+        code.op(WasmOpcode.i32And)
+        code.openIf()
+        code.op(WasmOpcode.unreachable)
+        code.end()
+        emitLoadAt(&code, baseLocal: duration, byteOffset: L.valueClassBoxPayloadOffset)
+        code.localSet(duration)
+        code.end()
+        code.end()
+    }
+
+    static func emitInstantDurationBody(
+        _ code: inout WasmCode, ctx: WasmModuleContext, subtract: Bool
+    ) {
+        let duration = 1, unitsPerSecond = 2
+        let nanosPerSecond: Int64 = 1_000_000_000
+        emitInstantReceiverGuard(&code, ctx: ctx, receiver: 0)
+        emitUnboxInstantDuration(&code, ctx: ctx, duration: duration)
+        for infinity in [Int64.max, -Int64.max + 2] {
+            code.localGet(duration)
+            code.i64Const(infinity)
+            code.op(WasmOpcode.i64Eq)
+            code.openIf()
+            code.i64Const((infinity > 0) != subtract ? Int64.max : Int64.min)
+            code.i64Const(0)
+            emitHelperCall(&code, ctx: ctx, "kk_instant_from_epoch_seconds", 2)
+            code.op(WasmOpcode.return)
+            code.end()
+        }
+
+        code.localGet(duration)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64And)
+        code.op(WasmOpcode.i64Eqz)
+        code.openIf(result: .i64)
+        code.i64Const(nanosPerSecond)
+        code.elseBranch()
+        code.i64Const(1_000)
+        code.end()
+        code.localSet(unitsPerSecond)
+        code.localGet(duration)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64ShrS)
+        code.localSet(duration)
+
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.instantEpochSecondsOffset)
+        code.localGet(duration)
+        code.localGet(unitsPerSecond)
+        code.op(WasmOpcode.i64DivS)
+        code.op(subtract ? WasmOpcode.i64Sub : WasmOpcode.i64Add)
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.instantNanoOfSecondOffset)
+        code.localGet(duration)
+        code.localGet(unitsPerSecond)
+        code.op(WasmOpcode.i64RemS)
+        code.i64Const(nanosPerSecond)
+        code.localGet(unitsPerSecond)
+        code.op(WasmOpcode.i64DivS)
+        code.op(WasmOpcode.i64Mul)
+        code.op(subtract ? WasmOpcode.i64Sub : WasmOpcode.i64Add)
+        emitHelperCall(&code, ctx: ctx, "kk_instant_from_epoch_seconds", 2)
     }
 
     static func emitInstantDistantPredicateBody(

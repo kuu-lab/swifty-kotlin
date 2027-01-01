@@ -1,9 +1,5 @@
 #include "../BridgeSupport.h"
 
-extern lean_object *kswiftk_lean_deflate_bit_reader_scan(
-    size_t input, size_t input_count, size_t output, size_t index, size_t bit_count,
-    uint64_t buffer, uint8_t operation, size_t argument);
-
 KSWIFTK_LEAN_INTERNAL uint8_t kswiftk_lean_deflate_bit_reader_byte_at(size_t input, size_t index) {
     return ((const uint8_t *)input)[index];
 }

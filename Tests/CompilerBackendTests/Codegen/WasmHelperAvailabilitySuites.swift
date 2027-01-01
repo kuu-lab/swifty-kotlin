@@ -51,6 +51,7 @@ struct WasmCheckedMapPropertyABITests {
     @Test
     func checkedListIteratorProducesRealHelperWithNormalReceiverABI() throws {
         try declaredCheckedPropertyProducesRealHelperWithNormalReceiverABI(name: "__kk_list_iterator_checked")
+        try declaredCheckedPropertyProducesRealHelperWithNormalReceiverABI(name: "__kk_list_listIterator_checked")
     }
 
     @Test
@@ -208,10 +209,10 @@ struct WasmUnavailableHelperDiagnosticTests {
                 symbols: nil, types: nil, isWASI: target.isWASI, target: target
             )
             let absentHost: WasmStubReason = target.isWASI ? .hostImportUnavailable : .targetUnavailable
-            let clockBridges = WasmRuntimeHelpers.wasiClockBridgeArities.sorted { $0.key < $1.key }
-                .map { ($0.key, $0.value) }
+            let clockBridges = WasmRuntimeHelpers.clockBridges.sorted { $0.key < $1.key }
+                .map { ($0.key, $0.value.arity) }
             let missingImports = clockBridges + [
-                (WasmRuntimeHelpers.wasiRandomSeedBridge, 0),
+                (WasmRuntimeHelpers.randomSeedBridge, 0),
                 (WasmRuntimeHelpers.wasiCloseBridge, 1),
                 (WasmRuntimeHelpers.wasiReadBridge, 4),
             ]

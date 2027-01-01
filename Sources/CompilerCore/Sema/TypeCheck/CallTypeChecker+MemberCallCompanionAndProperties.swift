@@ -130,6 +130,33 @@ extension CallTypeChecker {
             && sema.symbols.memberExtensionOwnerSymbol(for: candidate) == nil
     }
 
+    /// A competing ordinary top-level project getter cannot be rescued by
+    /// another return expectation or the compatibility package preference.
+    /// Only terminal ambiguity is returned; other outcomes use the existing
+    /// property resolution and binding path.
+    func ordinaryTopLevelExtensionPropertyAmbiguity(
+        named name: InternedString, receiverType: TypeID,
+        range: SourceRange, ctx: TypeInferenceContext
+    ) -> Diagnostic? {
+        let sema = ctx.sema
+        let scopedProperties = ctx.cachedScopeLookupMergingChain(name).filter {
+            sema.symbols.extensionPropertyGetterAccessor(for: $0) != nil
+        }
+        guard scopedProperties.count > 1, scopedProperties.allSatisfy({ property in
+            sema.symbols.isSourceBackedSymbol(property)
+                && !sema.symbols.isSyntheticStubSymbol(property)
+                && requiresUserExtensionPropertyScope(property, sema: sema)
+                && (sema.symbols.parentSymbol(for: property).map {
+                    sema.symbols.symbol($0)?.kind == .package
+                } ?? true)
+        }) else { return nil }
+        return driver.exprChecker.selectImplicitExtensionProperty(
+            named: name, receiverType: receiverType, dispatchReceiverTypes: [],
+            range: range, blameRange: range, ctx: ctx, requireOrdinaryDeclarations: true,
+            candidateFilter: { scopedProperties.contains($0) }
+        ).ambiguity
+    }
+
     /// Use the ordinary applicable value scope before the legacy package
     /// preference when one explicitly imported project property competes
     /// with an ordinary property from the current package.

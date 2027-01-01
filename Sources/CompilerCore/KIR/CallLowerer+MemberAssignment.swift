@@ -316,8 +316,7 @@ extension CallLowerer {
                 )
                 instructions.append(.storeGlobal(value: storedValue, symbol: backingField))
             } else {
-                let globalRef = arena.appendExpr(.symbolRef(propertySymbol), type: propType)
-                instructions.append(.constValue(result: globalRef, value: .symbolRef(propertySymbol)))
+                let globalRef = emitConstant(.symbolRef(propertySymbol), type: propType, arena: arena, into: &instructions)
                 instructions.append(.copy(from: valueID, to: globalRef))
             }
             return emitConstant(.unit, type: sema.types.unitType, arena: arena, into: &instructions)
@@ -446,8 +445,7 @@ extension CallLowerer {
         }()
         if let enumStorageTarget {
             let propertyType = sema.symbols.propertyType(for: enumStorageTarget.property) ?? sema.types.anyType
-            let slot = arena.appendExpr(.symbolRef(enumStorageTarget.slot), type: propertyType)
-            instructions.append(.constValue(result: slot, value: .symbolRef(enumStorageTarget.slot)))
+            let slot = emitConstant(.symbolRef(enumStorageTarget.slot), type: propertyType, arena: arena, into: &instructions)
             instructions.append(.copy(from: valueID, to: slot))
             return emitConstant(.unit, type: sema.types.unitType, arena: arena, into: &instructions)
         }
@@ -1106,8 +1104,7 @@ extension CallLowerer {
                     )
                     instructions.append(.storeGlobal(value: storedValue, symbol: backingField))
                 } else {
-                    let globalRef = arena.appendExpr(.symbolRef(propertySymbol), type: propType)
-                    instructions.append(.constValue(result: globalRef, value: .symbolRef(propertySymbol)))
+                    let globalRef = emitConstant(.symbolRef(propertySymbol), type: propType, arena: arena, into: &instructions)
                     instructions.append(.copy(from: newValue, to: globalRef))
                 }
             } else if let propertySymbol,

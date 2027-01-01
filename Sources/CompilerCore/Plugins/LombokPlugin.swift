@@ -120,26 +120,16 @@ struct LombokPlugin: CompilerPlugin {
         let classID = classSymbol.id
         var info = LombokClassInfo()
 
-        let ownTypeParams = types.nominalTypeParameterSymbols(for: classID)
-        let enclosingTypeParams = types.enclosingTypeParameterSymbols(for: classID)
-        let typeParamSymbols = enclosingTypeParams + ownTypeParams
-        let selfArgs: (own: [TypeArg], enclosing: [TypeArg]) = (
-            own: ownTypeParams.map { .invariant(types.make(.typeParam(TypeParamType(symbol: $0)))) },
-            enclosing: enclosingTypeParams.map { .invariant(types.make(.typeParam(TypeParamType(symbol: $0)))) }
-        )
-        let classType = types.make(.classType(ClassType(
-            classSymbol: classID,
-            args: selfArgs.own,
-            enclosingTypeArgs: selfArgs.enclosing,
-            nullability: .nonNull
-        )))
+        let selfType = context.nominalSelfType(for: classID)
+        let typeParamSymbols = selfType.parameters
+        let classType = types.make(.classType(selfType.nominal))
 
-        let hasData = findAnnotation(classAnnotations, fqName: dataFQ) != nil
-        let hasValue = findAnnotation(classAnnotations, fqName: valueFQ) != nil
-        let dataStaticCtor = findAnnotation(classAnnotations, fqName: dataFQ)
-            .flatMap { stringArgument($0, name: "staticConstructor") }
-        let valueStaticCtor = findAnnotation(classAnnotations, fqName: valueFQ)
-            .flatMap { stringArgument($0, name: "staticConstructor") }
+        let dataAnn = findAnnotation(classAnnotations, fqName: dataFQ)
+        let valueAnn = findAnnotation(classAnnotations, fqName: valueFQ)
+        let hasData = dataAnn != nil
+        let hasValue = valueAnn != nil
+        let dataStaticCtor = dataAnn.flatMap { stringArgument($0, name: "staticConstructor") }
+        let valueStaticCtor = valueAnn.flatMap { stringArgument($0, name: "staticConstructor") }
 
         let classAccessors = parseAccessors(
             from: classAnnotations,
@@ -153,6 +143,25 @@ struct LombokPlugin: CompilerPlugin {
         let classGetterAnn = findAnnotation(classAnnotations, fqName: getterFQ)
         let classSetterAnn = findAnnotation(classAnnotations, fqName: setterFQ)
         let classWithAnn = findAnnotation(classAnnotations, fqName: withFQ)
+
+        func addMethod(
+            _ name: String,
+            _ kind: LombokSynthesizedMethodKind,
+            parameterTypes: [TypeID] = [],
+            parameterNames: [String] = [],
+            returnType: TypeID,
+            visibility: Visibility = .public,
+            additionalFlags: SymbolFlags = []
+        ) {
+            guard let method = defineMemberMethodIfAbsent(
+                ownerSymbol: classID, ownerFQName: classSymbol.fqName, name: name,
+                parameterTypes: parameterTypes, parameterNames: parameterNames,
+                returnType: returnType, receiverType: classType, typeParamSymbols: typeParamSymbols,
+                visibility: visibility, additionalFlags: additionalFlags, context: context
+            ) else { return }
+            context.sema.lombokMethods[method] = kind
+            info.methodSymbols.append(method)
+        }
 
         for propID in properties {
             guard let propSym = symbols.symbol(propID) else { continue }
@@ -168,112 +177,37 @@ struct LombokPlugin: CompilerPlugin {
                 fluent: propAccessors.fluent,
                 noIsPrefix: config.getterNoIsPrefix
             ))
-            let propAccessName = accessorNames.base
-
-            let propGetterAnn = findAnnotation(propAnns, fqName: getterFQ)
-            let effectiveGetterLevel: LombokAccessLevel? = {
-                if let propGetterAnn {
-                    return accessLevel(from: propGetterAnn)
-                }
-                if let classGetterAnn {
-                    return accessLevel(from: classGetterAnn)
-                }
-                if hasData || hasValue {
-                    return .public
-                }
-                return nil
-            }()
-            if let vis = effectiveGetterLevel?.visibility {
-                let getterName = accessorNames.getter
-                if let methodSym = defineMemberMethodIfAbsent(
-                    ownerSymbol: classID,
-                    ownerFQName: classSymbol.fqName,
-                    name: getterName,
-                    parameterTypes: [],
-                    parameterNames: [],
-                    returnType: propType,
-                    receiverType: classType,
-                    typeParamSymbols: typeParamSymbols,
-                    visibility: vis,
-                    context: context
-                ) {
-                    context.sema.lombokMethods[methodSym] = .getter(
-                        ownerClass: classID,
-                        propertySymbol: propID
-                    )
-                    info.methodSymbols.append(methodSym)
-                }
+            let getterLevel = (findAnnotation(propAnns, fqName: getterFQ) ?? classGetterAnn)
+                .map { accessLevel(from: $0) }
+                ?? (hasData || hasValue ? LombokAccessLevel.public : nil)
+            if let visibility = getterLevel?.visibility {
+                addMethod(
+                    accessorNames.getter, .getter(ownerClass: classID, propertySymbol: propID),
+                    returnType: propType, visibility: visibility
+                )
             }
 
-            let propSetterAnn = findAnnotation(propAnns, fqName: setterFQ)
             let isMutable = propSym.flags.contains(.mutable)
-            let effectiveSetterLevel: LombokAccessLevel? = {
-                if let propSetterAnn {
-                    return accessLevel(from: propSetterAnn)
-                }
-                if let classSetterAnn, isMutable {
-                    return accessLevel(from: classSetterAnn)
-                }
-                if hasData, isMutable, !hasValue {
-                    return .public
-                }
-                return nil
-            }()
-            if let vis = effectiveSetterLevel?.visibility {
-                let setterName = accessorNames.setter
-                let returnsSelf = propAccessors.chain
-                let returnType = returnsSelf ? classType : types.unitType
-                if let methodSym = defineMemberMethodIfAbsent(
-                    ownerSymbol: classID,
-                    ownerFQName: classSymbol.fqName,
-                    name: setterName,
-                    parameterTypes: [propType],
-                    parameterNames: [interner.resolve(propSym.name)],
-                    returnType: returnType,
-                    receiverType: classType,
-                    typeParamSymbols: typeParamSymbols,
-                    visibility: vis,
-                    context: context
-                ) {
-                    context.sema.lombokMethods[methodSym] = .setter(
-                        ownerClass: classID,
-                        propertySymbol: propID,
-                        returnsSelf: returnsSelf
-                    )
-                    info.methodSymbols.append(methodSym)
-                }
+            let setterLevel = (findAnnotation(propAnns, fqName: setterFQ) ?? (isMutable ? classSetterAnn : nil))
+                .map { accessLevel(from: $0) }
+                ?? (hasData && isMutable && !hasValue ? LombokAccessLevel.public : nil)
+            if let visibility = setterLevel?.visibility {
+                addMethod(
+                    accessorNames.setter,
+                    .setter(ownerClass: classID, propertySymbol: propID, returnsSelf: propAccessors.chain),
+                    parameterTypes: [propType], parameterNames: [originalPropName],
+                    returnType: propAccessors.chain ? classType : types.unitType, visibility: visibility
+                )
             }
 
-            let propWithAnn = findAnnotation(propAnns, fqName: withFQ)
-            let effectiveWithLevel: LombokAccessLevel? = {
-                if let propWithAnn {
-                    return accessLevel(from: propWithAnn)
-                }
-                if let classWithAnn {
-                    return accessLevel(from: classWithAnn)
-                }
-                return nil
-            }()
-            if let vis = effectiveWithLevel?.visibility {
-                let withName = "with" + capitalizeFirst(propAccessName)
-                if let methodSym = defineMemberMethodIfAbsent(
-                    ownerSymbol: classID,
-                    ownerFQName: classSymbol.fqName,
-                    name: withName,
-                    parameterTypes: [propType],
-                    parameterNames: [interner.resolve(propSym.name)],
-                    returnType: classType,
-                    receiverType: classType,
-                    typeParamSymbols: typeParamSymbols,
-                    visibility: vis,
-                    context: context
-                ) {
-                    context.sema.lombokMethods[methodSym] = .with(
-                        ownerClass: classID,
-                        propertySymbol: propID
-                    )
-                    info.methodSymbols.append(methodSym)
-                }
+            let withLevel = (findAnnotation(propAnns, fqName: withFQ) ?? classWithAnn)
+                .map { accessLevel(from: $0) }
+            if let visibility = withLevel?.visibility {
+                addMethod(
+                    "with" + capitalizeFirst(accessorNames.base), .with(ownerClass: classID, propertySymbol: propID),
+                    parameterTypes: [propType], parameterNames: [originalPropName],
+                    returnType: classType, visibility: visibility
+                )
             }
         }
 
@@ -292,26 +226,11 @@ struct LombokPlugin: CompilerPlugin {
                 symbols: symbols,
                 interner: interner
             )
-            if let methodSym = defineMemberMethodIfAbsent(
-                ownerSymbol: classID,
-                ownerFQName: classSymbol.fqName,
-                name: "toString",
-                parameterTypes: [],
-                parameterNames: [],
-                returnType: types.stringType,
-                receiverType: classType,
-                typeParamSymbols: typeParamSymbols,
-                visibility: .public,
-                additionalFlags: [.overrideMember],
-                context: context
-            ) {
-                context.sema.lombokMethods[methodSym] = .toStringMethod(
-                    ownerClass: classID,
-                    properties: includedProps,
-                    includeFieldNames: includeFieldNames
-                )
-                info.methodSymbols.append(methodSym)
-            }
+            addMethod(
+                "toString",
+                .toStringMethod(ownerClass: classID, properties: includedProps, includeFieldNames: includeFieldNames),
+                returnType: types.stringType, additionalFlags: .overrideMember
+            )
         }
 
         if let eqAnn = findAnnotation(classAnnotations, fqName: equalsAndHashCodeFQ) ?? (hasData || hasValue ? MetadataAnnotationRecord(annotationFQName: equalsAndHashCodeFQ) : nil) {
@@ -328,153 +247,58 @@ struct LombokPlugin: CompilerPlugin {
                 symbols: symbols,
                 interner: interner
             )
-            if let eqSym = defineMemberMethodIfAbsent(
-                ownerSymbol: classID,
-                ownerFQName: classSymbol.fqName,
-                name: "equals",
-                parameterTypes: [types.nullableAnyType],
-                parameterNames: ["other"],
-                returnType: types.booleanType,
-                receiverType: classType,
-                typeParamSymbols: typeParamSymbols,
-                visibility: .public,
-                additionalFlags: [.overrideMember],
-                context: context
+            addMethod(
+                "equals", .equalsMethod(ownerClass: classID, properties: includedProps),
+                parameterTypes: [types.nullableAnyType], parameterNames: ["other"],
+                returnType: types.booleanType, additionalFlags: .overrideMember
+            )
+            addMethod(
+                "hashCode", .hashCodeMethod(ownerClass: classID, properties: includedProps),
+                returnType: types.intType, additionalFlags: .overrideMember
+            )
+        }
+
+        func addConstructor(
+            _ annotation: MetadataAnnotationRecord, properties: [SymbolID],
+            defaultStaticName: String? = nil, runsInitializers: Bool = true
+        ) {
+            let staticName = stringArgument(annotation, name: "staticName") ?? defaultStaticName
+            guard let visibility = accessLevel(from: annotation).visibility,
+                  let constructor = synthesizeConstructorIfAbsent(
+                      classSymbol: classSymbol, classType: classType, typeParamSymbols: typeParamSymbols,
+                      propertyParameters: properties, visibility: staticName != nil ? .private : visibility,
+                      runsInitializers: runsInitializers, context: context
+                  )
+            else { return }
+            info.constructorSymbols.append(constructor)
+            guard let staticName, !staticName.isEmpty else { return }
+            let companion = ensureCompanionObject(for: classSymbol, info: &info, context: context)
+            if let factory = synthesizeStaticFactory(
+                name: staticName, companionID: companion, targetClassSymbol: classSymbol,
+                targetConstructor: constructor, classType: classType, propertyParameters: properties,
+                typeParamSymbols: typeParamSymbols, visibility: visibility, context: context
             ) {
-                context.sema.lombokMethods[eqSym] = .equalsMethod(
-                    ownerClass: classID,
-                    properties: includedProps
-                )
-                info.methodSymbols.append(eqSym)
-            }
-            if let hashSym = defineMemberMethodIfAbsent(
-                ownerSymbol: classID,
-                ownerFQName: classSymbol.fqName,
-                name: "hashCode",
-                parameterTypes: [],
-                parameterNames: [],
-                returnType: types.intType,
-                receiverType: classType,
-                typeParamSymbols: typeParamSymbols,
-                visibility: .public,
-                additionalFlags: [.overrideMember],
-                context: context
-            ) {
-                context.sema.lombokMethods[hashSym] = .hashCodeMethod(
-                    ownerClass: classID,
-                    properties: includedProps
-                )
-                info.methodSymbols.append(hashSym)
+                info.methodSymbols.append(factory)
             }
         }
 
         if let noArgsAnn = findAnnotation(classAnnotations, fqName: noArgsCtorFQ) {
-            let level = accessLevel(from: noArgsAnn)
             let force = boolArgument(noArgsAnn, name: "force") ?? false
-            let staticName = stringArgument(noArgsAnn, name: "staticName")
-            if let vis = level.visibility,
-               let ctorSym = synthesizeConstructorIfAbsent(
-                   classSymbol: classSymbol,
-                   classType: classType,
-                   typeParamSymbols: typeParamSymbols,
-                   propertyParameters: [],
-                   visibility: staticName != nil ? .private : vis,
-                   runsInitializers: !force,
-                   context: context
-               )
-            {
-                info.constructorSymbols.append(ctorSym)
-                if let staticName, !staticName.isEmpty {
-                    let compID = ensureCompanionObject(for: classSymbol, info: &info, context: context)
-                    if let factorySym = synthesizeStaticFactory(
-                        name: staticName,
-                        companionID: compID,
-                        targetClassSymbol: classSymbol,
-                        targetConstructor: ctorSym,
-                        classType: classType,
-                        propertyParameters: [],
-                        typeParamSymbols: typeParamSymbols,
-                        visibility: vis,
-                        context: context
-                    ) {
-                        info.methodSymbols.append(factorySym)
-                    }
-                }
-            }
+            addConstructor(noArgsAnn, properties: [], runsInitializers: !force)
         }
 
         if let reqAnn = findAnnotation(classAnnotations, fqName: requiredArgsCtorFQ) ?? (hasData && !hasValue ? MetadataAnnotationRecord(annotationFQName: requiredArgsCtorFQ) : nil) {
-            let level = accessLevel(from: reqAnn)
-            let staticName = stringArgument(reqAnn, name: "staticName") ?? dataStaticCtor
             let requiredProps = properties.filter { propID in
                 guard let propSym = symbols.symbol(propID) else { return false }
                 let isVal = !propSym.flags.contains(.mutable)
                 let hasNonNull = findAnnotation(symbols.annotations(for: propID), fqName: nonNullFQ) != nil
                 return isVal || hasNonNull
             }
-            if let vis = level.visibility,
-               let ctorSym = synthesizeConstructorIfAbsent(
-                   classSymbol: classSymbol,
-                   classType: classType,
-                   typeParamSymbols: typeParamSymbols,
-                   propertyParameters: requiredProps,
-                   visibility: staticName != nil ? .private : vis,
-                   runsInitializers: true,
-                   context: context
-               )
-            {
-                info.constructorSymbols.append(ctorSym)
-                if let staticName, !staticName.isEmpty {
-                    let compID = ensureCompanionObject(for: classSymbol, info: &info, context: context)
-                    if let factorySym = synthesizeStaticFactory(
-                        name: staticName,
-                        companionID: compID,
-                        targetClassSymbol: classSymbol,
-                        targetConstructor: ctorSym,
-                        classType: classType,
-                        propertyParameters: requiredProps,
-                        typeParamSymbols: typeParamSymbols,
-                        visibility: vis,
-                        context: context
-                    ) {
-                        info.methodSymbols.append(factorySym)
-                    }
-                }
-            }
+            addConstructor(reqAnn, properties: requiredProps, defaultStaticName: dataStaticCtor)
         }
 
         if let allAnn = findAnnotation(classAnnotations, fqName: allArgsCtorFQ) ?? (hasValue ? MetadataAnnotationRecord(annotationFQName: allArgsCtorFQ) : nil) {
-            let level = accessLevel(from: allAnn)
-            let staticName = stringArgument(allAnn, name: "staticName") ?? valueStaticCtor
-            if let vis = level.visibility,
-               let ctorSym = synthesizeConstructorIfAbsent(
-                   classSymbol: classSymbol,
-                   classType: classType,
-                   typeParamSymbols: typeParamSymbols,
-                   propertyParameters: properties,
-                   visibility: staticName != nil ? .private : vis,
-                   runsInitializers: true,
-                   context: context
-               )
-            {
-                info.constructorSymbols.append(ctorSym)
-                if let staticName, !staticName.isEmpty {
-                    let compID = ensureCompanionObject(for: classSymbol, info: &info, context: context)
-                    if let factorySym = synthesizeStaticFactory(
-                        name: staticName,
-                        companionID: compID,
-                        targetClassSymbol: classSymbol,
-                        targetConstructor: ctorSym,
-                        classType: classType,
-                        propertyParameters: properties,
-                        typeParamSymbols: typeParamSymbols,
-                        visibility: vis,
-                        context: context
-                    ) {
-                        info.methodSymbols.append(factorySym)
-                    }
-                }
-            }
+            addConstructor(allAnn, properties: properties, defaultStaticName: valueStaticCtor)
         }
 
         if let builderAnn = findAnnotation(classAnnotations, fqName: builderFQ) {
@@ -501,15 +325,10 @@ struct LombokPlugin: CompilerPlugin {
                     symbols.symbol($0)?.kind == .property && symbols.parentSymbol(for: $0) == ownerForLog
                 }
                 if !exists {
-                    let logProp = symbols.define(
-                        kind: .property,
-                        name: logName,
-                        fqName: logFQ,
-                        declSite: nil,
-                        visibility: .private,
-                        flags: [.synthetic, .static]
+                    let logProp = symbols.defineSynthetic(
+                        .property, logName, fqName: logFQ, parent: ownerForLog,
+                        visibility: .private, additionalFlags: .static
                     )
-                    symbols.setParentSymbol(ownerForLog, for: logProp)
                     symbols.setPropertyType(types.anyType, for: logProp)
                     info.logPropertySymbol = logProp
                 }
@@ -550,27 +369,15 @@ struct LombokPlugin: CompilerPlugin {
         if let existing = symbols.lookup(fqName: builderFQ) {
             builderClassID = existing
         } else {
-            let defined = symbols.define(
-                kind: .class,
-                name: builderNameInterned,
-                fqName: builderFQ,
-                declSite: nil,
-                visibility: .public,
-                flags: [.synthetic]
+            let defined = symbols.defineSynthetic(
+                .class, builderNameInterned, fqName: builderFQ, parent: classID
             )
-            symbols.setParentSymbol(classID, for: defined)
             builderClassID = defined
         }
 
-        let ownTypeParams = types.nominalTypeParameterSymbols(for: builderClassID)
-        let enclosingTypeParams = types.enclosingTypeParameterSymbols(for: builderClassID)
-        let builderTypeParamSymbols = enclosingTypeParams + ownTypeParams
-        let builderType = types.make(.classType(ClassType(
-            classSymbol: builderClassID,
-            args: ownTypeParams.map { .invariant(types.make(.typeParam(TypeParamType(symbol: $0)))) },
-            enclosingTypeArgs: enclosingTypeParams.map { .invariant(types.make(.typeParam(TypeParamType(symbol: $0)))) },
-            nullability: .nonNull
-        )))
+        let builderSelf = context.nominalSelfType(for: builderClassID)
+        let builderTypeParamSymbols = builderSelf.parameters
+        let builderType = types.make(.classType(builderSelf.nominal))
 
         let initName = interner.intern("<init>")
         let ctorFQ = builderFQ + [initName]
@@ -582,15 +389,9 @@ struct LombokPlugin: CompilerPlugin {
         }) {
             builderCtorID = existingCtor
         } else {
-            let ctorSym = symbols.define(
-                kind: .constructor,
-                name: builderNameInterned,
-                fqName: ctorFQ,
-                declSite: nil,
-                visibility: .public,
-                flags: [.synthetic]
+            let ctorSym = symbols.defineSynthetic(
+                .constructor, builderNameInterned, fqName: ctorFQ, parent: builderClassID
             )
-            symbols.setParentSymbol(builderClassID, for: ctorSym)
             symbols.setFunctionSignature(
                 FunctionSignature(
                     receiverType: builderType,
@@ -618,15 +419,10 @@ struct LombokPlugin: CompilerPlugin {
 
             let builderPropName = interner.intern(propNameStr)
             let builderPropFQ = builderFQ + [builderPropName]
-            let builderPropID = symbols.define(
-                kind: .property,
-                name: builderPropName,
-                fqName: builderPropFQ,
-                declSite: nil,
-                visibility: .private,
-                flags: [.synthetic, .mutable]
+            let builderPropID = symbols.defineSynthetic(
+                .property, builderPropName, fqName: builderPropFQ, parent: builderClassID,
+                visibility: .private, additionalFlags: .mutable
             )
-            symbols.setParentSymbol(builderClassID, for: builderPropID)
             symbols.setPropertyType(propType, for: builderPropID)
             fieldPairs.append((builderProp: builderPropID, targetProp: targetPropID))
 
@@ -741,30 +537,20 @@ struct LombokPlugin: CompilerPlugin {
 
         let superCtor = resolveSuperNoArgConstructor(for: classID, context: context)
 
-        let ctorSymbol = symbols.define(
-            kind: .constructor,
-            name: classSymbol.name,
-            fqName: ctorFQ,
-            declSite: nil,
-            visibility: visibility,
-            flags: [.synthetic]
+        let ctorSymbol = symbols.defineSynthetic(
+            .constructor, classSymbol.name, fqName: ctorFQ, parent: classID,
+            visibility: visibility
         )
-        symbols.setParentSymbol(classID, for: ctorSymbol)
 
         var paramTypes: [TypeID] = []
         var valueParams: [SymbolID] = []
         for propID in propertyParameters {
             guard let propSym = symbols.symbol(propID) else { continue }
             let propType = symbols.propertyType(for: propID) ?? types.anyType
-            let pSym = symbols.define(
-                kind: .valueParameter,
-                name: propSym.name,
-                fqName: ctorFQ + [propSym.name],
-                declSite: nil,
-                visibility: .private,
-                flags: [.synthetic]
+            let pSym = symbols.defineSynthetic(
+                .valueParameter, propSym.name, fqName: ctorFQ + [propSym.name], parent: ctorSymbol,
+                visibility: .private
             )
-            symbols.setParentSymbol(ctorSymbol, for: pSym)
             paramTypes.append(propType)
             valueParams.append(pSym)
         }
@@ -882,15 +668,9 @@ struct LombokPlugin: CompilerPlugin {
             return existing
         }
         let compName = interner.intern("Companion")
-        let compID = symbols.define(
-            kind: .object,
-            name: compName,
-            fqName: classSymbol.fqName + [compName],
-            declSite: nil,
-            visibility: .public,
-            flags: [.synthetic]
+        let compID = symbols.defineSynthetic(
+            .object, compName, fqName: classSymbol.fqName + [compName], parent: classID
         )
-        symbols.setParentSymbol(classID, for: compID)
         symbols.setCompanionObjectSymbol(compID, for: classID)
         info.companionSymbol = compID
         return compID
@@ -934,30 +714,19 @@ struct LombokPlugin: CompilerPlugin {
             symbols: symbols
         ) == nil else { return nil }
 
-        let methodSym = symbols.define(
-            kind: .function,
-            name: methodName,
-            fqName: methodFQ,
-            declSite: nil,
-            visibility: visibility,
-            flags: SymbolFlags.synthetic.union(additionalFlags)
+        let methodSym = symbols.defineSynthetic(
+            .function, methodName, fqName: methodFQ, parent: ownerSymbol,
+            visibility: visibility, additionalFlags: additionalFlags
         )
-        symbols.setParentSymbol(ownerSymbol, for: methodSym)
 
         var valueParams: [SymbolID] = []
-        for (idx, paramName) in parameterNames.enumerated() {
+        for paramName in parameterNames {
             let pInterned = interner.intern(paramName)
-            let pSym = symbols.define(
-                kind: .valueParameter,
-                name: pInterned,
-                fqName: methodFQ + [pInterned],
-                declSite: nil,
-                visibility: .private,
-                flags: [.synthetic]
+            let pSym = symbols.defineSynthetic(
+                .valueParameter, pInterned, fqName: methodFQ + [pInterned], parent: methodSym,
+                visibility: .private
             )
-            symbols.setParentSymbol(methodSym, for: pSym)
             valueParams.append(pSym)
-            _ = idx
         }
 
         symbols.setFunctionSignature(
@@ -1099,35 +868,26 @@ struct LombokPlugin: CompilerPlugin {
         return result
     }
 
-    private static func boolArgument(_ annotation: MetadataAnnotationRecord, name: String) -> Bool? {
-        for arg in annotation.arguments {
-            guard let eq = arg.firstIndex(of: "=") else { continue }
-            let key = arg[..<eq].trimmingCharacters(in: .whitespacesAndNewlines)
-            guard key == name else { continue }
-            let val = arg[arg.index(after: eq)...].trimmingCharacters(in: .whitespacesAndNewlines)
-            return parseBool(val)
+    private static func argumentValues(_ annotation: MetadataAnnotationRecord, name: String) -> [String] {
+        annotation.arguments.compactMap { argument in
+            guard let equals = argument.firstIndex(of: "="),
+                  argument[..<equals].trimmingCharacters(in: .whitespacesAndNewlines) == name
+            else { return nil }
+            return argument[argument.index(after: equals)...].trimmingCharacters(in: .whitespacesAndNewlines)
         }
-        return nil
+    }
+
+    private static func boolArgument(_ annotation: MetadataAnnotationRecord, name: String) -> Bool? {
+        argumentValues(annotation, name: name).first.flatMap(parseBool)
     }
 
     private static func stringArgument(_ annotation: MetadataAnnotationRecord, name: String) -> String? {
-        for arg in annotation.arguments {
-            guard let eq = arg.firstIndex(of: "=") else { continue }
-            let key = arg[..<eq].trimmingCharacters(in: .whitespacesAndNewlines)
-            guard key == name else { continue }
-            let raw = arg[arg.index(after: eq)...].trimmingCharacters(in: .whitespacesAndNewlines)
-            return unquoteString(raw)
-        }
-        return nil
+        argumentValues(annotation, name: name).first.map(unquoteString)
     }
 
     private static func stringListArgument(_ annotation: MetadataAnnotationRecord, name: String) -> [String] {
         var values: [String] = []
-        for arg in annotation.arguments {
-            guard let eq = arg.firstIndex(of: "=") else { continue }
-            let key = arg[..<eq].trimmingCharacters(in: .whitespacesAndNewlines)
-            guard key == name else { continue }
-            let raw = arg[arg.index(after: eq)...].trimmingCharacters(in: .whitespacesAndNewlines)
+        for raw in argumentValues(annotation, name: name) {
             let stripped = raw
                 .trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
                 .replacingOccurrences(of: "arrayOf(", with: "")
@@ -1165,28 +925,6 @@ struct LombokPlugin: CompilerPlugin {
         symbols: SymbolTable,
         interner: StringInterner
     ) -> [SymbolID] {
-        filterPropertiesForGeneratedMethodWithLean(
-            properties,
-            includeAnnotationFQ: includeAnnotationFQ,
-            excludeAnnotationFQ: excludeAnnotationFQ,
-            onlyExplicitlyIncluded: onlyExplicitlyIncluded,
-            excludedNames: excludedNames,
-            ofNames: ofNames,
-            symbols: symbols,
-            interner: interner
-        )
-    }
-
-    private static func filterPropertiesForGeneratedMethodWithLean(
-        _ properties: [SymbolID],
-        includeAnnotationFQ: String,
-        excludeAnnotationFQ: String,
-        onlyExplicitlyIncluded: Bool,
-        excludedNames: [String],
-        ofNames: [String],
-        symbols: SymbolTable,
-        interner: StringInterner
-    ) -> [SymbolID] {
         var input: [UInt8] = []
         appendLombokSelectionU64(&input, UInt64(properties.count))
         for propID in properties {
@@ -1207,7 +945,7 @@ struct LombokPlugin: CompilerPlugin {
         selected.reserveCapacity(indexes.count)
         var previous = -1
         for index in indexes {
-            guard index > previous, index >= 0, index < properties.count else {
+            guard index > previous, index < properties.count else {
                 preconditionFailure("Lean Lombok property selection returned invalid indexes")
             }
             selected.append(properties[index])

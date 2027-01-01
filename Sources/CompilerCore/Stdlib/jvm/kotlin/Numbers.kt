@@ -1,6 +1,11 @@
 @file:kotlin.jvm.JvmName("NumbersKt")
 package kotlin
 
+import kotlin.jvm.internal.__jvmDoubleToLongBits
+import kotlin.jvm.internal.__jvmDoubleToRawLongBits
+import kotlin.jvm.internal.__jvmFloatToIntBits
+import kotlin.jvm.internal.__jvmFloatToRawIntBits
+
 @Deprecated(
     "Conversion of Char to Number is deprecated. Use Char.code property instead.",
     ReplaceWith("this.code.toByte()")
@@ -163,7 +168,7 @@ public inline fun Long.rotateRight(bitCount: Int): Long {
     return (this ushr shift) or (this shl (64 - shift))
 }
 
-public fun Float.toRawBits(): Int = 0
-public fun Float.toBits(): Int = 0
-public fun Double.toRawBits(): Long = 0L
-public fun Double.toBits(): Long = 0L
+public fun Float.toRawBits(): Int = __jvmFloatToRawIntBits(this)
+public fun Float.toBits(): Int = __jvmFloatToIntBits(this)
+public fun Double.toRawBits(): Long = __jvmDoubleToRawLongBits(this)
+public fun Double.toBits(): Long = __jvmDoubleToLongBits(this)

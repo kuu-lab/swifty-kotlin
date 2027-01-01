@@ -54,14 +54,11 @@ final class ComposeLoweringPass: LoweringPass {
         let currentComposerCalleeName = interner.intern("<get-currentComposer>")
 
         var injectedParamsByFunction: [SymbolID: (composer: SymbolID, changed: SymbolID)] = [:]
-        var composableCalleeSymbols: Set<SymbolID> = []
-
-        for symID in sema.composableFunctions {
+        var composableCalleeSymbols = sema.composableFunctions.filter { symID in
             if let sym = sema.symbols.symbol(symID), sym.kind == .function || sym.kind == .constructor {
-                composableCalleeSymbols.insert(symID)
-            } else if SyntheticSymbolScheme.isLikelySyntheticPropertyAccessor(symID) {
-                composableCalleeSymbols.insert(symID)
+                return true
             }
+            return SyntheticSymbolScheme.isLikelySyntheticPropertyAccessor(symID)
         }
 
         for decl in module.arena.declarations {
@@ -126,7 +123,7 @@ final class ComposeLoweringPass: LoweringPass {
             let explicitComposer = function.params.first { param in
                 param.type == composerType || param.type == composerSymNonNullType
             }
-            let instructions = function.body.map { instruction -> UInt64 in
+            let instructions = function.body.lazy.map { instruction -> LeanComposeLoweringPlanner.Instruction in
                 let facts: LeanComposeLoweringPlanner.Instruction
                 switch instruction {
                 case .beginBlock:
@@ -143,7 +140,7 @@ final class ComposeLoweringPass: LoweringPass {
                 default:
                     facts = .other
                 }
-                return facts.word
+                return facts
             }
             let plan = LeanComposeLoweringPlanner.plan(
                 instructions: instructions,
@@ -281,40 +278,9 @@ final class ComposeLoweringPass: LoweringPass {
         valueParams.append(composerSymbol)
         valueParams.append(changedSymbol)
 
-        var unsafeVariance = signature.valueParameterUnsafeVarianceTypeParameterSymbols
-        if !unsafeVariance.isEmpty {
-            while unsafeVariance.count < originalCount {
-                unsafeVariance.append([])
-            }
-            unsafeVariance.append([])
-            unsafeVariance.append([])
-        }
-
-        var hasDefaults = signature.valueParameterHasDefaultValues
-        if !hasDefaults.isEmpty {
-            while hasDefaults.count < originalCount {
-                hasDefaults.append(false)
-            }
-            hasDefaults.append(false)
-            hasDefaults.append(false)
-        }
-
-        var isVararg = signature.valueParameterIsVararg
-        if !isVararg.isEmpty {
-            while isVararg.count < originalCount {
-                isVararg.append(false)
-            }
-            isVararg.append(false)
-            isVararg.append(false)
-        }
-
-        var allowsNLR = signature.valueParameterAllowsNonLocalReturn
-        if !allowsNLR.isEmpty {
-            while allowsNLR.count < originalCount {
-                allowsNLR.append(true)
-            }
-            allowsNLR.append(true)
-            allowsNLR.append(true)
+        func extended<Element>(_ values: [Element], with filler: Element) -> [Element] {
+            guard !values.isEmpty else { return values }
+            return values + repeatElement(filler, count: max(0, originalCount - values.count) + 2)
         }
 
         return FunctionSignature(
@@ -327,10 +293,12 @@ final class ComposeLoweringPass: LoweringPass {
             isSuspend: signature.isSuspend,
             canThrow: signature.canThrow,
             valueParameterSymbols: valueParams,
-            valueParameterUnsafeVarianceTypeParameterSymbols: unsafeVariance,
-            valueParameterHasDefaultValues: hasDefaults,
-            valueParameterIsVararg: isVararg,
-            valueParameterAllowsNonLocalReturn: allowsNLR,
+            valueParameterUnsafeVarianceTypeParameterSymbols: extended(
+                signature.valueParameterUnsafeVarianceTypeParameterSymbols, with: []
+            ),
+            valueParameterHasDefaultValues: extended(signature.valueParameterHasDefaultValues, with: false),
+            valueParameterIsVararg: extended(signature.valueParameterIsVararg, with: false),
+            valueParameterAllowsNonLocalReturn: extended(signature.valueParameterAllowsNonLocalReturn, with: true),
             hasExplicitInlineParameterMetadata: signature.hasExplicitInlineParameterMetadata,
             hasStableParameterNames: signature.hasStableParameterNames,
             typeParameterSymbols: signature.typeParameterSymbols,

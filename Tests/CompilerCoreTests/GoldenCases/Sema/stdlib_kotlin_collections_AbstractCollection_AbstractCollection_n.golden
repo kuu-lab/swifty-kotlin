@@ -21,7 +21,7 @@ file fstdlib_kotlin_collections_AbstractCollection_AbstractCollection_n package=
 expr e@5:25 int(0) type=Int
 expr e@7:39 name(index) type=Int ref=ProbeIterator.index[kind=prop;type=Int;mutable;origin=fixture]
 expr e@7:47 name(values) type=kotlin.Array<String?> ref=ProbeIterator.values[kind=prop;type=kotlin.Array<String?>;origin=fixture]
-expr e@7:47#1 memberCall recv=e@7:47 callee=size args=[] type=Int call=kotlin.collections.size.$get[kind=fun;recv=kotlin.Array<*>;params=;ret=Int]
+expr e@7:47#1 memberCall recv=e@7:47 callee=size args=[] type=Int ref=kotlin.Array.size[kind=prop;type=Int]
 expr e@7:39#1 binary(lessThan) lhs=e@7:39 rhs=e@7:47#1 type=Boolean
 expr e@10:21 name(values) type=kotlin.Array<String?> ref=ProbeIterator.values[kind=prop;type=kotlin.Array<String?>;origin=fixture]
 expr e@10:28 name(index) type=Int ref=ProbeIterator.index[kind=prop;type=Int;mutable;origin=fixture]
@@ -35,7 +35,7 @@ expr e@17:43 string(one) type=String
 expr e@17:50 name(null) type=Nothing?
 expr e@17:26 call callee=e@17:26#1 args=[_:e@17:43,_:e@17:50] type=kotlin.Array<String?> call=kotlin.arrayOf[kind=fun;params=*T0;ret=kotlin.Array<T0>;gen=1;vararg=[1];names=[elements]] targs=[String?]
 expr e@20:17 name(values) type=kotlin.Array<String?> ref=ProbeCollection.values[kind=prop;type=kotlin.Array<String?>;origin=fixture]
-expr e@20:17#1 memberCall recv=e@20:17 callee=size args=[] type=Int call=kotlin.collections.size.$get[kind=fun;recv=kotlin.Array<*>;params=;ret=Int]
+expr e@20:17#1 memberCall recv=e@20:17 callee=size args=[] type=Int ref=kotlin.Array.size[kind=prop;type=Int]
 expr e@22:64 name(values) type=kotlin.Array<String?> ref=ProbeCollection.values[kind=prop;type=kotlin.Array<String?>;origin=fixture]
 expr e@22:50 call callee=e@22:50#1 args=[_:e@22:64] type=ProbeIterator call=ProbeIterator.<init>[kind=ctor;recv=ProbeIterator;params=kotlin.Array<String?>;ret=ProbeIterator;names=[values];origin=fixture]
 expr e@24:38 call callee=e@24:38#1 args=[] type=kotlin.Array<Any?> call=kotlin.collections.AbstractCollection.toArray[kind=fun;recv=kotlin.collections.AbstractCollection<T0>;params=;ret=kotlin.Array<Any?>;gen=1;classGen=1] targs=[String?]
@@ -55,8 +55,8 @@ expr e@32:22#1 memberCall recv=e@32:22 callee=copyInto args=[_:e@32:42] type=kot
 expr e@32:5 localDecl typedArray mutable=0 type=_ init=e@32:22#1 type=Unit ref=__local_3.typedArray[kind=local;type=kotlin.Array<Any?>;origin=fixture]
 expr e@33:14 name(rendered) type=String ref=__local_1.rendered[kind=local;type=String;origin=fixture]
 expr e@33:25 name(objectArray) type=kotlin.Array<Any?> ref=__local_2.objectArray[kind=local;type=kotlin.Array<Any?>;origin=fixture]
-expr e@33:25#1 memberCall recv=e@33:25 callee=size args=[] type=Int call=kotlin.collections.size.$get[kind=fun;recv=kotlin.Array<*>;params=;ret=Int]
+expr e@33:25#1 memberCall recv=e@33:25 callee=size args=[] type=Int ref=kotlin.Array.size[kind=prop;type=Int]
 expr e@33:45 name(typedArray) type=kotlin.Array<Any?> ref=__local_3.typedArray[kind=local;type=kotlin.Array<Any?>;origin=fixture]
-expr e@33:45#1 memberCall recv=e@33:45 callee=size args=[] type=Int call=kotlin.collections.size.$get[kind=fun;recv=kotlin.Array<*>;params=;ret=Int]
+expr e@33:45#1 memberCall recv=e@33:45 callee=size args=[] type=Int ref=kotlin.Array.size[kind=prop;type=Int]
 expr e@33:12 stringTemplate[expr(e@33:14),lit(:),expr(e@33:25#1),lit(:),expr(e@33:45#1)] type=String
 expr e@33:5 return value=e@33:12 type=Nothing

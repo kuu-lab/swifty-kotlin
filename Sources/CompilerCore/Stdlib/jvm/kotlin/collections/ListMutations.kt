@@ -18,12 +18,9 @@ public fun <T> MutableList<T>.removeLast(): T {
     return removeAt(size - 1)
 }
 
+@kotlin.internal.NonStableParameterNames
 public fun <T> MutableList<T>.replaceAll(transform: (T) -> T) {
-    var index = 0
-    while (index < size) {
-        this[index] = transform(this[index])
-        index += 1
-    }
+    replaceAll(java.util.function.UnaryOperator<T>(transform))
 }
 
 public fun <T> MutableList<T>.removeFirstOrNull(): T? = if (isEmpty()) null else removeAt(0)

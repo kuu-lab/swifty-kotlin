@@ -63,19 +63,19 @@ struct JVMScalarDivisionPlanTests {
         member: JVMScalarDivisionPlan.Operation? = nil,
         owner: JVMScalarDivisionPlan.Carrier = .unsupported
     ) -> JVMScalarDivisionPlan {
-        JVMScalarDivisionPlan(JVMScalarDivisionInput(
-            operation: operation.rawValue,
-            receiver: receiver.rawValue,
-            argument: argument.rawValue,
+        JVMScalarDivisionPlan(
+            operation: operation,
+            receiver: receiver,
+            argument: argument,
             argumentCount: count,
             isSpread: spread,
-            label: label.rawValue,
-            declaration: declaration.rawValue,
+            label: label,
+            declaration: declaration,
             nameCount: nameCount,
             isKotlinPackage: kotlinPackage,
-            member: member?.rawValue ?? 0,
-            owner: owner.rawValue
-        ))
+            member: member,
+            owner: owner
+        )
     }
 }
 #endif

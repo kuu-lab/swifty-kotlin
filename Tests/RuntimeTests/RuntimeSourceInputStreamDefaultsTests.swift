@@ -197,6 +197,24 @@ struct RuntimeSourceInputStreamDefaultsTests {
         #expect(box[0] == 2 && box[3] == 0)
     }
 
+    @Test(arguments: [false, true])
+    func sourceSkipUsesBoundedVirtualRangeReads(overridesRange: Bool) throws {
+        let (raw, box) = try makeSource(overridesRange: overridesRange)
+        box[4] = 2051
+        var thrown = 0
+        #expect(__kk_input_stream_skip(raw, -1, &thrown) == 0 && thrown == 0)
+        #expect(__kk_input_stream_skip(raw, 0, &thrown) == 0 && thrown == 0)
+        #expect(box[0] == 0 && box[3] == 0)
+        #expect(__kk_input_stream_skip(raw, 2050, &thrown) == 2050 && thrown == 0)
+        #expect(box[0] == 2050 && box[3] == (overridesRange ? 2 : 0))
+        #expect(__kk_input_stream_skip(raw, 10, &thrown) == 1 && thrown == 0)
+        #expect(box[3] == (overridesRange ? 4 : 0))
+        let failure = runtimeAllocateIOException(message: "skip failed")
+        box[1] = box[0]
+        box[2] = failure
+        #expect(__kk_input_stream_skip(raw, 1, &thrown) == -1 && thrown == failure)
+    }
+
     @Test func generatedNominalAdmissionRequiresExistingRegisteredSlots() throws {
         let (valid, _) = try makeSource(overridesRange: true)
         #expect(RuntimeSourceInputStream(raw: valid) != nil)

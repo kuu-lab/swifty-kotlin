@@ -14,9 +14,10 @@ extension StdlibArtifactRegressionTests {
         }
 
         enum class Shadowed {
-            ENTRY;
+            ENTRY, OTHER;
             companion object {
-                fun valueOf(name: String): Shadowed = ENTRY
+                fun valueOf(name: String): Shadowed = OTHER
+                fun valueOf(code: Int): Shadowed = OTHER
             }
         }
 
@@ -29,14 +30,19 @@ extension StdlibArtifactRegressionTests {
         fun box(): String {
             val fromName: (String) -> E = E::valueOf
             val label: (E) -> String = E::label
-            val custom: (String) -> Shadowed = Shadowed::valueOf
+            val generated: (String) -> Shadowed = Shadowed::valueOf
+            val fromCode: (Int) -> Shadowed = Shadowed::valueOf
             val explicitCompanion: (String) -> Shadowed = Shadowed.Companion::valueOf
             val ordinaryCompanion: (Int) -> Plain = Plain.Companion::from
             return if (
                 fromName("ENTRY") == E.ENTRY
                     && label(E.ENTRY) == "entry"
-                    && custom("ENTRY") == Shadowed.ENTRY
-                    && explicitCompanion("ENTRY") == Shadowed.ENTRY
+                    && generated("ENTRY") == Shadowed.ENTRY
+                    && fromCode(1) == Shadowed.OTHER
+                    && explicitCompanion("ENTRY") == Shadowed.OTHER
+                    && Shadowed.valueOf(value = "ENTRY") == Shadowed.ENTRY
+                    && Shadowed.valueOf(name = "ENTRY") == Shadowed.OTHER
+                    && enumValueOf<Shadowed>("ENTRY") == Shadowed.ENTRY
                     && ordinaryCompanion(17).value == 17
                     && E.valueOf("ENTRY") == E.ENTRY
             ) "OK" else "FAIL"
@@ -172,7 +178,7 @@ extension StdlibArtifactRegressionTests {
         #expect(findAllKIRFunctions(in: module).contains { function in
             function.body.contains { instruction in
                 guard case let .call(nil, callee, _, _, _, _, _, _) = instruction else { return false }
-                return producer.interner.resolve(callee) == "kk_enum_values_for_token"
+                return producer.interner.resolve(callee) == "__kk_enum_values_for_token"
             }
         })
         try CodegenPhase().run(producer)

@@ -21,7 +21,7 @@ struct NoArgPlugin: CompilerPlugin {
                   !symbol.flags.contains(.innerClass),
                   !symbol.flags.contains(.expectDeclaration),
                   !symbol.flags.contains(.valueType),
-                  hasTriggerAnnotation(symbol.id, triggers: triggers, symbols: symbols)
+                  context.hasAnnotation(symbol.id, in: triggers)
             else { continue }
             generateNoArgConstructor(
                 for: symbol,
@@ -30,14 +30,6 @@ struct NoArgPlugin: CompilerPlugin {
                 context: context
             )
         }
-    }
-
-    private func hasTriggerAnnotation(
-        _ symbolID: SymbolID,
-        triggers: Set<String>,
-        symbols: SymbolTable
-    ) -> Bool {
-        symbols.annotations(for: symbolID).contains { triggers.contains($0.annotationFQName) }
     }
 
     private func generateNoArgConstructor(
@@ -140,44 +132,23 @@ struct NoArgPlugin: CompilerPlugin {
         let classID = classSymbol.id
         let symbols = context.symbols
         let types = context.types
-        let ownTypeParams = types.nominalTypeParameterSymbols(for: classID)
-        let enclosingTypeParams = types.enclosingTypeParameterSymbols(for: classID)
-        let typeParamSymbols = enclosingTypeParams + ownTypeParams
-        let selfArgs: (own: [TypeArg], enclosing: [TypeArg]) = (
-            own: ownTypeParams.map {
-                .invariant(types.make(.typeParam(TypeParamType(symbol: $0))))
-            },
-            enclosing: enclosingTypeParams.map {
-                .invariant(types.make(.typeParam(TypeParamType(symbol: $0))))
-            }
-        )
-        let classType = types.make(.classType(ClassType(
-            classSymbol: classID,
-            args: selfArgs.own,
-            enclosingTypeArgs: selfArgs.enclosing,
-            nullability: .nonNull
-        )))
+        let selfType = context.nominalSelfType(for: classID)
+        let classType = types.make(.classType(selfType.nominal))
 
         // kotlinc always emits the generated constructor as public, even when
         // the primary constructor is private — frameworks instantiate it
         // reflectively.
-        let ctorSymbol = symbols.define(
-            kind: .constructor,
-            name: classSymbol.name,
-            fqName: ctorFQName,
-            declSite: nil,
-            visibility: .public,
-            flags: [.synthetic]
+        let ctorSymbol = symbols.defineSynthetic(
+            .constructor, classSymbol.name, fqName: ctorFQName, parent: classID
         )
-        symbols.setParentSymbol(classID, for: ctorSymbol)
         symbols.setFunctionSignature(
             FunctionSignature(
                 receiverType: classType,
                 parameterTypes: [],
                 returnType: classType,
                 valueParameterSymbols: [],
-                typeParameterSymbols: typeParamSymbols,
-                classTypeParameterCount: typeParamSymbols.count
+                typeParameterSymbols: selfType.parameters,
+                classTypeParameterCount: selfType.parameters.count
             ),
             for: ctorSymbol
         )

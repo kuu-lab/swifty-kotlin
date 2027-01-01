@@ -23,6 +23,50 @@ struct MetadataSerializerTests {
         #expect("hello".fnv1a64Hash == 0xA430_D846_80AA_BD0B)
     }
 
+    @Test(arguments: [false, true])
+    func authoredAndSyntheticDataAnnotationMembersKeepTheirExportContracts(includeSynthetic: Bool) {
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        let interner = StringInterner()
+        var offset = 0
+        func site() -> SourceRange {
+            offset += 1
+            let location = SourceLocation(file: FileID(rawValue: 0), offset: offset)
+            return SourceRange(start: location, end: location)
+        }
+        let owners: [(String, SymbolKind, SymbolFlags)] = [
+            ("Data", .class, [.dataType]), ("Annotation", .annotationClass, []), ("Ordinary", .class, []),
+        ]
+        for (name, kind, flags) in owners {
+            let ownerName = interner.intern(name)
+            let owner = symbols.define(kind: kind, name: ownerName, fqName: [ownerName],
+                                       declSite: site(), visibility: .public, flags: flags)
+            for synthetic in [false, true] {
+                let memberName = interner.intern(synthetic ? "synthesized" : "authored")
+                let member = symbols.define(
+                    kind: .function, name: memberName, fqName: [ownerName, memberName],
+                    declSite: synthetic ? nil : site(), visibility: .public, flags: synthetic ? [.synthetic] : []
+                )
+                symbols.setParentSymbol(owner, for: member)
+                symbols.setFunctionSignature(FunctionSignature(parameterTypes: [], returnType: types.intType), for: member)
+            }
+        }
+        let encoder = MetadataEncoder()
+        func records() -> [MetadataRecord] {
+            encoder.buildRecords(symbols: symbols, types: types, moduleName: "Fixture", interner: interner,
+                                 functionLinkNames: [:], includeSynthetic: includeSynthetic)
+        }
+        let ordinary = records()
+        let (observed, _) = symbols.collectOverloadReads { records() }
+        #expect(encoder.serializeCompactIndexed(ordinary) == encoder.serializeCompactIndexed(observed))
+        let exported = Set(ordinary.map(\.fqName))
+        for (name, _, _) in owners {
+            #expect(exported.contains(name))
+            #expect(exported.contains(name + ".authored"))
+            #expect(exported.contains(name + ".synthesized") == (includeSynthetic || name != "Ordinary"))
+        }
+    }
+
     @Test
     func precomputedStdlibSyntheticRecordsAreExportedOnlyForStdlibArtifacts() {
         let interner = StringInterner()
@@ -788,16 +832,24 @@ struct MetadataSerializerTests {
         symbols.setPropertyType(types.intType, for: value)
 
         let getter = SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: value)
-        let serialized = encoder.serializeVTableSlots(
-            [getter: 3],
-            symbols: symbols,
-            interner: interner,
-            includedSymbolIDs: Set<SymbolID>(),
-            mangler: NameMangler(),
-            types: types
-        )
+        func serialize(including includedSymbolIDs: Set<SymbolID>?) -> String {
+            encoder.serializeVTableSlots(
+                [getter: 3],
+                symbols: symbols,
+                interner: interner,
+                includedSymbolIDs: includedSymbolIDs,
+                mangler: NameMangler(),
+                types: types
+            )
+        }
 
+        // Exported metadata includes the protected owning property, not the
+        // synthetic accessor ID. An explicit empty inclusion set excludes it.
+        let serialized = serialize(including: [value])
         #expect(serialized == "v2:pget:demo.Box.value@3")
+        #expect(serialize(including: nil) == serialized)
+        #expect(serialize(including: []) == "v2:")
+        #expect(serialize(including: [getter]) == "v2:")
     }
 
     @Test func testSerializeITableSlotsPreservesDependencyInterfaces() {

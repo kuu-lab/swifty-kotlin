@@ -183,14 +183,14 @@ extension KIRLoweringDriver {
         if let signature = sema.symbols.functionSignature(for: ctorSymbol) {
             for (index, parameterSymbol) in signature.valueParameterSymbols.enumerated() {
                 guard ctx.localValue(for: parameterSymbol) == nil else { continue }
-                let paramExpr = shared.arena.appendExpr(
+                let paramExpr = emitConstant(
                     .symbolRef(parameterSymbol),
                     type: constructorParameterStorageType(
                         at: index, signature: signature,
                         sema: sema, interner: shared.interner
-                    )
+                    ),
+                    arena: shared.arena, into: &body
                 )
-                body.append(.constValue(result: paramExpr, value: .symbolRef(parameterSymbol)))
                 ctx.setLocalValue(paramExpr, for: parameterSymbol)
             }
         }
@@ -1558,12 +1558,9 @@ extension KIRLoweringDriver {
                 // Packed modifier flags — bit0=suspend, bit1=inline,
                 // bit2=operator, bit3=infix, bit4=external. Matches
                 // `RuntimeKFunctionFlags` in the runtime.
-                var functionFlags: Int64 = 0
-                if signature.isSuspend { functionFlags |= 1 << 0 }
-                if childSym.flags.contains(.inlineFunction) { functionFlags |= 1 << 1 }
-                if childSym.flags.contains(.operatorFunction) { functionFlags |= 1 << 2 }
-                if childSym.flags.contains(.infixFunction) { functionFlags |= 1 << 3 }
-                if sema.symbols.externalLinkName(for: childID) != nil { functionFlags |= 1 << 4 }
+                let functionFlags = lambdaLowerer.callableModifierFlags(
+                    initialFlags: signature.isSuspend ? 1 : 0, target: childSym, targetSymbol: childID, sema: sema
+                )
                 let isSuspendExpr = emitConstant(.intLiteral(functionFlags), type: intType, arena: arena, into: &body)
                 let fnPtrExpr = emitConstant(.symbolRef(childID), type: intType, arena: arena, into: &body)
                 let zeroExpr = emitConstant(.intLiteral(0), type: intType, arena: arena, into: &body)

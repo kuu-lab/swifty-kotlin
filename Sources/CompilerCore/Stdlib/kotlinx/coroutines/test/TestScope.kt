@@ -24,13 +24,13 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 // and forwards the same clock ABI.
 // Extension properties also use the bound implicit receiver, including
 // when it is captured by a nested lambda.
-// `backgroundScope` is degraded to an alias of the
-// test scope itself (`__kk_identity` returns the same handle) until scopes
-// grow a separately cancellable child list.
 
 public sealed interface TestScope : CoroutineScope {
     @KsSymbolName("kk_test_scope_scheduler")
     public val testScheduler: TestCoroutineScheduler
+
+    @KsSymbolName("kk_test_scope_background_scope")
+    public val backgroundScope: CoroutineScope
 }
 
 @KsSymbolName("kk_test_scope_new_with_context")

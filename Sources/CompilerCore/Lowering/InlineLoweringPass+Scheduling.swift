@@ -1,3 +1,5 @@
+import RuntimeABI
+
 extension InlineLoweringPass {
     func expandNestedBodylessInlineCalls(
         index: InlineExpansionIndex,
@@ -65,8 +67,19 @@ extension InlineLoweringPass {
         index: InlineExpansionIndex,
         ctx: KIRContext
     ) {
+        // No mandatory residue can bind to a bodyless declaration when none
+        // exist. With bodyless symbols, retain the authoritative per-call test.
+        guard !index.bodylessInlineSymbols.isEmpty else { return }
         let byName = index.inlineFunctionsByName
-        let recursive = index.recursiveBodylessCallees()
+        // Recursion only selects the diagnostic's cause; successful expansion
+        // (and symbol-unknown residue) needs no second call graph/SCC pass.
+        var recursive: Set<SymbolID>?
+        func isRecursive(_ symbol: SymbolID) -> Bool {
+            if let recursive { return recursive.contains(symbol) }
+            let computed = index.recursiveBodylessCallees()
+            recursive = computed
+            return computed.contains(symbol)
+        }
         for decl in module.arena.declarations {
             guard case let .function(function) = decl else {
                 continue
@@ -91,7 +104,7 @@ extension InlineLoweringPass {
                 }
                 let calleeName = ctx.interner.resolve(callee)
                 let callerName = ctx.interner.resolve(function.name)
-                let cause: String = if let callSymbol, recursive.contains(callSymbol) {
+                let cause: String = if let callSymbol, isRecursive(callSymbol) {
                     "the callee is recursive, so inline expansion cannot terminate"
                 } else {
                     "inline expansion reached its limit"
@@ -121,15 +134,7 @@ extension InlineLoweringPass {
         // focused lowering tests, so its callable lookup must not depend on
         // `run` having initialized this cache first.
         if functionInvokeCallees.isEmpty {
-            functionInvokeCallees = Set([
-                "kk_function_invoke", "kk_function_invoke_0", "kk_function_invoke_2",
-                "kk_function_invoke_3", "kk_function_invoke_4", "kk_function_invoke_5",
-                "kk_function_invoke_6",
-                "kk_suspend_function_invoke", "kk_suspend_function_invoke_0",
-                "kk_suspend_function_invoke_2", "kk_suspend_function_invoke_3",
-                "kk_suspend_function_invoke_4", "kk_suspend_function_invoke_5",
-                "kk_suspend_function_invoke_6",
-            ].map { ctx.interner.intern($0) })
+            functionInvokeCallees = Set(RuntimeFunctionInvocation.all.map { ctx.interner.intern($0.spec.name) })
         }
         var updated = function
         var body = function.body

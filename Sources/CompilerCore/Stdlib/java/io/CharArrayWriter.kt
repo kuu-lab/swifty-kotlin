@@ -16,7 +16,7 @@ public class CharArrayWriter : Writer {
 
     public fun write(value: CharArray): Unit = write(value, 0, value.size)
 
-    public fun write(value: CharArray, offset: Int, length: Int): Unit {
+    public override fun write(value: CharArray, offset: Int, length: Int): Unit {
         checkOpen()
         checkReaderWriterRange(offset, length, value)
         var i = 0

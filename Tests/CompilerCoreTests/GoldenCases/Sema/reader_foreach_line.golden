@@ -4,7 +4,7 @@ symbol fq=golden.sema.printEachLine[kind=fun;params=String;ret=Unit;names=[path]
 file freader_foreach_line package=golden.sema
   decl golden.sema.printEachLine[kind=fun;params=String;ret=Unit;names=[path];origin=fixture] fun printEachLine sym=golden.sema.printEachLine[kind=fun;params=String;ret=Unit;names=[path];origin=fixture]
 expr e@6:21 name(path) type=String ref=golden.sema.printEachLine.$0.path[kind=vparam;origin=fixture]
-expr e@6:16 call callee=e@6:16#1 args=[_:e@6:21] type=java.io.File call=java.io.File.<init>[kind=ctor;params=String;ret=java.io.File;names=[path]]
+expr e@6:16 call callee=e@6:16#1 args=[_:e@6:21] type=java.io.File call=java.io.File.<init>[kind=ctor;recv=java.io.File;params=String;ret=java.io.File;names=[path]]
 expr e@6:5 localDecl file mutable=0 type=_ init=e@6:16 type=Unit ref=__local_0.file[kind=local;type=java.io.File;origin=fixture]
 expr e@7:5 name(file) type=java.io.File ref=__local_0.file[kind=local;type=java.io.File;origin=fixture]
 expr e@8:17 name(line) type=String ref=s-0

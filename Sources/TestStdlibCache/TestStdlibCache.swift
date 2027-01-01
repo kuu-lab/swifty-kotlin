@@ -11,6 +11,8 @@ import Glibc
 private enum TestStdlibCacheError: Error, CustomStringConvertible {
     case compilerFingerprintUnavailable(String?)
     case artifactMissing(String)
+    case forbiddenFixturePreparation
+    case ordinaryFixtureReuseNotConfigured
     case lockFileCreateFailed(String, Int32)
     case lockFailed(String, Int32)
 
@@ -21,6 +23,10 @@ private enum TestStdlibCacheError: Error, CustomStringConvertible {
                 return "Could not identify the loaded compiler binary (\(detail)); refusing to reuse a shared stdlib artifact"
             }
             return "Could not identify the loaded compiler binary; refusing to reuse a shared stdlib artifact"
+        case .forbiddenFixturePreparation:
+            return "KSWIFTK_FORBID_STDLIB_BUILD_IN_TESTS=1 forbids ordinary fixture stdlib preparation"
+        case .ordinaryFixtureReuseNotConfigured:
+            return "Ordinary fixture stdlib reuse requires an explicit KSWIFTK_STDLIB_CACHE_DIR and no fixture root override"
         case .artifactMissing(let path):
             return "Shared stdlib artifact was not produced at \(path)"
         case .lockFileCreateFailed(let path, let errnoCode):
@@ -59,6 +65,11 @@ private enum TestStdlibCacheError: Error, CustomStringConvertible {
 /// exists yet at this key's path," which never requires touching another
 /// key's path.
 public final class TestStdlibCache: @unchecked Sendable {
+    enum ProducerRecipe: Equatable {
+        case sharedDefault
+        case ordinaryFixture
+    }
+
     public static let shared = TestStdlibCache()
 
     private let lock = NSRecursiveLock()
@@ -85,7 +96,30 @@ public final class TestStdlibCache: @unchecked Sendable {
         }
     }
 
-    private func build() throws -> String {
+    public static func shouldReuseOrdinaryFixture(environment: [String: String]) -> Bool {
+        // The existing explicit shared cache is an opt-in for independent
+        // focused invocations; broad/nightly fresh suites retain their existing
+        // one-producer-per-process and fixture-root lifetime.
+        environment["KSWIFTK_TEST_ARTIFACT_TMPDIR"] == nil
+            && environment["KSWIFTK_STDLIB_CACHE_DIR"]?.isEmpty == false
+    }
+
+    /// An ordinary output-only consumer may reuse the exact regression-fixture
+    /// producer across test processes. Never publish it as the default library:
+    /// that producer has different reflection and parallel-build options.
+    public func ordinaryFixtureArtifact() throws -> String {
+        guard ProcessInfo.processInfo.environment["KSWIFTK_FORBID_STDLIB_BUILD_IN_TESTS"] != "1" else {
+            throw TestStdlibCacheError.forbiddenFixturePreparation
+        }
+        guard Self.shouldReuseOrdinaryFixture(environment: ProcessInfo.processInfo.environment) else {
+            throw TestStdlibCacheError.ordinaryFixtureReuseNotConfigured
+        }
+        let path = try build(recipe: .ordinaryFixture)
+        try Self.requireFixtureArtifactShape(path)
+        return path
+    }
+
+    private func build(recipe: ProducerRecipe = .sharedDefault) throws -> String {
         let fm = FileManager.default
         let buildURL = Self.cacheDirectory(
             currentDirectoryPath: fm.currentDirectoryPath,
@@ -115,8 +149,10 @@ public final class TestStdlibCache: @unchecked Sendable {
         let key = try Self.contentKey(
             manifestHash: manifestHash,
             compilerFingerprint: compilerFingerprint,
-            failureDetail: identityFailure
+            failureDetail: identityFailure,
+            recipe: recipe
         )
+        let logKey = recipe == .ordinaryFixture ? key : String(key.prefix(12))
         var built = false
         let path = try Self.resolveOrBuildArtifact(
             buildDirectory: buildURL,
@@ -124,11 +160,78 @@ public final class TestStdlibCache: @unchecked Sendable {
             fileManager: fm
         ) { outputBase in
             built = true
-            Self.log("building the stdlib artifact for key \(key.prefix(12)): no artifact yet; keyed on \(keyedOn)")
+            Self.log("building the stdlib artifact for key \(logKey): no artifact yet; keyed on \(keyedOn)")
+            if recipe == .ordinaryFixture {
+                return try Self.buildFreshFixtureArtifact(outputBase: outputBase)
+            }
             return try StdlibArtifactBuilder.build(outputBase: outputBase, target: TargetTriple.hostDefault())
         }
-        Self.log("\(built ? "built" : "reusing") key \(key.prefix(12)) at \(path); keyed on \(keyedOn)")
+        Self.log("\(built ? "built" : "reusing") key \(logKey) at \(path); keyed on \(keyedOn)")
         return path
+    }
+
+    /// The previous StdlibArtifactRegressionTests producer, shared with the
+    /// ordinary fixture cache so its linked module is part of the content key.
+    /// Explicit freshness tests still call this directly in their own root.
+    static func fixtureOptions(outputBase: String) -> CompilerOptions {
+        CompilerOptions(
+            moduleName: "KSwiftKStdlib", inputs: [], outputPath: outputBase,
+            emit: .library, target: TargetTriple.hostDefault(),
+            frontendFlags: [], runtimeFlags: [],
+            includeStdlib: true, stdlibOnly: true,
+            allowDefaultStdlibLibrary: false, stdlibProfile: .full
+        )
+    }
+
+    public static func buildFreshFixtureArtifact(outputBase: String) throws -> String {
+        guard ProcessInfo.processInfo.environment["KSWIFTK_FORBID_STDLIB_BUILD_IN_TESTS"] != "1" else {
+            throw TestStdlibCacheError.forbiddenFixturePreparation
+        }
+        let context = CompilationContext(
+            options: fixtureOptions(outputBase: outputBase),
+            sourceManager: SourceManager(), diagnostics: DiagnosticEngine(),
+            interner: StringInterner()
+        )
+        do {
+            try LoadSourcesPhase().run(context)
+            try LexPhase().run(context)
+            try ParsePhase().run(context)
+            try BuildASTPhase().run(context)
+            try SemaPhase().run(context)
+            try BuildKIRPhase().run(context)
+            try requireNoFixtureDiagnostics(context)
+            try LoweringPhase().run(context)
+            try CodegenPhase().run(context)
+            try requireNoFixtureDiagnostics(context)
+        } catch {
+            throw CompilerPipelineError.invalidInput(
+                "Fresh stdlib artifact build failed: \(error); diagnostics: \(context.diagnostics.diagnostics)"
+            )
+        }
+        let path = outputBase + ".kklib"
+        try requireFixtureArtifactShape(path)
+        return path
+    }
+
+    private static func requireNoFixtureDiagnostics(_ context: CompilationContext) throws {
+        guard context.diagnostics.hasError else { return }
+        throw CompilerPipelineError.invalidInput(
+            "Unexpected diagnostics: " + context.diagnostics.diagnostics
+                .map { $0.code + ": " + $0.message }.joined(separator: ", ")
+        )
+    }
+
+    static func requireFixtureArtifactShape(_ path: String) throws {
+        for (component, directory) in [
+            ("", true), ("/manifest.json", false), ("/metadata.bin", false),
+            ("/objects", true), ("/inline-kir", true),
+        ] {
+            var isDirectory: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: path + component, isDirectory: &isDirectory),
+                  isDirectory.boolValue == directory else {
+                throw TestStdlibCacheError.artifactMissing(path + component)
+            }
+        }
     }
 
     static func compilerFingerprint(
@@ -290,12 +393,16 @@ public final class TestStdlibCache: @unchecked Sendable {
     }
 
     static func contentKey(
-        manifestHash: String, compilerFingerprint: String?, failureDetail: String? = nil
+        manifestHash: String, compilerFingerprint: String?, failureDetail: String? = nil,
+        recipe: ProducerRecipe = .sharedDefault
     ) throws -> String {
         guard let compilerFingerprint, !compilerFingerprint.isEmpty else {
             throw TestStdlibCacheError.compilerFingerprintUnavailable(failureDetail)
         }
-        return StableFNV1a64.hex("\(manifestHash)|\(compilerFingerprint)")
+        let key = StableFNV1a64.hex("\(manifestHash)|\(compilerFingerprint)")
+        // Separate namespace: the exact fixed full/host/O0/no-prelink
+        // regression-fixture recipe is not the default producer.
+        return recipe == .ordinaryFixture ? "ordinary-fixture-v1-" + key : key
     }
 
     /// Locate the image containing this module, which SwiftPM statically links
