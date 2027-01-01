@@ -1364,28 +1364,30 @@ public final class SymbolTable {
         return byFQName[fqName] ?? []
     }
 
-    /// `lookupAll` plus the binding list's mutation version in one critical
-    /// section, so a concurrent `define` cannot slip between the read and its
-    /// version stamp. Callers memoizing the result revalidate with
-    /// `validatedFQNameListVersion` instead of re-querying (KUU-4021).
-    func lookupAllWithVersion(fqName: [InternedString]) -> (symbols: [SymbolID], version: Int) {
+    /// `lookupAll`, the binding-list version and table epoch in one critical
+    /// section, sampled after any lazy drain. A concurrent `define` cannot
+    /// slip between the read and either version stamp.
+    func lookupAllWithVersion(fqName: [InternedString]) -> (
+        symbols: [SymbolID], version: Int, mutationVersion: UInt64
+    ) {
         lock.lock()
         defer { lock.unlock() }
         drainIndexedEntries(fqName: fqName)
         recordOverloadFQNameRead(fqName)
-        return (byFQName[fqName] ?? [], fqNameListVersions[fqName] ?? 0)
+        return (byFQName[fqName] ?? [], fqNameListVersions[fqName] ?? 0, fqNameListMutationVersion)
     }
 
     /// Validates a per-name vector and returns its table-wide epoch in the
-    /// same critical section. A previously validated epoch proves the vector
-    /// is unchanged without hashing every FQName; unrelated mutations still
-    /// use the precise original per-name checks.
+    /// same critical section. If all vector entries were observed at or
+    /// after the supplied epoch (or previously validated there), an unchanged
+    /// table proves the vector without hashing every FQName. Otherwise use
+    /// the precise per-name checks.
     func validatedFQNameListVersion<S: Sequence>(
-        _ expected: S, previouslyValidated: UInt64? = nil
+        _ expected: S, unchangedSince: UInt64? = nil
     ) -> UInt64? where S.Element == (fqName: [InternedString], version: Int) {
         lock.lock()
         defer { lock.unlock() }
-        if previouslyValidated == fqNameListMutationVersion {
+        if unchangedSince == fqNameListMutationVersion {
             return fqNameListMutationVersion
         }
         for entry in expected where (fqNameListVersions[entry.fqName] ?? 0) != entry.version {

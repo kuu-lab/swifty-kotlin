@@ -500,36 +500,19 @@ final class JvmCompilerPlugin: CompilerPlugin, @unchecked Sendable {
                 returnTypeID = types.unitType
             }
 
-            let ownTypeParams = types.nominalTypeParameterSymbols(for: classSymbol)
-            let enclosingTypeParams = types.enclosingTypeParameterSymbols(for: classSymbol)
-            let selfArgs: (own: [TypeArg], enclosing: [TypeArg]) = (
-                own: ownTypeParams.map { .invariant(types.make(.typeParam(TypeParamType(symbol: $0)))) },
-                enclosing: enclosingTypeParams.map { .invariant(types.make(.typeParam(TypeParamType(symbol: $0)))) }
+            let selfType = context.nominalSelfType(for: classSymbol)
+            let classType = types.make(.classType(selfType.nominal))
+            let methodSymbol = symbols.defineSynthetic(
+                .function, methodName, fqName: methodFQName, parent: classSymbol
             )
-            let classType = types.make(.classType(ClassType(
-                classSymbol: classSymbol,
-                args: selfArgs.own,
-                enclosingTypeArgs: selfArgs.enclosing,
-                nullability: .nonNull
-            )))
-
-            let methodSymbol = symbols.define(
-                kind: .function,
-                name: methodName,
-                fqName: methodFQName,
-                declSite: nil,
-                visibility: .public,
-                flags: [.synthetic]
-            )
-            symbols.setParentSymbol(classSymbol, for: methodSymbol)
             symbols.setFunctionSignature(
                 FunctionSignature(
                     receiverType: classType,
                     parameterTypes: [],
                     returnType: returnTypeID,
                     valueParameterSymbols: [],
-                    typeParameterSymbols: ownTypeParams,
-                    classTypeParameterCount: ownTypeParams.count
+                    typeParameterSymbols: selfType.ownParameters,
+                    classTypeParameterCount: selfType.ownParameters.count
                 ),
                 for: methodSymbol
             )

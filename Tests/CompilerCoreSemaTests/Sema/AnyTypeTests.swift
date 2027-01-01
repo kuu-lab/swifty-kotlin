@@ -394,7 +394,7 @@ struct AnyOperandContainsTests {
             operator fun contains(value: Long): Boolean = value == 5L
         }
         fun check(value: Int): Boolean = value in LongR()
-        """, expecting: [.error(atLeast: true)], includeStdlib: false)
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.diagnostics.contains { $0.severity == .error })
     }
 
@@ -404,7 +404,7 @@ struct AnyOperandContainsTests {
             operator fun contains(value: Long): Boolean = value == 5L
         }
         fun check(): Boolean = 5.0 in LongR()
-        """, expecting: [.error(atLeast: true)], includeStdlib: false)
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.diagnostics.contains { $0.severity == .error })
     }
 
