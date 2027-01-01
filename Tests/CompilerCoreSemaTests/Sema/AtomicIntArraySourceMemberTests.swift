@@ -4,6 +4,47 @@ import Testing
 
 @Suite(.serialized)
 struct AtomicIntArraySourceMemberTests {
+    @Test(arguments: [
+        "kotlin.concurrent.atomics.AtomicIntArray",
+        "kotlin.concurrent.atomics.AtomicLongArray",
+        "kotlin.concurrent.AtomicIntArray",
+        "kotlin.concurrent.AtomicLongArray",
+        "java.util.concurrent.atomic.AtomicIntegerArray",
+        "java.util.concurrent.atomic.AtomicLongArray",
+    ])
+    func primitiveArrayLoadAtRequiresOrdinaryDeclaration(ownerName: String) throws {
+        let element = ownerName.hasSuffix("LongArray") ? "Long" : "Int"
+        let ctx = try semaContext(from: """
+        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class, kotlin.ExperimentalStdlibApi::class)
+        import \(ownerName) as ArrayOwner
+        fun bare(a: ArrayOwner, i: Int): \(element) = a.loadAt(i)
+        fun lexical(a: ArrayOwner): String {
+            fun ArrayOwner.loadAt(i: Int): String = "lexical"
+            return a.loadAt(0)
+        }
+        class UserArray {
+            fun loadAt(index: Int): String = "ordinary"
+        }
+        fun ordinary(a: UserArray): String = a.loadAt(0)
+        """, expecting: [.error(atLeast: true)], includeStdlib: false)
+        #expect(ctx.errorDiagnostics.map(\.code) == ["KSWIFTK-SEMA-0024"])
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let owner = ownerName.split(separator: ".").map { ctx.interner.intern(String($0)) }
+        let loadAt = ctx.interner.intern("loadAt")
+        #expect(sema.symbols.lookupNominal(fqName: owner) != nil)
+        #expect(sema.symbols.lookupAll(fqName: owner + [loadAt]).isEmpty)
+        let calls = memberCallExprIDs(named: "loadAt", in: ast, interner: ctx.interner)
+            .filter { isUserSourceExpr($0, in: ctx) }
+        #expect(calls.count == 3)
+        let selected = calls.compactMap { sema.bindings.callBinding(for: $0)?.chosenCallee }
+        #expect(selected.count == 2)
+        #expect(selected.allSatisfy { sema.symbols.isSourceBackedSymbol($0) })
+        #expect(selected.allSatisfy { sema.symbols.functionSignature(for: $0)?.returnType == sema.types.stringType })
+        let ordinary = try #require(sema.symbols.lookupNominal(fqName: [ctx.interner.intern("UserArray")]))
+        #expect(selected.filter { sema.symbols.parentSymbol(for: $0) == ordinary }.count == 1)
+    }
+
     @Test(arguments: [false, true])
     func loadAtUsesNominalMemberWithoutExtensionImport(fromArtifact: Bool) throws {
         let mode: NativeStdlibOwnershipMode = fromArtifact ? .artifact : .source

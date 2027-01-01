@@ -5,6 +5,19 @@
     import Foundation
     import Testing
 
+    private func checkOptInWarning(
+        in context: CompilationContext, marker: String, usage: String
+    ) throws {
+        #expect(context.errorDiagnostics.isEmpty, "\(context.errorDiagnostics)")
+        let diagnostics = context.diagnosticsWithCode("KSWIFTK-SEMA-OPT-IN")
+        #expect(diagnostics.count == 1, "\(diagnostics)")
+        let warning = try #require(diagnostics.first)
+        #expect(warning.severity == .warning)
+        #expect(warning.message.contains(marker))
+        let range = try #require(warning.primaryRange)
+        #expect(context.sourceManager.slice(range).contains(usage))
+    }
+
     struct JsExportKklibMetadataTests {
         @Test
         func exportIntentAndOptInDiagnosticSurviveKklibImport() throws {
@@ -14,20 +27,22 @@
             @kotlin.OptIn(kotlin.js.ExperimentalJsExport::class)
             @kotlin.js.JsExport
             class ExportedBox(val value: Int = 7)
+
+            @kotlin.js.ExperimentalJsExport
+            class MarkedBox
             """
-
-            let sourceInjected = try semaContext(from: """
-            package jscontract
-
-            @kotlin.OptIn(kotlin.js.ExperimentalJsExport::class)
-            @kotlin.js.JsExport
-            class ExportedBox(val value: Int = 7)
-
+            // Opting in at the export declaration does not propagate the
+            // requirement to clients. An explicit marker on an API does.
+            let usage = """
             fun accept(box: ExportedBox) {}
-            """, expecting: [.anySeverity("KSWIFTK-SEMA-OPT-IN", atLeast: true)], includeStdlib: true)
-            let sourceInjectedOptInDiagnostics = sourceInjected.diagnostics.diagnostics.filter {
-                $0.code == "KSWIFTK-SEMA-OPT-IN"
-            }.map { ($0.code, $0.severity) }
+            fun gated(box: MarkedBox) {}
+            """
+            let sourceInjected = try semaContext(
+                from: librarySource + "\n" + usage,
+                expecting: [.warning("KSWIFTK-SEMA-OPT-IN", containing: "ExperimentalJsExport")],
+                includeStdlib: true
+            )
+            try checkOptInWarning(in: sourceInjected, marker: "ExperimentalJsExport", usage: "MarkedBox")
 
             try withCompiledLibrary(source: librarySource, moduleName: "JsExportMetadata") { libraryPath in
                 let metadataText = try Data(contentsOf: URL(fileURLWithPath: libraryPath + "/metadata.bin"))
@@ -39,7 +54,8 @@
                 try withTemporaryFile(contents: """
                 package client
                 import jscontract.ExportedBox
-                fun accept(box: ExportedBox) {}
+                import jscontract.MarkedBox
+                \(usage)
                 """) { appPath in
                     let imported = makeCompilationContext(
                         inputs: [appPath],
@@ -50,13 +66,7 @@
                     )
                     try runSema(imported)
 
-                    let importedOptInDiagnostics = imported.diagnostics.diagnostics.filter {
-                        $0.code == "KSWIFTK-SEMA-OPT-IN"
-                    }.map { ($0.code, $0.severity) }
-                    #expect(!imported.diagnostics.hasError, "\(imported.diagnostics.diagnostics)")
-                    #expect(!importedOptInDiagnostics.isEmpty, "Expected imported @JsExport to retain its opt-in requirement")
-                    #expect(importedOptInDiagnostics.map(\.0) == sourceInjectedOptInDiagnostics.map(\.0))
-                    #expect(importedOptInDiagnostics.map(\.1) == sourceInjectedOptInDiagnostics.map(\.1))
+                    try checkOptInWarning(in: imported, marker: "ExperimentalJsExport", usage: "MarkedBox")
 
                     let sema = try #require(imported.sema)
                     let importedBox = try #require(imported.symbol("jscontract.ExportedBox"))
@@ -82,19 +92,24 @@
             @kotlin.js.ExperimentalJsFileName
             class ExperimentalApi
             fun use(value: ExperimentalApi) {}
-            """, expecting: [.anySeverity("KSWIFTK-SEMA-OPT-IN", atLeast: true)], includeStdlib: true)
-            let sourceOptInDiagnostics = sourceInjected.diagnostics.diagnostics.filter {
-                $0.code == "KSWIFTK-SEMA-OPT-IN"
-            }.map { ($0.code, $0.severity) }
-            #expect(!sourceInjected.diagnostics.hasError, "\(sourceInjected.diagnostics.diagnostics)")
-            #expect(!sourceOptInDiagnostics.isEmpty, "Expected marker use to require opt-in")
+            """, expecting: [.warning("KSWIFTK-SEMA-OPT-IN", containing: "ExperimentalJsFileName")], includeStdlib: true)
+            try checkOptInWarning(in: sourceInjected, marker: "ExperimentalJsFileName", usage: "ExperimentalApi")
 
             let sourceSema = try #require(sourceInjected.sema)
             let sourceApi = try #require(sourceSema.symbols.lookup(fqName: ["jscontract", "ExperimentalApi"].map(sourceInjected.interner.intern)))
             let sourceApiMarkerAnnotations = sourceSema.symbols.annotations(for: sourceApi).filter {
                 $0.annotationFQName == "kotlin.js.ExperimentalJsFileName"
             }
-            #expect(!sourceApiMarkerAnnotations.isEmpty)
+            #expect(sourceApiMarkerAnnotations.count == 1)
+            let sourceAnnotation = try #require(sourceApiMarkerAnnotations.first)
+            // The encoder resolves BINARY retention and drops source-local
+            // annotation usage IDs when writing a library.
+            let encodedMarker = MetadataAnnotationRecord(
+                annotationFQName: sourceAnnotation.annotationFQName,
+                arguments: sourceAnnotation.arguments,
+                useSiteTarget: sourceAnnotation.useSiteTarget,
+                retention: .binary
+            )
 
             let sourceMarker = try #require(sourceSema.symbols.lookup(fqName: ["kotlin", "js", "ExperimentalJsFileName"].map(sourceInjected.interner.intern)))
             #expect(sourceSema.symbols.annotations(for: sourceMarker).contains {
@@ -116,7 +131,7 @@
                 let metadataText = try Data(contentsOf: URL(fileURLWithPath: libraryPath + "/metadata.bin"))
                 let records = MetadataDecoder().decode(metadataText)
                 let apiRecord = try #require(records.first { $0.fqName == "jscontract.ExperimentalApi" })
-                #expect(apiRecord.annotations.filter { $0.annotationFQName == "kotlin.js.ExperimentalJsFileName" } == sourceApiMarkerAnnotations)
+                #expect(apiRecord.annotations.filter { $0.annotationFQName == "kotlin.js.ExperimentalJsFileName" } == [encodedMarker])
                 let packageRecord = records.first { $0.fqName == "jscontract" && $0.kind == .package }
                 #expect(!(packageRecord?.annotations.contains { $0.annotationFQName == "kotlin.js.JsFileName" } ?? false))
 
@@ -134,18 +149,13 @@
                     )
                     try runSema(imported)
 
-                    let importedOptInDiagnostics = imported.diagnostics.diagnostics.filter {
-                        $0.code == "KSWIFTK-SEMA-OPT-IN"
-                    }.map { ($0.code, $0.severity) }
-                    #expect(!imported.diagnostics.hasError, "\(imported.diagnostics.diagnostics)")
-                    #expect(importedOptInDiagnostics.map(\.0) == sourceOptInDiagnostics.map(\.0))
-                    #expect(importedOptInDiagnostics.map(\.1) == sourceOptInDiagnostics.map(\.1))
+                    try checkOptInWarning(in: imported, marker: "ExperimentalJsFileName", usage: "ExperimentalApi")
 
                     let sema = try #require(imported.sema)
                     let importedApi = try #require(imported.symbol("jscontract.ExperimentalApi"))
                     #expect(sema.symbols.annotations(for: importedApi).filter {
                         $0.annotationFQName == "kotlin.js.ExperimentalJsFileName"
-                    } == sourceApiMarkerAnnotations)
+                    } == [encodedMarker])
                 }
             }
         }
@@ -163,6 +173,10 @@
                     @kotlin.js.JsStatic
                     fun message(): String = "static"
 
+                    @kotlin.js.ExperimentalJsStatic
+                    @kotlin.js.JsStatic
+                    fun gated(): String = "marked"
+
                     @get:kotlin.js.JsStatic
                     val computed: Int get() = 7
 
@@ -171,10 +185,16 @@
                 }
             }
             """
-            let sourceInjected = try semaContext(from: librarySource + "\nfun use(): String = StaticHolder.message() + StaticHolder.computed", expecting: [.anySeverity("KSWIFTK-SEMA-OPT-IN", atLeast: true)], includeStdlib: true)
-            let sourceWarnings = sourceInjected.diagnostics.diagnostics.filter {
-                $0.code == "KSWIFTK-SEMA-OPT-IN"
-            }.map { "\($0.code):\($0.severity)" }.sorted()
+            let usage = """
+            fun use(): String = StaticHolder.message() + StaticHolder.computed
+            fun gated(): String = StaticHolder.gated()
+            """
+            let sourceInjected = try semaContext(
+                from: librarySource + "\n" + usage,
+                expecting: [.warning("KSWIFTK-SEMA-OPT-IN", containing: "ExperimentalJsStatic")],
+                includeStdlib: true
+            )
+            try checkOptInWarning(in: sourceInjected, marker: "ExperimentalJsStatic", usage: "gated")
 
             try withCompiledLibrary(source: librarySource, moduleName: "JsStaticMetadata") { libraryPath in
                 let metadataText = try Data(contentsOf: URL(fileURLWithPath: libraryPath + "/metadata.bin"))
@@ -193,7 +213,7 @@
                 try withTemporaryFile(contents: """
                 package client
                 import jscontract.StaticHolder
-                fun use(): String = StaticHolder.message() + StaticHolder.computed
+                \(usage)
                 """) { appPath in
                     let imported = makeCompilationContext(
                         inputs: [appPath],
@@ -204,12 +224,7 @@
                     )
                     try runSema(imported)
 
-                    let importedWarnings = imported.diagnostics.diagnostics.filter {
-                        $0.code == "KSWIFTK-SEMA-OPT-IN"
-                    }.map { "\($0.code):\($0.severity)" }.sorted()
-                    #expect(!imported.diagnostics.hasError, "\(imported.diagnostics.diagnostics)")
-                    #expect(!sourceWarnings.isEmpty, "Expected the source-injected member calls to require opt-in")
-                    #expect(importedWarnings == sourceWarnings)
+                    try checkOptInWarning(in: imported, marker: "ExperimentalJsStatic", usage: "gated")
 
                     let sema = try #require(imported.sema)
                     let holder = try #require(imported.symbol("jscontract.StaticHolder"))

@@ -6,17 +6,13 @@ import Testing
 @Suite("SecondaryConstructorBoundary")
 struct SecondaryConstructorBoundaryTests {
 
-    private func buildAST(_ source: String) throws -> (ASTModule, CompilationContext) {
-        try buildASTModule(from: source, includeStdlib: false)
-    }
-
     private func classDecl(named name: String, in ast: ASTModule, ctx: CompilationContext) throws -> ClassDecl {
         try #require(firstClassDecl(named: name, in: ast, interner: ctx.interner))
     }
 
     @Test
     func testAnnotatedSecondaryConstructorAfterSemicolonPreservesAnnotationAndDelegation() throws {
-        let (ast, ctx) = try buildAST("""
+        let (ast, ctx) = try buildASTModule(from: """
         @Target(AnnotationTarget.CONSTRUCTOR)
         annotation class CtorOnly
 
@@ -36,7 +32,7 @@ struct SecondaryConstructorBoundaryTests {
 
     @Test
     func testAnnotatedSecondaryConstructorOnOwnLineStillWorks() throws {
-        let (ast, ctx) = try buildAST("""
+        let (ast, ctx) = try buildASTModule(from: """
         @Target(AnnotationTarget.CONSTRUCTOR)
         annotation class CtorOnly
 
@@ -58,7 +54,7 @@ struct SecondaryConstructorBoundaryTests {
 
     @Test
     func testTwoAnnotatedSecondaryConstructorsPackedOnOneLine() throws {
-        let (ast, ctx) = try buildAST("""
+        let (ast, ctx) = try buildASTModule(from: """
         @Target(AnnotationTarget.CONSTRUCTOR)
         annotation class First
         @Target(AnnotationTarget.CONSTRUCTOR)

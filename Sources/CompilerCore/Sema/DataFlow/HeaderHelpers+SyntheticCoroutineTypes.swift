@@ -199,12 +199,23 @@ extension DataFlowSemaPhase {
             symbols: symbols,
             interner: interner
         )
-        let flowTypeParamSymbol = ensureSyntheticTypeParameterSymbol(
-            named: "T", in: flowPkg + [interner.intern("Flow")],
-            symbols: symbols, interner: interner
-        )
-        types.setNominalTypeParameterSymbols([flowTypeParamSymbol], for: flowInterfaceSymbol)
-        types.setNominalTypeParameterVariances([.out], for: flowInterfaceSymbol)
+        let flowTypeParamSymbol: SymbolID
+        // An imported Flow's member signatures refer to its metadata binder,
+        // not the legacy bootstrap T. Keep that declaration's parameter and
+        // variance, and use the same binder in the synthetic context types.
+        let importedFlowParameters = symbols.symbol(flowInterfaceSymbol)?.flags.contains(.importedLibrary) == true
+            ? types.nominalTypeParameterSymbols(for: flowInterfaceSymbol)
+            : []
+        if importedFlowParameters.count == 1 {
+            flowTypeParamSymbol = importedFlowParameters[0]
+        } else {
+            flowTypeParamSymbol = ensureSyntheticTypeParameterSymbol(
+                named: "T", in: flowPkg + [interner.intern("Flow")],
+                symbols: symbols, interner: interner
+            )
+            types.setNominalTypeParameterSymbols([flowTypeParamSymbol], for: flowInterfaceSymbol)
+            types.setNominalTypeParameterVariances([.out], for: flowInterfaceSymbol)
+        }
         let dispatcherSymbol = ensureClassSymbol(
             named: "CoroutineDispatcher",
             in: coroutinesPkg,

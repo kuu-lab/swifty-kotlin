@@ -49,8 +49,7 @@ public struct StdlibSurfaceSpec: Equatable, Hashable, Sendable {
     public let returnStrategy: StdlibSurfaceReturnStrategy
     public let lambdaExpectation: StdlibSurfaceLambdaExpectation
 
-    public static let collectionHOFMembers: [StdlibSurfaceSpec] =
-        listHOFMembers + sequenceHOFMembers
+    public static let collectionHOFMembers: [StdlibSurfaceSpec] = sequenceHOFMembers
 
     public static func collectionHOFSpecs(
         ownerKind: StdlibSurfaceOwnerKind,

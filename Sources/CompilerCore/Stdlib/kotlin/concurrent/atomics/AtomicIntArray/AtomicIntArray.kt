@@ -23,18 +23,12 @@ private external fun __kkFetchAndAddAt(array: AtomicIntArray, index: Int, delta:
 @ExperimentalAtomicApi
 public class AtomicIntArray private constructor() {
     public fun exchangeAt(index: Int, newValue: Int): Int {
-        val length = this.size
-        if (index < 0 || index >= length) {
-            throw IndexOutOfBoundsException("Index $index out of bounds for length $length")
-        }
+        requireIndex(index)
         return __kkExchangeAt(this, index, newValue)
     }
 
     public fun fetchAndAddAt(index: Int, delta: Int): Int {
-        val length = this.size
-        if (index < 0 || index >= length) {
-            throw IndexOutOfBoundsException("Index $index out of bounds for length $length")
-        }
+        requireIndex(index)
         return __kkFetchAndAddAt(this, index, delta)
     }
 
@@ -45,18 +39,12 @@ public class AtomicIntArray private constructor() {
         get() = __kkSize(this)
 
     public fun loadAt(index: Int): Int {
-        val length = this.size
-        if (index < 0 || index >= length) {
-            throw IndexOutOfBoundsException("Index $index out of bounds for length $length")
-        }
+        requireIndex(index)
         return __kkLoadAt(this, index)
     }
 
     public fun storeAt(index: Int, newValue: Int): Unit {
-        val length = this.size
-        if (index < 0 || index >= length) {
-            throw IndexOutOfBoundsException("Index $index out of bounds for length $length")
-        }
+        requireIndex(index)
         __kkStoreAt(this, index, newValue)
     }
 
@@ -81,15 +69,19 @@ public class AtomicIntArray private constructor() {
     }
 
     public fun compareAndExchangeAt(index: Int, expectedValue: Int, newValue: Int): Int {
-        val length = this.size
-        if (index < 0 || index >= length) {
-            throw IndexOutOfBoundsException("Index $index out of bounds for length $length")
-        }
+        requireIndex(index)
         return __kkCompareAndExchangeAt(this, index, expectedValue, newValue)
     }
 
     public fun compareAndSetAt(index: Int, expectedValue: Int, newValue: Int): Boolean =
         this.compareAndExchangeAt(index, expectedValue, newValue) == expectedValue
+
+    private fun requireIndex(index: Int) {
+        val length = this.size
+        if (index < 0 || index >= length) {
+            throw IndexOutOfBoundsException("Index $index out of bounds for length $length")
+        }
+    }
 }
 
 @KsSymbolName("__kk_atomic_int_array_compareAndExchange")

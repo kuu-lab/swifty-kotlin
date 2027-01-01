@@ -41,7 +41,7 @@ extension CallLowerer {
         let lhs = widened(receiver, from: types.receiver, emit: &instructions)
         let rhs = widened(argument, from: types.argument, emit: &instructions)
         instructions.append(.call(
-            callee: interner.intern(types.result == doubleType ? "kk_op_dfloor_mod" : "kk_op_ffloor_mod"),
+            callee: interner.intern(types.result == doubleType ? "__kk_op_dfloor_mod" : "__kk_op_ffloor_mod"),
             arguments: [lhs, rhs],
             result: result,
             canThrow: false

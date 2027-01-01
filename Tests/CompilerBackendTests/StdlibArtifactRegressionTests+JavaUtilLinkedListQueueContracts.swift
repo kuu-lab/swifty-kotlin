@@ -386,13 +386,6 @@ extension StdlibArtifactRegressionTests {
 }
 
 extension StdlibArtifactRegressionTests {
-    /// KUU-3869: bundled java.util Queue/Deque-family shims declare `E?`
-    /// where the JVM signature is the unannotated `E`. Kotlin/JVM resolves
-    /// the call-site result as the flexible platform type `E!`, so bare
-    /// member calls, non-null targets, and `K`-parameter arguments are legal
-    /// while empty results still produce a real null (NPE on unchecked
-    /// non-null use). Pinned through bundled-source injection and a freshly
-    /// generated `.kklib` at O0 and O2.
     @Test
     func javaUtilQueueDequePlatformReturnsThroughSourceAndFreshArtifactAtO0AndO2() throws {
         let artifactPath = try Self.buildStdlibArtifact()
@@ -442,6 +435,118 @@ extension StdlibArtifactRegressionTests {
         }
     }
 
+    private static func assertQueueSignatures(_ context: CompilationContext) throws {
+        let sema = try #require(context.sema)
+        let ends = ["peekFirst", "peekLast", "pollFirst", "pollLast"]
+        for name in ["Queue", "LinkedList", "ArrayDeque", "PriorityQueue", "concurrent.ConcurrentLinkedQueue"] {
+            let ownerName = "java.util." + name
+            let owner = try #require(context.symbol(ownerName))
+            let parameter = try #require(sema.types.nominalTypeParameterSymbols(for: owner).first)
+            let element = sema.types.make(.typeParam(TypeParamType(symbol: parameter, nullability: .platformType)))
+            let methods = ["peek", "poll"] + (name == "LinkedList" || name == "ArrayDeque" ? ends : [])
+            for method in methods {
+                let member = try #require(context.symbol(ownerName + "." + method))
+                let signature = try #require(sema.symbols.functionSignature(for: member))
+                #expect(signature.returnType == element, "\(ownerName).\(method)")
+            }
+            if name == "PriorityQueue" {
+                let member = try #require(context.symbol(ownerName + ".comparator"))
+                let signature = try #require(sema.symbols.functionSignature(for: member))
+                guard case let .classType(comparator) = sema.types.kind(of: signature.returnType) else {
+                    Issue.record("Expected Comparator<in E!>!")
+                    continue
+                }
+                #expect(comparator.classSymbol == context.symbol("kotlin.Comparator"))
+                #expect(comparator.nullability == .platformType)
+                #expect(comparator.args == [.in(element)])
+            }
+        }
+    }
+
+    private static func assertNavigableSignatures(_ context: CompilationContext) throws {
+        let sema = try #require(context.sema)
+        let comparator = try #require(context.symbol("kotlin.Comparator"))
+        let entry = try #require(context.symbol("kotlin.collections.MutableMap.MutableEntry"))
+        for name in ["SortedSet", "SortedMap", "NavigableSet", "NavigableMap"] {
+            let ownerName = "java.util." + name
+            let owner = try #require(context.symbol(ownerName))
+            let parameters = sema.types.nominalTypeParameterSymbols(for: owner).map {
+                sema.types.make(.typeParam(TypeParamType(symbol: $0, nullability: .platformType)))
+            }
+            let key = try #require(parameters.first)
+            func check(_ method: String, _ expected: TypeID) throws {
+                let symbol = try #require(context.symbol(ownerName + "." + method))
+                let signature = try #require(sema.symbols.functionSignature(for: symbol))
+                #expect(signature.returnType == expected, "\(ownerName).\(method)")
+            }
+            switch name {
+            case "NavigableSet":
+                for method in ["lower", "floor", "ceiling", "higher", "pollFirst", "pollLast"] {
+                    try check(method, key)
+                }
+            case "NavigableMap":
+                for method in ["lowerKey", "floorKey", "ceilingKey", "higherKey"] {
+                    try check(method, key)
+                }
+                let projectedEntry = sema.types.make(.classType(ClassType(
+                    classSymbol: entry, args: parameters.map(TypeArg.invariant), nullability: .platformType
+                )))
+                for method in ["firstEntry", "lastEntry", "pollFirstEntry", "pollLastEntry"] {
+                    try check(method, projectedEntry)
+                }
+            default:
+                try check("comparator", sema.types.make(.classType(ClassType(
+                    classSymbol: comparator, args: [.in(key)], nullability: .platformType
+                ))))
+            }
+        }
+    }
+
+    private static func assertJavaUtilitySignatures(_ context: CompilationContext) throws {
+        let sema = try #require(context.sema)
+        let types = sema.types
+        func methods(_ name: String, arity: Int) -> [FunctionSignature] {
+            let path = ("java.util." + name).split(separator: ".").map { context.interner.intern(String($0)) }
+            return sema.symbols.lookupAll(fqName: path).compactMap {
+                sema.symbols.functionSignature(for: $0)
+            }.filter { $0.parameterTypes.count == arity }
+        }
+        let string = types.withNullability(.platformType, for: types.stringType)
+        let any = types.withNullability(.platformType, for: types.anyType)
+        for (method, arity, result) in [
+            ("Properties.getProperty", 1, string), ("Properties.getProperty", 2, string),
+            ("Properties.setProperty", 2, any),
+            ("Objects.toString", 1, string), ("Objects.toString", 2, string),
+            ("regex.Matcher.group", 0, string),
+        ] {
+            #expect(methods(method, arity: arity).map(\.returnType) == [result], "\(method)")
+        }
+        let groups = methods("regex.Matcher.group", arity: 1)
+        #expect(Set(groups.flatMap(\.parameterTypes)) == [types.intType, types.stringType])
+        #expect(groups.map(\.returnType) == [string, string])
+
+        for ownerName in ["concurrent.ConcurrentMap", "concurrent.ConcurrentHashMap"] {
+            let owner = try #require(context.symbol("java.util." + ownerName))
+            let parameters = types.nominalTypeParameterSymbols(for: owner)
+            let value = try #require(parameters.last)
+            let nullable = types.make(.typeParam(TypeParamType(symbol: value, nullability: .nullable)))
+            for name in ["putIfAbsent", "replace"] {
+                #expect(methods(ownerName + "." + name, arity: 2).map(\.returnType) == [nullable])
+            }
+            #expect(methods(ownerName + ".replace", arity: 3).map(\.returnType) == [types.booleanType])
+            if ownerName == "concurrent.ConcurrentHashMap" {
+                let compute = try #require(methods(ownerName + ".computeIfAbsent", arity: 2).first)
+                let expected = types.make(.typeParam(TypeParamType(symbol: value, nullability: .platformType)))
+                #expect(compute.returnType == expected)
+                guard case let .functionType(mapping) = types.kind(of: compute.parameterTypes[1]) else {
+                    Issue.record("Expected a mapping function")
+                    return
+                }
+                #expect(mapping.returnType == types.make(.typeParam(TypeParamType(symbol: value))))
+            }
+        }
+    }
+
     private static func runQueueDequeSources(
         _ sources: [String],
         optLevel: OptimizationLevel,
@@ -472,6 +577,9 @@ extension StdlibArtifactRegressionTests {
                 interner: StringInterner()
             )
             try runToKIR(context)
+            try assertQueueSignatures(context)
+            try assertNavigableSignatures(context)
+            try assertJavaUtilitySignatures(context)
             try LoweringPhase().run(context)
             try CodegenPhase().run(context)
             try LinkPhase().run(context)

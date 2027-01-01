@@ -235,7 +235,7 @@ extension DataFlowSemaPhase {
             parameterTypes: [],
             returnType: types.booleanType,
             flags: [.synthetic],
-            externalLinkName: "__kk_collection_isEmpty"
+            externalLinkName: "__kk_collection_isEmpty_checked"
         )
 
         // Variance note: Collection declares `out E`, but contains() uses E in
@@ -391,7 +391,8 @@ extension DataFlowSemaPhase {
         parameterTypes: [TypeID],
         returnType: TypeID,
         symbols: SymbolTable,
-        interner: StringInterner
+        interner: StringInterner,
+        matchesDeclaration: (SemanticSymbol, FunctionSignature) -> Bool = { _, _ in true }
     ) {
         let memberName = interner.intern(name)
         let memberFQName = ownerFQName + [memberName]
@@ -403,7 +404,7 @@ extension DataFlowSemaPhase {
             else {
                 return false
             }
-            return signature.parameterTypes == parameterTypes
+            return signature.parameterTypes == parameterTypes && matchesDeclaration(member, signature)
         }
         guard !alreadyDeclared else { return }
 

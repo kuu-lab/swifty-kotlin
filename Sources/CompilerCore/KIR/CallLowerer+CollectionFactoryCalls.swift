@@ -43,14 +43,7 @@ extension CallLowerer {
         let elementFunctionType = boundType.flatMap { typeID -> FunctionType? in
             guard case let .classType(collectionClass) = sema.types.kind(
                 of: sema.types.makeNonNullable(typeID)
-            ), let firstArgument = collectionClass.args.first else {
-                return nil
-            }
-            let elementType: TypeID
-            switch firstArgument {
-            case let .invariant(type), let .in(type), let .out(type):
-                elementType = type
-            case .star:
+            ), let elementType = collectionClass.args.first?.projectionComponents.type else {
                 return nil
             }
             guard case let .functionType(functionType) = sema.types.kind(
@@ -305,8 +298,6 @@ extension CallLowerer {
     /// `.classType` — resolve it to that underlying primitive kind first, or
     /// `BoxingCalleeTable` sees a non-primitive kind and skips boxing entirely,
     /// storing the raw unboxed value directly in the Any-typed backing array.
-    /// Mirrors `ABILoweringPass.resolveValueClassKind` / the equivalent fix in
-    /// `CollectionLiteralLoweringPass+FactoryPredicates.primitiveBoxCalleeName`.
     func boxCollectionFactoryElementIfNeeded(
         _ argID: KIRExprID,
         sema: SemaModule,
@@ -323,7 +314,7 @@ extension CallLowerer {
             types: sema.types,
             symbols: sema.symbols
         )
-        guard let boxCallee = BoxingCalleeTable(interner: interner).boxCallee(
+        guard let boxPlan = BoxingCalleeTable(interner: interner).boxingPlan(
             for: boxKind,
             requireNonNull: false
         )
@@ -332,7 +323,7 @@ extension CallLowerer {
         }
         let boxedResult = arena.appendTemporary(type: sema.types.anyType)
         emitBoxCallWithValueClassTag(
-            boxCallee: boxCallee,
+            boxPlan: boxPlan,
             value: argID,
             rawSourceKind: rawSourceKind,
             result: boxedResult,

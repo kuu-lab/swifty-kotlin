@@ -245,6 +245,49 @@ struct SyntheticCompanionInitializationTests {
     }
 
     @Test
+    func uninitializedHandlesFollowStorageOrderAndRespectOwnershipGates() throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let symbols = fixture.symbols
+        let first = defineCompanion(in: fixture, ownerName: "ZOwner")
+        let existing = defineCompanion(in: fixture, ownerName: "MOwner", companionFlags: [.importedLibrary])
+        let last = defineCompanion(in: fixture, ownerName: "AOwner")
+        _ = defineCompanion(in: fixture, ownerName: "Plain", companionFlags: [])
+        _ = defineCompanion(in: fixture, ownerName: "Expected", companionFlags: [.synthetic, .expectDeclaration])
+        _ = defineCompanion(in: fixture, ownerName: "External", externalLinkName: "external_companion")
+        _ = defineCompanion(in: fixture, ownerName: "NoEdge", registerCompanionEdge: false)
+        _ = defineCompanion(in: fixture, ownerName: "WrongKind", companionKind: .field)
+        let initialized = defineCompanion(in: fixture, ownerName: "Initialized")
+        let ownerInitialized = defineCompanion(in: fixture, ownerName: "OwnerInitialized")
+        let initializer = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["initializer"])
+        symbols.setObjectInitializerSymbol(initializer, for: initialized)
+        symbols.setCompanionObjectInitializerSymbol(initializer,
+            for: try #require(symbols.parentSymbolIfKnown(for: ownerInitialized)))
+        _ = fixture.kirArena.appendDecl(.global(KIRGlobal(symbol: existing, type: fixture.types.intType)))
+
+        let ids = fixture.driver.synthesizeUninitializedCompanionHandles(shared: fixture.makeShared())
+        let decls = declarations(ids, in: fixture.kirArena)
+        #expect(decls.count == 5)
+        let globals = decls.compactMap { decl -> SymbolID? in
+            guard case let .global(global) = decl else { return nil }
+            return global.symbol
+        }
+        let functions = decls.compactMap { decl -> KIRFunction? in
+            guard case let .function(function) = decl else { return nil }
+            return function
+        }
+        #expect(globals == [first, last])
+        #expect(functions.count == 3)
+        for (function, companion) in zip(functions, [first, existing, last]) {
+            let owner = try #require(symbols.parentSymbolIfKnown(for: companion))
+            #expect(function.name == fixture.interner.intern("__companion_init_\(owner.rawValue)_\(companion.rawValue)"))
+            #expect(function.body.contains {
+                guard case let .storeGlobal(_, symbol) = $0 else { return false }
+                return symbol == companion
+            })
+        }
+    }
+
+    @Test
     func duplicateReferencesAreEmittedOnceInFQNameOrder() throws {
         let fixture = makeKIRDirectLoweringFixture()
         let zCompanion = defineCompanion(in: fixture, ownerName: "ZOwner")

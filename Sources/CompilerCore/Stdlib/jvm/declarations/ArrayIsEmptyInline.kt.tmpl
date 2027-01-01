@@ -1,0 +1,10 @@
+//@ file ArrayIsEmptyInline Int Long Float Double Boolean Char Byte Short
+//@ header
+package kotlin.collections
+
+@kotlin.internal.InlineOnly
+public inline fun <T> kotlin.Array<out T>.isEmpty(): Boolean = this.size == 0
+
+//@ body
+@kotlin.internal.InlineOnly
+public inline fun kotlin.{{T}}Array.isEmpty(): Boolean = this.size == 0

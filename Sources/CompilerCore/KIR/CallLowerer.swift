@@ -168,6 +168,7 @@ extension CallLowerer {
         sema: SemaModule,
         arena: KIRArena,
         interner: StringInterner,
+        linkedOpenEndRange: Bool = false,
         instructions: inout C
     ) -> Int32? where C.Element == KIRInstruction {
         guard let chosenCallee,
@@ -181,16 +182,19 @@ extension CallLowerer {
             "kotlin", "ranges", "ClosedFloatingPointRange",
         ]
         let isClosedRange = owner == ["kotlin", "ranges", "ClosedRange"]
+        // Only the dedicated caller validates the linked OpenEndRange
+        // declaration and unknown carrier before requesting this probe.
+        let isLinkedOpenEndRange = linkedOpenEndRange && owner == ["kotlin", "ranges", "OpenEndRange"]
         let member = interner.resolve(calleeInfo.name)
         let probeName: String
         let arity: Int
         switch member {
         case "contains":
-            guard isClosedFloatingPointRange || isClosedRange else { return nil }
+            guard isClosedFloatingPointRange || isClosedRange || isLinkedOpenEndRange else { return nil }
             probeName = "__kk_floating_range_contains_or_null"
             arity = 1
         case "isEmpty":
-            guard isClosedFloatingPointRange || isClosedRange else { return nil }
+            guard isClosedFloatingPointRange || isClosedRange || isLinkedOpenEndRange else { return nil }
             probeName = "__kk_floating_range_isEmpty_or_null"
             arity = 0
         case "lessThanOrEquals":
@@ -755,8 +759,7 @@ extension CallLowerer {
             isSuspend: true, isInline: false
         )))
         driver.ctx.appendGeneratedCallableDecl(decl)
-        let ref = arena.appendExpr(.symbolRef(symbol), type: convertedType)
-        instructions.append(.constValue(result: ref, value: .symbolRef(symbol)))
+        let ref = emitConstant(.symbolRef(symbol), type: convertedType, arena: arena, into: &instructions)
         driver.ctx.registerCallableValue(
             ref, symbol: symbol, callee: name,
             captureArguments: [originalValue], hasClosureParam: true
@@ -770,6 +773,31 @@ extension CallLowerer {
 }
 
 extension CallLowerer {
+    private func canFreezeNestedConstructorArgument(
+        _ argument: ExprID, index: Int, raw: KIRExprID, binding: CallBinding,
+        sema: SemaModule, arena: KIRArena
+    ) -> Bool {
+        let chosen = binding.chosenCallee
+        guard let constructor = sema.symbols.symbol(chosen),
+              constructor.kind == .constructor, constructor.declSite != nil,
+              !constructor.flags.contains(.synthetic),
+              let ownerID = sema.symbols.parentSymbol(for: chosen),
+              let owner = sema.symbols.symbol(ownerID), owner.kind == .class,
+              owner.flags.intersection([.innerClass, .valueType, .synthetic]).isEmpty,
+              let signature = sema.symbols.functionSignature(for: chosen),
+              let parameter = binding.parameterMapping[index],
+              signature.parameterTypes.indices.contains(parameter),
+              let type = sema.bindings.exprTypes[argument],
+              signature.parameterTypes[parameter] == type,
+              arena.exprType(raw) == type,
+              case .primitive(_, .nonNull) = sema.types.kind(of: type)
+        else { return false }
+        return driver.ctx.callableValueInfo(for: raw) == nil
+            && arena.callableValueInfo(for: raw) == nil
+            && arena.platformNullAssertMessages[raw] == nil
+            && !driver.ctx.runtimeCoroutineScopeReceiverExprIDs.contains(raw)
+    }
+
     func tryLowerTypeQualifiedConstructorCall(
         _ exprID: ExprID,
         calleeName: InternedString,
@@ -790,10 +818,15 @@ extension CallLowerer {
 
         let chosen = callBinding.chosenCallee
         let loweredArgIDs = lowerResolvedArgumentOperands(
-            args, callBinding: callBinding, chosen: chosen, freezesMutableOperands: false,
+            args, callBinding: callBinding, chosen: chosen,
+            freezesMutableOperands: !sema.symbols.isRecordingOverloadReads,
             ast: ast, sema: sema, arena: arena, interner: interner,
             propertyConstantInitializers: propertyConstantInitializers, instructions: &instructions
-        )
+        ) { index, raw in
+            canFreezeNestedConstructorArgument(
+                args[index].expr, index: index, raw: raw, binding: callBinding, sema: sema, arena: arena
+            )
+        }
         if let companionGuard, companionGuard.afterArguments {
             driver.emitObjectLazyInitGuardIfNeeded(
                 objectSymbol: companionGuard.companion,

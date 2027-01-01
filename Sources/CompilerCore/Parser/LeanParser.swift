@@ -757,10 +757,21 @@ enum LeanParser {
 
     static func controlFlowBlocks(_ input: [UInt64]) -> [UInt64]? {
         guard let instructionWord = input.first,
-              let instructionCount = Int(exactly: instructionWord),
-              input.count == 1 + instructionCount * 2
+              let instructionCount = Int(exactly: instructionWord)
         else { return nil }
-        return runScan(ControlFlowBlocksInput(words: input))?.output
+        let (inputWords, inputOverflow) = instructionCount.multipliedReportingOverflow(by: 2)
+        guard !inputOverflow, inputWords < Int.max, input.count == 1 + inputWords else { return nil }
+        // The result contains two counts, one assignment per instruction,
+        // and at most two successor pairs per block (at most one block per instruction).
+        let (maximumPayload, outputOverflow) = instructionCount.multipliedReportingOverflow(by: 5)
+        // Leave room for the two result counts, the generated key/count header,
+        // and runScan's fixed 64-word slack.
+        guard !outputOverflow, maximumPayload <= Int.max - 68 else { return nil }
+        let outputUpperBound = 2 + maximumPayload
+        return runScan(
+            ControlFlowBlocksInput(words: input),
+            capacityBoost: max(0, outputUpperBound - input.count)
+        )?.output
     }
 
     static func reachableGraphNodeOrder(_ successors: [[Int]]) -> [Int]? {
@@ -1092,12 +1103,6 @@ enum LeanParser {
         )])?.first else { return nil }
         if result.valid == 0 { return .some(nil) }
         return .some((changes: Int(result.changes), defaults: Int(result.defaults)))
-    }
-
-    private static let composeMemberABIScalarBinding = ComposeMemberABIScalar(resolve: resolveFeatureSymbol)
-
-    static func isComposeMemberABI(_ input: ComposeMemberABIInput) -> Bool {
-        requireLeanResult(composeMemberABIScalarBinding?.call(input)).valid
     }
 
     static func propagateConstraintBounds(

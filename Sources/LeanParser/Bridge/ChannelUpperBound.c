@@ -8,8 +8,6 @@ typedef struct {
     channel_bound_query_fn query;
 } channel_bound_callbacks;
 
-extern lean_object *kswiftk_lean_find_channel_upper_bound(size_t context, uint32_t root);
-
 static void emit_word(void *state, uint32_t value) {
     lean_object **words = state;
     *words = lean_array_push(*words, lean_box_uint32(value));

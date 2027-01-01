@@ -1026,6 +1026,36 @@ struct ExplicitImportResolutionTests {
         }
     }
 
+
+    @Test
+    func scalarAliasTierKeepsViabilityFallbackWithoutStdlib() throws {
+        let sources = [
+            """
+            package imported
+            fun preferred(value: Int): Int = value
+            """,
+            """
+            package app
+            import imported.preferred as pick
+            fun pick(value: Int): Int = value + 1
+            fun pick(value: String): String = value
+            fun viaImported(): Int = pick(1)
+            fun viaPackage(): String = pick("x")
+            """,
+        ]
+        let ctx = try semaContext(from: sources, includeStdlib: false)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let imported = try #require(selectedCall(
+            named: "pick", inFunction: "viaImported", ast: ast, sema: sema, interner: ctx.interner
+        ))
+        let fallback = try #require(selectedCall(
+            named: "pick", inFunction: "viaPackage", ast: ast, sema: sema, interner: ctx.interner
+        ))
+        #expect(imported.fqName == "imported.preferred")
+        #expect(fallback.fqName == "app.pick")
+    }
+
     private func selectedCall(
         named calleeName: String,
         inFunction functionName: String,

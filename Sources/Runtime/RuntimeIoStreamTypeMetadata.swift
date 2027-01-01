@@ -69,6 +69,11 @@ private let ioBufferedReaderCloseEntry: @convention(c) (Int, UnsafeMutablePointe
 private let ioWriterWriteEntry: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = { raw, text, thrown in
     __kk_buffered_writer_write(raw, text, thrown)
 }
+private let ioWriterRangeEntry: @convention(c) (
+    Int, Int, Int, Int, UnsafeMutablePointer<Int>?
+) -> Int = { raw, buffer, offset, length, thrown in
+    __kk_buffered_writer_write_range(raw, buffer, offset, length, thrown)
+}
 private let ioWriterFlushEntry: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { raw, thrown in
     __kk_buffered_writer_flush(raw, thrown)
 }
@@ -95,13 +100,6 @@ enum RuntimeIoStreamVTableSlot {
     // virtual member — slot 0 in every subclass vtable (BufferedReader /
     // InputStreamReader / StringReader / user subclasses).
     static let readerReadChars = 0
-
-    // Writer declares only write/flush/close (in that order) — unlike the
-    // stream classes it has no synthetic toString member, so its slots start
-    // at 0. BufferedWriter inherits these same slots via the override mapping.
-    static let writerWrite = 0
-    static let writerFlush = 1
-    static let writerClose = 2
 }
 
 private let ioCloseableParentNames = [
@@ -157,13 +155,14 @@ func runtimeRegisterJavaWriter(
     // base-typed calls (w: Writer; w.flush()) dispatch through these so a
     // Kotlin subclass override wins while the box resolves to the same
     // __kk_buffered_writer_* bridge a direct call would have used (KUU-3860).
-    let writerVtableEntries: [(slot: Int, entry: Int)] = [
-        (RuntimeIoStreamVTableSlot.writerWrite, unsafeBitCast(ioWriterWriteEntry, to: Int.self)),
-        (RuntimeIoStreamVTableSlot.writerFlush, unsafeBitCast(ioWriterFlushEntry, to: Int.self)),
-        (RuntimeIoStreamVTableSlot.writerClose, unsafeBitCast(ioWriterCloseEntry, to: Int.self)),
-    ]
-    for registration in writerVtableEntries {
-        _ = kk_object_register_vtable_method(raw, registration.slot, registration.entry)
+    for slot in RuntimeWriterVTableSlot.allCases {
+        let entry: Int = switch slot {
+        case .writeText: unsafeBitCast(ioWriterWriteEntry, to: Int.self)
+        case .flush: unsafeBitCast(ioWriterFlushEntry, to: Int.self)
+        case .close: closeEntry
+        case .writeRange: unsafeBitCast(ioWriterRangeEntry, to: Int.self)
+        }
+        _ = kk_object_register_vtable_method(raw, slot.rawValue, entry)
     }
     if object is RuntimeStringWriterBox {
         _ = kk_object_register_any_to_string(

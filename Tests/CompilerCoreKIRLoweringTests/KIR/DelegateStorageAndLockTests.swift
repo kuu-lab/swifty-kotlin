@@ -6,6 +6,35 @@ import Testing
 @Suite(.serialized)
 struct DelegateHandleStorageContractTests {
     @Test
+    func sparseDelegateStorageMergePreservesSeedAndOnlyStoredProperties() {
+        let fixture = makeKIRDirectLoweringFixture()
+        let symbols = fixture.symbols
+        let property = defineSemanticSymbol(in: fixture, kind: .property, fqName: ["property"])
+        let unregistered = defineSemanticSymbol(in: fixture, kind: .property, fqName: ["unregistered"])
+        let field = defineSemanticSymbol(in: fixture, kind: .field, fqName: ["field"])
+        let replacement = defineSemanticSymbol(in: fixture, kind: .field, fqName: ["replacement"])
+        let missing = SymbolID(rawValue: Int32.max)
+        let negative = SymbolID(rawValue: -1)
+        symbols.setDelegateStorageSymbol(field, for: property)
+        symbols.setDelegateStorageSymbol(replacement, for: property)
+        symbols.setDelegateStorageSymbol(replacement, for: field)
+        symbols.setDelegateStorageSymbol(replacement, for: missing)
+        symbols.setDelegateStorageSymbol(replacement, for: negative)
+        let seed = [property: field, unregistered: field, missing: field]
+        var merged = seed
+        symbols.mergeDelegateStorageSymbols(into: &merged)
+        #expect(merged == [property: replacement, unregistered: field, missing: field])
+
+        var reference = seed
+        for record in symbols.allSymbols() where record.kind == .property {
+            if let storage = symbols.delegateStorageSymbol(for: record.id) {
+                reference[record.id] = storage
+            }
+        }
+        #expect(merged == reference)
+    }
+
+    @Test
     func delegateStoragePlanEmitsExactReceiverResultAndLocation() throws {
         let cases: [(SymbolKind?, Bool, Bool, Bool, Bool, Bool, DelegateHandleStoragePlan)] = [
             (.class, false, true, true, true, true, .dispatchReceiverField),

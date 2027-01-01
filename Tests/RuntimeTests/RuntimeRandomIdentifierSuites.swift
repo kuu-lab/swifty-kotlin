@@ -115,6 +115,38 @@ struct RuntimeUuidBridgeTests {
     }
 
     @Test
+    func testRuntimeCreatedUuidUsesNominalComparableDispatch() {
+        func uuid(_ msb: UInt64, _ lsb: UInt64) -> Int {
+            __kk_uuid_fromLongs(
+                kk_box_long(Int(bitPattern: UInt(msb))),
+                kk_box_long(Int(bitPattern: UInt(lsb)))
+            )
+        }
+        let ordered = [
+            uuid(0, 0), uuid(0, 1), uuid(0, UInt64.max),
+            uuid(1, 0), uuid(UInt64(1) << 63, 0), uuid(UInt64.max, UInt64.max),
+        ]
+        for (i, lhs) in ordered.enumerated() {
+            for (j, rhs) in ordered.enumerated() {
+                let expected = i == j ? 0 : (i < j ? -1 : 1)
+                var thrown = 0
+                #expect(runtimeCompareComparableValues(lhs: lhs, rhs: rhs, outThrown: &thrown) == expected)
+                #expect(thrown == 0)
+                #expect(__kk_comparable_compareTo(lhs, rhs, &thrown) == expected)
+                #expect(thrown == 0)
+                #expect(kk_compare_any(lhs, rhs) == expected)
+            }
+        }
+        let original = __kk_uuid_random()
+        let converted = kk_uuid_toKotlinUuid(original)
+        #expect(original != converted)
+        var thrown = 0
+        #expect(runtimeCompareComparableValues(lhs: original, rhs: converted, outThrown: &thrown) == 0)
+        #expect(runtimeCompareComparableValues(lhs: converted, rhs: original, outThrown: &thrown) == 0)
+        #expect(thrown == 0)
+    }
+
+    @Test
     func testToKotlinUuidCopiesTwoLongObjectShape() throws {
         let source = __kk_uuid_random()
         let converted = kk_uuid_toKotlinUuid(source)

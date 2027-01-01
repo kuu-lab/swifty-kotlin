@@ -182,7 +182,7 @@ extension SamConstructorFactoryResolutionTests {
 
             fun test(): Int = Operation { "matched" }.apply('a')
             """,
-        ], includeStdlib: false)
+        ], bundledStdlibFiles: ["kotlin/Annotation.kt"])
         let sema = try #require(ctx.sema)
         let chosen = try #require(sema.bindings.callBindings.values.first { binding in
             guard let symbol = sema.symbols.symbol(binding.chosenCallee) else { return false }

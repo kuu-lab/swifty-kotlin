@@ -443,6 +443,45 @@ struct CoroutineOverloadDeclarationIdentityTests {
         }
     }
 
+    @Test
+    func continuationNamesReserveOnlyOriginalSnapshotAndEarlierReservations() {
+        let fixture = makeKIRDirectLoweringFixture()
+        let interner = fixture.interner, symbols = fixture.symbols
+        let prefix = [interner.intern("pkg")]
+        let base = interner.intern("resume$Cont")
+        let one = interner.intern("resume$Cont$1")
+        let two = interner.intern("resume$Cont$2")
+        let three = interner.intern("resume$Cont$3")
+        _ = defineSemanticSymbol(in: fixture, kind: .class, fqName: ["pkg", "resume$Cont"])
+        _ = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["pkg", "resume$Cont"])
+        _ = defineSemanticSymbol(in: fixture, kind: .class, fqName: ["pkg", "resume$Cont$1"],
+                                 flags: [.importedLibrary])
+        let cutoff = symbols.count
+        _ = defineSemanticSymbol(in: fixture, kind: .class, fqName: ["pkg", "resume$Cont$2"])
+        var reserved: Set<[InternedString]> = []
+        let pass = CoroutineLoweringPass()
+        var loaded: [SymbolID] = []
+        symbols.setLazyImportedMetadataLoader { loaded.append($0) }
+        defer { symbols.setLazyImportedMetadataLoader(nil) }
+        let (names, reads) = symbols.collectOverloadReads {
+            (0..<2).map { _ in
+                pass.uniqueNestedSymbolName(
+                    preferred: base, ownerFQNamePrefix: prefix, symbols: symbols,
+                    originalSymbolCount: cutoff, reservedContinuationFQNames: &reserved,
+                    interner: interner
+                )
+            }
+        }
+        #expect(names == [two, three])
+        #expect(reserved == [prefix + [two], prefix + [three]])
+        #expect(symbols.containsStoredFQName(prefix + [base], before: cutoff))
+        #expect(symbols.containsStoredFQName(prefix + [one], before: cutoff))
+        #expect(!symbols.containsStoredFQName(prefix + [two], before: cutoff))
+        #expect(reads.symbolVersions.isEmpty)
+        #expect(reads.fqNameVersions.isEmpty)
+        #expect(loaded.isEmpty)
+    }
+
     @Test(arguments: [false, true])
     func continuationFieldsKeepTypedLayoutAndSpillOrder(hasSpills: Bool) throws {
         let fixture = makeKIRDirectLoweringFixture()
@@ -460,10 +499,12 @@ struct CoroutineOverloadDeclarationIdentityTests {
             stateBlocks: [], transitionsByResumeLabel: [:],
             spillPlan: .init(slotByExpr: slots, exprsByTransitionSource: [:])
         )
+        let originalSymbolCount = fixture.symbols.count
         var existingNames: Set<[InternedString]> = []
         let nominal = try #require(CoroutineLoweringPass().synthesizeContinuationNominalIfPossible(
             original: original, loweredName: name, plan: plan, sema: fixture.sema,
-            interner: fixture.interner, existingSymbolFQNames: &existingNames
+            interner: fixture.interner, originalSymbolCount: originalSymbolCount,
+            reservedContinuationFQNames: &existingNames
         ))
         let symbol = try #require(fixture.symbols.symbol(nominal.typeSymbol))
         let layout = try #require(fixture.symbols.nominalLayout(for: nominal.typeSymbol))
