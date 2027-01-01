@@ -236,6 +236,8 @@ extension JVMInstruction {
         case let .call(ref, args, result): .call(ref, args.map(f), result.map(f))
         case let .invokeDynamic(name, descriptor, captures, samDescriptor, implementation, instantiatedDescriptor, result):
             .invokeDynamic(name: name, descriptor: descriptor, captures: captures.map(f), samDescriptor: samDescriptor, implementation: implementation, instantiatedDescriptor: instantiatedDescriptor, result: f(result))
+        case let .inlineDefaultLambdaConstruction(constructor, captures, destination):
+            .inlineDefaultLambdaConstruction(constructor, captures: captures.map(f), destination: f(destination))
         case let .allocate(name, v): .allocate(name, f(v))
         case .initializeClass: self
         case let .abandonAllocations(v): .abandonAllocations(v.map(f))

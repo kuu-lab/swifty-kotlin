@@ -101,22 +101,31 @@ public struct TypeParamType: Hashable, Sendable, Codable {
     }
 }
 
+public enum CapturedTypeOriginRole: String, Hashable, Sendable, Codable {
+    case openedCallbackReceiver
+}
+
 public struct CapturedTypeOrigin: Hashable, Sendable, Codable {
     public let receiverType: TypeID
     public let receiverDeclaration: SymbolID?
     public let parameter: SymbolID
     public let argumentIndex: Int
+    /// Present only for a callback receiver deliberately opened by the call checker.
+    /// Ordinary property projections retain the existing nil origin role.
+    public let role: CapturedTypeOriginRole?
 
     public init(
         receiverType: TypeID,
         receiverDeclaration: SymbolID? = nil,
         parameter: SymbolID,
-        argumentIndex: Int
+        argumentIndex: Int,
+        role: CapturedTypeOriginRole? = nil
     ) {
         self.receiverType = receiverType
         self.receiverDeclaration = receiverDeclaration
         self.parameter = parameter
         self.argumentIndex = argumentIndex
+        self.role = role
     }
 }
 
@@ -157,6 +166,7 @@ public struct FunctionType: Hashable, Sendable, Codable, CustomStringConvertible
     public let isCallableReference: Bool
     public let nullability: Nullability
     public let `throws`: [TypeID]
+    public let receiverDslMarkers: [String]?
 
     public init(
         contextReceivers: [TypeID] = [],
@@ -166,7 +176,8 @@ public struct FunctionType: Hashable, Sendable, Codable, CustomStringConvertible
         isSuspend: Bool = false,
         isCallableReference: Bool = false,
         nullability: Nullability = .nonNull,
-        `throws`: [TypeID] = []
+        `throws`: [TypeID] = [],
+        receiverDslMarkers: [String]? = nil
     ) {
         self.contextReceivers = contextReceivers
         self.receiver = receiver
@@ -176,6 +187,12 @@ public struct FunctionType: Hashable, Sendable, Codable, CustomStringConvertible
         self.isCallableReference = isCallableReference
         self.nullability = nullability
         self.`throws` = `throws`
+        self.receiverDslMarkers = receiverDslMarkers
+    }
+
+    /// Input types in invocation order: context receivers, extension receiver, value parameters.
+    var inputTypes: [TypeID] {
+        contextReceivers + (receiver.map { [$0] } ?? []) + params
     }
 
     /// Number of input slots, including context receivers and the extension receiver.
@@ -233,7 +250,8 @@ extension TypeKind {
                     receiverType: transform($0.receiverType),
                     receiverDeclaration: $0.receiverDeclaration.map(symbols),
                     parameter: symbols($0.parameter),
-                    argumentIndex: $0.argumentIndex
+                    argumentIndex: $0.argumentIndex,
+                    role: $0.role
                 )
             }
             return .typeParam(TypeParamType(
@@ -261,7 +279,7 @@ extension TypeKind {
                 receiver: type.receiver.map(transform), params: type.params.map(transform),
                 returnType: transform(type.returnType), isSuspend: type.isSuspend,
                 isCallableReference: type.isCallableReference, nullability: type.nullability,
-                throws: type.throws.map(transform)
+                throws: type.throws.map(transform), receiverDslMarkers: type.receiverDslMarkers
             ))
         case let .intersection(parts):
             return .intersection(parts.map(transform))

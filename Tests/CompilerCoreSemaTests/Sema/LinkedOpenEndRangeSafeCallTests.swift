@@ -54,6 +54,13 @@ struct LinkedOpenEndRangeSafeCallTests {
             for kind in ["direct", "safe"] {
                 let name = kind + suffix
                 let function = try #require(functions.first { interner.resolve($0.name) == name })
+                if !suffix.hasPrefix("Int") {
+                    let member = suffix.hasSuffix("Contains") ? "contains" : "isEmpty"
+                    let selected = try #require(sema.symbols.lookup(fqName: prefix + [interner.intern(member)]))
+                    try checkDynamicFloatingCall(function, member: member, selected: selected,
+                                                 interner: interner, safe: kind == "safe")
+                    continue
+                }
                 let calls = function.body.enumerated().compactMap { index, instruction -> (Int, String, SymbolID?)? in
                     guard case let .call(symbol, callee, arguments, result, canThrow, thrownResult, _, _) = instruction else { return nil }
                     if interner.resolve(callee) == link {
@@ -74,9 +81,9 @@ struct LinkedOpenEndRangeSafeCallTests {
                         #expect(branch < matched.0, "\(name)")
                     }
                 }
-                if suffix.hasPrefix("Double") || suffix.hasPrefix("Float") {
-                    #expect(matched.allSatisfy { $0.2 == nil }, "\(name)")
-                }
+                let member = suffix.hasSuffix("Contains") ? "contains" : "isEmpty"
+                let selected = try #require(sema.symbols.lookup(fqName: prefix + [interner.intern(member)]))
+                #expect(matched.allSatisfy { $0.2 == selected }, "\(name)")
             }
         }
         for name in ["lexicalDirect", "lexicalSafe"] {
@@ -95,6 +102,45 @@ struct LinkedOpenEndRangeSafeCallTests {
                 #expect(sema.symbols.symbol(symbol)?.fqName != prefix + [interner.intern("contains")])
                 #expect(sema.bindings.callBindings.values.contains { $0.chosenCallee == symbol })
             }
+        }
+    }
+
+    private func checkDynamicFloatingCall(
+        _ function: KIRFunction, member: String, selected: SymbolID,
+        interner: StringInterner, safe: Bool
+    ) throws {
+        let arity = member == "contains" ? 2 : 1
+        let probes = function.body.enumerated().filter { _, instruction in
+            guard case let .call(symbol, callee, args, result, canThrow, thrown, _, _) = instruction
+            else { return false }
+            return symbol == nil && interner.resolve(callee) == "__kk_floating_range_" + member + "_or_null"
+                && args.count == arity && result != nil && !canThrow && thrown == nil
+        }
+        let virtuals = function.body.enumerated().filter { _, instruction in
+            guard case let .virtualCall(symbol, _, _, args, result, canThrow, _, kind) = instruction,
+                  case .itableDynamic = kind else { return false }
+            return symbol == selected && args.count == arity - 1 && result != nil && canThrow
+        }
+        #expect(probes.count == 1 && virtuals.count == 1)
+        let probe = try #require(probes.first)
+        let virtual = try #require(virtuals.first)
+        #expect(probe.offset < virtual.offset)
+        if probe.offset < virtual.offset {
+            #expect(function.body[(probe.offset + 1)..<virtual.offset].contains {
+                if case .jumpIfEqual = $0 { return true }; return false
+            })
+        }
+        #expect(!function.body.contains {
+            guard case let .call(_, callee, _, _, _, _, _, _) = $0 else { return false }
+            return ["__kk_float_range_", "__kk_double_range_", "__kk_range_"].contains {
+                interner.resolve(callee) == $0 + member
+            }
+        })
+        if safe {
+            let guardIndex = try #require(function.body.firstIndex {
+                if case .jumpIfNotNull = $0 { return true }; return false
+            })
+            #expect(guardIndex < probe.offset)
         }
     }
 
@@ -135,6 +181,11 @@ struct LinkedOpenEndRangeSafeCallTests {
             ("whenDouble", "__kk_double_range_contains"),
         ] {
             let function = try #require(functions.first { interner.resolve($0.name) == name })
+            if !name.hasPrefix("integer") {
+                try checkDynamicFloatingCall(function, member: "contains", selected: member,
+                                             interner: interner, safe: false)
+                continue
+            }
             let calls = function.body.compactMap { instruction -> (String, SymbolID?)? in
                 guard case let .call(symbol, callee, arguments, result, canThrow, thrownResult, _, _) = instruction,
                       interner.resolve(callee).hasSuffix("_range_contains")
@@ -144,11 +195,7 @@ struct LinkedOpenEndRangeSafeCallTests {
                 return (interner.resolve(callee), symbol)
             }
             #expect(calls.map { $0.0 } == [link], "\(name): \(calls)")
-            if name.hasPrefix("integer") {
-                #expect(calls.allSatisfy { $0.1 == member })
-            } else {
-                #expect(calls.allSatisfy { $0.1 == nil })
-            }
+            #expect(calls.allSatisfy { $0.1 == member })
         }
         let lexical = try #require(functions.first { interner.resolve($0.name) == "lexical" })
         let local = lexical.body.compactMap { instruction -> SymbolID? in

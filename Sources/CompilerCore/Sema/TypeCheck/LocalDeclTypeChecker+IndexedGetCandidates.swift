@@ -192,6 +192,7 @@ extension LocalDeclTypeChecker {
     ) -> Bool {
         let sema = ctx.sema
         guard let symbol = ctx.cachedSymbol(candidate) else { return false }
+        if mode == .syntheticCandidate, symbol.flags.contains(.requiresLexicalExtensionScope) { return false }
         var declaredReceiver: TypeID?
         return LeanParser.indexedOperatorExtension(
             mode, argument: call == nil ? 0 : 1, diagnostics: sema.diagnostics, range: call?.range

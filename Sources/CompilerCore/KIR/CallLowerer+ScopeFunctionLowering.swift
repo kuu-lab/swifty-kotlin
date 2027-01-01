@@ -26,30 +26,18 @@ extension CallLowerer {
         interner: StringInterner,
         instructions: inout [KIRInstruction]
     ) -> [KIRExprID] {
-        var closureRawArg: KIRExprID? = nil
-        if info.hasClosureParam {
-            if info.captureArguments.isEmpty {
-                let zeroExpr = arena.appendExpr(.intLiteral(0), type: sema.types.intType)
-                instructions.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
-                closureRawArg = zeroExpr
-            } else if info.captureArguments.count == 1 {
-                closureRawArg = info.captureArguments[0]
-            } else {
-                let boxedArgs = makeBoxedCallableCaptureArguments(
-                    callableInfo: info,
-                    sema: sema,
-                    arena: arena,
-                    interner: interner,
-                    instructions: &instructions
-                )
-                closureRawArg = boxedArgs[0]
-            }
+        guard info.hasClosureParam else { return info.captureArguments + [argument] }
+        if let boxed = makeBoxedCallableCaptureArguments(
+            callableInfo: info,
+            sema: sema,
+            arena: arena,
+            interner: interner,
+            instructions: &instructions
+        ).first {
+            return [boxed, argument]
         }
-
-        if let closureRawArg {
-            return [closureRawArg, argument]
-        }
-        return info.captureArguments + [argument]
+        let zeroExpr = emitConstant(.intLiteral(0), type: sema.types.intType, arena: arena, into: &instructions)
+        return [zeroExpr, argument]
     }
 
     func tryScopeFunctionLowering(
@@ -225,8 +213,7 @@ extension CallLowerer {
             let nonLocalReturnLabel = driver.ctx.makeLoopLabel()
             let nonLocalReturnValue = arena.appendTemporary(type: nil)
             let returningNonLocally = arena.appendTemporary(type: sema.types.booleanType)
-            let notReturning = arena.appendExpr(.boolLiteral(false), type: sema.types.booleanType)
-            instructions.append(.constValue(result: notReturning, value: .boolLiteral(false)))
+            let notReturning = emitConstant(.boolLiteral(false), type: sema.types.booleanType, arena: arena, into: &instructions)
             instructions.append(.copy(from: notReturning, to: returningNonLocally))
             instructions.append(.beginNonLocalReturnScope(value: nonLocalReturnValue, target: nonLocalReturnLabel))
 

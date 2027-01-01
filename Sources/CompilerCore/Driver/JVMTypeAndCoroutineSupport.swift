@@ -169,7 +169,7 @@ extension JVMProgramBuilder {
         guard let property = plan.properties.first(where: { $0.2.name == context.interner.resolve(plan.declaration!.primaryConstructorParams[0].name) })?.2, let field = property.field else { throw JVMFrontendError(message: "Missing JVM value-class storage.") }
         var functions: [JVMFunction] = []
         let ownType: JVMValueType = .reference(plan.name, nullable: false), any: JVMValueType = .reference("java/lang/Object", nullable: true)
-        for planned in LeanJVMValueSemanticsPlanner.plans(existing: existing, fieldType: field.type) {
+        for planned in LeanJVMValueSemanticsPlanner.plans(existing: existing.map { ($0.reference.name, $0.isSynthetic) }, fieldType: field.type) {
             let name = planned.method.name
             let b = try nominalBuilder(plan, name: name, parameters: planned.hasAnyParameter ? [any] : [], result: planned.resultKind.valueType)
             let own = b.thisValue!, stored = try b.value(field.type)
@@ -279,12 +279,12 @@ extension JVMProgramBuilder {
     private func reifiedTypeLeaf(
         _ root: TypeID,
         specializeElement: (TypeID) -> TypeID
-    ) -> (step: LeanParser.JVMReifiedTypeStep, type: TypeID, arrayDepth: Int) {
+    ) -> (step: LeanJVMReifiedTypePlanner.Step, type: TypeID, arrayDepth: Int) {
         var type = root
         var arrayDepth = 0
         while true {
             let (shape, element) = reifiedTypeShape(type)
-            let step = LeanParser.jvmReifiedTypeStep(for: shape)
+            let step = LeanJVMReifiedTypePlanner.step(for: shape)
             guard step == .visitElement else { return (step, type, arrayDepth) }
             guard let element else {
                 preconditionFailure("A reified array traversal requires an element type.")
@@ -294,7 +294,7 @@ extension JVMProgramBuilder {
         }
     }
 
-    private func reifiedTypeShape(_ type: TypeID) -> (LeanParser.JVMReifiedTypeShape, TypeID?) {
+    private func reifiedTypeShape(_ type: TypeID) -> (LeanJVMReifiedTypePlanner.Shape, TypeID?) {
         switch sema.types.kind(of: type) {
         case .typeParam:
             return (isReifiedParameter(type) ? .reifiedParameter : .plainParameter, nil)
@@ -347,250 +347,5 @@ extension JVMProgramBuilder {
         output.functions = output.functions.map(adapt)
         for i in output.classes.indices { output.classes[i].functions = output.classes[i].functions.map(adapt) }
         return output
-    }
-}
-
-typealias JVMValueCoroutineReturnPlan = LeanBindings.JVMValueCoroutineReturnPlan
-
-extension JVMValueCoroutineReturnPlan {
-    private static let binding = JVMValueCoroutineReturnPlanScalar(resolve: LeanParser.resolveFeatureSymbol)
-
-    static func authoritative(isAbstract: Bool, initialBoxNullable: Bool?) -> Self {
-        let input = JVMValueCoroutineReturnPlanInput(
-            isAbstract: isAbstract,
-            initialBoxNullable: initialBoxNullable
-        )
-        return requireLeanResult(binding?.call(input)?.plan)
-    }
-}
-
-func adaptedValueSignature(
-    _ function: JVMFunction,
-    reference: JVMFunctionReference,
-    receiverOffset: Int,
-    values: [String: (underlying: String, input: String, parameters: [String])]
-) throws -> String? {
-    guard let signature = function.genericSignature, receiverOffset >= 0 else { return nil }
-
-    var request: [UInt64] = [UInt64(receiverOffset)]
-    func append(_ text: String) {
-        request.append(UInt64(text.utf8.count))
-        request.append(contentsOf: text.utf8.lazy.map(UInt64.init))
-    }
-    func appendCarrier(named name: String?) {
-        guard let name, let info = values[name] else {
-            request.append(0)
-            return
-        }
-        request.append(1)
-        append(info.underlying)
-        append(info.input)
-        request.append(UInt64(info.parameters.count))
-        info.parameters.forEach(append)
-    }
-    func appendLogicalType(_ type: JVMValueType) {
-        append(type.descriptor)
-        appendCarrier(named: type.referenceName)
-    }
-
-    append(signature)
-    request.append(UInt64(function.reference.parameters.count))
-    function.reference.parameters.forEach(appendLogicalType)
-    appendLogicalType(function.reference.result)
-    request.append(UInt64(reference.parameters.count))
-    reference.parameters.forEach { append($0.descriptor) }
-    append(reference.result.descriptor)
-    appendCarrier(named: reference.owner)
-
-    func run(outputLimit: Int) throws -> JVMValueGenericSignatureResult {
-        guard let result = LeanParser.runScan(
-            JVMValueGenericSignatureInput(values: request, outputLimit: UInt64(outputLimit)),
-            capacityBoost: max(0, outputLimit - request.count)
-        ) else {
-            throw JVMFrontendError(message: "Unable to run the bundled Lean JVM value-class signature adapter. Run Scripts/build_lean.sh and rebuild the compiler.")
-        }
-        return result
-    }
-
-    var result = try run(outputLimit: request.count)
-    guard result.valid else { return nil }
-    if let count = Int(exactly: result.count), count > request.count {
-        result = try run(outputLimit: count)
-    }
-    guard result.valid, UInt64(result.output.count) == result.count else {
-        throw JVMFrontendError(message: "Invalid output from the bundled Lean JVM value-class signature adapter.")
-    }
-    return String(decoding: result.output.map { UInt8(truncatingIfNeeded: $0) }, as: UTF8.self)
-}
-
-struct LeanJVMNominalCaptureStoragePlan {
-    enum CandidateKind: UInt64 {
-        case local = 0
-        case valueParameter = 1
-        case other = 2
-    }
-
-    enum Storage: UInt64 {
-        case direct = 0
-        case delegatedObjectArray = 1
-        case elementArrayCell = 2
-    }
-
-    struct Facts: Equatable {
-        let hasSymbolInfo: Bool
-        let kind: CandidateKind
-        let hasCapturedLocalType: Bool
-        let hasPropertyType: Bool
-        let elementIsUnit: Bool
-        let mutable: Bool
-        let delegated: Bool
-        let contractInitialized: Bool
-        let semanticIsFunctionType: Bool
-        let lateinit: Bool
-    }
-
-    struct Row: Equatable {
-        let included: Bool
-        let captureIndex: Int
-        let storage: Storage
-        let boxesUnit: Bool
-        let mutable: Bool
-        let deferredInitialization: Bool
-        let attachesFunctionType: Bool
-        let attachesDelegateSymbol: Bool
-        let attachesLateName: Bool
-        let usesCapturedLocalType: Bool
-    }
-
-    private static let outputWidth = 10
-
-    static func plan(_ candidates: [Facts]) -> [Row] {
-        var words: [UInt64] = []
-        for candidate in candidates {
-            words.append(candidate.hasSymbolInfo ? 1 : 0)
-            words.append(candidate.kind.rawValue)
-            words.append(candidate.hasCapturedLocalType ? 1 : 0)
-            words.append(candidate.hasPropertyType ? 1 : 0)
-            words.append(candidate.elementIsUnit ? 1 : 0)
-            words.append(candidate.mutable ? 1 : 0)
-            words.append(candidate.delegated ? 1 : 0)
-            words.append(candidate.contractInitialized ? 1 : 0)
-            words.append(candidate.semanticIsFunctionType ? 1 : 0)
-            words.append(candidate.lateinit ? 1 : 0)
-        }
-        let result = requireLeanResult(LeanParser.runScan(JVMNominalCaptureStorageInput(words: words)))
-        precondition(result.valid == 1, "Lean JVM nominal capture planner rejected its input encoding")
-        precondition(result.rows.count == candidates.count * outputWidth, "Lean JVM nominal capture planner returned an incomplete layout")
-        return (0 ..< candidates.count).map { index in
-            let offset = index * outputWidth
-            let storage = requireLeanResult(Storage(rawValue: result.rows[offset + 2]))
-            return Row(
-                included: result.rows[offset + 0] == 1,
-                captureIndex: Int(result.rows[offset + 1]),
-                storage: storage,
-                boxesUnit: result.rows[offset + 3] == 1,
-                mutable: result.rows[offset + 4] == 1,
-                deferredInitialization: result.rows[offset + 5] == 1,
-                attachesFunctionType: result.rows[offset + 6] == 1,
-                attachesDelegateSymbol: result.rows[offset + 7] == 1,
-                attachesLateName: result.rows[offset + 8] == 1,
-                usesCapturedLocalType: result.rows[offset + 9] == 1
-            )
-        }
-    }
-
-    static func storageTypes(element: JVMValueType, storage: Storage) -> (field: JVMValueType, cell: JVMValueType?) {
-        switch storage {
-        case .direct:
-            return (element, nil)
-        case .delegatedObjectArray:
-            let type = JVMValueType.reference("[Ljava/lang/Object;", nullable: false)
-            return (type, type)
-        case .elementArrayCell:
-            let type = JVMValueType.reference("[" + element.descriptor, nullable: false)
-            return (type, type)
-        }
-    }
-}
-
-enum LeanJVMUnsignedConversionPolicy {
-    enum Use {
-        case call(declaredResult: JVMValueType, isSuspend: Bool)
-        case arrayLoad
-        case arrayStore(arrayType: JVMValueType)
-        case print
-        case returnValue
-    }
-
-    private static let copyBinding = JVMUnsignedCopyScalar(resolve: LeanParser.resolveFeatureSymbol)
-    private static let temporaryBinding = JVMUnsignedTemporaryScalar(resolve: LeanParser.resolveFeatureSymbol)
-
-    static func needsNullCheck(from source: JVMValueType, to target: JVMValueType) -> Bool {
-        let input = JVMUnsignedCopyInput(
-            typesDiffer: source != target,
-            targetNullable: target.isNullable,
-            sourceReference: source.referenceName != nil,
-            targetReference: target.referenceName != nil,
-            sourceNullableUnsignedArray: isNullableUnsignedArray(source),
-            targetNullableUnsignedArray: isNullableUnsignedArray(target)
-        )
-        guard let result = copyBinding?.call(input) else {
-            preconditionFailure("Lean did not return a valid JVM unsigned copy decision.")
-        }
-        return result.nullCheck
-    }
-
-    static func temporaryType(
-        for use: Use, valueType: JVMValueType, hasInlineContinuation: Bool
-    ) -> JVMValueType? {
-        let operation: UInt8
-        var declaredResult: JVMValueType?
-        var calleeSuspend = false
-        var arrayHasUnsignedName = false
-        switch use {
-        case let .call(result, isSuspend):
-            operation = 0
-            declaredResult = result
-            calleeSuspend = isSuspend
-        case .arrayLoad:
-            operation = 1
-        case let .arrayStore(arrayType):
-            operation = 2
-            arrayHasUnsignedName = arrayType.unsignedName != nil
-        case .print:
-            operation = 3
-        case .returnValue:
-            operation = 4
-        }
-
-        let input = JVMUnsignedTemporaryInput(
-            use: operation,
-            nullableUnsignedArray: isNullableUnsignedArray(valueType),
-            typesDiffer: declaredResult.map { $0 != valueType } == true,
-            calleeSuspend: calleeSuspend,
-            inlineContinuation: hasInlineContinuation,
-            arrayHasUnsignedName: arrayHasUnsignedName
-        )
-        guard let temporary = temporaryBinding?.call(input)?.temporary else {
-            preconditionFailure("Lean did not return a valid JVM unsigned temporary decision.")
-        }
-        switch temporary {
-        case .unchanged:
-            return nil
-        case .declaredResult:
-            guard let declaredResult else {
-                preconditionFailure("Lean requested a JVM call result for an instruction without a callee.")
-            }
-            return declaredResult
-        case .boxedArray:
-            return valueType.boxedCarrier
-        case .nullableObject:
-            return .reference("java/lang/Object", nullable: true)
-        }
-    }
-
-    private static func isNullableUnsignedArray(_ type: JVMValueType) -> Bool {
-        if case .unsignedArray(_, true) = type { return true }
-        return false
     }
 }

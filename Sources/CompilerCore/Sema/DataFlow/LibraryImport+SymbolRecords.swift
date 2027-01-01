@@ -55,6 +55,7 @@ extension DataFlowSemaPhase {
         private(set) var contractImplicationEffects: [ContractImplicationEffect] = []
         private(set) var canThrow: Bool = false
         private(set) var valueParameterNames: [String] = []
+        private(set) var parameterReceiverDslMarkers: [[String]] = []
         private(set) var reifiedTypeParameterIndices: Set<Int> = []
         private(set) var typeSignature: String? = nil
         private(set) var typeParameterUpperBoundsSignatures: [[String]] = []

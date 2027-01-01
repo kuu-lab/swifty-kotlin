@@ -15,6 +15,7 @@ extension TypeCheckHelpers {
         let name: InternedString
         let extensionReceiverType: TypeID?
         let parameterTypes: [TypeID]
+        let varargFlags: [Bool]
         let methodTypeParameterCount: Int
         let methodUpperBounds: [[TypeID]]
         let isSuspend: Bool
@@ -55,23 +56,10 @@ extension TypeCheckHelpers {
 
     func applyNullabilityForTypeCheck(_ typeID: TypeID, types: TypeSystem) -> TypeID {
         switch types.kind(of: typeID) {
-        case let .primitive(p, _):
-            return types.make(.primitive(p, .nullable))
-        case .stringStruct:
+        case .primitive, .stringStruct, .classType, .typeParam, .kClassType:
             return types.makeNullable(typeID)
-        case let .classType(ct):
-            return types.make(.classType(ClassType(
-                classSymbol: ct.classSymbol,
-                args: ct.args,
-                enclosingTypeArgs: ct.enclosingTypeArgs,
-                nullability: .nullable
-            )))
-        case let .typeParam(tp):
-            return types.make(.typeParam(TypeParamType(symbol: tp.symbol, nullability: .nullable, capture: tp.capture)))
         case let .functionType(ft):
             return types.make(.functionType(FunctionType(contextReceivers: ft.contextReceivers, receiver: ft.receiver, params: ft.params, returnType: ft.returnType, isSuspend: ft.isSuspend, isCallableReference: ft.isCallableReference, nullability: .nullable)))
-        case let .kClassType(kc):
-            return types.make(.kClassType(KClassType(argument: kc.argument, nullability: .nullable)))
         case .any, .unit, .nullableUnit, .platformUnit, .nothing:
             let nullable = types.makeNullable(typeID)
             if nullable == typeID {
@@ -562,6 +550,7 @@ extension TypeCheckHelpers {
             for candidate in members {
                 guard let symbol = sema.symbols.symbol(candidate),
                       symbol.kind == .function, acceptsSymbol(symbol),
+                      !symbol.flags.contains(.requiresLexicalExtensionScope),
                       let signature = sema.symbols.functionSignature(for: candidate),
                       let signatureReceiverType = signature.receiverType
                 else {
@@ -616,12 +605,16 @@ extension TypeCheckHelpers {
                     name: calleeName,
                     extensionReceiverType: extensionReceiverType,
                     parameterTypes: parameterTypes,
+                    varargFlags: OverloadResolver.normalizeFlags(
+                        signature.valueParameterIsVararg, count: parameterTypes.count
+                    ),
                     methodTypeParameterCount: methodParameters.count,
                     methodUpperBounds: upperBounds,
                     isSuspend: signature.isSuspend
                 )
                 if !methodParameters.isEmpty, let alignedKey = keyOrder.first(where: { existing in
                     guard existing.isSuspend == signature.isSuspend,
+                          existing.varargFlags == key.varargFlags,
                           existing.methodTypeParameterCount == methodParameters.count,
                           let targetParameters = methodParametersByKey[existing]
                     else { return false }
@@ -1056,7 +1049,8 @@ extension TypeCheckHelpers {
                     receiverType: receiverType,
                     receiverDeclaration: receiverDeclaration,
                     ownerSymbol: owner,
-                    sema: sema
+                    sema: sema,
+                    readDirectOutProjection: true
                 )
                 if let existing = inheritedInterface {
                     // Preserve class/root and same-owner lookup precedence.
@@ -1496,10 +1490,11 @@ extension TypeCheckHelpers {
         receiverType: TypeID,
         receiverDeclaration: SymbolID? = nil,
         ownerSymbol: SymbolID,
-        sema: SemaModule
+        sema: SemaModule,
+        readDirectOutProjection: Bool = false
     ) -> TypeID {
         let nonNullReceiver = nominalReceiverThroughTypeParameterBounds(
-            receiverType,
+            sema.types.nominalKClassReceiverType(receiverType) ?? receiverType,
             ownerSymbol: ownerSymbol,
             sema: sema
         )
@@ -1539,10 +1534,19 @@ extension TypeCheckHelpers {
             case let .invariant(inner):
                 substitution[typeVar] = inner
             case let .out(inner):
-                substitution[typeVar] = sema.types.makeCapturedType(
-                    parameter: typeParamSymbol, lower: sema.types.nothingType, upper: inner,
-                    writeForbidden: true, origin: origin
-                )
+                // An ordinary direct read exposes the projected upper type.
+                // Keep the capture for nested carriers and write/callable
+                // authority; scoped callback receivers are invariant here.
+                if readDirectOutProjection,
+                   case let .typeParam(readParameter) = sema.types.kind(of: propertyType),
+                   readParameter.symbol == typeParamSymbol, readParameter.capture == nil {
+                    substitution[typeVar] = inner
+                } else {
+                    substitution[typeVar] = sema.types.makeCapturedType(
+                        parameter: typeParamSymbol, lower: sema.types.nothingType, upper: inner,
+                        writeForbidden: true, origin: origin
+                    )
+                }
             case let .in(inner):
                 let bounds = sema.types.declaredUpperBounds(for: typeParamSymbol)
                 substitution[typeVar] = sema.types.makeCapturedType(
@@ -1553,6 +1557,7 @@ extension TypeCheckHelpers {
                 substitution[typeVar] = sema.types.capturedTypeForStarProjection(
                     parameter: typeParamSymbol,
                     ownerTypeParameters: ownerTypeParamSymbols,
+                    owner: ownerSymbol, argumentIndex: index,
                     origin: origin
                 )
             }

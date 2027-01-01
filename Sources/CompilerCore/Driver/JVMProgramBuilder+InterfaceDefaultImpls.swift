@@ -12,6 +12,17 @@ private struct JVMInterfaceDefaultCandidate {
     let isShadowed: Bool
 }
 
+extension JVMClassInfo {
+    func legacyInterfaceDefault(for method: JVMForeignMethod, owner: String) -> JVMForeignMethod? {
+        let parameters = [JVMValueType.reference(owner, nullable: false)] + method.parameters
+        let descriptor = "(" + parameters.map(\.descriptor).joined() + ")" + method.result.descriptor
+        let matches = methods.filter {
+            $0.owner == name && $0.isStatic && !$0.isAbstract && $0.name == method.name && $0.descriptor == descriptor
+        }
+        return matches.count == 1 ? matches.first : nil
+    }
+}
+
 extension JVMProgramBuilder {
     func sourceInterfaceParents(of symbol: SymbolID) -> [JVMClassPlan] {
         sema.symbols.directSupertypes(for: symbol).compactMap { parent in
@@ -186,10 +197,9 @@ extension JVMProgramBuilder {
             function.isSynthetic = false
             return function
         }
-        var helper = JVMClass(name: name, superclass: "java/lang/Object", interfaces: [], access: 0x0031, functions: functions, properties: [])
+        var helper = rawClass(name, access: 0x0031, functions: functions)
         helper.outerName = plan.name
         helper.innerName = "DefaultImpls"
-        helper.emitMetadata = false
         if let site = sema.symbols.symbol(plan.symbol)?.declSite {
             helper.sourceFileName = URL(fileURLWithPath: context.sourceManager.path(of: site.start.file)).lastPathComponent
         }
@@ -327,15 +337,6 @@ extension JVMProgramBuilder {
         return methods
     }
 
-    private func legacyInterfaceDefault(for candidate: JVMInterfaceDefaultCandidate) -> JVMForeignMethod? {
-        let interfaceType = JVMValueType.reference(candidate.owner, nullable: false)
-        let parameters = [interfaceType] + candidate.method.parameters
-        let descriptor = "(" + parameters.map(\.descriptor).joined() + ")" + candidate.method.result.descriptor
-        return context.jvmImports?.classes[candidate.owner + "$DefaultImpls"]?.methods.first {
-            $0.isStatic && $0.name == candidate.method.name && $0.descriptor == descriptor
-        }
-    }
-
     func interfaceDefaultForwarders(_ plan: JVMClassPlan, existing: [JVMFunction]) -> [JVMFunction] {
         guard !plan.isInterface else { return [] }
         let directInterfaces = sema.symbols.directSupertypes(for: plan.symbol)
@@ -391,7 +392,8 @@ extension JVMProgramBuilder {
         let keys = candidatesByKey.keys.sorted()
         let candidates = keys.map { key in
             candidatesByKey[key, default: []].map { candidate in
-                (candidate: candidate, legacyDefault: candidate.isSource ? nil : legacyInterfaceDefault(for: candidate))
+                let helper = candidate.isSource ? nil : context.jvmImports?.classes[candidate.owner + "$DefaultImpls"]
+                return (candidate: candidate, legacyDefault: helper?.legacyInterfaceDefault(for: candidate.method, owner: candidate.owner))
             }
         }
         let groups = keys.enumerated().map { index, key in

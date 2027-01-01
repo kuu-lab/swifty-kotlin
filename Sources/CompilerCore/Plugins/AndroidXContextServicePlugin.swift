@@ -1,23 +1,5 @@
 import Foundation
 
-enum JVMAndroidXContextService {
-    static let facade = "androidx/core/content/ContextKt"
-    static let compat = "androidx/core/content/ContextCompat"
-    static let name = "getSystemService"
-
-    static func isEntry(owner: String, name: String, descriptor: String) -> Bool {
-        LeanAndroidXContextServicePlanner.entryIdentity(
-            owner: owner, name: name, descriptor: descriptor, isStatic: false
-        ).entryShape
-    }
-
-    static func isEntry(_ method: JVMForeignMethod) -> Bool {
-        LeanAndroidXContextServicePlanner.entryIdentity(
-            owner: method.owner, name: method.name, descriptor: method.descriptor, isStatic: method.isStatic
-        ).staticEntry
-    }
-}
-
 extension JVMClasspathIndex {
     var contextServiceMethod: JVMForeignMethod? {
         guard let facade = classes[JVMAndroidXContextService.facade], facade.hasKotlinMetadata else { return nil }
@@ -71,7 +53,7 @@ extension JVMFunctionBuilder {
               program.sema.symbols.symbol(binding.chosenCallee)?.declSite?.start.file == file,
               let method = imports.contextServiceMethod else { return nil }
         let implicitReceiver = implicitExtensionReceiver(id)
-        let callPlan = LeanAndroidXContextServicePlanner.callPlan(
+        let callPlan = LeanAndroidXContextServiceCallPlan.plan(
             hasProvidedValue: receiverValue != nil,
             hasReceiverExpression: receiver != nil,
             hasImplicitExtension: implicitReceiver != nil,
@@ -83,20 +65,11 @@ extension JVMFunctionBuilder {
         let resolvedReceiver: JVMValue
         switch callPlan.receiverSource {
         case .providedValue:
-            guard let receiverValue else {
-                preconditionFailure("Lean selected a provided Context receiver without a value")
-            }
-            resolvedReceiver = receiverValue
+            resolvedReceiver = requireLeanResult(receiverValue)
         case .expression:
-            guard let expression = receiver else {
-                preconditionFailure("Lean selected a source Context receiver without an expression")
-            }
-            resolvedReceiver = try requireValue(expression)
+            resolvedReceiver = try requireValue(requireLeanResult(receiver))
         case .implicitExtension:
-            guard let implicitReceiver else {
-                preconditionFailure("Lean selected an implicit Context receiver without a value")
-            }
-            resolvedReceiver = implicitReceiver
+            resolvedReceiver = requireLeanResult(implicitReceiver)
         case .none:
             preconditionFailure("Lean did not select a Context receiver source")
         }

@@ -164,6 +164,19 @@ struct ExplicitStringLengthMemberPrecedenceTests {
     func nonnullMemberOwnsDirectAndSafeRead(
         project: (Bool, Bool), stdlibMode: Int
     ) throws {
+        try verifyMemberPriority(project: project, stdlibMode: stdlibMode, generic: false)
+    }
+
+    @Test(arguments: [(false, false), (false, true), (true, false), (true, true)], [0, 1, 2])
+    func nonnullStringBoundOwnsDirectAndSafeRead(
+        project: (Bool, Bool), stdlibMode: Int
+    ) throws {
+        try verifyMemberPriority(project: project, stdlibMode: stdlibMode, generic: true)
+    }
+
+    private func verifyMemberPriority(
+        project: (Bool, Bool), stdlibMode: Int, generic: Bool
+    ) throws {
         let (imported, aliased) = project
         let name = aliased ? "renamed" : "length"
         let declarations = """
@@ -171,14 +184,26 @@ struct ExplicitStringLengthMemberPrecedenceTests {
             val String?.\(name): String get() = "ordinary"
             """
         let importLine = aliased ? "import adapters.renamed as length" : "import adapters.length"
-        let client = """
-            package client
-            \(importLine)
-            import adapters.\(name) as extensionLength
+        let reads = if generic {
+            """
+            fun <T:String> direct(x:T):Int = x.length
+            fun <T:String> safe(x:T?):Int? = x?.length
+            fun <T:String?> nullable(x:T):String = x.length
+            fun <T:String> aliased(x:T):String = x.extensionLength
+            """
+        } else {
+            """
             fun direct(x:String):Int = x.length
             fun safe(x:String?):Int? = x?.length
             fun nullable(x:String?):String = x.length
             fun aliased(x:String):String = x.extensionLength
+            """
+        }
+        let client = """
+            package client
+            \(importLine)
+            import adapters.\(name) as extensionLength
+            \(reads)
             class Other { val length:String = "other" }
             fun other(x:Other):String = x.length
             """
@@ -264,6 +289,16 @@ struct ExplicitStringLengthMemberPrecedenceTests {
             ] {
                 let function = try #require(functions.first { context.interner.resolve($0.name) == functionName })
                 #expect(function.returnType == type)
+                if generic, functionName != "other" {
+                    let receiverParameter = try #require(function.params.first)
+                    let receiverKind = sema.types.kind(of: receiverParameter.type)
+                    if case .typeParam = receiverKind {
+                        // The caller's rigid type parameter remains erased at
+                        // the KIR boundary; lookup did not substitute String.
+                    } else {
+                        Issue.record("Expected original type-parameter receiver, found \(receiverKind)")
+                    }
+                }
                 let calls = function.body.compactMap { instruction -> [KIRExprID]? in
                     guard case let .call(symbol, _, args, _, _, _, _, _) = instruction,
                           symbol == getter else { return nil }
@@ -279,6 +314,12 @@ struct ExplicitStringLengthMemberPrecedenceTests {
                     }
                     #expect(canonicalCalls.count == 1)
                     #expect(canonicalCalls.allSatisfy { $0.count == 1 })
+                    if generic {
+                        let arg = try #require(canonicalCalls.first?.first)
+                        let argType = try #require(kir.arena.exprType(arg))
+                        let original = try #require(function.params.first?.type)
+                        #expect(argType == original)
+                    }
                 }
             }
         }

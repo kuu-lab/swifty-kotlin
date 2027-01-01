@@ -150,11 +150,11 @@ extension CallTypeChecker {
         let isActiveCollectionHOFName: Bool = {
             guard request.knownNames.collectionHOFNames.contains(request.calleeName) else { return false }
             // Cataloged bootstrap operations do not establish overloads at
-            // other arities; let ordinary candidate lookup handle those calls.
+            // other arities or vararg shapes; leave those to ordinary lookup.
             if isSequenceReceiver,
-               sequenceCatalogAcceptsFallbackArity(
+               sequenceCatalogAcceptsFallbackShape(
                    memberName: request.calleeName,
-                   argCount: request.args.count,
+                   args: request.args,
                    interner: request.interner
                ) == false
             {

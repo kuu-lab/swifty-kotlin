@@ -1,10 +1,20 @@
 import RuntimeABI
 
-final class RuntimeFreezingExceptionBox: RuntimeThrowableBox {
-    override var exceptionFQName: String {
-        "kotlin.native.concurrent.FreezingException"
+class RuntimeNamedThrowableBox: RuntimeThrowableBox {
+    override var exceptionHierarchyFQNames: [String] { ["kotlin.Throwable"] }
+
+    final override var exceptionFQName: String {
+        exceptionHierarchyFQNames.first ?? super.exceptionFQName
     }
 
+    final override var renderedMessage: String {
+        let name = exceptionFQName
+        let shortName = name.split(separator: ".").last.map(String.init) ?? name
+        return runtimeRenderedExceptionMessage(shortName, message)
+    }
+}
+
+final class RuntimeFreezingExceptionBox: RuntimeNamedThrowableBox {
     override var exceptionHierarchyFQNames: [String] {
         [
             "kotlin.native.concurrent.FreezingException",
@@ -13,17 +23,9 @@ final class RuntimeFreezingExceptionBox: RuntimeThrowableBox {
             "kotlin.Throwable",
         ]
     }
-
-    override var renderedMessage: String {
-        runtimeRenderedExceptionMessage("FreezingException", message)
-    }
 }
 
-final class RuntimeAssertionErrorBox: RuntimeThrowableBox {
-    override var exceptionFQName: String {
-        "kotlin.AssertionError"
-    }
-
+final class RuntimeAssertionErrorBox: RuntimeNamedThrowableBox {
     override var exceptionHierarchyFQNames: [String] {
         [
             "kotlin.AssertionError",
@@ -31,17 +33,9 @@ final class RuntimeAssertionErrorBox: RuntimeThrowableBox {
             "kotlin.Throwable",
         ]
     }
-
-    override var renderedMessage: String {
-        runtimeRenderedExceptionMessage("AssertionError", message)
-    }
 }
 
-final class RuntimeIllegalStateExceptionBox: RuntimeThrowableBox {
-    override var exceptionFQName: String {
-        "kotlin.IllegalStateException"
-    }
-
+final class RuntimeIllegalStateExceptionBox: RuntimeNamedThrowableBox {
     override var exceptionHierarchyFQNames: [String] {
         [
             "kotlin.IllegalStateException",
@@ -50,17 +44,9 @@ final class RuntimeIllegalStateExceptionBox: RuntimeThrowableBox {
             "kotlin.Throwable",
         ]
     }
-
-    override var renderedMessage: String {
-        runtimeRenderedExceptionMessage("IllegalStateException", message)
-    }
 }
 
-final class RuntimeIllegalArgumentExceptionBox: RuntimeThrowableBox {
-    override var exceptionFQName: String {
-        "kotlin.IllegalArgumentException"
-    }
-
+final class RuntimeIllegalArgumentExceptionBox: RuntimeNamedThrowableBox {
     override var exceptionHierarchyFQNames: [String] {
         [
             "kotlin.IllegalArgumentException",
@@ -69,17 +55,9 @@ final class RuntimeIllegalArgumentExceptionBox: RuntimeThrowableBox {
             "kotlin.Throwable",
         ]
     }
-
-    override var renderedMessage: String {
-        runtimeRenderedExceptionMessage("IllegalArgumentException", message)
-    }
 }
 
-final class RuntimeInvalidParameterExceptionBox: RuntimeThrowableBox {
-    override var exceptionFQName: String {
-        "java.security.InvalidParameterException"
-    }
-
+final class RuntimeInvalidParameterExceptionBox: RuntimeNamedThrowableBox {
     override var exceptionHierarchyFQNames: [String] {
         [
             "java.security.InvalidParameterException",
@@ -90,17 +68,9 @@ final class RuntimeInvalidParameterExceptionBox: RuntimeThrowableBox {
             "kotlin.Throwable",
         ]
     }
-
-    override var renderedMessage: String {
-        runtimeRenderedExceptionMessage("InvalidParameterException", message)
-    }
 }
 
-final class RuntimeNoWhenBranchMatchedExceptionBox: RuntimeThrowableBox {
-    override var exceptionFQName: String {
-        "kotlin.NoWhenBranchMatchedException"
-    }
-
+final class RuntimeNoWhenBranchMatchedExceptionBox: RuntimeNamedThrowableBox {
     override var exceptionHierarchyFQNames: [String] {
         [
             "kotlin.NoWhenBranchMatchedException",
@@ -109,17 +79,9 @@ final class RuntimeNoWhenBranchMatchedExceptionBox: RuntimeThrowableBox {
             "kotlin.Throwable",
         ]
     }
-
-    override var renderedMessage: String {
-        runtimeRenderedExceptionMessage("NoWhenBranchMatchedException", message)
-    }
 }
 
-final class RuntimeConcurrentModificationExceptionBox: RuntimeThrowableBox {
-    override var exceptionFQName: String {
-        "kotlin.ConcurrentModificationException"
-    }
-
+final class RuntimeConcurrentModificationExceptionBox: RuntimeNamedThrowableBox {
     override var exceptionHierarchyFQNames: [String] {
         [
             "kotlin.ConcurrentModificationException",
@@ -128,17 +90,9 @@ final class RuntimeConcurrentModificationExceptionBox: RuntimeThrowableBox {
             "kotlin.Throwable",
         ]
     }
-
-    override var renderedMessage: String {
-        runtimeRenderedExceptionMessage("ConcurrentModificationException", message)
-    }
 }
 
-final class RuntimeInvalidMutabilityExceptionBox: RuntimeThrowableBox {
-    override var exceptionFQName: String {
-        "kotlin.native.concurrent.InvalidMutabilityException"
-    }
-
+final class RuntimeInvalidMutabilityExceptionBox: RuntimeNamedThrowableBox {
     override var exceptionHierarchyFQNames: [String] {
         [
             "kotlin.native.concurrent.InvalidMutabilityException",
@@ -147,17 +101,9 @@ final class RuntimeInvalidMutabilityExceptionBox: RuntimeThrowableBox {
             "kotlin.Throwable",
         ]
     }
-
-    override var renderedMessage: String {
-        runtimeRenderedExceptionMessage("InvalidMutabilityException", message)
-    }
 }
 
-final class RuntimeArrayIndexOutOfBoundsExceptionBox: RuntimeThrowableBox {
-    override var exceptionFQName: String {
-        "kotlin.ArrayIndexOutOfBoundsException"
-    }
-
+final class RuntimeArrayIndexOutOfBoundsExceptionBox: RuntimeNamedThrowableBox {
     override var exceptionHierarchyFQNames: [String] {
         [
             "kotlin.ArrayIndexOutOfBoundsException",
@@ -167,17 +113,9 @@ final class RuntimeArrayIndexOutOfBoundsExceptionBox: RuntimeThrowableBox {
             "kotlin.Throwable",
         ]
     }
-
-    override var renderedMessage: String {
-        runtimeRenderedExceptionMessage("ArrayIndexOutOfBoundsException", message)
-    }
 }
 
-final class RuntimeArrayStoreExceptionBox: RuntimeThrowableBox {
-    override var exceptionFQName: String {
-        "java.lang.ArrayStoreException"
-    }
-
+final class RuntimeArrayStoreExceptionBox: RuntimeNamedThrowableBox {
     override var exceptionHierarchyFQNames: [String] {
         [
             "java.lang.ArrayStoreException",
@@ -186,17 +124,9 @@ final class RuntimeArrayStoreExceptionBox: RuntimeThrowableBox {
             "kotlin.Throwable",
         ]
     }
-
-    override var renderedMessage: String {
-        runtimeRenderedExceptionMessage("ArrayStoreException", message)
-    }
 }
 
-final class RuntimeStringIndexOutOfBoundsExceptionBox: RuntimeThrowableBox {
-    override var exceptionFQName: String {
-        "java.lang.StringIndexOutOfBoundsException"
-    }
-
+final class RuntimeStringIndexOutOfBoundsExceptionBox: RuntimeNamedThrowableBox {
     override var exceptionHierarchyFQNames: [String] {
         [
             "java.lang.StringIndexOutOfBoundsException",
@@ -206,17 +136,9 @@ final class RuntimeStringIndexOutOfBoundsExceptionBox: RuntimeThrowableBox {
             "kotlin.Throwable",
         ]
     }
-
-    override var renderedMessage: String {
-        runtimeRenderedExceptionMessage("StringIndexOutOfBoundsException", message)
-    }
 }
 
-final class RuntimeNumberFormatExceptionBox: RuntimeThrowableBox {
-    override var exceptionFQName: String {
-        "kotlin.NumberFormatException"
-    }
-
+final class RuntimeNumberFormatExceptionBox: RuntimeNamedThrowableBox {
     override var exceptionHierarchyFQNames: [String] {
         [
             "kotlin.NumberFormatException",
@@ -226,17 +148,9 @@ final class RuntimeNumberFormatExceptionBox: RuntimeThrowableBox {
             "kotlin.Throwable",
         ]
     }
-
-    override var renderedMessage: String {
-        runtimeRenderedExceptionMessage("NumberFormatException", message)
-    }
 }
 
-final class RuntimeArithmeticExceptionBox: RuntimeThrowableBox {
-    override var exceptionFQName: String {
-        "kotlin.ArithmeticException"
-    }
-
+final class RuntimeArithmeticExceptionBox: RuntimeNamedThrowableBox {
     override var exceptionHierarchyFQNames: [String] {
         [
             "kotlin.ArithmeticException",
@@ -245,17 +159,9 @@ final class RuntimeArithmeticExceptionBox: RuntimeThrowableBox {
             "kotlin.Throwable",
         ]
     }
-
-    override var renderedMessage: String {
-        runtimeRenderedExceptionMessage("ArithmeticException", message)
-    }
 }
 
-final class RuntimeNegativeArraySizeExceptionBox: RuntimeThrowableBox {
-    override var exceptionFQName: String {
-        "kotlin.NegativeArraySizeException"
-    }
-
+final class RuntimeNegativeArraySizeExceptionBox: RuntimeNamedThrowableBox {
     override var exceptionHierarchyFQNames: [String] {
         [
             "kotlin.NegativeArraySizeException",
@@ -263,10 +169,6 @@ final class RuntimeNegativeArraySizeExceptionBox: RuntimeThrowableBox {
             "kotlin.Exception",
             "kotlin.Throwable",
         ]
-    }
-
-    override var renderedMessage: String {
-        runtimeRenderedExceptionMessage("NegativeArraySizeException", message)
     }
 }
 
@@ -277,28 +179,16 @@ final class RuntimeNegativeArraySizeExceptionBox: RuntimeThrowableBox {
 // from any other built-in exception, so a `catch (e: T)` clause for one of these
 // types would incorrectly match an unrelated sibling exception (e.g.
 // `catch (e: NumberFormatException)` catching a thrown `IllegalStateException`).
-final class RuntimeExceptionBox: RuntimeThrowableBox {
-    override var exceptionFQName: String {
-        "kotlin.Exception"
-    }
-
+final class RuntimeExceptionBox: RuntimeNamedThrowableBox {
     override var exceptionHierarchyFQNames: [String] {
         [
             "kotlin.Exception",
             "kotlin.Throwable",
         ]
     }
-
-    override var renderedMessage: String {
-        runtimeRenderedExceptionMessage("Exception", message)
-    }
 }
 
-final class RuntimeIOExceptionBox: RuntimeThrowableBox {
-    override var exceptionFQName: String {
-        "java.io.IOException"
-    }
-
+final class RuntimeIOExceptionBox: RuntimeNamedThrowableBox {
     override var exceptionHierarchyFQNames: [String] {
         [
             "java.io.IOException",
@@ -307,17 +197,9 @@ final class RuntimeIOExceptionBox: RuntimeThrowableBox {
             "kotlin.Throwable",
         ]
     }
-
-    override var renderedMessage: String {
-        runtimeRenderedExceptionMessage("IOException", message)
-    }
 }
 
-final class RuntimeCharacterCodingExceptionBox: RuntimeThrowableBox {
-    override var exceptionFQName: String {
-        "kotlin.text.CharacterCodingException"
-    }
-
+final class RuntimeCharacterCodingExceptionBox: RuntimeNamedThrowableBox {
     override var exceptionHierarchyFQNames: [String] {
         [
             "kotlin.text.CharacterCodingException",
@@ -325,17 +207,9 @@ final class RuntimeCharacterCodingExceptionBox: RuntimeThrowableBox {
             "kotlin.Throwable",
         ]
     }
-
-    override var renderedMessage: String {
-        runtimeRenderedExceptionMessage("CharacterCodingException", message)
-    }
 }
 
-final class RuntimeMalformedInputExceptionBox: RuntimeThrowableBox {
-    override var exceptionFQName: String {
-        "java.nio.charset.MalformedInputException"
-    }
-
+final class RuntimeMalformedInputExceptionBox: RuntimeNamedThrowableBox {
     override var exceptionHierarchyFQNames: [String] {
         [
             "java.nio.charset.MalformedInputException",
@@ -345,17 +219,9 @@ final class RuntimeMalformedInputExceptionBox: RuntimeThrowableBox {
             "kotlin.Throwable",
         ]
     }
-
-    override var renderedMessage: String {
-        runtimeRenderedExceptionMessage("MalformedInputException", message)
-    }
 }
 
-final class RuntimeKotlinNothingValueExceptionBox: RuntimeThrowableBox {
-    override var exceptionFQName: String {
-        "kotlin.KotlinNothingValueException"
-    }
-
+final class RuntimeKotlinNothingValueExceptionBox: RuntimeNamedThrowableBox {
     override var exceptionHierarchyFQNames: [String] {
         [
             "kotlin.KotlinNothingValueException",
@@ -364,34 +230,18 @@ final class RuntimeKotlinNothingValueExceptionBox: RuntimeThrowableBox {
             "kotlin.Throwable",
         ]
     }
-
-    override var renderedMessage: String {
-        runtimeRenderedExceptionMessage("KotlinNothingValueException", message)
-    }
 }
 
-final class RuntimeErrorBox: RuntimeThrowableBox {
-    override var exceptionFQName: String {
-        "kotlin.Error"
-    }
-
+final class RuntimeErrorBox: RuntimeNamedThrowableBox {
     override var exceptionHierarchyFQNames: [String] {
         [
             "kotlin.Error",
             "kotlin.Throwable",
         ]
     }
-
-    override var renderedMessage: String {
-        runtimeRenderedExceptionMessage("Error", message)
-    }
 }
 
-final class RuntimeExceptionInInitializerErrorBox: RuntimeThrowableBox {
-    override var exceptionFQName: String {
-        "java.lang.ExceptionInInitializerError"
-    }
-
+final class RuntimeExceptionInInitializerErrorBox: RuntimeNamedThrowableBox {
     override var exceptionHierarchyFQNames: [String] {
         [
             "java.lang.ExceptionInInitializerError",
@@ -400,17 +250,9 @@ final class RuntimeExceptionInInitializerErrorBox: RuntimeThrowableBox {
             "kotlin.Throwable",
         ]
     }
-
-    override var renderedMessage: String {
-        runtimeRenderedExceptionMessage("ExceptionInInitializerError", message)
-    }
 }
 
-final class RuntimeKotlinReflectionNotSupportedErrorBox: RuntimeThrowableBox {
-    override var exceptionFQName: String {
-        "kotlin.KotlinReflectionNotSupportedError"
-    }
-
+final class RuntimeKotlinReflectionNotSupportedErrorBox: RuntimeNamedThrowableBox {
     override var exceptionHierarchyFQNames: [String] {
         [
             "kotlin.KotlinReflectionNotSupportedError",
@@ -418,17 +260,9 @@ final class RuntimeKotlinReflectionNotSupportedErrorBox: RuntimeThrowableBox {
             "kotlin.Throwable",
         ]
     }
-
-    override var renderedMessage: String {
-        runtimeRenderedExceptionMessage("KotlinReflectionNotSupportedError", message)
-    }
 }
 
-final class RuntimeOutOfMemoryErrorBox: RuntimeThrowableBox {
-    override var exceptionFQName: String {
-        "kotlin.OutOfMemoryError"
-    }
-
+final class RuntimeOutOfMemoryErrorBox: RuntimeNamedThrowableBox {
     override var exceptionHierarchyFQNames: [String] {
         [
             "kotlin.OutOfMemoryError",
@@ -436,17 +270,9 @@ final class RuntimeOutOfMemoryErrorBox: RuntimeThrowableBox {
             "kotlin.Throwable",
         ]
     }
-
-    override var renderedMessage: String {
-        runtimeRenderedExceptionMessage("OutOfMemoryError", message)
-    }
 }
 
-final class RuntimeStackOverflowErrorBox: RuntimeThrowableBox {
-    override var exceptionFQName: String {
-        "kotlin.StackOverflowError"
-    }
-
+final class RuntimeStackOverflowErrorBox: RuntimeNamedThrowableBox {
     override var exceptionHierarchyFQNames: [String] {
         [
             "kotlin.StackOverflowError",
@@ -454,17 +280,9 @@ final class RuntimeStackOverflowErrorBox: RuntimeThrowableBox {
             "kotlin.Throwable",
         ]
     }
-
-    override var renderedMessage: String {
-        runtimeRenderedExceptionMessage("StackOverflowError", message)
-    }
 }
 
-final class RuntimeNotImplementedErrorBox: RuntimeThrowableBox {
-    override var exceptionFQName: String {
-        "kotlin.NotImplementedError"
-    }
-
+final class RuntimeNotImplementedErrorBox: RuntimeNamedThrowableBox {
     override var exceptionHierarchyFQNames: [String] {
         [
             "kotlin.NotImplementedError",
@@ -472,17 +290,9 @@ final class RuntimeNotImplementedErrorBox: RuntimeThrowableBox {
             "kotlin.Throwable",
         ]
     }
-
-    override var renderedMessage: String {
-        runtimeRenderedExceptionMessage("NotImplementedError", message)
-    }
 }
 
-final class RuntimeIndexOutOfBoundsExceptionBox: RuntimeThrowableBox {
-    override var exceptionFQName: String {
-        "kotlin.IndexOutOfBoundsException"
-    }
-
+final class RuntimeIndexOutOfBoundsExceptionBox: RuntimeNamedThrowableBox {
     override var exceptionHierarchyFQNames: [String] {
         [
             "kotlin.IndexOutOfBoundsException",
@@ -491,17 +301,9 @@ final class RuntimeIndexOutOfBoundsExceptionBox: RuntimeThrowableBox {
             "kotlin.Throwable",
         ]
     }
-
-    override var renderedMessage: String {
-        runtimeRenderedExceptionMessage("IndexOutOfBoundsException", message)
-    }
 }
 
-final class RuntimeUnsupportedOperationExceptionBox: RuntimeThrowableBox {
-    override var exceptionFQName: String {
-        "kotlin.UnsupportedOperationException"
-    }
-
+final class RuntimeUnsupportedOperationExceptionBox: RuntimeNamedThrowableBox {
     override var exceptionHierarchyFQNames: [String] {
         [
             "kotlin.UnsupportedOperationException",
@@ -510,17 +312,9 @@ final class RuntimeUnsupportedOperationExceptionBox: RuntimeThrowableBox {
             "kotlin.Throwable",
         ]
     }
-
-    override var renderedMessage: String {
-        runtimeRenderedExceptionMessage("UnsupportedOperationException", message)
-    }
 }
 
-final class RuntimeNoSuchElementExceptionBox: RuntimeThrowableBox {
-    override var exceptionFQName: String {
-        "kotlin.NoSuchElementException"
-    }
-
+final class RuntimeNoSuchElementExceptionBox: RuntimeNamedThrowableBox {
     override var exceptionHierarchyFQNames: [String] {
         [
             "kotlin.NoSuchElementException",
@@ -529,17 +323,9 @@ final class RuntimeNoSuchElementExceptionBox: RuntimeThrowableBox {
             "kotlin.Throwable",
         ]
     }
-
-    override var renderedMessage: String {
-        runtimeRenderedExceptionMessage("NoSuchElementException", message)
-    }
 }
 
-final class RuntimeClassCastExceptionBox: RuntimeThrowableBox {
-    override var exceptionFQName: String {
-        "kotlin.ClassCastException"
-    }
-
+final class RuntimeClassCastExceptionBox: RuntimeNamedThrowableBox {
     override var exceptionHierarchyFQNames: [String] {
         [
             "kotlin.ClassCastException",
@@ -548,17 +334,9 @@ final class RuntimeClassCastExceptionBox: RuntimeThrowableBox {
             "kotlin.Throwable",
         ]
     }
-
-    override var renderedMessage: String {
-        runtimeRenderedExceptionMessage("ClassCastException", message)
-    }
 }
 
-final class RuntimeTypeCastExceptionBox: RuntimeThrowableBox {
-    override var exceptionFQName: String {
-        "kotlin.TypeCastException"
-    }
-
+final class RuntimeTypeCastExceptionBox: RuntimeNamedThrowableBox {
     override var exceptionHierarchyFQNames: [String] {
         [
             "kotlin.TypeCastException",
@@ -568,17 +346,9 @@ final class RuntimeTypeCastExceptionBox: RuntimeThrowableBox {
             "kotlin.Throwable",
         ]
     }
-
-    override var renderedMessage: String {
-        runtimeRenderedExceptionMessage("TypeCastException", message)
-    }
 }
 
-final class RuntimeNullPointerExceptionBox: RuntimeThrowableBox {
-    override var exceptionFQName: String {
-        "kotlin.NullPointerException"
-    }
-
+final class RuntimeNullPointerExceptionBox: RuntimeNamedThrowableBox {
     override var exceptionHierarchyFQNames: [String] {
         [
             "kotlin.NullPointerException",
@@ -586,10 +356,6 @@ final class RuntimeNullPointerExceptionBox: RuntimeThrowableBox {
             "kotlin.Exception",
             "kotlin.Throwable",
         ]
-    }
-
-    override var renderedMessage: String {
-        runtimeRenderedExceptionMessage("NullPointerException", message)
     }
 }
 
@@ -686,25 +452,17 @@ func runtimeAllocateNullPointerException(message: String?, cause: Int = 0, messa
     return runtimeRegisterThrowable(RuntimeNullPointerExceptionBox(message: message, cause: cause, messageRaw: messageRaw))
 }
 
-private func runtimeExceptionMessage(from raw: Int, defaultMessage: String?) -> String? {
-    if raw == 0 || raw == runtimeNullSentinelInt {
-        return defaultMessage
-    }
-    return extractString(from: UnsafeMutableRawPointer(bitPattern: raw)) ?? defaultMessage
+private func runtimeExceptionMessage(from raw: Int) -> String? {
+    guard raw != 0, raw != runtimeNullSentinelInt else { return nil }
+    return extractString(from: UnsafeMutableRawPointer(bitPattern: raw))
 }
 
 func runtimeCauseToString(from raw: Int) -> String? {
     guard raw != 0,
           raw != runtimeNullSentinelInt,
-          let ptr = UnsafeMutableRawPointer(bitPattern: raw)
+          let ptr = UnsafeMutableRawPointer(bitPattern: raw),
+          runtimeIsObjectPointer(ptr)
     else {
-        return nil
-    }
-
-    let isObjectPointer = runtimeStorage.withGCLock { state in
-        state.objectPointers.contains(UInt(bitPattern: ptr))
-    }
-    guard isObjectPointer else {
         return nil
     }
 
@@ -748,7 +506,7 @@ func runtimeMakeException<T: RuntimeThrowableBox>(
     _ messageRaw: Int,
     _ factory: (String?, Int, Int) -> T
 ) -> Int {
-    let msg = runtimeExceptionMessage(from: messageRaw, defaultMessage: nil)
+    let msg = runtimeExceptionMessage(from: messageRaw)
     return runtimeRegisterThrowable(factory(msg, 0, messageRaw))
 }
 
@@ -758,7 +516,7 @@ func runtimeMakeException<T: RuntimeThrowableBox>(
     _ causeRaw: Int,
     _ factory: (String?, Int, Int) -> T
 ) -> Int {
-    let msg = runtimeExceptionMessage(from: messageRaw, defaultMessage: nil)
+    let msg = runtimeExceptionMessage(from: messageRaw)
     let cause = (causeRaw == 0 || causeRaw == runtimeNullSentinelInt) ? 0 : causeRaw
     return runtimeMarkThrowableCauseInitialized(
         runtimeRegisterThrowable(factory(msg, cause, messageRaw))
@@ -894,34 +652,22 @@ public func kk_illegal_state_exception_new_cause(_ causeRaw: Int) -> Int {
 
 @_cdecl("__kk_cancellation_exception_new")
 public func kk_cancellation_exception_new() -> Int {
-    runtimeAllocateCancellationException(message: nil)
+    runtimeMakeException(RuntimeCancellationBox.init)
 }
 
 @_cdecl("__kk_cancellation_exception_new_message")
 public func kk_cancellation_exception_new_message(_ messageRaw: Int) -> Int {
-    runtimeAllocateCancellationException(
-        message: runtimeExceptionMessage(from: messageRaw, defaultMessage: nil),
-        messageRaw: messageRaw
-    )
+    runtimeMakeException(messageRaw, RuntimeCancellationBox.init)
 }
 
 @_cdecl("__kk_cancellation_exception_new_message_cause")
 public func kk_cancellation_exception_new_message_cause(_ messageRaw: Int, _ causeRaw: Int) -> Int {
-    let cause = (causeRaw == 0 || causeRaw == runtimeNullSentinelInt) ? 0 : causeRaw
-    return runtimeMarkThrowableCauseInitialized(runtimeAllocateCancellationException(
-        message: runtimeExceptionMessage(from: messageRaw, defaultMessage: nil),
-        cause: cause,
-        messageRaw: messageRaw
-    ))
+    runtimeMakeException(messageRaw, causeRaw, RuntimeCancellationBox.init)
 }
 
 @_cdecl("__kk_cancellation_exception_new_cause")
 public func kk_cancellation_exception_new_cause(_ causeRaw: Int) -> Int {
-    let cause = (causeRaw == 0 || causeRaw == runtimeNullSentinelInt) ? 0 : causeRaw
-    return runtimeMarkThrowableCauseInitialized(runtimeAllocateCancellationException(
-        message: runtimeCauseToString(from: cause),
-        cause: cause
-    ))
+    runtimeMakeExceptionWithCause(causeRaw, RuntimeCancellationBox.init)
 }
 
 @_cdecl("__kk_illegal_argument_exception_new")
@@ -1157,8 +903,7 @@ public func __kk_not_implemented_error_new() -> Int {
 @_cdecl("__kk_not_implemented_error_new_message")
 public func __kk_not_implemented_error_new_message(_ messageRaw: Int) -> Int {
     runtimeAllocateNotImplementedError(
-        message: runtimeExceptionMessage(from: messageRaw, defaultMessage: runtimeNotImplementedDefaultMessage)
-            ?? runtimeNotImplementedDefaultMessage,
+        message: runtimeExceptionMessage(from: messageRaw) ?? runtimeNotImplementedDefaultMessage,
         messageRaw: messageRaw
     )
 }

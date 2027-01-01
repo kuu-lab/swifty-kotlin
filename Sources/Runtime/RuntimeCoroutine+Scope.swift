@@ -24,6 +24,20 @@ final class RuntimeCoroutineScope: @unchecked Sendable {
     var name: String?
 
     private var testSchedulerHandle = 0
+    private var isTestBackgroundRoot = false
+
+    var isTestBackgroundWork: Bool {
+        isTestBackgroundRoot || parent?.isTestBackgroundWork == true
+    }
+
+    convenience init(testBackgroundContext: RuntimeCoroutineContext, scheduler: Int, supervisor: RuntimeJobHandle) {
+        self.init(isSupervisor: true, context: testBackgroundContext)
+        testSchedulerHandle = scheduler
+        isTestBackgroundRoot = true
+        // installJob attaches to the ambient foreground job, which would wait
+        // for perpetual background work before runTest could cancel it.
+        adoptJob(supervisor)
+    }
 
     func schedulerForTest() -> Int {
         lock.lock()
@@ -163,11 +177,8 @@ final class RuntimeCoroutineScope: @unchecked Sendable {
     }
 
     private func recordChildFailure(_ exception: Int) {
-        guard !isSupervisor, exception != 0, exception != runtimeNullSentinelInt,
-              kk_is_cancellation_exception(exception) == 0 else { return }
-        lock.lock()
-        if firstChildFailure == 0 { firstChildFailure = exception }
-        lock.unlock()
+        guard !isSupervisor else { return }
+        recordBodyFailure(exception)
     }
 
     private func cancel(cause: Int) {
@@ -175,7 +186,7 @@ final class RuntimeCoroutineScope: @unchecked Sendable {
     }
 
     func registerChild(_ handle: Int) {
-        let childJob = runtimeJobHandle(from: handle) ?? runtimeAsyncTask(from: handle)?.completionJob
+        let childJob = runtimeCompletionJob(from: handle)
         if let job {
             job.registerChild(handle)
         } else {
@@ -202,34 +213,28 @@ final class RuntimeCoroutineScope: @unchecked Sendable {
     }
 
     func cancel() {
+        cancel(replacement: nil)
+    }
+
+    func cancel(message: String, cause: Int) {
+        cancel(replacement: (message, cause))
+    }
+
+    private func cancel(replacement: (message: String, cause: Int)?) {
         lock.lock()
         if isCancelled {
             lock.unlock()
             return
+        }
+        if let replacement {
+            cancellationMessage = replacement.message
+            cancellationCause = replacement.cause
         }
         isCancelled = true
         let currentChildren = children
         let scopeJob = job
         let message = cancellationMessage
         let cause = cancellationCause
-        lock.unlock()
-        scopeJob?.cancel(message: message, cause: cause)
-        for child in currentChildren {
-            runtimeCancelChild(child, cause: cause)
-        }
-    }
-
-    func cancel(message: String, cause: Int) {
-        lock.lock()
-        if isCancelled {
-            lock.unlock()
-            return
-        }
-        cancellationMessage = message
-        cancellationCause = cause
-        isCancelled = true
-        let currentChildren = children
-        let scopeJob = job
         lock.unlock()
         scopeJob?.cancel(message: message, cause: cause)
         for child in currentChildren {
@@ -245,8 +250,7 @@ final class RuntimeCoroutineScope: @unchecked Sendable {
         let snapshot = children
         lock.unlock()
         return snapshot.compactMap { handle in
-            let childJob = runtimeJobHandle(from: handle)
-                ?? runtimeAsyncTask(from: handle)?.completionJob
+            let childJob = runtimeCompletionJob(from: handle)
             guard let childJob, !childJob.completedSnapshot() else {
                 return nil
             }
@@ -517,7 +521,7 @@ public func kk_coroutine_scope_register_child(_ scopeHandle: Int, _ childHandle:
 public func kk_coroutine_scope_new_with_context(_ contextRaw: Int) -> Int {
     let ctx = resolveToCoroutineContext(contextRaw)
     let jobRaw = kk_context_get_job(contextRaw)
-    let job = runtimeJobHandle(from: jobRaw) ?? runtimeAsyncTask(from: jobRaw)?.completionJob
+    let job = runtimeCompletionJob(from: jobRaw)
     var isSupervisor = false
     if let job {
         isSupervisor = job.isSupervisorMarker
@@ -563,11 +567,7 @@ public func kk_coroutine_scope_async_with_cont(
         scope: scope, context: context, start: start,
         yieldsDeferredResult: true,
         registerWithScope: plan.registerWithScope,
-        prepare: { task, handle in
-            context.installJobHandle(handle)
-            childScope.adoptJob(task.completionJob)
-            plan.parent?.registerChild(handle)
-        }
+        childScope: childScope, parent: plan.parent
     ) { task in
         state.jobHandle = task.completionJob
         task.completionJob.continuationState = state
@@ -605,11 +605,7 @@ public func kk_coroutine_scope_async(
         scope: scope, context: context, start: start,
         yieldsDeferredResult: true,
         registerWithScope: plan.registerWithScope,
-        prepare: { task, handle in
-            context.installJobHandle(handle)
-            childScope.adoptJob(task.completionJob)
-            plan.parent?.registerChild(handle)
-        }
+        childScope: childScope, parent: plan.parent
     ) { task in
         RuntimeCoroutineScope.current = childScope
         var thrown = 0
@@ -756,11 +752,7 @@ private func runtimeScopeLaunch(
     return runtimeScopeAsync(
         scope: scope, context: context, start: start,
         registerWithScope: registerWithScope,
-        prepare: { task, handle in
-            context.installJobHandle(handle)
-            childScope.adoptJob(task.completionJob)
-            parent?.registerChild(handle)
-        }
+        childScope: childScope, parent: parent
     ) { task in
         body(task, childScope, childHandle) { result, thrown in finish(task, result, thrown) }
     }
@@ -771,20 +763,24 @@ private func runtimeScopeAsync(
     context: RuntimeCoroutineContext,
     start: Int,
     yieldsDeferredResult: Bool = false,
-    registerWithScope: Bool = true,
-    prepare: ((RuntimeAsyncTask, Int) -> Void)? = nil,
+    registerWithScope: Bool,
+    childScope: RuntimeCoroutineScope,
+    parent: RuntimeJobHandle?,
     body: @escaping @Sendable (RuntimeAsyncTask) -> Void
 ) -> Int {
     let task = RuntimeAsyncTask(
         atomicStart: start == 2,
         debugName: yieldsDeferredResult
             ? (start == 1 ? "LazyDeferredCoroutine" : "DeferredCoroutine")
-            : (start == 1 ? "LazyStandaloneCoroutine" : "StandaloneCoroutine")
+            : (start == 1 ? "LazyStandaloneCoroutine" : "StandaloneCoroutine"),
+        context: context
     )
     task.isDeferredResult = yieldsDeferredResult
     if start != 1 { task.markScheduledForLaunch() }
     let handle = Int(bitPattern: Unmanaged.passRetained(task).toOpaque())
-    prepare?(task, handle)
+    context.installJobHandle(handle)
+    childScope.adoptJob(task.completionJob)
+    parent?.registerChild(handle)
     if registerWithScope { scope.registerChild(handle) }
     let blockingChildScheduler = scope.blockingScheduler.map { inherited in
         runtimeBlockingScheduler(
@@ -821,7 +817,7 @@ private func runtimeScopeAsync(
         } else if context.dispatcher != 0 {
             runtimeResolveDispatcher(from: context.dispatcher).dispatchAsync(execute: work)
         } else if let scheduler = scope.testSchedulerIfPresent() {
-            scheduler.schedule(after: 0, action: work)
+            scheduler.schedule(after: 0, scope: scope, action: work)
         } else {
             KxMiniRuntime.launch(work)
         }

@@ -177,6 +177,7 @@ extension CallTypeChecker {
         candidates: [SymbolID],
         args: [CallArgument],
         originalArgumentTypes: [TypeID],
+        fixedFunctionArguments: [Int: FixedFunctionArgument] = [:],
         originalExpectedTypeOverrides: [Int: TypeID],
         explicitTypeArgs: [TypeID],
         implicitReceiverType: TypeID?,
@@ -193,12 +194,70 @@ extension CallTypeChecker {
                 && !args[index].isSpread
                 && isReinferableCallableReferenceExpr(args[index].expr, ast: ctx.ast)
         })
-        let nestedArgumentIndices = args.indices.filter { index in
+        let ordinaryNestedArgumentIndices = args.indices.filter { index in
             !lambdaLiteralIndices.contains(index)
                 && !args[index].isSpread
                 && (isInferableNestedCallExpr(args[index].expr, ast: ctx.ast)
                     || callableReferenceIndices.contains(index))
         }
+        // Numeric retries retain the ordinary multi-candidate applicability
+        // path; mixed function branches remain confined to a single candidate.
+        let multiCandidateLiteralConditional = candidates.count > 1
+            && implicitReceiverType == nil && ctx.implicitReceiverType == nil
+            && ctx.builderInference == nil && explicitTypeArgs.isEmpty
+            && !args.contains(where: \.isTrailingLambda)
+        enum ConditionalRetryShape {
+            case integerLiterals(ExprID, ExprID)
+            case functionBranch(fixedType: TypeID, lambdaArity: Int)
+        }
+        func conditionalRetryShape(at index: Int) -> ConditionalRetryShape? {
+            guard originalArgumentTypes.indices.contains(index),
+                  case let .ifExpr(condition, thenExpr, elseExpr?, _) = ctx.ast.arena.expr(args[index].expr),
+                  ctx.sema.bindings.exprType(for: condition) == ctx.sema.types.booleanType
+            else { return nil }
+            if originalArgumentTypes[index] == ctx.sema.types.intType,
+               isContextualizableIntegerLiteral(thenExpr, ast: ctx.ast),
+               isContextualizableIntegerLiteral(elseExpr, ast: ctx.ast) {
+                return .integerLiterals(thenExpr, elseExpr)
+            }
+            // The mixed callback retry must not run a provisional body in
+            // a live builder inference session.
+            guard candidates.count == 1, ctx.builderInference == nil else { return nil }
+            for (fixed, lambda) in [(thenExpr, elseExpr), (elseExpr, thenExpr)] {
+                guard case let .nameRef(name, _) = ctx.ast.arena.expr(fixed),
+                      let local = locals[name], local.isInitialized, !local.isMutable,
+                      ctx.sema.bindings.identifierSymbol(for: fixed) == local.symbol,
+                      ctx.sema.bindings.exprType(for: fixed) == local.type,
+                      case let .functionType(function) = ctx.sema.types.kind(of: local.type),
+                      function.receiver == nil, function.contextReceivers.isEmpty,
+                      !function.isSuspend, function.nullability == .nonNull,
+                      !ctx.sema.types.typeContainsAnyTypeParam(local.type),
+                      case let .lambdaLiteral(parameters, _, _, _) = ctx.ast.arena.expr(lambda),
+                      !parameters.isEmpty,
+                      ctx.ast.arena.lambdaParamTypeRefs(for: lambda)?.contains(where: { $0 != nil }) != true
+                else { continue }
+                return .functionBranch(fixedType: local.type, lambdaArity: parameters.count)
+            }
+            return nil
+        }
+        let conditionalRetries: [(index: Int, shape: ConditionalRetryShape)] = {
+            guard (candidates.count == 1 || multiCandidateLiteralConditional),
+                  ordinaryNestedArgumentIndices.isEmpty, lambdaLiteralIndices.isEmpty,
+                  !args.contains(where: \.isSpread) else { return [] }
+            return args.indices.compactMap { index in
+                conditionalRetryShape(at: index).map { (index, $0) }
+            }
+        }()
+        // Preserve the existing numeric retry when a call also contains a
+        // mixed callback conditional; do not make the new shape compete.
+        let literalRetries = conditionalRetries.filter {
+            if case .integerLiterals = $0.shape { return true }
+            return false
+        }
+        let selectedRetries = literalRetries.isEmpty ? conditionalRetries : literalRetries
+        let conditionalRetry = selectedRetries.count == 1 ? selectedRetries.first : nil
+        let conditionalIndex = conditionalRetry?.index
+        let nestedArgumentIndices = ordinaryNestedArgumentIndices + (conditionalIndex.map { [$0] } ?? [])
         guard !nestedArgumentIndices.isEmpty else {
             return nil
         }
@@ -214,6 +273,9 @@ extension CallTypeChecker {
             guard let range = ctx.ast.arena.exprRange(args[index].expr) else { return false }
             return provisionalErrorRanges.contains(where: range.contains)
         })
+        if let conditionalIndex, erroneousNestedArgumentIndices.contains(conditionalIndex) {
+            return nil
+        }
         // Even an unresolved generic result can prove its nominal family.
         // Only use a uniquely identified nested declaration: conflicting
         // contextual expectations must not choose an arbitrary nested callee.
@@ -246,6 +308,15 @@ extension CallTypeChecker {
             let callMapping = signature.contextParameterSymbols.isEmpty
                 ? parameterMappingForCallArguments(args, in: signature, callRange: callRange, ctx: ctx)
                 : nil
+            if conditionalIndex != nil, multiCandidateLiteralConditional {
+                guard ctx.sema.symbols.symbol(candidate)?.kind == .function,
+                      signature.receiverType == nil,
+                      signature.classTypeParameterCount == 0,
+                      signature.contextParameterSymbols.isEmpty,
+                      !signature.valueParameterIsVararg.contains(true),
+                      callMapping?.count == args.count
+                else { return nil }
+            }
             func provisionalParameterIndex(at index: Int) -> Int? {
                 parameterIndexForCallArgument(at: index, label: args[index].label, in: signature, sema: ctx.sema)
             }
@@ -263,7 +334,8 @@ extension CallTypeChecker {
             var knownArgumentTypes: [Int: TypeID] = [:]
             var parameterIndexByArgumentIndex: [Int: Int] = [:]
             for index in args.indices
-            where !lambdaLiteralIndices.contains(index) && !callableReferenceIndices.contains(index) {
+            where !lambdaLiteralIndices.contains(index) && !callableReferenceIndices.contains(index)
+                && index != conditionalIndex {
                 guard !erroneousNestedArgumentIndices.contains(index),
                       originalArgumentTypes.indices.contains(index),
                       let parameterIndex = candidateParameterIndex(at: index)
@@ -320,6 +392,88 @@ extension CallTypeChecker {
                 let rawParameterType = contextualCallArgumentType(
                     args[index], parameterIndex: parameterIndex, in: signature, ctx: ctx
                 )
+                if index == conditionalIndex, let conditionalRetry {
+                    guard let rawParameterType, containsOpenTypeVariable(rawParameterType),
+                          callMapping?[index] == parameterIndex,
+                          !signature.valueParameterIsVararg.indices.contains(parameterIndex)
+                              || !signature.valueParameterIsVararg[parameterIndex]
+                    else { return nil }
+                    let expected: TypeID
+                    switch conditionalRetry.shape {
+                    case let .integerLiterals(thenExpr, elseExpr):
+                        guard case let .typeParam(parameter) = ctx.sema.types.kind(of: rawParameterType),
+                              knownArgumentTypes.keys.contains(where: { sibling in
+                                  ctx.sema.types.typeContainsTypeParam(
+                                      signature.parameterTypes[sibling], symbol: parameter.symbol
+                                  )
+                              })
+                        else { return nil }
+                        if multiCandidateLiteralConditional {
+                            guard let callMapping, parameter.capture == nil,
+                                  parameter.nullability == .nonNull,
+                                  let fixed = fixedSiblingNumericConditionalType(
+                                      index: index, args: args, signature: signature,
+                                      mapping: callMapping, conditionalParameterType: rawParameterType,
+                                      parameter: parameter,
+                                      inferredNonLambdaArgTypes: Dictionary(
+                                          uniqueKeysWithValues: originalArgumentTypes.enumerated().map { ($0.offset, $0.element) }
+                                      ),
+                                      fixedFunctionArguments: fixedFunctionArguments,
+                                      callRange: callRange, ctx: ctx
+                                  )
+                            else { return nil }
+                            expected = fixed
+                        } else {
+                            expected = ctx.sema.types.substituteTypeParameters(
+                                in: rawParameterType, substitution: substitution, typeVarBySymbol: typeVarBySymbol
+                            )
+                        }
+                        // Keep the original numeric fit and concrete expectation checks.
+                        guard !containsOpenTypeVariable(expected),
+                              integerLiteralFitsParameter(thenExpr, parameterType: expected, ctx: ctx),
+                              integerLiteralFitsParameter(elseExpr, parameterType: expected, ctx: ctx)
+                        else { return nil }
+                    case let .functionBranch(fixedType, lambdaArity):
+                        expected = ctx.sema.types.substituteTypeParameters(
+                            in: rawParameterType, substitution: substitution, typeVarBySymbol: typeVarBySymbol
+                        )
+                        guard !containsOpenTypeVariable(expected) else { return nil }
+                        // The sibling slots (not the under-contextualized
+                        // conditional itself) must determine the callback.
+                        // A fixed local branch must already conform, so a
+                        // retry cannot coerce an incompatible value branch.
+                        guard case .functionType = ctx.sema.types.kind(of: rawParameterType),
+                              case let .functionType(function) = ctx.sema.types.kind(of: expected),
+                              expected != originalArgumentTypes[index],
+                              function.receiver == nil, function.contextReceivers.isEmpty,
+                              !function.isSuspend, function.nullability == .nonNull,
+                              function.params.count == lambdaArity,
+                              function.returnType != ctx.sema.types.unitType,
+                              !isUnusableEvidence(expected),
+                              !ctx.sema.types.typeContainsAnyTypeParam(expected),
+                              ctx.sema.types.isSubtype(fixedType, expected),
+                              parameterIndexByArgumentIndex.count == args.count - 1,
+                              parameterIndexByArgumentIndex.contains(where: { argument, sibling in
+                                  guard let type = knownArgumentTypes[sibling],
+                                        !ctx.sema.types.typeContainsAnyTypeParam(type),
+                                        !isContextualizableIntegerLiteral(args[argument].expr, ast: ctx.ast),
+                                        !isContextualizableUnsignedIntegerLiteral(args[argument].expr, ast: ctx.ast)
+                                  else { return false }
+                                  if case .nullLiteral = ctx.ast.arena.expr(args[argument].expr) {
+                                      return false
+                                  }
+                                  return signature.typeParameterSymbols.contains(where: { parameter in
+                                      ctx.sema.types.typeContainsTypeParam(rawParameterType, symbol: parameter)
+                                          && ctx.sema.types.typeContainsTypeParam(
+                                              signature.parameterTypes[sibling], symbol: parameter
+                                          )
+                                  })
+                              })
+                        else { return nil }
+                    }
+                    candidateExpectedTypes[index] = expected
+                    continue
+                }
                 if let resultNominal = nominalNestedResults[index],
                    let rawParameterType, ctx.sema.types.makeNonNullable(rawParameterType) != ctx.sema.types.anyType,
                    let parameterNominal = resolveClassType(rawParameterType, sema: ctx.sema),
@@ -459,6 +613,10 @@ extension CallTypeChecker {
         // proves the same slot concretely therefore joins the probe below as a
         // retry-only hint: a failed refined probe keeps the first-pass result
         // instead of disqualifying the candidate.
+        if let conditionalIndex, multiCandidateLiteralConditional,
+           !distinctExpectationIndices.contains(conditionalIndex) {
+            return nil
+        }
         var degradedExpectedIndicesByCandidate: [SymbolID: Set<Int>] = [:]
         for index in nestedArgumentIndices
         where !unresolvedNestedArgumentIndices.contains(index)
@@ -478,6 +636,13 @@ extension CallTypeChecker {
                     continue
                 }
                 degradedExpectedIndicesByCandidate[candidate, default: []].insert(index)
+            }
+        }
+        if let conditionalIndex {
+            // Each is a retry-only hint: if rechecking the conditional fails,
+            // keep its original type and let ordinary resolution diagnose it.
+            for candidate in candidates {
+                degradedExpectedIndicesByCandidate[candidate, default: []].insert(conditionalIndex)
             }
         }
         guard !unresolvedNestedArgumentIndices.isEmpty

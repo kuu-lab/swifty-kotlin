@@ -24,6 +24,7 @@ extension TypeSystem {
 
     func capturedWritableLowerBound(of type: TypeID) -> TypeID {
         if case let .typeParam(parameter) = kind(of: type), let capture = parameter.capture {
+            if capture.isDeclarationBoundProjection { return capture.lower }
             return parameter.isMarkedNullableCapture ? makeNullable(capture.lower) : capture.lower
         }
         return type

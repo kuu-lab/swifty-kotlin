@@ -169,12 +169,12 @@ public func __kk_range_random(_ rangeRaw: Int, _ outThrown: UnsafeMutablePointer
                             functionName: "__kk_range_random")
 }
 
-@_cdecl("__kk_random_nextInt_rangeObject")
-public func __kk_random_nextInt_rangeObject(_ randomRaw: Int, _ rangeRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
+func runtimeRandomNextSignedRangeObject(
+    _ randomRaw: Int, _ rangeRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?, functionName: String
+) -> Int {
     runtimeThrowingBridge(outThrown) {
-        runtimeRangeEntry(RuntimeSignedRangeHOFKind.self, rangeRaw, functionName: "__kk_random_nextInt_rangeObject") { range in
-            let isEmpty = RuntimeSignedRangeHOFKind.isEmpty(range)
-            if isEmpty {
+        runtimeRangeEntry(RuntimeSignedRangeHOFKind.self, rangeRaw, functionName: functionName) { range in
+            if RuntimeSignedRangeHOFKind.isEmpty(range) {
                 outThrown?.pointee = runtimeAllocateIllegalArgumentException(
                     message: "Random range is empty: \(range.first)..\(range.last)."
                 )
@@ -183,6 +183,11 @@ public func __kk_random_nextInt_rangeObject(_ randomRaw: Int, _ rangeRaw: Int, _
             return RuntimeSignedRangeHOFKind.random(range, randomRaw: randomRaw, outThrown: outThrown)
         }
     }
+}
+
+@_cdecl("__kk_random_nextInt_rangeObject")
+public func __kk_random_nextInt_rangeObject(_ randomRaw: Int, _ rangeRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
+    runtimeRandomNextSignedRangeObject(randomRaw, rangeRaw, outThrown, functionName: "__kk_random_nextInt_rangeObject")
 }
 
 @_cdecl("__kk_range_any")

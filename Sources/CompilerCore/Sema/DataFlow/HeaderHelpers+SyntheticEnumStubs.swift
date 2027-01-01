@@ -402,22 +402,6 @@ extension DataFlowSemaPhase {
         }
     }
 
-    /// Registers the synthetic `values(): Array<T>` static factory on an enum
-    /// class itself (e.g. `Direction.values()`), mirroring how real Kotlin
-    /// exposes `values()` as a pseudo-static member of the enum class rather
-    /// than its companion. Like `entries` (also registered on the enum class
-    /// by `collectSyntheticEnumCompanionMembers`), and unlike `valueOf`
-    /// (registered on the companion), `values()` is
-    /// looked up directly under the enum class's own FQ name by the
-    /// class-name-receiver static-call resolution path (see
-    /// `inferRegularMemberCall`'s `staticMethodFQName` lookup), so its owner
-    /// here must be `ownerSymbol` (the enum class), not the companion.
-    ///
-    /// The corresponding KIR function body is synthesized later by
-    /// `DataEnumSealedSynthesisPass.appendSyntheticEnumValuesIfNeeded`, which
-    /// reuses this exact symbol (by FQ name + owner) so the call resolved
-    /// here at Sema time links to the KIR body generated during Lowering.
-    /// Called from HeaderCollection when processing enum classes.
     func collectSyntheticEnumValuesMember(
         ownerSymbol: SymbolID,
         ownerFQName: [InternedString],
@@ -427,6 +411,13 @@ extension DataFlowSemaPhase {
         scope: Scope,
         interner: StringInterner
     ) {
+        if !BundledSyntheticStubRegistration.bundledIndex.contains(
+            ownerFQName: ownerFQName, name: interner.intern("valueOf"), arity: 1
+        ) {
+            scope.insert(symbols.registerEnumValueOf(
+                owner: ownerSymbol, enumType: enumType, types: types, interner: interner
+            ))
+        }
         let valuesName = interner.intern("values")
         guard !BundledSyntheticStubRegistration.bundledIndex.contains(
             ownerFQName: ownerFQName,
@@ -438,10 +429,23 @@ extension DataFlowSemaPhase {
         let valuesFQName = ownerFQName + [valuesName]
         let existingFunctions = symbols.lookupAll(fqName: valuesFQName).compactMap { symbolID in
             symbols.symbol(symbolID).map { (symbolID, $0) }
-        }.filter { $0.1.kind == .function }
+        }.filter { id, symbol in
+            guard symbol.kind == .function, symbol.flags.contains(.synthetic),
+                  let signature = symbols.functionSignature(for: id) else { return false }
+            return signature.receiverType == nil && signature.parameterTypes.isEmpty
+        }
         guard !existingFunctions.contains(where: { symbols.parentSymbol(for: $0.0) == ownerSymbol }) else {
             return
         }
+        let arrayFQName = [interner.intern("kotlin"), interner.intern("Array")]
+        guard let arraySymbol = symbols.lookup(fqName: arrayFQName) else {
+            return
+        }
+        let arrayType = types.make(.classType(ClassType(
+            classSymbol: arraySymbol,
+            args: [.invariant(enumType)],
+            nullability: .nonNull
+        )))
         if symbols.symbol(ownerSymbol)?.flags.contains(.actualDeclaration) == true,
            let expectStub = existingFunctions.first(where: { candidate in
                guard candidate.1.flags.contains(.synthetic),
@@ -453,19 +457,14 @@ extension DataFlowSemaPhase {
                return parentSymbol.flags.contains(.expectDeclaration)
            }) {
             symbols.setParentSymbol(ownerSymbol, for: expectStub.0)
+            symbols.setFunctionSignature(
+                FunctionSignature(parameterTypes: [], returnType: arrayType, isSuspend: false),
+                for: expectStub.0
+            )
             scope.insert(expectStub.0)
             return
         }
         guard existingFunctions.isEmpty else { return }
-        let arrayFQName = [interner.intern("kotlin"), interner.intern("Array")]
-        guard let arraySymbol = symbols.lookup(fqName: arrayFQName) else {
-            return
-        }
-        let arrayType = types.make(.classType(ClassType(
-            classSymbol: arraySymbol,
-            args: [.invariant(enumType)],
-            nullability: .nonNull
-        )))
         let funcSymbol = symbols.define(
             kind: .function,
             name: valuesName,
@@ -486,72 +485,17 @@ extension DataFlowSemaPhase {
         scope.insert(funcSymbol)
     }
 
-    /// Registers the synthetic enum API that Kotlin exposes through the enum
-    /// class name: `valueOf` on the companion (`E.Companion.valueOf`, reached
-    /// by `E.valueOf` through companion shorthand) and `entries` on the enum
-    /// class itself (`E.entries`). Kotlin synthesizes `Enum.entries` directly
-    /// on the enum class — it is never a companion member — so
-    /// `E.Companion.entries` stays a user-declared member (or unresolved)
-    /// while `E.entries` keeps returning the synthetic `EnumEntries` list
-    /// even when a companion `val entries`, a nested `object entries`, or a
-    /// constructor `val entries` exists. Those user declarations register
-    /// first and keep winning member/instance lookups by declaration order;
-    /// the qualified `E.entries` read resolves the `.static` synthetic
-    /// instead (KUU-3544).
     func collectSyntheticEnumCompanionMembers(
         ownerSymbol: SymbolID,
         ownerFQName: [InternedString],
-        companionSymbol: SymbolID,
-        companionFQName: [InternedString],
+        companionSymbol _: SymbolID,
+        companionFQName _: [InternedString],
         enumType: TypeID,
         symbols: SymbolTable,
         types: TypeSystem,
-        scope: Scope,
+        scope _: Scope,
         interner: StringInterner
     ) {
-        let stringType = types.stringType
-        let companionType = types.make(.classType(ClassType(
-            classSymbol: companionSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
-
-        let valueOfName = interner.intern("valueOf")
-        let valueOfFQName = companionFQName + [valueOfName]
-        if symbols.lookupAll(fqName: valueOfFQName).compactMap({ symbols.symbol($0) }).allSatisfy({ $0.kind != .function }) {
-            let paramName = interner.intern("name")
-            let paramSymbol = symbols.define(
-                kind: .valueParameter,
-                name: paramName,
-                fqName: valueOfFQName + [paramName],
-                declSite: nil,
-                visibility: .private,
-                flags: [.synthetic]
-            )
-            let funcSymbol = symbols.define(
-                kind: .function,
-                name: valueOfName,
-                fqName: valueOfFQName,
-                declSite: nil,
-                visibility: .public,
-                flags: [.synthetic, .static]
-            )
-            symbols.setParentSymbol(companionSymbol, for: funcSymbol)
-            symbols.setFunctionSignature(
-                FunctionSignature(
-                    receiverType: companionType,
-                    parameterTypes: [stringType],
-                    returnType: enumType,
-                    isSuspend: false,
-                    valueParameterSymbols: [paramSymbol],
-                    valueParameterHasDefaultValues: [false],
-                    valueParameterIsVararg: [false]
-                ),
-                for: funcSymbol
-            )
-            scope.insert(funcSymbol)
-        }
-
         let enumEntriesName = interner.intern("EnumEntries")
         let enumEntriesFQName = [interner.intern("kotlin"), interner.intern("enums"), enumEntriesName]
         guard let enumEntriesSymbol = symbols.lookup(fqName: enumEntriesFQName) else { return }
@@ -590,5 +534,110 @@ extension DataFlowSemaPhase {
                 symbols.setPropertyType(entriesType, for: propSymbol)
             }
         }
+    }
+}
+
+extension SymbolTable {
+    func generatedEnumFunction(
+        owner: SymbolID, name: InternedString, parameterTypes: [TypeID], returnType: TypeID,
+        receiverType: TypeID? = nil
+    ) -> SymbolID? {
+        guard let ownerSymbol = symbol(owner) else { return nil }
+        let candidates = lookupAll(fqName: ownerSymbol.fqName + [name]).filter { candidate in
+            guard let function = symbol(candidate), function.kind == .function,
+                  function.visibility == .public, function.flags.contains(.synthetic),
+                  function.flags.contains(.static) || function.flags.contains(.importedLibrary),
+                  let parent = parentSymbol(for: candidate), parent == owner || actualSymbol(for: parent) == owner,
+                  let signature = functionSignature(for: candidate), !signature.isSuspend,
+                  signature.typeParameterSymbols.isEmpty, signature.contextReceiverTypes.isEmpty,
+                  signature.contextParameterTypes.isEmpty, signature.receiverType == receiverType,
+                  signature.parameterTypes == parameterTypes, signature.returnType == returnType,
+                  !signature.valueParameterIsVararg.contains(true),
+                  !signature.valueParameterHasDefaultValues.contains(true)
+            else { return false }
+            return !function.flags.contains(.importedLibrary)
+                || importedKotlinCallableBodyOrigin(for: candidate) != .compiledSource
+        }
+        return candidates.count == 1 ? candidates[0] : nil
+    }
+
+    func generatedEnumEntriesGetter(
+        for owner: SymbolID, named name: InternedString, returning type: TypeID
+    ) -> SymbolID? {
+        let owners = [owner, companionObjectSymbol(for: owner)].compactMap { $0 }
+        for candidate in owners {
+            if let getter = generatedEnumFunction(owner: candidate, name: name, parameterTypes: [], returnType: type) {
+                return getter
+            }
+        }
+        return nil
+    }
+
+    func generatedEnumStaticFunction(
+        for owner: SymbolID, named name: InternedString, types: TypeSystem, interner: StringInterner
+    ) -> SymbolID? {
+        guard symbol(owner)?.kind == .enumClass else { return nil }
+        let enumType = types.make(.classType(ClassType(classSymbol: owner)))
+        if name == interner.intern("valueOf") {
+            return generatedEnumFunction(
+                owner: owner, name: name, parameterTypes: [types.stringType], returnType: enumType
+            )
+        }
+        guard name == interner.intern("values"),
+              let array = lookup(fqName: [interner.intern("kotlin"), interner.intern("Array")])
+        else { return nil }
+        let arrayType = types.make(.classType(ClassType(classSymbol: array, args: [.invariant(enumType)])))
+        return generatedEnumFunction(owner: owner, name: name, parameterTypes: [], returnType: arrayType)
+    }
+
+    func generatedEnumValueOf(
+        for owner: SymbolID, types: TypeSystem, interner: StringInterner
+    ) -> (function: SymbolID, receiver: SymbolID?)? {
+        guard symbol(owner)?.kind == .enumClass else { return nil }
+        let enumType = types.make(.classType(ClassType(classSymbol: owner)))
+        let name = interner.intern("valueOf")
+        if let target = generatedEnumStaticFunction(for: owner, named: name, types: types, interner: interner) {
+            return (target, nil)
+        }
+        guard let companion = companionObjectSymbol(for: owner),
+              let legacy = generatedEnumFunction(
+                  owner: companion, name: name, parameterTypes: [types.stringType], returnType: enumType,
+                  receiverType: types.make(.classType(ClassType(classSymbol: companion)))
+              ),
+              let parameter = functionSignature(for: legacy)?.valueParameterSymbols.first,
+              symbol(parameter)?.name == interner.intern("name")
+        else { return nil }
+        return (legacy, companion)
+    }
+
+    @discardableResult
+    func registerEnumValueOf(
+        owner: SymbolID, enumType: TypeID, types: TypeSystem, interner: StringInterner
+    ) -> SymbolID {
+        if let existing = generatedEnumValueOf(for: owner, types: types, interner: interner) {
+            if existing.receiver == nil {
+                insertFlags(.static, for: existing.function)
+            }
+            return existing.function
+        }
+        let name = interner.intern("valueOf")
+        let fqName = (symbol(owner)?.fqName ?? []) + [name]
+        let parameterName = interner.intern("value")
+        let function = define(
+            kind: .function, name: name, fqName: fqName, declSite: nil,
+            visibility: .public, flags: [.synthetic, .static]
+        )
+        setParentSymbol(owner, for: function)
+        let parameter = define(
+            kind: .valueParameter, name: parameterName, fqName: fqName + [parameterName],
+            declSite: nil, visibility: .private, flags: [.synthetic]
+        )
+        setParentSymbol(function, for: parameter)
+        setFunctionSignature(FunctionSignature(
+            parameterTypes: [types.stringType], returnType: enumType, isSuspend: false,
+            valueParameterSymbols: [parameter], valueParameterHasDefaultValues: [false],
+            valueParameterIsVararg: [false]
+        ), for: function)
+        return function
     }
 }

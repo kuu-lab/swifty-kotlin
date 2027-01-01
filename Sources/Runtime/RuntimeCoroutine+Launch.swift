@@ -15,12 +15,7 @@ public func kk_kxmini_launch_lazy_with_cont(_ entryPointRaw: Int, _ continuation
 private func runtimeLaunchLazy(
     entryPointRaw: Int, continuation makeContinuation: @autoclosure () -> Int
 ) -> Int {
-    let job = RuntimeJobHandle()
-    job.debugName = "LazyStandaloneCoroutine"
-    let jobPtr = UnsafeMutableRawPointer(Unmanaged.passRetained(job).toOpaque())
-    runtimeStorage.withGCLock { state in
-        state.objectPointers.insert(UInt(bitPattern: jobPtr))
-    }
+    let (job, jobPtr) = runtimeAllocateLaunchJob(debugName: "LazyStandaloneCoroutine")
     let continuation = makeContinuation()
     if let state = runtimeContinuationState(from: continuation) {
         job.continuationState = state
@@ -66,12 +61,7 @@ public func kk_kxmini_launch_undispatched_with_cont(_ entryPointRaw: Int, _ cont
 }
 
 private func runtimeLaunchUndispatched(entryPointRaw: Int, continuation: Int) -> Int {
-    let job = RuntimeJobHandle()
-    job.debugName = "StandaloneCoroutine"
-    let jobPtr = UnsafeMutableRawPointer(Unmanaged.passRetained(job).toOpaque())
-    runtimeStorage.withGCLock { state in
-        state.objectPointers.insert(UInt(bitPattern: jobPtr))
-    }
+    let (job, jobPtr) = runtimeAllocateLaunchJob(debugName: "StandaloneCoroutine")
     if let state = runtimeContinuationState(from: continuation) {
         job.continuationState = state
         state.jobHandle = job
@@ -245,12 +235,7 @@ public func kk_suspend_coroutine(_ fnPtr: Int, _ closureRaw: Int, _ continuation
 
 @_cdecl("kk_kxmini_launch_with_cont")
 public func kk_kxmini_launch_with_cont(_ entryPointRaw: Int, _ continuation: Int) -> Int {
-    let job = RuntimeJobHandle()
-    job.debugName = "StandaloneCoroutine"
-    let jobPtr = UnsafeMutableRawPointer(Unmanaged.passRetained(job).toOpaque())
-    runtimeStorage.withGCLock { state in
-        state.objectPointers.insert(UInt(bitPattern: jobPtr))
-    }
+    let (job, jobPtr) = runtimeAllocateLaunchJob(debugName: "StandaloneCoroutine")
 
     if let contState = runtimeContinuationState(from: continuation) {
         job.continuationState = contState
@@ -615,12 +600,7 @@ public func kk_kxmini_launch_with_dispatcher_and_cont(_ entryPointRaw: Int, _ co
 private func runtimeLaunchWithDispatcher(
     entryPointRaw: Int, continuation makeContinuation: @autoclosure () -> Int, dispatcherRaw: Int
 ) -> Int {
-    let job = RuntimeJobHandle()
-    job.debugName = "StandaloneCoroutine"
-    let jobPtr = UnsafeMutableRawPointer(Unmanaged.passRetained(job).toOpaque())
-    runtimeStorage.withGCLock { state in
-        state.objectPointers.insert(UInt(bitPattern: jobPtr))
-    }
+    let (job, jobPtr) = runtimeAllocateLaunchJob(debugName: "StandaloneCoroutine")
     let continuation = makeContinuation()
 
     if let contState = runtimeContinuationState(from: continuation) {

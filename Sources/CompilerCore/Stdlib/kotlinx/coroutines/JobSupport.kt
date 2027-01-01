@@ -41,12 +41,12 @@ public abstract class JobSupport(active: Boolean) : Job, ChildJob, ParentJob {
     protected open fun onCompletionInternal(state: Any?) {}
     protected open fun afterCompletion(state: Any?) {}
 
-    @KsSymbolName("kk_job_cancel")
+    @KsSymbolName("__kk_job_cancel_checked")
     public override fun cancel() {
         cancel(null)
     }
 
-    @KsSymbolName("kk_job_cancel_with_cause")
+    @KsSymbolName("__kk_job_cancel_with_cause_checked")
     public override fun cancel(cause: Any?) {
         if (completedState) return
         cancellationCause = cause as? Throwable
@@ -61,7 +61,7 @@ public abstract class JobSupport(active: Boolean) : Job, ChildJob, ParentJob {
     @KsSymbolName("kk_job_await_completion")
     public override suspend fun awaitCompletion() {}
 
-    @KsSymbolName("kk_job_complete")
+    @KsSymbolName("__kk_job_complete_checked")
     public open fun complete(value: Any): Boolean {
         if (completedState) return false
         completedState = true
@@ -70,7 +70,7 @@ public abstract class JobSupport(active: Boolean) : Job, ChildJob, ParentJob {
         return true
     }
 
-    @KsSymbolName("kk_job_complete_exceptionally")
+    @KsSymbolName("__kk_job_complete_exceptionally_checked")
     public override fun completeExceptionally(exception: Any?): Boolean {
         if (completedState) return false
         cancel(exception)

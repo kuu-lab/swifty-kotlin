@@ -764,8 +764,7 @@ extension CallLowerer {
     ) -> KIRExprID {
         let converted = arena.appendTemporary(type: stringType)
         let nullString = interner.intern("null")
-        let nullStringID = arena.appendExpr(.stringLiteral(nullString), type: stringType)
-        instructions.append(.constValue(result: nullStringID, value: .stringLiteral(nullString)))
+        let nullStringID = emitConstant(.stringLiteral(nullString), type: stringType, arena: arena, into: &instructions)
         let nonNullLabel = driver.ctx.makeLoopLabel()
         let endLabel = driver.ctx.makeLoopLabel()
         instructions.append(.jumpIfNotNull(value: valueID, target: nonNullLabel))
@@ -785,8 +784,7 @@ extension CallLowerer {
         let nonNullLabel = driver.ctx.makeLoopLabel()
         let endLabel = driver.ctx.makeLoopLabel()
         let nullStr = interner.intern("null")
-        let nullStrID = arena.appendExpr(.stringLiteral(nullStr), type: stringType)
-        instructions.append(.constValue(result: nullStrID, value: .stringLiteral(nullStr)))
+        let nullStrID = emitConstant(.stringLiteral(nullStr), type: stringType, arena: arena, into: &instructions)
         instructions.append(.jumpIfNotNull(value: valueID, target: nonNullLabel))
         instructions.append(.copy(from: nullStrID, to: converted))
         instructions.append(.jump(endLabel))
@@ -916,8 +914,7 @@ extension CallLowerer {
             into: &instructions
         ) : valueID
         let tag = isNonNullLong ? Int64(1) : anyFallbackTag(for: valueType, sema: sema)
-        let tagID = arena.appendExpr(.intLiteral(tag), type: intType)
-        instructions.append(.constValue(result: tagID, value: .intLiteral(tag)))
+        let tagID = emitConstant(.intLiteral(tag), type: intType, arena: arena, into: &instructions)
         let converted = arena.appendTemporary(type: stringType)
         // Objects may implement a throwing toString. Preserve existing raw
         // primitive/tag/null handling; use a private error channel only at

@@ -428,8 +428,6 @@ struct BundledDeclarationIndexTests {
 
         let bundledIndex = BundledDeclarationIndex.build(
             ast: ast,
-            symbols: symbols,
-            types: types,
             sourceManager: ctx.sourceManager,
             interner: ctx.interner
         )
@@ -493,16 +491,45 @@ struct BundledDeclarationIndexTests {
         }
     }
 
+    @Test(arguments: ["Pair", "Duo"])
+    func jvmProducerIndexedUserCopiesRetainDistinctDataClassAndExtensionOwners(owner: String) throws {
+        let ctx = makeCompilationContext(inputs: [], emit: .jvmJar, includeStdlib: false, stdlibOnly: true)
+        let ownerFile = ctx.sourceManager.addFile(path: "Tuples.kt", contents: Data("""
+        package kotlin
+        data class \(owner)<out A, out B>(val first: A, val second: B)
+        """.utf8), origin: .user)
+        let extensionFile = ctx.sourceManager.addFile(path: "PairCopy.kt", contents: Data("""
+        package kotlin
+        fun <A, B> \(owner)<A, B>.copy(first: A = this.first, second: B = this.second): \(owner)<A, B> =
+            \(owner)(first, second)
+        """.utf8), origin: .user)
+        // Real JVM producer uses user-origin compilation sources. Run only
+        // these two source files, not the stock JVM preparation/injection path.
+        try LexPhase().run(ctx)
+        try ParsePhase().run(ctx)
+        try BuildASTPhase().run(ctx)
+        try SemaPhase().run(ctx)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let nominal = try #require(ctx.symbol("kotlin.\(owner).copy"))
+        let extensionSymbol = try #require(ctx.symbol("kotlin.copy"))
+        #expect(sema.symbols.isGeneratedDataClassCopy(nominal))
+        #expect(sema.symbols.symbol(nominal)?.declSite?.start.file == ownerFile)
+        #expect(sema.symbols.symbol(extensionSymbol)?.declSite?.start.file == extensionFile)
+        #expect(ctx.diagnosticsWithCode("KSWIFTK-SEMA-0102").allSatisfy { !$0.message.contains("'copy'") })
+    }
+
     @Test(arguments: ["equivalent", "other-owner", "three-binders", "non-generic", "same-bound", "imported-extension",
                       "wrong-shape", "wrong-default", "wrong-bound", "user-extension", "user-owner",
-                      "non-data-owner", "unmarked", "imported-stub", "member-extension", "competing-nominal", "distinct-extension"])
+                      "non-data-owner", "unmarked", "imported-stub", "member-extension", "competing-nominal", "distinct-extension",
+                      "producer-equivalent", "producer-owner-only", "producer-extension-only", "producer-none", "producer-wrong-shape"])
     func generatedDataClassCopyOnlySuppressesItsBundledEquivalent(shape: String) {
         let sourceManager = SourceManager()
-        let classFile = sourceManager.addFile(path: "__bundled/Tuples.kt", contents: Data(), origin: shape == "user-owner" ? .user : .bundledStdlib)
+        let classFile = sourceManager.addFile(path: "__bundled/Tuples.kt", contents: Data(), origin: shape == "user-owner" || shape.hasPrefix("producer-") ? .user : .bundledStdlib)
         let extensionFile = sourceManager.addFile(
             path: "PairCopy.kt",
             contents: Data(),
-            origin: shape == "user-extension" ? .user : .bundledStdlib
+            origin: shape == "user-extension" || shape.hasPrefix("producer-") ? .user : .bundledStdlib
         )
         func site(_ file: FileID) -> SourceRange {
             let start = SourceLocation(file: file, offset: 0)
@@ -572,7 +599,7 @@ struct BundledDeclarationIndexTests {
         symbols.setFunctionSignature(
             FunctionSignature(
                 receiverType: extensionReceiver,
-                parameterTypes: shape == "wrong-shape" ? Array(extensionParameters.reversed()) : extensionParameters,
+                parameterTypes: ["wrong-shape", "producer-wrong-shape"].contains(shape) ? Array(extensionParameters.reversed()) : extensionParameters,
                 returnType: extensionReceiver,
                 valueParameterHasDefaultValues: shape == "wrong-default" ? Array(repeating: false, count: memberParameters.count) : defaults,
                 // Binder declaration order is not receiver argument order.
@@ -619,16 +646,22 @@ struct BundledDeclarationIndexTests {
                 for: other
             )
         }
+        let indexedUserSourceFiles: Set<FileID> = switch shape {
+        case "producer-equivalent", "producer-wrong-shape": [classFile, extensionFile]
+        case "producer-owner-only": [classFile]
+        case "producer-extension-only": [extensionFile]
+        default: []
+        }
         let bundledIndex = BundledDeclarationIndex(keys: [
             BundledMemberKey(ownerFQName: pairFQName, name: copyName, arity: memberParameters.count),
-        ])
+        ], indexedUserSourceFiles: indexedUserSourceFiles)
         let diagnostics = DiagnosticEngine()
         bundledIndex.warnSyntheticOverlaps(
             symbols: symbols, types: types, diagnostics: diagnostics,
             interner: interner, sourceManager: sourceManager
         )
         let warnings = diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0102" }
-        #expect(warnings.count == (["equivalent", "other-owner", "three-binders", "non-generic", "same-bound", "imported-extension", "distinct-extension"].contains(shape) ? 0 : 1))
+        #expect(warnings.count == (["equivalent", "other-owner", "three-binders", "non-generic", "same-bound", "imported-extension", "distinct-extension", "producer-equivalent"].contains(shape) ? 0 : 1))
     }
 
     @Test(arguments: ["bundled-wrapper", "user-wrapper", "wrong-width", "nominal-collision", "compatibility-stub"])

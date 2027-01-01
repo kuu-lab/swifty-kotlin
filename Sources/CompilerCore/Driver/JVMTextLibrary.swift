@@ -5,6 +5,18 @@ struct JVMTextLibraryMethod {
     var declarations: [ValueParamDecl]
     var extensionReceiver: JVMValueType? = nil
     var adaptation: String? = nil
+
+    // The existing Regex extension call maps its first value argument to
+    // the physical Regex member receiver. Keep one physical shape for both
+    // direct and reference emission.
+    var regexExtensionMember: JVMForeignMethod {
+        let parameters = [JVMTextOperation.sequence] + method.parameters.dropFirst(2)
+        let name = method.name == "contains" ? "containsMatchIn" : method.name
+        return JVMForeignMethod(owner: "kotlin/text/Regex", name: name,
+            descriptor: "(" + parameters.map(\.descriptor).joined() + ")" + method.result.descriptor,
+            parameters: parameters, result: method.result, isStatic: false,
+            isInterface: false, isAbstract: false)
+    }
 }
 
 enum JVMRangeGetterABI {
@@ -64,6 +76,76 @@ extension JVMProgramBuilder {
         else { return nil }
         return JVMField(owner: field.owner, name: field.name,
                         type: .reference(field.companion, nullable: false), access: 0x19)
+    }
+
+    /// Match a declared mutable catalog property to its actual mapped Java
+    /// accessor pair. The catalog declaration authorizes the logical property;
+    /// a loaded classfile, never a synthesized setter, supplies its JVM ABI.
+    func catalogMappedMutableProperty(for symbol: SymbolID) -> JVMProperty? {
+        let symbols = sema.symbols
+        guard !context.options.stdlibOnly,
+              let property = symbols.symbol(symbol), property.kind == .property,
+              property.flags.contains(.mutable), property.visibility == .public,
+              (symbols.propertySetterVisibility(for: symbol) ?? .public) == .public,
+              let parent = symbols.parentSymbol(for: symbol),
+              let nominal = symbols.symbol(parent), nominal.kind == .class,
+              let file = property.declSite?.start.file, nominal.declSite?.start.file == file,
+              context.jvmStdlibDeclarationFiles.contains(file),
+              let catalogFile = ast.files.first(where: { $0.fileID == file }),
+              catalogFile.topLevelDecls.contains(where: { id in
+                  guard sema.bindings.declSymbol(for: id) == parent,
+                        case let .classDecl(declaration) = ast.arena.decl(id)
+                  else { return false }
+                  return declaration.memberProperties.contains { member in
+                      guard sema.bindings.declSymbol(for: member) == symbol,
+                            case let .propertyDecl(source) = ast.arena.decl(member)
+                      else { return false }
+                      return source.range.start.file == file && source.isVar
+                          && source.receiverType == nil && source.contextReceivers.isEmpty
+                          && source.typeParams.isEmpty && source.delegateExpression == nil
+                          && source.getter != nil && source.setter != nil
+                  }
+              }),
+              let sourceOwner = try? className(parent),
+              let physicalOwner = JVMClasspathIndex.builtinName(sourceOwner),
+              physicalOwner != sourceOwner,
+              let imports = context.jvmImports, imports.hasClassFile(physicalOwner),
+              let info = imports.hierarchyClassInfo(physicalOwner), info.name == physicalOwner,
+              let semanticType = symbols.propertyType(for: symbol),
+              let propertyType = try? type(semanticType)
+        else { return nil }
+        let name = context.interner.resolve(property.name)
+        guard let (getter, setter) = Self.catalogMappedMutableAccessors(
+            in: info, name: name, type: propertyType
+        ) else { return nil }
+        return JVMProperty(name: name, type: propertyType, getter: getter,
+                           setter: setter, field: nil, modifiers: [.public])
+    }
+
+    static func catalogMappedMutableAccessors(
+        in info: JVMClassInfo, name: String, type: JVMValueType
+    ) -> (JVMForeignMethod, JVMForeignMethod)? {
+        guard info.flags & 1 != 0, !info.hasKotlinMetadata, !info.isInterface else { return nil }
+        func ordinary(_ method: JVMForeignMethod) -> Bool {
+            method.owner == info.name && !method.isStatic && !method.isInterface
+                && !method.isAbstract && !method.isProtected && !method.isPackagePrivate
+                && !method.isSynthetic && !method.isSuspend && !method.isVarargs
+                && !method.isSpecial && !method.takesReceiverAsArgument && !method.isAccessorlessField
+        }
+        let getters = info.methods.filter {
+            ordinary($0) && JVMClasspathIndex.javaGetterPropertyName($0.name) == name
+                && $0.parameters.isEmpty && $0.result.descriptor == type.descriptor
+                && $0.descriptor == "()" + type.descriptor
+        }
+        guard getters.count == 1, let getter = getters.first else { return nil }
+        let setterName = "set" + getter.name.dropFirst(3)
+        let setters = info.methods.filter {
+            ordinary($0) && $0.name == setterName && $0.parameters.count == 1
+                && $0.parameters[0].descriptor == type.descriptor && $0.result == .unit
+                && $0.descriptor == "(" + type.descriptor + ")V"
+        }
+        guard setters.count == 1, let setter = setters.first else { return nil }
+        return (getter, setter)
     }
 
     /// Duration's value-class identity must be read before conversion to the
@@ -384,8 +466,9 @@ extension JVMProgramBuilder {
                            context.jvmStdlibDeclarationFiles.contains(file.fileID),
                            sema.symbols.symbol(symbol)?.fqName.map(context.interner.resolve) == ["kotlin", "getValue"] { continue }
                         let receiver = try signature.receiverType.map(type)
-                        let javaArrayToString = usesJavaArrayToString(facade: owner, name: source, receiver: receiver)
-                        try method(symbol, owner: javaArrayToString ? "java/util/Arrays" : owner,
+                        let functionOwner = catalog?.legacyFunctionFacadeOverrides?[source] ?? owner
+                        let javaArrayToString = usesJavaArrayToString(facade: functionOwner, name: source, receiver: receiver)
+                        try method(symbol, owner: javaArrayToString ? "java/util/Arrays" : functionOwner,
                                    name: javaArrayToString ? "toString" : source,
                                    declarations: function.valueParams, extensionReceiver: receiver, staticMember: true)
                         if function.isInline { inlineDeclarations[symbol] = function }
@@ -616,6 +699,17 @@ extension JVMProgramBuilder {
 }
 
 extension JVMFunctionBuilder {
+    func emitRegexExtension(member: JVMForeignMethod, source: JVMValue, values: [JVMValue],
+                            usesDefault: Bool, resolved: @autoclosure () throws -> JVMValueType?) throws -> JVMValue? {
+        var actual = Array(values.dropFirst())
+        if usesDefault {
+            actual[actual.count - 1] = try constant(.int(0), .int)
+        }
+        actual.insert(source, at: 0)
+        return try jdkCall(member.owner, member.name, member.parameters, member.result,
+                           receiver: values[0], arguments: actual, resolved: resolved())
+    }
+
     func kotlinMathName(for symbolID: SymbolID) -> String? {
         guard let symbol = program.sema.symbols.symbol(symbolID) else { return nil }
         let components = symbol.fqName.map(context.interner.resolve)
@@ -976,13 +1070,9 @@ extension JVMFunctionBuilder {
             return JVMIntrinsicResult(value: try constructJDK("kotlin/text/Regex", parameters: [.string] + parameters, arguments: [object!] + values))
         }
         if entry.adaptation == "regexExtension" {
-            var actual = Array(values.dropFirst()), params = Array(parameters.dropFirst())
-            if ordered.masks.contains(where: { $0 != 0 }) {
-                actual[actual.count - 1] = try constant(.int(0), .int)
-            }
-            actual.insert(object!, at: 0); params.insert(.reference("java/lang/CharSequence", nullable: false), at: 0)
-            let name = method.name == "contains" ? "containsMatchIn" : method.name
-            return JVMIntrinsicResult(value: try jdkCall("kotlin/text/Regex", name, params, method.result, receiver: values[0], arguments: actual, resolved: program.expressionType(id)))
+            return JVMIntrinsicResult(value: try emitRegexExtension(member: entry.regexExtensionMember,
+                source: object!, values: values, usesDefault: ordered.masks.contains(where: { $0 != 0 }),
+                resolved: program.expressionType(id)))
         }
         if method.owner == "java/lang/StringBuilder", let name = entry.adaptation {
             if name == "clear" {
