@@ -4,6 +4,10 @@ inputs:
   mode:
     description: restore or cold
     required: true
+  measure-cas-layout:
+    description: Record inode-based CAS disk telemetry in separate step timings.
+    default: "false"
+    required: false
 outputs:
   selection:
     description: Exact selected source JSON SHA256
@@ -74,6 +78,12 @@ runs:
       env:
         ARM_MODE: ${{ inputs.mode }}
       run: python3 Scripts/ci_cas_experiment.py check-start "$ARM_MODE"
+    - name: Measure starting CAS layout (telemetry only)
+      if: inputs.measure-cas-layout == 'true'
+      shell: bash
+      env:
+        ARM_MODE: ${{ inputs.mode }}
+      run: python3 Scripts/ci_cas_experiment.py measure-start "$ARM_MODE"
     - name: Resolve PR CI test sources
       id: test_sources
       shell: bash
@@ -93,6 +103,12 @@ runs:
     - name: Build compiler, Runtime, and PR test targets
       shell: bash
       run: bash Scripts/build_swift_tests.sh -j "$SWIFT_TEST_BUILD_JOBS" $SWIFT_XSWIFTC_FLAGS
+    - name: Measure pre-cleanup CAS layout (telemetry only)
+      if: inputs.measure-cas-layout == 'true'
+      shell: bash
+      env:
+        ARM_MODE: ${{ inputs.mode }}
+      run: python3 Scripts/ci_cas_experiment.py measure-before-tests "$ARM_MODE"
     - name: Free disk space before running tests
       shell: bash
       env:
