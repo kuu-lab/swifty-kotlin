@@ -39,9 +39,11 @@ private struct RuntimePrimitiveNominalTypeIDs {
             }
             let comparable = runtimeStableNominalTypeID(fqName: "kotlin.Comparable")
             let number = runtimeStableNominalTypeID(fqName: "kotlin.Number")
-            state.typeParents[number, default: []].insert(
-                runtimeStableNominalTypeID(fqName: "java.io.Serializable")
-            )
+            let serializable = runtimeStableNominalTypeID(fqName: "java.io.Serializable")
+            state.typeParents[number, default: []].insert(serializable)
+            for id in [char, boolean] {
+                state.typeParents[id, default: []].insert(serializable)
+            }
             for id in [byte, short, int, long, float, double] {
                 state.typeParents[id, default: []].insert(number)
                 state.typeParents[id, default: []].insert(comparable)
