@@ -3,6 +3,8 @@
 import kotlin.uuid.Uuid
 import kotlin.comparisons.compareValues
 import kotlin.comparisons.naturalOrder
+import kotlin.comparisons.reverseOrder
+import kotlin.comparisons.compareBy
 import kotlin.math.hypot
 import kotlin.math.nextTowards
 import kotlin.math.nextDown
@@ -1764,6 +1766,8 @@ private fun caseUuidFromLongs() {
     println(Uuid.fromLongs(0L, -1L).compareTo(Uuid.fromLongs(0L, 1L)))
 }
 
+private fun orderingByScale(scale: Int): Comparator<Int> = compareBy { value -> value * scale }
+
 private fun runGenericStringOrderingDomain() {
     println("[wasm_list_view_render]")
     val root = mutableListOf(1, 2, 3, 4)
@@ -1792,6 +1796,24 @@ private fun runGenericStringOrderingDomain() {
     println(natural.compare("😀", "\uE000"))
     println(natural.compare("\uE000", "😀"))
     println(natural.compare("x\u0000", "x\u0000"))
+
+    println("[wasm_generic_comparator_closures]")
+    val a = Uuid.fromLongs(0L, 1L)
+    val b = Uuid.fromLongs(0L, -1L)
+    val high = Uuid.fromLongs(Long.MIN_VALUE, 0L)
+    val uuidOrder = naturalOrder<Uuid>()
+    println(a.compareTo(b))
+    println(uuidOrder.compare(a, b))
+    println(uuidOrder.compare(b, a))
+    println(uuidOrder.compare(a, Uuid.fromLongs(0L, 1L)))
+    println(uuidOrder.compare(high, a))
+    println(reverseOrder<Uuid>().compare(a, b))
+    println(reverseOrder<Uuid>().compare(b, a))
+    println(compareBy<Uuid> { it }.compare(a, b))
+    println(compareValues<Uuid>(null, a))
+    println(naturalOrder<Int>().compare(2, 5))
+    println(orderingByScale(3).compare(2, 5))
+    println(orderingByScale(-3).compare(2, 5))
 }
 
 fun main() {

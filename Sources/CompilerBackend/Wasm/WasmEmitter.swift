@@ -376,6 +376,15 @@ final class WasmModuleContext {
             && !name.hasPrefix("kk_fn_")
             && !name.hasPrefix("__kk_synthetic_companion_init_")
             && !name.hasPrefix("__kk_library_top_level_init_")
+        // Closure conversion emits a real module-owned wrapper without a
+        // source semantic symbol. Require the retained wrapper symbol and
+        // its exact unique name/arity to resolve to the same emitted body;
+        // a runtime-shaped spelling alone does not authorize direct dispatch.
+        if isRuntimeName, name.hasPrefix("kk_closure_invoke_"),
+           let symbol, let index = functionIndexBySymbol[symbol],
+           functionIndexByNameArity["\(name)/\(argumentCount)"] == index {
+            return .direct(index)
+        }
         if isRuntimeName, let symbol,
            let index = selectedOrdinarySourceFunctionIndex(symbol: symbol, callee: interner.intern(name)) {
             return .direct(index)
