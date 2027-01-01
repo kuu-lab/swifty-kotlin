@@ -267,7 +267,7 @@ class PackageMembersScope: BaseScope {
             if let cached,
                cached.versions.count == sourceCount,
                let validated = symbols.validatedFQNameListVersion(
-                   cached.versions, previouslyValidated: cached.validatedVersion
+                   cached.versions, unchangedSince: cached.validatedVersion
                )
             {
                 if validated != cached.validatedVersion {
@@ -291,6 +291,7 @@ class PackageMembersScope: BaseScope {
             deferredCacheLock.unlock()
             var versions: [(fqName: [InternedString], version: Int)] = []
             versions.reserveCapacity(sources.count)
+            var firstReadVersion: UInt64?
             // Keep the source declaration order ahead of symbol-table
             // candidates, as when source members were inserted into the scope.
             var result = sourceCandidates(name)
@@ -298,6 +299,10 @@ class PackageMembersScope: BaseScope {
             for source in sources {
                 let fqName = source.path + [name]
                 let read = symbols.lookupAllWithVersion(fqName: fqName)
+                // After sourceCandidates and the first name's lazy drain, no
+                // earlier vector entry exists. A later epoch change must
+                // revalidate the whole vector (not just the last read).
+                if firstReadVersion == nil { firstReadVersion = read.mutationVersion }
                 versions.append((fqName: fqName, version: read.version))
                 for symbol in read.symbols
                 where symbols.symbol(symbol)?.kind != .package
@@ -305,9 +310,12 @@ class PackageMembersScope: BaseScope {
                     result.append(symbol)
                 }
             }
-            // The walk may itself materialize metadata and change a name read
-            // earlier. Only stamp a vector that survived the entire walk.
-            if let validated = symbols.validatedFQNameListVersion(versions) {
+            // If no binding changed since the first atomic read, all entries
+            // are current without another hash pass. Lazy loads or filters
+            // that mutate a binding force the precise whole-vector check.
+            if let validated = symbols.validatedFQNameListVersion(
+                versions, unchangedSince: firstReadVersion
+            ) {
                 deferredCacheLock.lock()
                 // A source appended mid-computation is picked up by the next query —
                 // count mismatches are never stored.

@@ -702,6 +702,8 @@ enum WasmRuntimeHelpers {
         "__kk_array_store_exception_new_message": 1,
         "__kk_jdbc_sql_exception_new": 0,
         "__kk_jdbc_sql_exception_new_message": 1,
+        "__kk_character_coding_exception_new": 0,
+        "__kk_character_coding_exception_new_message": 1,
         "__kk_throwable_message": 1,
         "__kkThrowableMessage": 1,
         "__kk_throwable_cause": 1,
@@ -728,6 +730,7 @@ enum WasmRuntimeHelpers {
         "__kk_input_stream_close_throwing": 1,
         "kk_char_toDoubleOrNull": 1,
         "kk_string_compareTo_flat": 2,
+        "__kk_string_search_flat": 4,
         "__kk_string_toByteArray_flat": 1,
         "__kk_string_encodeToByteArray_flat": 1,
         "__kk_string_toByteArray_charset_flat": 2,
@@ -3630,6 +3633,21 @@ enum WasmRuntimeHelpers {
             extraLocals = 9
             emitStringLastIndexOfBody(&code, ctx: ctx, argumentCount: argumentCount,
                                       hasStart: false, charNeedle: false)
+        case "__kk_string_search_flat":
+            // Authored String search uses the Wasm boxed String ABI and
+            // UTF-16 positions; its last argument selects search direction.
+            extraLocals = 0
+            code.localGet(3)
+            code.i64Truthy()
+            code.openIf(result: .i64)
+            for local in 0..<3 { code.localGet(local) }
+            code.i64Const(0) // case-sensitive
+            emitHelperCall(&code, ctx: ctx, "__kk_wasm_string_last_index_of", 4)
+            code.elseBranch()
+            for local in 0..<3 { code.localGet(local) }
+            code.i64Const(0)
+            emitHelperCall(&code, ctx: ctx, "__kk_wasm_string_index_of", 4)
+            code.end()
         case "__kk_wasm_string_index_of", "__kk_wasm_string_index_of_char":
             extraLocals = 5
             emitStringUTF16IndexBody(&code, ctx: ctx, argumentCount: argumentCount,

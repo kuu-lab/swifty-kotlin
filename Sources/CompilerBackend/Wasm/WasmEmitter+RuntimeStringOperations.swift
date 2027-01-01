@@ -502,6 +502,13 @@ extension WasmRuntimeHelpers {
         code.op(WasmOpcode.i64Add)
     }
 
+    /// Leaves the existing UTF-16 cursor length query result on the stack.
+    private static func emitStringLogicalLength(_ code: inout WasmCode, ctx: WasmModuleContext, stringLocal: Int) {
+        code.localGet(stringLocal)
+        code.i64Const(-1)
+        emitHelperCall(&code, ctx: ctx, "$__kk_wasm_string_utf16_cursor", 2)
+    }
+
     static func emitStringUTF16GetBody(
         _ code: inout WasmCode, ctx: WasmModuleContext, argumentCount: Int
     ) {
@@ -515,9 +522,7 @@ extension WasmRuntimeHelpers {
         code.localTee(record)
         code.op(WasmOpcode.i64Eqz)
         code.openIf()
-        code.localGet(0)
-        code.i64Const(-1)
-        emitHelperCall(&code, ctx: ctx, "$__kk_wasm_string_utf16_cursor", 2)
+        emitStringLogicalLength(&code, ctx: ctx, stringLocal: 0)
         code.op(WasmOpcode.drop)
         emitLoadAt(&code, baseLocal: 0, byteOffset: L.stringUTF16CacheOffset)
         code.localSet(record)
@@ -571,9 +576,7 @@ extension WasmRuntimeHelpers {
         code.op(WasmOpcode.return)
         code.end()
 
-        code.localGet(0)
-        code.i64Const(-1)
-        emitHelperCall(&code, ctx: ctx, "$__kk_wasm_string_utf16_cursor", 2)
+        emitStringLogicalLength(&code, ctx: ctx, stringLocal: 0)
         code.localTee(record)
         code.i64Const(-1)
         code.op(WasmOpcode.i64Eq)
@@ -835,9 +838,7 @@ extension WasmRuntimeHelpers {
         code.openIf()
         code.op(WasmOpcode.unreachable)
         code.end()
-        code.localGet(0)
-        code.i64Const(-1)
-        emitHelperCall(&code, ctx: ctx, "$__kk_wasm_string_utf16_cursor", 2)
+        emitStringLogicalLength(&code, ctx: ctx, stringLocal: 0)
         code.localSet(length)
         if argumentCount >= 2 { code.localGet(1) } else { code.i64Const(0) }
         code.localSet(start)
@@ -960,9 +961,7 @@ extension WasmRuntimeHelpers {
         code.end()
         code.end()
         for string in [0, 1] {
-            code.localGet(string)
-            code.i64Const(-1)
-            emitHelperCall(&code, ctx: ctx, "$__kk_wasm_string_utf16_cursor", 2)
+            emitStringLogicalLength(&code, ctx: ctx, stringLocal: string)
         }
         code.op(WasmOpcode.i64Sub)
     }
@@ -1075,9 +1074,7 @@ extension WasmRuntimeHelpers {
     ) {
         let length = argumentCount, start = length + 1, index = length + 2
         let cursor = length + 3, result = length + 4
-        code.localGet(0)
-        code.i64Const(-1)
-        emitHelperCall(&code, ctx: ctx, "$__kk_wasm_string_utf16_cursor", 2)
+        emitStringLogicalLength(&code, ctx: ctx, stringLocal: 0)
         code.localTee(length)
         code.i64Const(0)
         code.op(WasmOpcode.i64LtS)
@@ -1364,9 +1361,7 @@ extension WasmRuntimeHelpers {
         code.openIf()
         code.op(WasmOpcode.unreachable)
         code.end()
-        code.localGet(0)
-        code.i64Const(-1)
-        emitHelperCall(&code, ctx: ctx, "$__kk_wasm_string_utf16_cursor", 2)
+        emitStringLogicalLength(&code, ctx: ctx, stringLocal: 0)
         code.localSet(length)
         if explicitCharset {
             code.localGet(1)
@@ -2172,15 +2167,11 @@ extension WasmRuntimeHelpers {
         let charNeedle = name.hasSuffix("_char")
         let cursor = argumentCount
         if suffix {
-            code.localGet(0)
-            code.i64Const(-1)
-            emitHelperCall(&code, ctx: ctx, "$__kk_wasm_string_utf16_cursor", 2)
+            emitStringLogicalLength(&code, ctx: ctx, stringLocal: 0)
             if charNeedle {
                 code.i64Const(1)
             } else {
-                code.localGet(1)
-                code.i64Const(-1)
-                emitHelperCall(&code, ctx: ctx, "$__kk_wasm_string_utf16_cursor", 2)
+                emitStringLogicalLength(&code, ctx: ctx, stringLocal: 1)
             }
             code.op(WasmOpcode.i64Sub)
         } else if hasStart {

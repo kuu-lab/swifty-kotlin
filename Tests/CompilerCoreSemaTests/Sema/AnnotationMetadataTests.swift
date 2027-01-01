@@ -6,6 +6,54 @@ import Testing
 
 @Suite(.serialized)
 struct AnnotationRetentionMetadataTests {
+    @Test(arguments: [false, true])
+    func primaryPropertyAnnotationTargetsUseTheDeclaringFilesImports(reverseFiles: Bool) throws {
+        let declaration = """
+        package definitions
+        import kotlin.annotation.Target as Choose
+        @Choose(AnnotationTarget.PROPERTY) annotation class PropertyMark
+        @Choose(AnnotationTarget.PROPERTY, AnnotationTarget.VALUE_PARAMETER) annotation class DualMark
+        """
+        let consumer = """
+        package use
+        import definitions.PropertyMark as Mark
+        import definitions.DualMark
+        class Holder(@Mark val implicit: Int, @property:Mark val explicit: Int,
+            @DualMark val parameter: Int, @property:DualMark val property: Int,
+            val plain: Int) {
+            class Nested(@Mark val nested: Int)
+        }
+        """
+        let unrelated = (0..<12).map { "class Plain\($0)(val ordinary: Int)" }.joined(separator: "\n")
+        let sources = [declaration, consumer, "package unrelated\n" + unrelated]
+        try withTemporaryFiles(contents: reverseFiles ? Array(sources.reversed()) : sources) { paths in
+            let context = try makeCompilationContext(
+                inputs: paths, bundledStdlibFiles: ["kotlin/Annotation.kt", "kotlin/annotation/Annotations.kt"]
+            )
+            try runSema(context)
+            try #require(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+            let sema = try #require(context.sema)
+            for (name, annotationName) in [
+                ("use.Holder.implicit", "definitions.PropertyMark"),
+                ("use.Holder.explicit", "definitions.PropertyMark"),
+                ("use.Holder.parameter", nil),
+                ("use.Holder.property", "definitions.DualMark"),
+                ("use.Holder.plain", nil),
+                ("use.Holder.Nested.nested", "definitions.PropertyMark"),
+                ("unrelated.Plain0.ordinary", nil),
+            ] {
+                let property = try #require(context.symbol(name))
+                let annotations = sema.symbols.annotations(for: property).filter {
+                    $0.annotationFQName == "definitions.PropertyMark" || $0.annotationFQName == "definitions.DualMark"
+                }
+                #expect(annotations.map(\.annotationFQName) == (annotationName.map { [$0] } ?? []))
+                let parameter = try #require(sema.bindings.primaryConstructorPropertyParameters[property])
+                #expect(sema.symbols.parentSymbol(for: property) == sema.symbols.parentSymbol(for: parameter.constructor))
+                #expect(parameter.type == sema.symbols.propertyType(for: property))
+            }
+        }
+    }
+
     @Test
     func bareSemaDoesNotDeclareStdlibAnnotations() throws {
         let ctx = try semaContext(

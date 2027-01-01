@@ -34,7 +34,6 @@ extension DataFlowSemaPhase {
         lexicalEnclosingFQNames: [[InternedString]] = []
     ) {
         guard let file = ast.file(for: classDecl.range.start.file) else { return }
-        let filesByID = Dictionary(uniqueKeysWithValues: ast.sortedFiles.map { ($0.fileID.rawValue, $0) })
         // BuildAST emits these properties in parameter order. Pair declarations
         // within this class, rather than looking up a same-named property.
         let properties = classDecl.memberProperties.compactMap { declaration -> (DeclID, PropertyDecl)? in
@@ -69,7 +68,7 @@ extension DataFlowSemaPhase {
                           named: annotation.name, in: file, symbols: symbols, interner: interner, types: types,
                           enclosingFQName: enclosingName, lexicalEnclosingFQNames: lexicalEnclosingFQNames
                       ), let targets = annotationTargets(
-                          for: annotationSymbol, symbols: symbols, filesByID: filesByID, interner: interner
+                          for: annotationSymbol, symbols: symbols, lookupSourceFile: ast.file(for:), interner: interner
                       ), targets.contains("PROPERTY")
                 else { return false }
                 if annotation.useSiteTarget == nil && targets.contains("VALUE_PARAMETER") { return false }
@@ -1169,7 +1168,7 @@ extension DataFlowSemaPhase {
         guard let allowedTargets = annotationTargets(
             for: annotationSymbolID,
             symbols: symbols,
-            filesByID: filesByID,
+            lookupSourceFile: { filesByID[$0.rawValue] },
             interner: interner
         ) else {
             return
@@ -1450,7 +1449,7 @@ extension DataFlowSemaPhase {
     private func annotationTargets(
         for annotationSymbol: SymbolID,
         symbols: SymbolTable,
-        filesByID: [Int32: ASTFile],
+        lookupSourceFile: (FileID) -> ASTFile?,
         interner: StringInterner
     ) -> Set<String>? {
         guard let symbol = symbols.symbol(annotationSymbol),
@@ -1466,7 +1465,7 @@ extension DataFlowSemaPhase {
                 meta,
                 for: annotationSymbol,
                 symbols: symbols,
-                filesByID: filesByID,
+                lookupSourceFile: lookupSourceFile,
                 interner: interner
             ) else {
                 continue
@@ -1502,7 +1501,7 @@ extension DataFlowSemaPhase {
         _ annotation: MetadataAnnotationRecord,
         for annotationSymbol: SymbolID,
         symbols: SymbolTable,
-        filesByID: [Int32: ASTFile],
+        lookupSourceFile: (FileID) -> ASTFile?,
         interner: StringInterner
     ) -> Bool {
         let builtInTargetFQName: [InternedString] = [
@@ -1515,7 +1514,7 @@ extension DataFlowSemaPhase {
         }
 
         guard let sourceFileID = symbols.sourceFileID(for: annotationSymbol),
-              let sourceFile = filesByID[sourceFileID.rawValue]
+              let sourceFile = lookupSourceFile(sourceFileID)
         else {
             return false
         }

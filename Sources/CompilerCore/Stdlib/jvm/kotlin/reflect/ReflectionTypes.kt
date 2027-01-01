@@ -1,6 +1,10 @@
 package kotlin.reflect
 interface KAnnotatedElement { val annotations: List<Annotation> }
 interface KCallable<out R>: KAnnotatedElement {
+    val visibility: KVisibility?
+    val isFinal: Boolean
+    val isOpen: Boolean
+    val isAbstract: Boolean
     val isSuspend: Boolean
     val typeParameters: List<KTypeParameter>
     fun callBy(args: Map<KParameter, Any?>): R
@@ -62,6 +66,7 @@ interface KDeclarationContainer {
 interface KClass<T : Any>: KAnnotatedElement, KClassifier, KDeclarationContainer {
     val visibility: KVisibility?
     val supertypes: List<KType>
+    val typeParameters: List<KTypeParameter>
     val simpleName: String?
     val qualifiedName: String?
     val constructors: Collection<KFunction<T>>

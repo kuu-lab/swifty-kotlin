@@ -31,7 +31,7 @@ struct AnnotatedReceiverOverloadTests {
         let client = "/virtual/Client.kt"
         let root = try BundledStdlib.stdlibResourceRoot()
         func addProvider(_ ctx: CompilationContext) throws {
-            for path in ["kotlin/OptIn.kt", "kotlin/experimental/inferenceMarker.kt", "kotlin/OverloadResolutionByLambdaReturnType.kt"] {
+            for path in ["kotlin/Annotation.kt", "kotlin/OptIn.kt", "kotlin/experimental/inferenceMarker.kt", "kotlin/OverloadResolutionByLambdaReturnType.kt"] {
                 let source = try Data(contentsOf: root.appendingPathComponent(path))
                 _ = ctx.sourceManager.addFile(path: "__bundled_" + path, contents: source, origin: .bundledStdlib)
             }

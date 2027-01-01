@@ -456,6 +456,79 @@ struct SemaCacheContextTests {
         #expect(reads == 2)
     }
 
+    @Test func packageMemoFirstReadFollowsSourceCandidatesAndWorkerChanges() {
+        let setup = makeSemaModule()
+        let symbols = setup.symbols
+        let interner = setup.interner
+        let package = interner.intern("pkg")
+        let name = interner.intern("member")
+        let other = interner.intern("other")
+        let extra = symbols.define(kind: .function, name: other, fqName: [other],
+                                   declSite: nil, visibility: .public)
+        var inserted: SymbolID?
+        var sourceReads = 0
+        let scope = PackageMembersScope(
+            parent: nil, symbols: symbols, packages: [([package], { _ in true })]
+        ) { _ in
+            sourceReads += 1
+            if let inserted { return [inserted, extra] }
+            let new = symbols.define(kind: .function, name: name, fqName: [package, name],
+                                     declSite: nil, visibility: .public)
+            inserted = new
+            return [new, extra]
+        }
+        let first = scope.lookup(name)
+        #expect(first.count == 2)
+        #expect(first.last == extra)
+        #expect(scope.lookup(name) == first)
+        #expect(sourceReads == 1)
+        // The worker owns its own symbol table and local mutation version.
+        let worker = symbols.makeSemaWorkerSymbols()
+        let workerScope = PackageMembersScope(
+            parent: nil, symbols: worker, packages: [([package], { _ in true })]
+        )
+        #expect(workerScope.lookup(name) == Array(first.prefix(1)))
+        let originalOnly = symbols.define(kind: .function, name: name, fqName: [package, name],
+                                             declSite: nil, visibility: .public)
+        #expect(scope.lookup(name) == first + [originalOnly])
+        #expect(workerScope.lookup(name) == Array(first.prefix(1)))
+        let workerOnly = worker.define(kind: .function, name: name, fqName: [package, name],
+                                       declSite: nil, visibility: .public)
+        #expect(workerScope.lookup(name) == Array(first.prefix(1)) + [workerOnly])
+        #expect(scope.lookup(name) == first + [originalOnly])
+        #expect(sourceReads == 2)
+    }
+
+    @Test func packageMemoUnrelatedMutationDuringWalkKeepsPreciselyValidResult() {
+        let setup = makeSemaModule()
+        let symbols = setup.symbols
+        let interner = setup.interner
+        let a = interner.intern("a")
+        let b = interner.intern("b")
+        let name = interner.intern("member")
+        let unrelated = interner.intern("unrelated")
+        let early = symbols.define(kind: .function, name: name, fqName: [a, name],
+                                   declSite: nil, visibility: .public)
+        let late = symbols.define(kind: .function, name: name, fqName: [b, name],
+                                  declSite: nil, visibility: .public)
+        var didMutate = false
+        var sourceReads = 0
+        let scope = PackageMembersScope(parent: nil, symbols: symbols, packages: [
+            ([a], { _ in true }),
+            ([b], { _ in
+                if !didMutate {
+                    didMutate = true
+                    _ = symbols.define(kind: .function, name: unrelated, fqName: [unrelated],
+                                       declSite: nil, visibility: .public)
+                }
+                return true
+            }),
+        ]) { _ in sourceReads += 1; return [] }
+        #expect(scope.lookup(name) == [early, late])
+        #expect(scope.lookup(name) == [early, late])
+        #expect(sourceReads == 1)
+    }
+
     // MARK: - Symbol Lookup Cache
 
     @Test func testSymbolLookupCacheReturnsSameResultAsUncached() {
