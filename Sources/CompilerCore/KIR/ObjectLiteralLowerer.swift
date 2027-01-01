@@ -103,6 +103,13 @@ final class ObjectLiteralLowerer {
                 break
             }
             let ownerFQName = sema.symbols.symbol(ownerSymbol)?.fqName ?? []
+            let shared = KIRLoweringSharedContext(
+                ast: ast,
+                sema: sema,
+                arena: arena,
+                interner: interner,
+                propertyConstantInitializers: propertyConstantInitializers
+            )
             if !classDecl.memberFunctions.isEmpty
                 || !classDecl.nestedClasses.isEmpty
                 || !classDecl.nestedObjects.isEmpty
@@ -112,21 +119,10 @@ final class ObjectLiteralLowerer {
                     memberProperties: [],
                     nestedClasses: classDecl.nestedClasses,
                     nestedObjects: classDecl.nestedObjects,
-                    ast: ast,
-                    sema: sema,
-                    arena: arena,
-                    interner: interner,
-                    propertyConstantInitializers: propertyConstantInitializers
+                    shared: shared
                 )
                 driver.ctx.appendGeneratedCallableDecls(allDecls)
             }
-            let shared = KIRLoweringSharedContext(
-                ast: ast,
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                propertyConstantInitializers: propertyConstantInitializers
-            )
             lowerObjectLiteralPropertyAccessors(
                 classDecl.memberProperties,
                 ownerFQName: ownerFQName,
