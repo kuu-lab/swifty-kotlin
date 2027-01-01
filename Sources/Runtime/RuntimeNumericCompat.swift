@@ -318,7 +318,7 @@ private func runtimeAnyHashCode(_ value: Int, _ tag: Int32, outThrown: UnsafeMut
     }
     if let resultBox = tryCast(pointer, to: RuntimeResultBox.self) {
         let wrappedValue = resultBox.isSuccess ? resultBox.value : resultBox.exception
-        return kk_any_hashCode(wrappedValue, 0)
+        return runtimeAnyHashCodeWord(wrappedValue, 0, outThrown: outThrown)
     }
     // BigDecimal.hashCode() is 31 * unscaledValue.hashCode() + scale, so equal
     // values (same unscaled value and scale) hash identically (KUU-4630).
