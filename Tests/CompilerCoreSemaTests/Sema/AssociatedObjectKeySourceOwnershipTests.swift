@@ -50,17 +50,16 @@ struct AssociatedObjectKeySourceOwnershipTests {
 
 @Suite
 struct IntroducedAtSourceOwnershipTests {
-    @Test(arguments: [false, true])
-    func sourceAndBareContracts(bundled: Bool) throws {
-        let ctx = makeContextFromSource("""
+    private let files = [
+        "kotlin/Annotation.kt", "kotlin/annotation/Annotations.kt", "kotlin/ExperimentalVersionOverloading.kt",
+        "kotlin/SinceKotlin.kt", "kotlin/IntroducedAt.kt",
+    ]
+
+    @Test
+    func sourceOwnsIntroducedAtAndItsConstructor() throws {
+        let ctx = try semaContext(from: """
         fun render(@IntroducedAt("1.1") suffix: String = "!"): String = suffix
-        """, frontendFlags: ["opt-in=kotlin.ExperimentalVersionOverloading"])
-        if bundled {
-            try addDeclarations(to: ctx)
-        }
-        try runSema(ctx)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-        #expect(errors.isEmpty, "\(errors)")
+        """, frontendFlags: ["opt-in=kotlin.ExperimentalVersionOverloading"], bundledStdlibFiles: files)
         let sema = try #require(ctx.sema)
         let fqName = ["kotlin", "IntroducedAt"].map(ctx.interner.intern)
         let nominals = sema.symbols.lookupAll(fqName: fqName)
@@ -69,9 +68,9 @@ struct IntroducedAtSourceOwnershipTests {
         let info = try #require(sema.symbols.symbol(nominal))
         #expect(info.kind == .annotationClass)
         #expect(info.visibility == .public)
-        #expect(info.flags.contains(.synthetic) != bundled)
+        #expect(!info.flags.contains(.synthetic))
         let origin = info.declSite.flatMap { ctx.sourceManager.origin(of: $0.start.file) }
-        #expect(origin == (bundled ? .bundledStdlib : nil))
+        #expect(origin == .bundledStdlib)
         let version = try #require(sema.symbols.lookup(fqName: fqName + [ctx.interner.intern("version")]))
         #expect(sema.symbols.propertyType(for: version) == sema.types.stringType)
         let constructors = sema.symbols.lookupAll(fqName: fqName + [ctx.interner.intern("<init>")])
@@ -88,34 +87,18 @@ struct IntroducedAtSourceOwnershipTests {
             KnownCompilerAnnotation.target.matches($0.annotationFQName) &&
                 $0.arguments == ["AnnotationTarget.VALUE_PARAMETER"]
         })
-        if bundled {
-            #expect(annotations.contains {
-                KnownCompilerAnnotation.sinceKotlin.matches($0.annotationFQName) &&
-                    $0.arguments.first?.trimmingCharacters(in: CharacterSet(charactersIn: "\"")) == "2.3"
-            })
-        }
+        #expect(annotations.contains {
+            KnownCompilerAnnotation.sinceKotlin.matches($0.annotationFQName) &&
+                $0.arguments.first?.trimmingCharacters(in: CharacterSet(charactersIn: "\"")) == "2.3"
+        })
     }
 
-    @Test(arguments: [false, true])
-    func rejectsNonParameterTarget(bundled: Bool) throws {
-        let ctx = makeContextFromSource("""
+    @Test
+    func rejectsNonParameterTarget() throws {
+        _ = try semaContext(from: """
         @IntroducedAt("1.1")
         class Invalid
-        """, frontendFlags: ["opt-in=kotlin.ExperimentalVersionOverloading"])
-        if bundled {
-            try addDeclarations(to: ctx)
-        }
-        try runSema(ctx)
-        #expect(ctx.diagnostics.diagnostics.filter {
-            $0.code == "KSWIFTK-SEMA-ANNOTATION-TARGET"
-        }.count == 1)
-    }
-
-    private func addDeclarations(to ctx: CompilationContext) throws {
-        let sources = try BundledStdlib.collectBundledStdlibSources()
-        for name in ["ExperimentalVersionOverloading.kt", "SinceKotlin.kt", "IntroducedAt.kt"] {
-            let source = try #require(sources.first { $0.path == "__bundled_kotlin/\(name)" })
-            _ = ctx.sourceManager.addFile(path: source.path, contents: source.contents, origin: .bundledStdlib)
-        }
+        """, expecting: [.error("KSWIFTK-SEMA-ANNOTATION-TARGET")],
+            frontendFlags: ["opt-in=kotlin.ExperimentalVersionOverloading"], bundledStdlibFiles: files)
     }
 }

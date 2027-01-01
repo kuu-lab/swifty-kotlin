@@ -39,16 +39,10 @@ struct GenericNumericInputLiteralTests {
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
         let sourcePath = try #require(ctx.options.inputs.first)
-        let setOfCall = try #require(ast.arena.exprs.enumerated().compactMap { index, expr -> ExprID? in
+        let setOfCall = try #require(allExprIDs(in: ast, path: sourcePath, ctx: ctx) { _, expr in
             guard case let .call(callee, _, _, _) = expr,
-                  case let .nameRef(name, _) = ast.arena.expr(callee),
-                  ctx.interner.resolve(name) == "setOf",
-                  let range = ast.arena.exprRange(ExprID(rawValue: Int32(index))),
-                  ctx.sourceManager.path(of: range.start.file) == sourcePath
-            else {
-                return nil
-            }
-            return ExprID(rawValue: Int32(index))
+                  case let .nameRef(name, _) = ast.arena.expr(callee) else { return false }
+            return ctx.interner.resolve(name) == "setOf"
         }.first)
 
         guard case let .call(_, _, arguments, _) = ast.arena.expr(setOfCall) else {
@@ -87,16 +81,10 @@ struct GenericNumericInputLiteralTests {
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
         let sourcePath = try #require(ctx.options.inputs.first)
-        let call = try #require(ast.arena.exprs.enumerated().compactMap { index, expr -> ExprID? in
+        let call = try #require(allExprIDs(in: ast, path: sourcePath, ctx: ctx) { _, expr in
             guard case let .call(callee, _, _, _) = expr,
-                  case let .nameRef(name, _) = ast.arena.expr(callee),
-                  ctx.interner.resolve(name) == factory,
-                  let range = ast.arena.exprRange(ExprID(rawValue: Int32(index))),
-                  ctx.sourceManager.path(of: range.start.file) == sourcePath
-            else {
-                return nil
-            }
-            return ExprID(rawValue: Int32(index))
+                  case let .nameRef(name, _) = ast.arena.expr(callee) else { return false }
+            return ctx.interner.resolve(name) == factory
         }.first)
 
         guard case let .call(_, _, arguments, _) = ast.arena.expr(call) else {
@@ -133,16 +121,10 @@ struct GenericNumericInputLiteralTests {
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
         let sourcePath = try #require(ctx.options.inputs.first)
-        let call = try #require(ast.arena.exprs.enumerated().compactMap { index, expr -> ExprID? in
+        let call = try #require(allExprIDs(in: ast, path: sourcePath, ctx: ctx) { _, expr in
             guard case let .call(callee, _, _, _) = expr,
-                  case let .nameRef(name, _) = ast.arena.expr(callee),
-                  ctx.interner.resolve(name) == factory,
-                  let range = ast.arena.exprRange(ExprID(rawValue: Int32(index))),
-                  ctx.sourceManager.path(of: range.start.file) == sourcePath
-            else {
-                return nil
-            }
-            return ExprID(rawValue: Int32(index))
+                  case let .nameRef(name, _) = ast.arena.expr(callee) else { return false }
+            return ctx.interner.resolve(name) == factory
         }.first)
 
         guard case let .call(_, _, arguments, _) = ast.arena.expr(call) else {
@@ -334,17 +316,10 @@ struct GenericSameTypeLongLiteralInferenceTests {
 
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let equalityCalls = ast.arena.exprs.enumerated().compactMap { index, expr -> ExprID? in
-            let id = ExprID(rawValue: Int32(index))
+        let equalityCalls = allExprIDs(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expr in
             guard case let .call(callee, _, _, _) = expr,
-                  case let .nameRef(name, _) = ast.arena.expr(callee),
-                  ctx.interner.resolve(name) == "eq",
-                  let range = ast.arena.exprRange(id),
-                  ctx.sourceManager.path(of: range.start.file) == ctx.inputPath()
-            else {
-                return nil
-            }
-            return id
+                  case let .nameRef(name, _) = ast.arena.expr(callee) else { return false }
+            return ctx.interner.resolve(name) == "eq"
         }
 
         #expect(equalityCalls.count == 3)

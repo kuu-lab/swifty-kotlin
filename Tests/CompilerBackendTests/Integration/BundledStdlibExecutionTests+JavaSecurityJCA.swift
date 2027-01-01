@@ -9,12 +9,26 @@ extension BundledStdlibExecutionTests {
             import java.security.KeyPairGenerator
             import java.security.InvalidParameterException
             import java.security.NoSuchAlgorithmException
+            import java.security.NoSuchProviderException
+            import java.security.Provider
+            import java.security.SignatureException
             import java.security.KeyStore
             import java.security.PublicKey
             import java.security.Signature
             import java.security.cert.Certificate
 
             fun main() {
+                try {
+                    KeyStore.getInstance("nope", "other")
+                } catch (e: NoSuchProviderException) {
+                    println(e.message)
+                }
+                try {
+                    KeyPairGenerator.getInstance("nope", Provider("missing", 1.0, "test"))
+                } catch (e: NoSuchProviderException) {
+                    println(e.message)
+                }
+                println(KeyStore.getInstance("pkcs12", "kswiftk").type)
                 val generator = KeyPairGenerator.getInstance("RSA")
                 for (size in listOf(512, 1024)) {
                     try {
@@ -37,7 +51,12 @@ extension BundledStdlibExecutionTests {
                 println(pair.getPublic().format)
 
                 val message = "KSwiftK JCA".encodeToByteArray()
-                val signer = Signature.getInstance("SHA256withRSA")
+                val signer = Signature.getInstance("SHA256withRSA", generator.provider)
+                try {
+                    signer.update(1.toByte())
+                } catch (e: SignatureException) {
+                    println(e.message)
+                }
                 signer.initSign(pair.getPrivate())
                 signer.update(message)
                 val signed = signer.sign()
@@ -45,6 +64,11 @@ extension BundledStdlibExecutionTests {
                 val verifier = Signature.getInstance("SHA256withRSA")
                 verifier.initVerify(pair.getPublic())
                 verifier.update(message)
+                println(verifier.verify(signed))
+                verifier.initVerify(pair.getPublic())
+                verifier.update(message[0])
+                verifier.update(message, 1, 0)
+                verifier.update(message, 1, message.size - 1)
                 println(verifier.verify(signed))
                 verifier.initVerify(pair.getPublic())
                 verifier.update("different".encodeToByteArray())
@@ -65,12 +89,17 @@ extension BundledStdlibExecutionTests {
             }
             """,
             expectedOutput: """
+            other
+            missing
+            pkcs12
             weak key size rejected
             weak key size rejected
             weak signature rejected
             RSA
             PKCS#8
             X.509
+            Signature is not initialized
+            true
             true
             false
             1

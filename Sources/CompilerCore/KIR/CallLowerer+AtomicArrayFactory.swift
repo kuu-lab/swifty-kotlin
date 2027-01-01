@@ -197,7 +197,7 @@ extension CallLowerer {
         )
         let indexExpr = loop.index
 
-        var lambdaResultExpr: KIRExprID?
+        let lambdaResult: KIRExprID
         if let actionExprNode = ast.arena.expr(args[1].expr),
            case let .lambdaLiteral(_, bodyExpr, _, _) = actionExprNode
         {
@@ -207,7 +207,7 @@ extension CallLowerer {
             )
             let previousLocalValue = driver.ctx.localValue(for: lambdaParamSymbol)
             driver.ctx.setLocalValue(indexExpr, for: lambdaParamSymbol)
-            lambdaResultExpr = driver.lowerExpr(
+            lambdaResult = driver.lowerExpr(
                 bodyExpr,
                 ast: ast,
                 sema: sema,
@@ -231,16 +231,14 @@ extension CallLowerer {
                 propertyConstantInitializers: propertyConstantInitializers,
                 instructions: &instructions
             )
-            lambdaResultExpr = emitIndexedFunctionValueCall(
+            lambdaResult = emitIndexedFunctionValueCall(
                 actionExpr, index: indexExpr, indexType: intType, resultType: valueType,
                 sema: sema, arena: arena, interner: interner, instructions: &instructions
             )
         }
 
-        if let lambdaResult = lambdaResultExpr {
-            let storeResult = arena.appendTemporary(type: unitType)
-            instructions.append(.call(callee: storeAtCallee, arguments: [arrayExpr, indexExpr, lambdaResult], result: storeResult, canThrow: false))
-        }
+        let storeResult = arena.appendTemporary(type: unitType)
+        instructions.append(.call(callee: storeAtCallee, arguments: [arrayExpr, indexExpr, lambdaResult], result: storeResult, canThrow: false))
 
         finishIntCountedLoop(
             loop, addCallee: addCallee, unboxIntCallee: unboxIntCallee,

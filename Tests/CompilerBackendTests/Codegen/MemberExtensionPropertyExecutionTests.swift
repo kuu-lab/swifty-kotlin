@@ -173,6 +173,83 @@ struct ImportedExtensionPropertyLexicalScopeTests {
         }
     }
 
+    @Test(arguments: [false, true])
+    func functionReceiverExtensionGettersEvaluateOnce(imported: Bool) throws {
+        let directory = try makeBackendTestTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let library = directory.appendingPathComponent("CallableProvider.kklib")
+        try withTemporaryFile(contents: """
+        package provider
+        var count = 0
+        val (() -> Int).name: Int get() = this()
+        val (() -> Int).returnType: Int get() = this()
+        val (() -> Int).parameters: Int get() = this()
+        val (() -> Int).other: Int get() = this()
+        fun make(): () -> Int { count++; return { 7 } }
+        """) { provider in
+            if imported {
+                let options = CompilerOptions(moduleName: "CallableProvider", inputs: [provider],
+                    outputPath: library.path, emit: .library, target: CompilerTestSupport.defaultTargetTriple(),
+                    includeStdlib: false, allowDefaultStdlibLibrary: false)
+                let result = CompilerDriver(backendPhases: makeBackendPhases).runForTesting(options: options)
+                try #require(result.exitCode == 0, "\(result.diagnostics)")
+                try #require(FileManager.default.fileExists(atPath: library.appendingPathComponent("metadata.bin").path))
+            }
+            try withTemporaryFile(contents: """
+            package consumer
+            import provider.*
+            import provider.name as shown
+            fun nameScore(): Int = make().name
+            fun returnTypeScore(): Int = make().returnType
+            fun parametersScore(): Int = make().parameters
+            fun otherScore(): Int = make().other
+            fun aliasScore(): Int = make().shown
+            fun plainReference(): Int = make()()
+            """) { input in
+                let ctx = makeCompilationContext(inputs: imported ? [input] : [provider, input],
+                    searchPaths: imported ? [library.path] : [], includeStdlib: false, allowDefaultStdlibLibrary: false)
+                try runToKIR(ctx)
+                try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+                let sema = try #require(ctx.sema)
+                let kir = try #require(ctx.kir)
+                let make = try #require(sema.symbols.lookupAll(fqName: ["provider", "make"].map(ctx.interner.intern)).first {
+                    sema.symbols.functionSignature(for: $0) != nil
+                })
+                for (functionName, propertyName) in [
+                    ("nameScore", "name"), ("returnTypeScore", "returnType"),
+                    ("parametersScore", "parameters"), ("otherScore", "other"), ("aliasScore", "name")
+                ] {
+                    let id = try property(ctx, ["provider", propertyName])
+                    let getter = try #require(sema.symbols.extensionPropertyGetterAccessor(for: id))
+                    #expect(sema.symbols.extensionPropertyReceiverType(for: id) != nil)
+                    #expect((sema.symbols.importedProjectProvider(for: id) != nil) == imported)
+                    let function = try #require(findAllKIRFunctions(in: kir).first {
+                        ctx.interner.resolve($0.name) == functionName
+                    })
+                    let receivers = function.body.compactMap { instruction -> KIRExprID? in
+                        guard case let .call(symbol, _, args, result, _, _, _, _) = instruction,
+                              symbol == make, args.isEmpty else { return nil }
+                        return result
+                    }
+                    #expect(receivers.count == 1)
+                    let getterCalls = function.body.compactMap { instruction -> [KIRExprID]? in
+                        guard case let .call(symbol, _, args, _, _, _, _, _) = instruction,
+                              symbol == getter else { return nil }
+                        return args
+                    }
+                    #expect(getterCalls == [receivers])
+                }
+                let plain = try #require(findAllKIRFunctions(in: kir).first {
+                    ctx.interner.resolve($0.name) == "plainReference"
+                })
+                #expect(plain.body.filter {
+                    guard case let .call(symbol, _, _, _, _, _, _, _) = $0 else { return false }
+                    return symbol == make
+                }.count == 1)
+            }
+        }
+    }
+
     private func property(_ ctx: CompilationContext, _ fqn: [String]) throws -> SymbolID {
         let sema = try #require(ctx.sema)
         return try #require(sema.symbols.lookupAll(fqName: fqn.map(ctx.interner.intern)).first {

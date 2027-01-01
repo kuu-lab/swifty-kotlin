@@ -26,11 +26,7 @@ extension CallLowerer {
             symbol: driver.ctx.allocateSyntheticGeneratedSymbol(),
             type: sema.types.intType
         )
-        var allValueTypes = functionType.contextReceivers
-        if let receiverType = functionType.receiver {
-            allValueTypes.append(receiverType)
-        }
-        allValueTypes.append(contentsOf: functionType.params)
+        let allValueTypes = functionType.inputTypes
 
         var erasedValueTypes: [TypeID] = []
         if let erasedFunctionType {
@@ -240,9 +236,7 @@ extension CallLowerer {
                 return functionType
             }
             guard let expectedFunctionType else { return nil }
-            let arity = expectedFunctionType.contextReceivers.count
-                + (expectedFunctionType.receiver == nil ? 0 : 1)
-                + expectedFunctionType.params.count
+            let arity = expectedFunctionType.inputCount
             guard let inheritedFunctionType = sema.types.inheritedFunctionInterfaceClassType(
                 of: classType,
                 arity: arity,

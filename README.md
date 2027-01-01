@@ -23,6 +23,8 @@ swift build
 ./hello
 ```
 
+ブラウザや Node で単調時計を使う場合は、[Wasm JS の時計](docs/wasm-js-clocks.md) を参照してください。
+
 反復コンパイルでは `--incremental` でキャッシュを明示的に有効化できます（既定はオフ）。
 保存先を管理したい場合は `--incremental-cache <path>`、一時的に無効化する場合は
 `--no-incremental` を指定します。利用例・計測結果・既定有効化の判断は

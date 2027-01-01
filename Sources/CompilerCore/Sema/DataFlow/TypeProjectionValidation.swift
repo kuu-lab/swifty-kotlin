@@ -76,7 +76,7 @@ final class TypeProjectionValidator {
             visitNominal(nominal.classSymbol, arguments: types.allTypeArguments(for: nominal),
                          substitutions: substitutions, depth: depth)
         case let .functionType(function):
-            for input in function.contextReceivers + (function.receiver.map { [$0] } ?? []) + function.params {
+            for input in function.inputTypes {
                 check(.invariant(input), formal: .in, owner: "function type",
                       substitutions: substitutions, depth: depth + 1)
             }

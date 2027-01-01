@@ -36,7 +36,7 @@ struct RuntimeFileIOTests {
     }
 
     @Test func testReadTextReturnsUtf8Contents() throws {
-        let fileURL = try makeTempFile(contents: "alpha\nbeta")
+        let fileURL = try runtimeTestWriteTemporaryUTF8File(contents: "alpha\nbeta")
         defer { try? FileManager.default.removeItem(at: fileURL) }
 
         let fileRaw = runtimeTestFileHandle(fileURL.path)
@@ -242,12 +242,6 @@ struct RuntimeFileIOTests {
         #expect(runtimeStringUTF16CodeUnits(__kk_throwable_message(native))
             == Array("\(fileHost) -> \(otherHost): \(reasonHost)".utf16))
         #expect(runtimeStringUTF16CodeUnits(__kk_file_system_exception_reason(native)) == Array(reasonHost.utf16))
-    }
-
-    private func makeTempFile(contents: String) throws -> URL {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try contents.write(to: url, atomically: true, encoding: .utf8)
-        return url
     }
 
     private func runtimeTestFileHandle(_ path: String) -> Int {

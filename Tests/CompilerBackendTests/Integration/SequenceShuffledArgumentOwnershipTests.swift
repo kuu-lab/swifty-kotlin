@@ -5,6 +5,71 @@ import Foundation
 import Testing
 
 @Suite
+struct SequenceCatalogSpreadOwnershipTests {
+    @Test(arguments: ["plus", "plusElement", "minus", "contains", "indexOf", "elementAt",
+                      "elementAtOrNull", "elementAtOrElse", "shuffled", "indexOfFirst", "indexOfLast"])
+    func nonVarargCatalogCannotConsumeSpread(member: String) throws {
+        let array = ["indexOfFirst", "indexOfLast"].contains(member) ? "Array<(Int)->Boolean>" : "Array<Int>"
+        let arguments = member == "elementAtOrElse" ? "*items, { x -> x }" : "*items"
+        let ctx = try semaContext(from: "fun bad(xs: Sequence<Int>, items: \(array)) = xs.\(member)(\(arguments))",
+            expecting: [.error("KSWIFTK-SEMA-0024", containing: member)], includeStdlib: false)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let id = try #require(firstExprID(in: ast) { _, expr in
+            guard case let .memberCall(_, name, _, _, _) = expr else { return false }
+            return ctx.interner.resolve(name) == member
+        })
+        #expect(sema.bindings.callBinding(for: id) == nil)
+        #expect(sema.bindings.exprType(for: id) == sema.types.errorType)
+    }
+
+    @Test(arguments: [false, true])
+    func ordinaryVarargStillOwnsSpread(imported: Bool) throws {
+        let provider = """
+            package adapters
+            fun Sequence<Int>.plusElement(vararg values:Int):String = "local"
+            fun Sequence<Int>.plus(vararg values:Int):String = "local"; fun Sequence<Int>.minus(vararg values:Int):String = "local"
+            """
+        let client = """
+            package client
+            import adapters.plusElement
+            import adapters.plus; import adapters.minus
+            fun a(s:Sequence<Int>, xs:IntArray):String = s.plusElement(*xs)
+            fun b(s:Sequence<Int>, xs:IntArray):String = s.plus(*xs)
+            fun c(s:Sequence<Int>, xs:IntArray):String = s.minus(*xs)
+            """
+        func check(_ ctx: CompilationContext) throws {
+            try runToKIR(ctx)
+            try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+            let sema = try #require(ctx.sema)
+            let selected = sema.bindings.callBindings.values.filter {
+                sema.symbols.symbol($0.chosenCallee)?.fqName.first == ctx.interner.intern("adapters")
+            }
+            #expect(selected.count == 3 && selected.allSatisfy { $0.parameterMapping == [0: 0] })
+        }
+        if !imported {
+            try withTemporaryFiles(contents: [provider, client]) { paths in
+                try check(makeCompilationContext(inputs: paths, includeStdlib: false, allowDefaultStdlibLibrary: false))
+            }
+        } else {
+            let directory = try makeBackendTestTemporaryDirectory()
+            defer { try? FileManager.default.removeItem(at: directory) }
+            let library = directory.appendingPathComponent("Vararg.kklib")
+            try withTemporaryFile(contents: provider) { path in
+                let result = CompilerDriver(backendPhases: makeBackendPhases).runForTesting(options: CompilerOptions(
+                    moduleName: "Vararg", inputs: [path], outputPath: library.path, emit: .library,
+                    target: CompilerTestSupport.defaultTargetTriple(), includeStdlib: false, allowDefaultStdlibLibrary: false))
+                try #require(result.exitCode == 0)
+            }
+            try withTemporaryFile(contents: client) { path in
+                try check(makeCompilationContext(inputs: [path], searchPaths: [directory.path],
+                    includeStdlib: false, allowDefaultStdlibLibrary: false))
+            }
+        }
+    }
+}
+
+@Suite
 struct SequenceShuffledArgumentOwnershipTests {
     @Test(arguments: [
         "fun bad(xs: Sequence<Int>): Sequence<Int> = xs.shuffled(42)",
@@ -217,6 +282,126 @@ struct SequenceElementAtOrElseArgumentOwnershipTests {
     }
 }
 
+
+@Suite
+struct SequenceElementAtArgumentOwnershipTests {
+    @Test(arguments: [
+        "fun wrong(xs:Sequence<Int>):Int=xs.elementAt(\"x\")",
+        "fun wide(xs:Sequence<Int>):Int=xs.elementAt(0L)",
+        "fun wrongLabel(xs:Sequence<Int>):Int=xs.elementAt(wrong=0)",
+        "fun spread(xs:Sequence<Int>, arr:Array<Int>):Int=xs.elementAt(*arr)",
+        "fun safeWrong(xs:Sequence<Int>?):Int?=xs?.elementAt(\"x\")",
+        "fun nullableIndex(xs:Sequence<Int>, idx:Int?):Int=xs.elementAt(idx)",
+        "fun wrongArity(xs:Sequence<Int>):Int=xs.elementAt(0,1)",
+    ])
+    func declarationlessMalformedIndexRejects(source: String) throws {
+        try withTemporaryFile(contents: source) { path in
+            let ctx = CompilerTestSupport.makeCompilationContext(inputs: [path],
+                includeStdlib: false, allowDefaultStdlibLibrary: false)
+            try runSema(ctx)
+            let ast = try #require(ctx.ast)
+            let sema = try #require(ctx.sema)
+            let call = try #require(elementCalls(ctx).first)
+            let range = try #require(ast.arena.exprRange(call))
+            #expect(ctx.errorDiagnostics.contains { $0.primaryRange.map(range.contains) == true })
+            #expect(sema.bindings.callBinding(for: call) == nil)
+            #expect(sema.bindings.exprType(for: call) == sema.types.errorType)
+        }
+    }
+
+    @Test
+    func retainedValidIndexAndLocalAlternateKeepTheirTypes() throws {
+        let ctx = try semaContext(from: """
+            package consumer
+            fun <T> generic(xs:Sequence<T>):T=xs.elementAt(0)
+            fun direct(xs:Sequence<Int>):Int=xs.elementAt(0)
+            fun nullable(xs:Sequence<String?>):String?=xs.elementAt(0)
+            fun safe(xs:Sequence<Int>?):Int?=xs?.elementAt(0)
+            fun named(xs:Sequence<Int>):Int=xs.elementAt(index=0)
+            fun extensionCase(xs:Sequence<Int>):String {
+                fun Sequence<Int>.elementAt(position:String):String=position
+                return xs.elementAt(position="x")
+            }
+            """, includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let calls = elementCalls(ctx)
+        #expect(calls.count == 6)
+        #expect(calls.allSatisfy { sema.bindings.exprType(for: $0) != sema.types.errorType })
+        let expected: [TypeID] = [
+            sema.types.intType, sema.types.makeNullable(sema.types.stringType),
+            sema.types.makeNullable(sema.types.intType), sema.types.intType, sema.types.stringType,
+        ]
+        #expect(Array(calls.dropFirst()).compactMap { sema.bindings.exprType(for: $0) } == expected)
+        let local = try #require(calls.last.flatMap { sema.bindings.callBinding(for: $0) })
+        #expect(local.parameterMapping == [0: 0])
+        #expect(sema.symbols.functionSignature(for: local.chosenCallee)?.parameterTypes == [sema.types.stringType])
+    }
+
+    private static let provider = """
+        package provider
+        fun Sequence<Int>.elementAt(position:String):String=position
+        """
+    private static let consumer = """
+        package consumer
+        import provider.elementAt
+        fun direct(xs:Sequence<Int>):String=xs.elementAt("x")
+        fun named(xs:Sequence<Int>):String=xs.elementAt(position="x")
+        fun safe(xs:Sequence<Int>?):String?=xs?.elementAt("x")
+        """
+
+    @Test(arguments: [false, true])
+    func ordinaryAlternateOwnsItsParameter(artifact: Bool) throws {
+        let ctx: CompilationContext
+        if artifact {
+            let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            defer { try? FileManager.default.removeItem(at: directory) }
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            let library = directory.appendingPathComponent("ElementAtProvider.kklib")
+            try withTemporaryFile(contents: Self.provider) { path in
+                let options = CompilerOptions(moduleName: "ElementAtProvider", inputs: [path],
+                    outputPath: library.path, emit: .library, target: CompilerTestSupport.defaultTargetTriple(),
+                    includeStdlib: false, allowDefaultStdlibLibrary: false)
+                let result = CompilerDriver(backendPhases: makeBackendPhases).runForTesting(options: options)
+                try #require(result.exitCode == 0, "\(result.diagnostics)")
+            }
+            try #require(FileManager.default.fileExists(atPath: library.appendingPathComponent("metadata.bin").path))
+            ctx = try withTemporaryFile(contents: Self.consumer) { path in
+                let consumer = CompilerTestSupport.makeCompilationContext(inputs: [path], searchPaths: [directory.path],
+                    includeStdlib: false, allowDefaultStdlibLibrary: false)
+                try runSema(consumer)
+                return consumer
+            }
+        } else {
+            ctx = try semaContext(from: [Self.provider, Self.consumer], includeStdlib: false)
+        }
+        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let calls = elementCalls(ctx)
+        #expect(calls.count == 3)
+        for call in calls {
+            let binding = try #require(sema.bindings.callBinding(for: call))
+            let selected = try #require(sema.symbols.symbol(binding.chosenCallee))
+            #expect(selected.fqName.map(ctx.interner.resolve) == ["provider", "elementAt"])
+            #expect(selected.flags.contains(.importedLibrary) == artifact)
+            #expect(binding.parameterMapping == [0: 0])
+        }
+        #expect(calls.compactMap { sema.bindings.exprType(for: $0) } == [
+            sema.types.stringType, sema.types.stringType, sema.types.makeNullable(sema.types.stringType),
+        ])
+    }
+
+    private func elementCalls(_ ctx: CompilationContext) -> [ExprID] {
+        guard let ast = ctx.ast else { return [] }
+        let name = ctx.interner.intern("elementAt")
+        return ast.arena.exprs.enumerated().compactMap { index, expr in
+            switch expr {
+            case let .memberCall(_, n, _, _, _), let .safeMemberCall(_, n, _, _, _):
+                return n == name ? ExprID(rawValue: Int32(index)) : nil
+            default: return nil
+            }
+        }
+    }
+}
 
 @Suite
 struct SequenceScalarExtremaBoundTests {

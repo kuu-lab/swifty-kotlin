@@ -15,8 +15,41 @@ func runtimeIndexedValueNew(index: Int, value: RuntimeValue) -> Int {
         return raw
     }
     box.setValue(index, at: 2, anyFallbackTag: 1)
-    box.setValue(value.legacyRawValue, at: 3, anyFallbackTag: 1)
+    box.setValue(runtimeIndexedValueField(value), at: 3)
     return raw
+}
+
+private func runtimeIndexedValueField(_ value: RuntimeValue) -> RuntimeValue {
+    if value.tag == RuntimeValue.charTag {
+        return RuntimeValue(raw: runtimeCollectionABIValue(value), anyFallbackTag: 4)
+    }
+    if value.tag == RuntimeValue.stringTag {
+        guard value.payload0 != 0 else { return RuntimeValue(raw: 0, anyFallbackTag: 1) }
+        var field = value
+        if field.anyFallbackTag == 0 { field.anyFallbackTag = 3 }
+        return field
+    }
+    let raw = value.payload0
+    guard value.anyFallbackTag != 0 else { return RuntimeValue(raw: raw, anyFallbackTag: 1) }
+    guard raw != runtimeNullSentinelInt, !runtimeIsRegisteredObjectPointer(UInt(bitPattern: raw)) else {
+        return value
+    }
+    let boxed = switch value.anyFallbackTag {
+    case 1, 14: kk_box_int(raw)
+    case 2: kk_box_bool(raw)
+    case 4: kk_box_char(raw)
+    case 5: kk_box_float(raw)
+    case 6: kk_box_double(raw)
+    case 7: kk_box_ulong(raw)
+    case 8: kk_box_long(raw)
+    case 9: kk_box_uint(raw)
+    case 10: kk_box_ubyte(raw)
+    case 11: kk_box_ushort(raw)
+    case 12: kk_box_byte(raw)
+    case 13: kk_box_short(raw)
+    default: raw
+    }
+    return RuntimeValue(raw: boxed, anyFallbackTag: value.anyFallbackTag)
 }
 
 func runtimeRenderIndexedValueObject(_ raw: Int, render: (RuntimeValue) -> String) -> String? {
