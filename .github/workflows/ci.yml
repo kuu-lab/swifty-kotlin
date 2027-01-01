@@ -105,8 +105,11 @@ jobs:
         run: swift --version
       - name: Check Runtime ABI snapshots and link fixture
         run: bash Scripts/check_runtime_abi_snapshot.sh
+      # Paired CI measurements (#30298) found legacy CAS archive extraction
+      # slower than cold builds and materializing about 40 GB. Keep the local
+      # compiler CAS enabled; only cross-run restore is opt-in for PRs/queue.
       - name: Restore Swift compilation CAS
-        if: github.event_name != 'push'
+        if: github.event_name != 'push' && ((github.event_name != 'pull_request' && github.event_name != 'merge_group') || vars.KSWIFTK_RESTORE_SWIFT_CAS == 'true')
         uses: ./.github/actions/setup-swift-compilation-cache
       - name: Configure build and test parallelism
         run: |

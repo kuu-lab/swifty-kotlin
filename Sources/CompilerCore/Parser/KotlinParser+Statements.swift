@@ -145,6 +145,9 @@ extension KotlinParser {
                shouldStopStatementBefore(token, inBlock: inBlock), !closesTopLevelExpressionBrace {
                 break
             }
+            if token.kind == .keyword(.do) {
+                Self.validateEmptyDoWhile(bodyStart: stream.peek(1), afterCondition: nil, diagnostics: diagnostics)
+            }
             if case .symbol(.lBrace) = token.kind, inBlock {
                 let blockID = LeanParser.consumedTokensEndWithWhenSubject(self, children: children)
                     ? parseWhenBody(inBlock: inBlock)
@@ -828,6 +831,24 @@ extension KotlinParser {
         return kind
     }
 
+    static func validateEmptyDoWhile(bodyStart: Token, afterCondition: Token?, diagnostics: DiagnosticEngine?) {
+        if bodyStart.kind == .symbol(.semicolon) {
+            diagnostics?.error(
+                "KSWIFTK-PARSE-0004",
+                "Expected 'while' immediately after 'do' for an empty loop body.",
+                range: bodyStart.range
+            )
+        } else if bodyStart.kind == .keyword(.while), let next = afterCondition,
+                  next.kind == .keyword(.while), !next.leadingTrivia.contains(.newline)
+        {
+            diagnostics?.error(
+                "KSWIFTK-PARSE-0004",
+                "Separate the following 'while' statement with a semicolon or newline.",
+                range: next.range
+            )
+        }
+    }
+
     func parseLoopStatement(inBlock: Bool) -> NodeID {
         guard enterNesting() else {
             return recoverFromNestingLimit(inBlock: inBlock)
@@ -869,6 +890,7 @@ extension KotlinParser {
             case .keyword(.do), .keyword(.if), .keyword(.for), .symbol(.at): false
             default: !(stream.peek().kind.isLabelName && stream.peek(1).kind == .symbol(.at))
             }
+            let bodyStart = stream.peek()
             appendDoWhileBody(into: &children, range: &range)
             if case .keyword(.while) = stream.peek().kind {
                 let keyword = consumeToken(into: &children, range: &range)
@@ -879,6 +901,7 @@ extension KotlinParser {
                     }
                     children.append(.node(condition))
                     range.append(arena.node(condition).range)
+                    Self.validateEmptyDoWhile(bodyStart: bodyStart, afterCondition: stream.peek(), diagnostics: diagnostics)
                 }
             }
 

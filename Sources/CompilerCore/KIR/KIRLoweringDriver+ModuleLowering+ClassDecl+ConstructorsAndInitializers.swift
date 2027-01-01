@@ -183,14 +183,14 @@ extension KIRLoweringDriver {
         if let signature = sema.symbols.functionSignature(for: ctorSymbol) {
             for (index, parameterSymbol) in signature.valueParameterSymbols.enumerated() {
                 guard ctx.localValue(for: parameterSymbol) == nil else { continue }
-                let paramExpr = shared.arena.appendExpr(
+                let paramExpr = emitConstant(
                     .symbolRef(parameterSymbol),
                     type: constructorParameterStorageType(
                         at: index, signature: signature,
                         sema: sema, interner: shared.interner
-                    )
+                    ),
+                    arena: shared.arena, into: &body
                 )
-                body.append(.constValue(result: paramExpr, value: .symbolRef(parameterSymbol)))
                 ctx.setLocalValue(paramExpr, for: parameterSymbol)
             }
         }

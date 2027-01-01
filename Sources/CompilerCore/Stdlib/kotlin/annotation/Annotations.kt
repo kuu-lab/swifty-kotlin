@@ -7,8 +7,6 @@
 
 package kotlin.annotation
 
-import kotlin.enums.enumEntries
-
 public enum class AnnotationTarget {
     CLASS,
     ANNOTATION_CLASS,
@@ -33,12 +31,6 @@ public enum class AnnotationRetention {
     BINARY,
     RUNTIME
 }
-
-public val AnnotationTarget.entries: kotlin.enums.EnumEntries<AnnotationTarget>
-    get() = enumEntries<AnnotationTarget>()
-
-public val AnnotationRetention.entries: kotlin.enums.EnumEntries<AnnotationRetention>
-    get() = enumEntries<AnnotationRetention>()
 
 @Target(AnnotationTarget.ANNOTATION_CLASS)
 @MustBeDocumented

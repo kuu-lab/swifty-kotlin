@@ -263,12 +263,16 @@ extension CallTypeChecker {
             let upper: TypeID
             switch arguments[slot] {
             case let .out(type): upper = type
-            case .star: upper = types.effectiveUpperBound(of: types.declaredUpperBounds(for: parameter))
+            case .star:
+                upper = types.effectiveUpperBound(of: types.declaredUpperBounds(
+                    forNominal: owner.classSymbol, parameter: parameter,
+                    parameterIndex: slot, includeEnclosingParameters: true
+                ))
             case .invariant, .in: continue
             }
             let origin = CapturedTypeOrigin(
                 receiverType: receiver, receiverDeclaration: receiverDeclaration,
-                parameter: parameter, argumentIndex: slot
+                parameter: parameter, argumentIndex: slot, role: .openedCallbackReceiver
             )
             let capture = types.makeCapturedType(
                 parameter: parameter, lower: types.nothingType, upper: upper,

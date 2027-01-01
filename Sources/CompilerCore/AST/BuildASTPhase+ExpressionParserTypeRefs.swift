@@ -86,7 +86,6 @@ extension BuildASTPhase.ExpressionParser {
         options.allowFunctionType = true
         let startOfLessThan = index
         let window = tokens.endIndex - startOfLessThan
-        guard window > 0 else { return nil }
         var pairs: [UInt64] = []
         pairs.reserveCapacity(2 * window)
         for offset in 0 ..< window {
@@ -94,13 +93,11 @@ extension BuildASTPhase.ExpressionParser {
             pairs.append(classifyExplicitTypeArgToken(tokens[pos].kind))
             var width: UInt64 = 0
             if offset > 0 {
-                var measureOptions = options
-                measureOptions.allowFunctionType = true
                 if let measured = TypeRefParserCore.parseTypeRefPrefix(
                     tokens[pos...],
                     interner: interner,
                     astArena: astArena,
-                    options: measureOptions,
+                    options: options,
                     diagnostics: nil,
                     recursionDepth: recursionDepth
                 ) {

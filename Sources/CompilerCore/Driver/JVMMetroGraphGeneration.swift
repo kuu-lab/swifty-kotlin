@@ -58,15 +58,7 @@ extension JVMProgramBuilder {
     }
 
     func metroGraphMethods(_ graph: String, range: SourceRange?) throws -> [JVMForeignMethod] {
-        var ownerOrder = [graph]
-        var ownerIndexes = [graph: 0]
-        var ownerInputs: [(interfaces: [UInt64], methods: [(id: UInt64, key: String, isAbstract: Bool, isSuspend: Bool, parameterCount: UInt64, isUnit: Bool)])] = []
-        var flatMethods: [JVMForeignMethod] = []
-        var scanIndex = 0
-
-        while scanIndex < ownerOrder.count {
-            let owner = ownerOrder[scanIndex]
-            scanIndex += 1
+        let outcome = try LeanJVMMetroEntryGraphPlanner.select(graph: graph, memberKey: jvmMemberKey) { owner in
             let interfaceNames: [String]
             let declared: [JVMForeignMethod]
             if let source = classes.values.first(where: { $0.name == owner && $0.isInterface }) {
@@ -87,42 +79,18 @@ extension JVMProgramBuilder {
                 interfaceNames = info.interfaces
                 declared = info.methods.filter { !$0.isStatic && !$0.isConstructor }
             } else {
-                ownerInputs.append((interfaces: [], methods: []))
-                continue
+                return nil
             }
-
-            let interfaces = interfaceNames.map { name -> UInt64 in
-                if let existing = ownerIndexes[name] { return UInt64(existing) }
-                let index = ownerOrder.count
-                ownerIndexes[name] = index
-                ownerOrder.append(name)
-                return UInt64(index)
-            }
-            var methods: [(id: UInt64, key: String, isAbstract: Bool, isSuspend: Bool, parameterCount: UInt64, isUnit: Bool)] = []
-            for method in declared {
-                let id = flatMethods.count
-                flatMethods.append(method)
-                methods.append((
-                    id: UInt64(id),
-                    key: jvmMemberKey(method),
-                    isAbstract: method.isAbstract,
-                    isSuspend: method.isSuspend,
-                    parameterCount: UInt64(method.parameters.count),
-                    isUnit: method.result == .unit
-                ))
-            }
-            ownerInputs.append((interfaces: interfaces, methods: methods))
+            return (interfaceNames, declared)
         }
-
-        switch requireLeanResult(LeanParser.metroEntrySelection(owners: ownerInputs)) {
-        case .invalid(let id):
-            let method = flatMethods[id]
+        switch outcome {
+        case .invalid(let method):
             throw JVMFrontendError(
                 message: "Unsupported Metro graph entry \(graph).\(method.name)\(method.descriptor).",
                 range: range
             )
-        case .success(let ids):
-            return ids.map { flatMethods[$0] }
+        case .success(let methods):
+            return methods
         }
     }
 

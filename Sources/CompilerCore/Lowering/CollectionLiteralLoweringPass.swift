@@ -647,7 +647,7 @@ extension CollectionLiteralLoweringSupport {
         // case could silently insert into `sequenceExprIDs` (the confirmed-
         // `RuntimeSequenceBox` set) instead of `sequenceTypeExprIDs` once the
         // Sequence case below started returning non-nil again
-        // (RF-LOWER-STATE-009). `seedCollectionExprIDsFromStaticTypes` in
+        // (RF-LOWER-STATE-009). `seedStaticCollectionAndULongFacts` in
         // +PreScan.swift already goes through `state.tag` for this reason.
         guard let trackedKind = trackedStaticTypeKind(
             of: expr, module: module, sema: sema, lookup: lookup

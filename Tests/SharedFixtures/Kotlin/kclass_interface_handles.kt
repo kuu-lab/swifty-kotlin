@@ -5,9 +5,8 @@ import kotlin.reflect.KFunction
 import kotlin.reflect.KProperty
 import kotlin.reflect.full.*
 
-// The compiler keeps the historical `KClass.properties` special case, while
-// current kotlin-reflect exposes the equivalent member view under
-// `memberProperties`. Keep the diff case portable across both surfaces.
+// This is an ordinary user extension, not a member of kotlin-reflect.
+// Retain it to exercise lexical extension resolution independently of memberProperties.
 val KClass<*>.properties: List<KProperty<*>>
     get() = listOf(ReflectionSample::value)
 

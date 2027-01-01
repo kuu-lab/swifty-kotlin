@@ -1,5 +1,6 @@
 import ParserProofs.TypeAliasNullReified
 import ParserProofs.GeneratedEnumCodes
+import ParserProofs.Runtime.WordPlan
 
 namespace ParserProofs.Runtime.ActualTypeAlias
 
@@ -144,12 +145,6 @@ namespace ParserProofs.Runtime.ClassRefReceiverNullabilityFFI
 
 open ParserProofs.ClassRefReceiverNullability
 
-@[extern "kswiftk_lean_word_plan_read_input"]
-opaque readInput (context : USize) (index : UInt64) : UInt64
-
-@[extern "kswiftk_lean_word_plan_write_output"]
-opaque writeOutput (context : USize) (index value : UInt64) : IO Unit
-
 private def decode (read : Nat → Nat) (wordCount : Nat) : Option (Bool × Bool × Array Node) := do
   guard (wordCount ≥ 3)
   let stable := read 0
@@ -194,9 +189,9 @@ private def resolve (read : Nat → Nat) (wordCount : Nat) : Option Bool := do
 @[export kswiftk_lean_class_ref_receiver_nullability_compute]
 def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
   let some result :=
-      resolve (fun index => (readInput context index.toUInt64).toNat) inputCount.toNat
+      resolve (fun index => (WordPlan.readWord context index.toUInt64).toNat) inputCount.toNat
     | return 18446744073709551615
-  writeOutput context 0 (if result then 1 else 0)
+  WordPlan.writeWord context 0 (if result then 1 else 0)
   return 1
 
 structure Input where

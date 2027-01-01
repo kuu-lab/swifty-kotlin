@@ -157,3 +157,72 @@ struct ProgressionExtremumScopeTests {
         #expect(matchingExpressions == 3)
     }
 }
+
+@Suite
+struct UnsignedRangeFoldDeclarationTests {
+    @Test(arguments: ["UInt", "ULong"])
+    func usesOrdinaryInlineIterableFold(typeName: String) throws {
+        let two = typeName == "UInt" ? "2u" : "2uL"
+        let ctx = try semaContext(from: """
+        fun direct(r:\(typeName)Range):String {
+            r.fold("s"){a,b -> if(b==\(two)) return "escape"; a}
+            return "after"
+        }
+        fun indexed(r:\(typeName)Range):String {
+            r.foldIndexed("s"){i,a,b -> if(i==1) return "escape"; a}
+            return "after"
+        }
+        fun explicit(r:\(typeName)Range):String=r.fold<\(typeName),String>("s"){a,b->a}
+        fun progression(r:\(typeName)Progression):String {
+            r.fold("s"){a,b -> if(b==\(two)) return "escape"; a}
+            return "after"
+        }
+        fun progressionIndexed(r:\(typeName)Progression):String {
+            r.foldIndexed("s"){i,a,b -> if(i==1) return "escape"; a}
+            return "after"
+        }
+        fun named(r:\(typeName)Range):String=r.fold(operation={a,b->a},initial="s")
+        fun safe(r:\(typeName)Range?):String?=r?.fold("s"){a,b->a}
+        fun local(r:\(typeName)Range):String {
+            fun \(typeName)Range.fold(initial:String, operation:(String,\(typeName))->String):String = initial
+            r.fold("s"){a,b -> if(b==\(two)) return "escape"; a}
+            return "after"
+        }
+        """, expecting: [.error("KSWIFTK-SEMA-0042", count: 1)], includeStdlib: true)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        var calls = 0
+        var localCalls = 0
+        for index in ast.arena.exprs.indices {
+            let id = ExprID(rawValue: Int32(index))
+            let name: InternedString
+            let range: SourceRange
+            switch ast.arena.expr(id) {
+            case let .memberCall(_, member, _, _, site), let .safeMemberCall(_, member, _, _, site):
+                name = member
+                range = site
+            default: continue
+            }
+            guard ctx.sourceManager.origin(of: range.start.file) == .user,
+                  ["fold", "foldIndexed"].contains(ctx.interner.resolve(name))
+            else { continue }
+            let binding = try #require(sema.bindings.callBinding(for: id))
+            let info = try #require(sema.symbols.symbol(binding.chosenCallee))
+            if info.flags.contains(.localFunction) {
+                #expect(!info.flags.contains(.inlineFunction))
+                localCalls += 1
+                continue
+            }
+            #expect(info.fqName.map(ctx.interner.resolve) == ["kotlin", "collections", ctx.interner.resolve(name)])
+            #expect(info.flags.contains(.inlineFunction))
+            #expect(binding.substitutedTypeArguments.map(sema.types.renderType) == [typeName, "String"])
+            #expect(binding.parameterMapping == (calls == 5 ? [0:1, 1:0] : [0:0, 1:1]))
+            #expect(sema.bindings.exprType(for: id) == (calls == 6
+                ? sema.types.makeNullable(sema.types.stringType) : sema.types.stringType))
+            calls += 1
+        }
+        #expect(calls == 7)
+        #expect(localCalls == 1)
+        #expect(ctx.errorDiagnostics.map(\.code) == ["KSWIFTK-SEMA-0042"])
+    }
+}
