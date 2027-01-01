@@ -4,6 +4,17 @@ import Testing
 @testable import CompilerTestSupport
 
 extension OverloadResolverTests {
+    private func setUnaryGenericSignature(
+        _ symbols: SymbolTable, function: SymbolID, parameterType: TypeID, returnType: TypeID,
+        parameter: SymbolID, typeParameter: SymbolID
+    ) {
+        symbols.setFunctionSignature(
+            FunctionSignature(parameterTypes: [parameterType], returnType: returnType,
+                              valueParameterSymbols: [parameter], typeParameterSymbols: [typeParameter]),
+            for: function
+        )
+    }
+
     @Test func contravariantFunctionInputsKeepTheCorrespondingRigidSymbols() throws {
         let (resolver, types, symbols, interner, _) = makeEnv()
         let parameter = defineSymbol(kind: .typeParameter, name: "T", suffix: "rigid_input_T",
@@ -51,15 +62,7 @@ extension OverloadResolverTests {
 
         let fn = defineSymbol(kind: .function, name: "takeStar", suffix: "star_takeStar", symbols: symbols, interner: interner)
         let paramSym = defineSymbol(kind: .valueParameter, name: "b", suffix: "star_b", symbols: symbols, interner: interner)
-        symbols.setFunctionSignature(
-            FunctionSignature(
-                parameterTypes: [boxOfT],
-                returnType: tType,
-                valueParameterSymbols: [paramSym],
-                typeParameterSymbols: [tSym]
-            ),
-            for: fn
-        )
+        setUnaryGenericSignature(symbols, function: fn, parameterType: boxOfT, returnType: tType, parameter: paramSym, typeParameter: tSym)
 
         let call = CallExpr(
             range: makeRange(start: 6000, end: 6010),
@@ -92,15 +95,7 @@ extension OverloadResolverTests {
 
         let fn = defineSymbol(kind: .function, name: "mixVar", suffix: "ivar_mixVar", symbols: symbols, interner: interner)
         let paramSym = defineSymbol(kind: .valueParameter, name: "p", suffix: "ivar_p", symbols: symbols, interner: interner)
-        symbols.setFunctionSignature(
-            FunctionSignature(
-                parameterTypes: [pairOfT],
-                returnType: tType,
-                valueParameterSymbols: [paramSym],
-                typeParameterSymbols: [tSym]
-            ),
-            for: fn
-        )
+        setUnaryGenericSignature(symbols, function: fn, parameterType: pairOfT, returnType: tType, parameter: paramSym, typeParameter: tSym)
 
         let call = CallExpr(
             range: makeRange(start: 6020, end: 6030),
@@ -163,15 +158,7 @@ extension OverloadResolverTests {
 
         let fn = defineSymbol(kind: .function, name: "takeList", suffix: "null_takeList", symbols: symbols, interner: interner)
         let paramSym = defineSymbol(kind: .valueParameter, name: "l", suffix: "null_l", symbols: symbols, interner: interner)
-        symbols.setFunctionSignature(
-            FunctionSignature(
-                parameterTypes: [listOfT],
-                returnType: tType,
-                valueParameterSymbols: [paramSym],
-                typeParameterSymbols: [tSym]
-            ),
-            for: fn
-        )
+        setUnaryGenericSignature(symbols, function: fn, parameterType: listOfT, returnType: tType, parameter: paramSym, typeParameter: tSym)
 
         let call = CallExpr(
             range: makeRange(start: 6040, end: 6050),
@@ -199,15 +186,7 @@ extension OverloadResolverTests {
 
         let fn = defineSymbol(kind: .function, name: "applyFn", suffix: "fpm_applyFn", symbols: symbols, interner: interner)
         let paramSym = defineSymbol(kind: .valueParameter, name: "f", suffix: "fpm_f", symbols: symbols, interner: interner)
-        symbols.setFunctionSignature(
-            FunctionSignature(
-                parameterTypes: [funcOfTT],
-                returnType: tType,
-                valueParameterSymbols: [paramSym],
-                typeParameterSymbols: [tSym]
-            ),
-            for: fn
-        )
+        setUnaryGenericSignature(symbols, function: fn, parameterType: funcOfTT, returnType: tType, parameter: paramSym, typeParameter: tSym)
 
         let call = CallExpr(
             range: makeRange(start: 6060, end: 6070),
@@ -235,15 +214,7 @@ extension OverloadResolverTests {
 
         let fn = defineSymbol(kind: .function, name: "makeWrap", suffix: "sub4_makeWrap", symbols: symbols, interner: interner)
         let paramSym = defineSymbol(kind: .valueParameter, name: "x", suffix: "sub4_x", symbols: symbols, interner: interner)
-        symbols.setFunctionSignature(
-            FunctionSignature(
-                parameterTypes: [intType],
-                returnType: wrapOfT,
-                valueParameterSymbols: [paramSym],
-                typeParameterSymbols: [tSym]
-            ),
-            for: fn
-        )
+        setUnaryGenericSignature(symbols, function: fn, parameterType: intType, returnType: wrapOfT, parameter: paramSym, typeParameter: tSym)
 
         let call = CallExpr(
             range: makeRange(start: 6080, end: 6090),
@@ -294,15 +265,7 @@ extension OverloadResolverTests {
 
         let fn = defineSymbol(kind: .function, name: "runSusp", suffix: "susp_runSusp", symbols: symbols, interner: interner)
         let paramSym = defineSymbol(kind: .valueParameter, name: "f", suffix: "susp_f", symbols: symbols, interner: interner)
-        symbols.setFunctionSignature(
-            FunctionSignature(
-                parameterTypes: [parameterFunction],
-                returnType: tType,
-                valueParameterSymbols: [paramSym],
-                typeParameterSymbols: [tSym]
-            ),
-            for: fn
-        )
+        setUnaryGenericSignature(symbols, function: fn, parameterType: parameterFunction, returnType: tType, parameter: paramSym, typeParameter: tSym)
 
         let call = CallExpr(
             range: makeRange(start: 6100, end: 6110),
@@ -336,15 +299,7 @@ extension OverloadResolverTests {
 
         let fn = defineSymbol(kind: .function, name: "takeBox", suffix: "acm_takeBox", symbols: symbols, interner: interner)
         let paramSym = defineSymbol(kind: .valueParameter, name: "b", suffix: "acm_b", symbols: symbols, interner: interner)
-        symbols.setFunctionSignature(
-            FunctionSignature(
-                parameterTypes: [boxOfT],
-                returnType: tType,
-                valueParameterSymbols: [paramSym],
-                typeParameterSymbols: [tSym]
-            ),
-            for: fn
-        )
+        setUnaryGenericSignature(symbols, function: fn, parameterType: boxOfT, returnType: tType, parameter: paramSym, typeParameter: tSym)
 
         let call = CallExpr(
             range: makeRange(start: 6120, end: 6130),
@@ -374,15 +329,7 @@ extension OverloadResolverTests {
 
         let fn = defineSymbol(kind: .function, name: "takeList", suffix: "dcs_takeList", symbols: symbols, interner: interner)
         let paramSym = defineSymbol(kind: .valueParameter, name: "l", suffix: "dcs_l", symbols: symbols, interner: interner)
-        symbols.setFunctionSignature(
-            FunctionSignature(
-                parameterTypes: [listOfT],
-                returnType: tType,
-                valueParameterSymbols: [paramSym],
-                typeParameterSymbols: [tSym]
-            ),
-            for: fn
-        )
+        setUnaryGenericSignature(symbols, function: fn, parameterType: listOfT, returnType: tType, parameter: paramSym, typeParameter: tSym)
 
         let call = CallExpr(
             range: makeRange(start: 6140, end: 6150),
@@ -408,15 +355,7 @@ extension OverloadResolverTests {
         // Parameter type is plain Int (no type vars, no generic class)
         let fn = defineSymbol(kind: .function, name: "plainParam", suffix: "ng_plainParam", symbols: symbols, interner: interner)
         let paramSym = defineSymbol(kind: .valueParameter, name: "x", suffix: "ng_x", symbols: symbols, interner: interner)
-        symbols.setFunctionSignature(
-            FunctionSignature(
-                parameterTypes: [intType],
-                returnType: tType,
-                valueParameterSymbols: [paramSym],
-                typeParameterSymbols: [tSym]
-            ),
-            for: fn
-        )
+        setUnaryGenericSignature(symbols, function: fn, parameterType: intType, returnType: tType, parameter: paramSym, typeParameter: tSym)
 
         let call = CallExpr(
             range: makeRange(start: 6160, end: 6170),

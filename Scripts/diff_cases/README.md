@@ -102,12 +102,10 @@ only explicit classpath. Stock Kotlin compiles the same source into a consumer
 JAR with official Kotlin's compile classpath. Both artifacts execute on the
 repository runtime only, using the original package-qualified `HelloKt` entry
 point. Preserve each existing adjacent `.out` byte-for-byte as the fixed oracle;
-never generate a replacement. The `m22-own-stock-only` mode is reserved for an
-existing external-only fixture `sequence_iterator_consumption_jvm.kt`, moved
-from `sequenceIteratorConsumption` with its unchanged fixed oracle. Its source
-Iterator implementation is outside the candidate's current collection
-declaration surface; do not compile or launch a new candidate. Neither mode permits compiler option or
-classpath overrides, runtime fallback, or `XFAIL`.
+never generate a replacement. Keep `sequence_iterator_consumption_jvm.kt`
+standalone to preserve the fixed `sequenceIteratorConsumption` oracle and
+the `HelloKt` entry point for both producers. This mode forbids compiler option
+and classpath overrides, runtime fallback, and `XFAIL`.
 
 Suites migrated from Swift's `runRuntimeParity` can opt in with
 `// DIFF_JVM_RUNTIME_PARITY: class` (or `jar` for former jar-mode tests),

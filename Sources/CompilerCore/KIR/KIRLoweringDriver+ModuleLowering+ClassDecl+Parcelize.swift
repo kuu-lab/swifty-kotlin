@@ -18,8 +18,7 @@ extension KIRLoweringDriver {
            let signature = sema.symbols.functionSignature(for: describeContentsSymbol)
         {
             var body: [KIRInstruction] = []
-            let zeroExpr = arena.appendExpr(.intLiteral(0), type: sema.types.intType)
-            body.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
+            let zeroExpr = emitConstant(.intLiteral(0), type: sema.types.intType, arena: arena, into: &body)
             body.append(.returnValue(zeroExpr))
 
             let receiverType = signature.receiverType ?? sema.types.anyType
@@ -346,8 +345,7 @@ extension KIRLoweringDriver {
         else { return nil }
         var arguments: [KIRExprID] = []
         if plan == 13 {
-            let nullLoader = arena.appendExpr(.null, type: sema.types.nullableAnyType)
-            instructions.append(.constValue(result: nullLoader, value: .null))
+            let nullLoader = emitConstant(.null, type: sema.types.nullableAnyType, arena: arena, into: &instructions)
             arguments = [nullLoader]
         }
         return emitPluginMemberCall(

@@ -3,15 +3,19 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [nil, false, true] as [Bool?])
-    func valueCoroutineReturnPlan(initialBoxNullable: Bool?) {
-        let expected: JVMValueCoroutineReturnPlan = switch initialBoxNullable {
-        case .some(false): .markerThenUnbox
-        case .some(true): .markerThenNullThenUnbox
-        case nil: .preserve
+    @Test(arguments: [false, true], [nil, false, true] as [Bool?])
+    func valueCoroutineReturnPlan(isAbstract: Bool, initialBoxNullable: Bool?) {
+        let expected: JVMValueCoroutineReturnPlan = if isAbstract {
+            .preserve
+        } else {
+            switch initialBoxNullable {
+            case .some(false): .markerThenUnbox
+            case .some(true): .markerThenNullThenUnbox
+            case nil: .preserve
+            }
         }
         #expect(JVMValueCoroutineReturnPlan.authoritative(
-            isAbstract: false, initialBoxNullable: initialBoxNullable
+            isAbstract: isAbstract, initialBoxNullable: initialBoxNullable
         ) == expected)
     }
 

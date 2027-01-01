@@ -1,4 +1,5 @@
 import ParserProofs.Runtime.DeclarationPrefixes
+import ParserProofs.Runtime.DeclarationDispatch
 import ParserProofs.Runtime.FrontendControlFlowRuntime
 import ParserProofs.Runtime.GenuineDeclarations
 import ParserProofs.Runtime.StatementBoundaries
@@ -133,4 +134,22 @@ example (kind : UInt8) :
       TypeArguments.FFI.dispatchControlFlowBodyFrom kind := rfl
 
 end ParserProofs.Tests.ParserBoundaryScalars
+end
+
+section
+
+namespace TypeArguments.FFI
+
+private def reverseContextTail (kinds : List Kind) : Input :=
+  { count := kinds.length, read := fun index => { kind := kinds[index]?.getD .eof } }
+
+-- Empty calls end at a newline; named contextual clauses still continue.
+example : endsWithContextClause (reverseContextTail [.closeParen, .openParen, .context]) 0 = false := by decide
+example : endsWithContextClause (reverseContextTail [.closeParen, .identifier, .openParen, .context]) 0 = true := by decide
+example : endsWithContextClause (reverseContextTail [.closeParen, .identifier, .openParen, .context, .dot]) 0 = false := by decide
+example : endsWithContextClause (reverseContextTail [.closeParen, .identifier, .openParen, .context, .questionDot]) 0 = false := by decide
+example : endsWithContextClause (reverseContextTail [.closeParen, .closeParen, .openParen, .openParen, .context]) 0 = true := by decide
+
+end TypeArguments.FFI
+
 end

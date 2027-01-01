@@ -114,8 +114,7 @@ extension CallLowerer {
                 }
 
                 func intLiteral(_ value: Int64) -> KIRExprID {
-                    let expr = arena.appendExpr(.intLiteral(value), type: sema.types.intType)
-                    instructions.append(.constValue(result: expr, value: .intLiteral(value)))
+                    let expr = emitConstant(.intLiteral(value), type: sema.types.intType, arena: arena, into: &instructions)
                     return expr
                 }
 

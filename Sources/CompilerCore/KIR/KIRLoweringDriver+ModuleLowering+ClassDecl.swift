@@ -668,8 +668,7 @@ extension KIRLoweringDriver {
         }
 
         for (target, label) in zip(targets, branchLabels) {
-            let typeIDExpr = arena.appendExpr(.intLiteral(target.typeID), type: intType)
-            body.append(.constValue(result: typeIDExpr, value: .intLiteral(target.typeID)))
+            let typeIDExpr = emitConstant(.intLiteral(target.typeID), type: intType, arena: arena, into: &body)
             body.append(.jumpIfEqual(lhs: delegateTypeIDExpr, rhs: typeIDExpr, target: label))
         }
         body.append(.jump(fallbackLabel))
@@ -720,8 +719,7 @@ extension KIRLoweringDriver {
             ))
         } else {
             let offset = sema.symbols.nominalLayout(for: classSymbol)?.fieldOffsets[fieldSymbol] ?? 0
-            let offsetExpr = arena.appendExpr(.intLiteral(Int64(offset)), type: intType)
-            body.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(offset))))
+            let offsetExpr = emitConstant(.intLiteral(Int64(offset)), type: intType, arena: arena, into: &body)
             body.append(.call(
                 callee: interner.intern("kk_array_get"),
                 arguments: [receiver, offsetExpr],
@@ -1129,8 +1127,7 @@ extension KIRLoweringDriver {
                body: &body
            )
         {
-            let offsetExpr = arena.appendExpr(.intLiteral(Int64(outerOffset)), type: sema.types.intType)
-            body.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(outerOffset))))
+            let offsetExpr = emitConstant(.intLiteral(Int64(outerOffset)), type: sema.types.intType, arena: arena, into: &body)
             let storeResult = arena.appendTemporary(type: sema.types.anyType)
             body.append(.call(
                 callee: shared.interner.intern("kk_array_set"),

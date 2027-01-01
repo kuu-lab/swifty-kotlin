@@ -6,6 +6,14 @@ import Testing
 
 extension LoweringPassRegressionTests {
 
+    private func makeEnumFixture() -> (StringInterner, SymbolTable, TypeSystem, SemaModule) {
+        let interner = StringInterner()
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        let sema = makeSemaModule(symbols: symbols, types: types).ctx
+        return (interner, symbols, types, sema)
+    }
+
     private func makeEnumModule(
         enumName: String,
         entryNames: [String],
@@ -44,10 +52,7 @@ extension LoweringPassRegressionTests {
 
     @Test
     func testEnumEntriesGetterIsSynthesized() throws {
-        let interner = StringInterner()
-        let symbols = SymbolTable()
-        let types = TypeSystem()
-        let sema = makeSemaModule(symbols: symbols, types: types).ctx
+        let (interner, symbols, _, sema) = makeEnumFixture()
 
         let (module, _, _) = try makeEnumModule(
             enumName: "Color",
@@ -68,10 +73,7 @@ extension LoweringPassRegressionTests {
 
     @Test
     func testEnumEntriesCountMatchesDeclaredCases() throws {
-        let interner = StringInterner()
-        let symbols = SymbolTable()
-        let types = TypeSystem()
-        let sema = makeSemaModule(symbols: symbols, types: types).ctx
+        let (interner, symbols, _, sema) = makeEnumFixture()
 
         let (module, _, _) = try makeEnumModule(
             enumName: "Planet",
@@ -101,10 +103,7 @@ extension LoweringPassRegressionTests {
 
     @Test
     func testEnumEntriesOrderMatchesDeclaration() throws {
-        let interner = StringInterner()
-        let symbols = SymbolTable()
-        let types = TypeSystem()
-        let sema = makeSemaModule(symbols: symbols, types: types).ctx
+        let (interner, symbols, _, sema) = makeEnumFixture()
 
         let (module, _, _) = try makeEnumModule(
             enumName: "Season",
@@ -131,10 +130,7 @@ extension LoweringPassRegressionTests {
 
     @Test
     func testEmptyEnumSynthesizesZeroCount() throws {
-        let interner = StringInterner()
-        let symbols = SymbolTable()
-        let types = TypeSystem()
-        let sema = makeSemaModule(symbols: symbols, types: types).ctx
+        let (interner, symbols, _, sema) = makeEnumFixture()
 
         let (module, _, _) = try makeEnumModule(
             enumName: "Empty",
@@ -161,10 +157,7 @@ extension LoweringPassRegressionTests {
 
     @Test
     func testSingleVariantEnumEntriesAndOrdinal() throws {
-        let interner = StringInterner()
-        let symbols = SymbolTable()
-        let types = TypeSystem()
-        let sema = makeSemaModule(symbols: symbols, types: types).ctx
+        let (interner, symbols, _, sema) = makeEnumFixture()
 
         let (module, _, _) = try makeEnumModule(
             enumName: "Singleton",
@@ -202,10 +195,7 @@ extension LoweringPassRegressionTests {
 
     @Test
     func testEnumValuesAndEntriesGetterBothSynthesized() throws {
-        let interner = StringInterner()
-        let symbols = SymbolTable()
-        let types = TypeSystem()
-        let sema = makeSemaModule(symbols: symbols, types: types).ctx
+        let (interner, symbols, _, sema) = makeEnumFixture()
 
         let (module, _, _) = try makeEnumModule(
             enumName: "Side",
@@ -227,20 +217,17 @@ extension LoweringPassRegressionTests {
         let valuesFn = try findKIRFunction(named: "values", in: module, interner: interner)
         let valuesCallees = extractCallees(from: valuesFn.body, interner: interner)
         #expect(!valuesCallees.contains(RuntimeCall.enumMakeEntriesListCached.name),
-                "values() must NOT call kk_enum_make_entries_list_cached; callees: \(valuesCallees)")
+                "values() must NOT call __kk_enum_make_entries_list_cached; callees: \(valuesCallees)")
 
         let entriesFn = try findKIRFunction(named: "entries$get", in: module, interner: interner)
         let entriesCallees = extractCallees(from: entriesFn.body, interner: interner)
         #expect(!entriesCallees.contains(RuntimeCall.enumMakeValuesArray.name),
-                "entries$get must NOT call kk_enum_make_values_array; callees: \(entriesCallees)")
+                "entries$get must NOT call __kk_enum_make_values_array; callees: \(entriesCallees)")
     }
 
     @Test
     func testAllPerEntryHelpersPresent() throws {
-        let interner = StringInterner()
-        let symbols = SymbolTable()
-        let types = TypeSystem()
-        let sema = makeSemaModule(symbols: symbols, types: types).ctx
+        let (interner, symbols, types, sema) = makeEnumFixture()
 
         let entryNames = ["ALPHA", "BETA", "GAMMA"]
         let (module, _, _) = try makeEnumModule(
@@ -267,10 +254,7 @@ extension LoweringPassRegressionTests {
 
     @Test
     func testValueOfEmbedClassNamePrefixForError() throws {
-        let interner = StringInterner()
-        let symbols = SymbolTable()
-        let types = TypeSystem()
-        let sema = makeSemaModule(symbols: symbols, types: types).ctx
+        let (interner, symbols, _, sema) = makeEnumFixture()
 
         let (module, _, _) = try makeEnumModule(
             enumName: "Fruit",
@@ -292,10 +276,7 @@ extension LoweringPassRegressionTests {
 
     @Test
     func testEntriesGetterHasZeroParameters() throws {
-        let interner = StringInterner()
-        let symbols = SymbolTable()
-        let types = TypeSystem()
-        let sema = makeSemaModule(symbols: symbols, types: types).ctx
+        let (interner, symbols, _, sema) = makeEnumFixture()
 
         let (module, _, _) = try makeEnumModule(
             enumName: "Flag",
@@ -332,7 +313,7 @@ extension LoweringPassRegressionTests {
         let callees = extractCallees(from: body, interner: ctx.interner)
 
         #expect(!callees.contains(RuntimeCall.enumMakeValuesArray.name),
-                "enumEntries<Color>() must not call kk_enum_make_values_array; callees: \(callees)")
+                "enumEntries<Color>() must not call __kk_enum_make_values_array; callees: \(callees)")
 
         let sema = try #require(ctx.sema)
         for name in ["lookupDirect", "lookupQualified"] {
@@ -340,11 +321,16 @@ extension LoweringPassRegressionTests {
             let valueOf = try #require(kirCalls(in: lookup).first { call in
                 call.symbol.flatMap { sema.symbols.name(of: $0) } == ctx.interner.intern("valueOf")
             })
-            try #require(valueOf.arguments.count == 2)
+            try #require(valueOf.arguments.count == 1)
+            let target = try #require(valueOf.symbol)
+            let signature = try #require(sema.symbols.functionSignature(for: target))
+            #expect(signature.receiverType == nil)
+            #expect(signature.parameterTypes == [sema.types.stringType])
             let result = try #require(valueOf.result)
             let type = try #require(module.arena.exprType(result))
             let (_, symbol) = try #require(resolveClassTypeSymbol(type, sema: sema))
             #expect(ctx.interner.resolve(symbol.name) == "Color")
+            #expect(sema.symbols.parentSymbol(for: target) == symbol.id)
         }
     }
 

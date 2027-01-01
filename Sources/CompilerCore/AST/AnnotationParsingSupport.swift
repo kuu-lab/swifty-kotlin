@@ -292,7 +292,11 @@ enum AnnotationParsingSupport {
              let .floatLiteral(value), let .doubleLiteral(value):
             value
         case let .charLiteral(value):
-            "'\(UnicodeScalar(value) ?? "?")'"
+            if (0xD800 ... 0xDFFF).contains(value) || value == 0x27 || value == 0x5C || value == 0x0D || value == 0x0A {
+                String(format: "'\\u%04x'", value)
+            } else {
+                "'\(UnicodeScalar(value) ?? "?")'"
+            }
         case .rawStringQuote:
             "\"\"\""
         case .templateExprStart:

@@ -38,7 +38,9 @@ extension BuildASTPhase.ExpressionParser {
         }
         var words: [UInt64] = []
         var cursor = startIndex
-        while cursor != tokens.endIndex {
+        // Protected by ParserProofs.afStartsAnonymousFunction_prefix_window:
+        // the Lean decision is unchanged by dropping any suffix after 4298 words.
+        while cursor != tokens.endIndex, words.count < 4298 {
             words.append(anonymousFunctionTokenWord(tokens[cursor]))
             cursor = tokens.index(after: cursor)
         }
@@ -49,6 +51,14 @@ extension BuildASTPhase.ExpressionParser {
         guard let offset = LeanParser.contextParameterFunctionOffset(
             in: tokens[index...], diagnostics: diagnostics
         ), isAnonymousFunctionLiteralStart(from: offset) else {
+            return nil
+        }
+        // An empty context() call can end at a newline; keep the existing
+        // same-line malformed contextual prefix diagnostic.
+        if offset >= 3, tokens[index + 1].kind == .symbol(.lParen),
+           tokens[index + 2].kind == .symbol(.rParen),
+           tokens[(index + 3)...(index + offset)].contains(where: { $0.leadingTrivia.contains(.newline) })
+        {
             return nil
         }
         return offset
