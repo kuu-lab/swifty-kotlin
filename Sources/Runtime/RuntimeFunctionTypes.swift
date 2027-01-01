@@ -1289,6 +1289,13 @@ public func kk_function_value_closure_raw(_ functionRaw: Int) -> Int {
     resolveFunctionValuePair(fnPtr: functionRaw, closureRaw: 0).closureRaw
 }
 
+@_cdecl("kk_function_value_pair")
+public func kk_function_value_pair(_ functionRaw: Int, _ outClosure: UnsafeMutablePointer<Int>?) -> Int {
+    let pair = resolveFunctionValuePair(fnPtr: functionRaw, closureRaw: 0)
+    outClosure?.pointee = pair.closureRaw
+    return pair.fnPtr
+}
+
 @_cdecl("kk_function_create_2")
 public func kk_function_create_2(
     _ bodyRaw: Int,

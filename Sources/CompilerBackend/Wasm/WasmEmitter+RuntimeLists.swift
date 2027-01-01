@@ -202,7 +202,7 @@ extension WasmRuntimeHelpers {
         registrar.registerMethod(&code, 3, 0, "__kk_list_get", arity: 2)
         registrar.registerMethod(&code, 3, 3, "kk_list_iterator", arity: 1)
         registrar.registerMethod(&code, 3, 4, "__kk_list_is_empty", arity: 1)
-        registrar.registerMethod(&code, 3, 5, "kk_list_iterator", arity: 1)
+        registrar.registerMethod(&code, 3, 5, "__kk_list_listIterator", arity: 1)
         registrar.registerMethod(&code, 3, 6, "__kk_list_index_of", arity: 2)
         registrar.registerMethod(&code, 3, 7, "__kk_list_last_index_of", arity: 2)
         registrar.registerMethod(&code, 3, 9, "__kk_list_size", arity: 1)
@@ -941,11 +941,74 @@ extension WasmRuntimeHelpers {
         code.localGet(obj)
     }
 
-    static func emitListIteratorNextBody(
+    static func emitReadOnlyListIteratorBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
+        // The checked List bridge resolves source overrides first. This
+        // adapter is only the native-layout fallback, never an empty iterator
+        // synthesized for a foreign source object.
+        emitBoxReceiverGuard(
+            &code, ctx: ctx, typeIDs: [L.listTypeID, L.arrayListTypeID, L.listViewTypeID],
+            minimumWords: 5
+        ) { code in code.op(WasmOpcode.unreachable) }
+        code.localGet(0)
+        emitHelperCall(&code, ctx: ctx, "kk_list_iterator", 1)
+        code.localSet(1)
+        emitStoreAtConst(&code, baseLocal: 1, byteOffset: L.typeIDOffset, value: L.bidirectionalListIteratorTypeID)
+        let registrar = WasmItableRegistrar(ctx: ctx, objectLocal: 1)
+        registrar.registerInterface(&code, "kotlin.collections.ListIterator", slot: 1)
+        // ListIterator declares next before hasNext, unlike Iterator.
+        for (slot, helper) in [
+            (0, "kk_list_iterator_next"), (1, "kk_list_iterator_hasNext"),
+            (2, "kk_list_iterator_hasPrevious"), (3, "kk_list_iterator_previous"),
+            (4, "kk_list_iterator_nextIndex"), (5, "kk_list_iterator_previousIndex"),
+        ] {
+            registrar.registerMethod(&code, 1, Int64(slot), helper, arity: 1)
+        }
+        code.localGet(1)
+    }
+
+    static func emitListIteratorCursorQuery(_ code: inout WasmCode, ctx: WasmModuleContext, name: String) {
+        let missing: Int64 = name == "kk_list_iterator_previousIndex" ? -1 : 0
+        emitBoxReceiverGuard(
+            &code, ctx: ctx, typeIDs: [L.listIteratorTypeID, L.bidirectionalListIteratorTypeID],
+            minimumWords: 5
+        ) { code in
+            code.i64Const(missing)
+            code.op(WasmOpcode.return)
+        }
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.listCountOffset)
+        switch name {
+        case "kk_list_iterator_hasPrevious":
+            code.i64Const(0)
+            code.op(WasmOpcode.i64GtS)
+            emitLoadAt(&code, baseLocal: 0, byteOffset: L.listCountOffset)
+            emitLoadAt(&code, baseLocal: 0, byteOffset: L.listArrayOffset)
+            code.op(WasmOpcode.i32WrapI64)
+            code.i64Load(offset: UInt64(L.listCountOffset))
+            code.op(WasmOpcode.i64LeS)
+            code.op(WasmOpcode.i32And)
+            code.i64ExtendFromComparison()
+        case "kk_list_iterator_previousIndex":
+            code.i64Const(1)
+            code.op(WasmOpcode.i64Sub)
+        default:
+            break
+        }
+    }
+
+    static func emitListIteratorStepBody(
         _ code: inout WasmCode,
         ctx: WasmModuleContext,
-        argumentCount: Int
+        argumentCount: Int,
+        backward: Bool
     ) {
+        if backward {
+            emitBoxReceiverGuard(
+                &code, ctx: ctx, typeIDs: [L.listIteratorTypeID, L.bidirectionalListIteratorTypeID],
+                minimumWords: 5
+            ) { code in
+                emitThrow(&code, ctx: ctx, ctorName: "__kk_no_such_element_exception_new", argumentCount: 0)
+            }
+        }
         let listLocal = argumentCount
         let countLocal = argumentCount + 1
         let indexLocal = argumentCount + 2
@@ -981,10 +1044,22 @@ extension WasmRuntimeHelpers {
         emitLoadAt(&code, baseLocal: 0, byteOffset: L.listCountOffset)
         code.localTee(indexLocal)
         code.localGet(countLocal)
-        code.op(WasmOpcode.i64GeS)
+        code.op(backward ? WasmOpcode.i64GtS : WasmOpcode.i64GeS)
+        if backward {
+            code.localGet(indexLocal)
+            code.i64Const(0)
+            code.op(WasmOpcode.i64LeS)
+            code.op(WasmOpcode.i32Or)
+        }
         code.openIf()
         emitThrow(&code, ctx: ctx, ctorName: "__kk_no_such_element_exception_new", argumentCount: 0)
         code.end()
+        if backward {
+            code.localGet(indexLocal)
+            code.i64Const(1)
+            code.op(WasmOpcode.i64Sub)
+            code.localSet(indexLocal)
+        }
         emitLoadAt(&code, baseLocal: listLocal, byteOffset: L.listArrayOffset)
         code.op(WasmOpcode.i32WrapI64)
         code.localGet(indexLocal)
@@ -995,8 +1070,10 @@ extension WasmRuntimeHelpers {
         code.i64Load(offset: 0)
         emitAddress(&code, baseLocal: 0, byteOffset: L.listCountOffset)
         code.localGet(indexLocal)
-        code.i64Const(1)
-        code.op(WasmOpcode.i64Add)
+        if !backward {
+            code.i64Const(1)
+            code.op(WasmOpcode.i64Add)
+        }
         code.i64Store(offset: 0)
     }
 

@@ -91,6 +91,7 @@
     "kotlin/sequences/SequenceWithIndex.kt",
     "kotlin/collections/ArrayFolds.kt",
     "kotlin/collections/CollectionOrEmpty.kt",
+    "kotlin/collections/ListComponents.kt",
     "kotlin/Unit.kt",
     "kotlin/UnsignedFlooring.kt",
     "kotlin/SignedIntegralFlooring.kt",
@@ -3001,6 +3002,7 @@
       "path": "kotlin/collections/ListComponents.kt",
       "virtualPath": "<kswiftk-jvm>/list-components.kt",
       "excludeFromStdlibBuild": true,
+      "commonSource": true,
       "runtimeFacade": "kotlin/collections/CollectionsKt"
     },
     {
