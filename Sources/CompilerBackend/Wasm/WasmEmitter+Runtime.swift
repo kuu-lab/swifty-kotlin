@@ -2589,14 +2589,14 @@ enum WasmRuntimeHelpers {
         case "__kk_kproperty_stub_create_local":
             extraLocals = 1
             emitSmallBoxBody(
-                &code, ctx: ctx, typeID: L.kpropertyStubTypeID, slots: 5,
+                &code, ctx: ctx, typeID: L.kpropertyStubTypeID, slots: 6,
                 fields: [16: 0, 24: 1, 40: 3], boxLocal: argumentCount
             )
             emitStoreAtConst(&code, baseLocal: argumentCount, byteOffset: 32, value: 1)
         case "__kk_kproperty_stub_create_member":
             extraLocals = 1
             emitSmallBoxBody(
-                &code, ctx: ctx, typeID: L.kpropertyStubTypeID, slots: 5,
+                &code, ctx: ctx, typeID: L.kpropertyStubTypeID, slots: 6,
                 fields: [16: 0, 24: 1, 40: 3], boxLocal: argumentCount
             )
         case "kk_object_register_any_to_string":
