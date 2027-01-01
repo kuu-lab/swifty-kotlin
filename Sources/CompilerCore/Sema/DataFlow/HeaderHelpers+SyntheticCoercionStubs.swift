@@ -16,16 +16,8 @@ extension DataFlowSemaPhase {
             let signedConversionMembers: [(String, TypeID, String, TypeID, String)] = [
                 ("Int", types.intType, "toByte", types.byteType, "kk_int_to_byte"),
                 ("Int", types.intType, "toShort", types.shortType, "kk_int_to_short"),
-                ("Int", types.intType, "toUByte", types.ubyteType, "kk_int_to_ubyte"),
-                ("Int", types.intType, "toUShort", types.ushortType, "kk_int_to_ushort"),
-                ("Int", types.intType, "toUInt", types.uintType, "kk_int_to_uint"),
-                ("Int", types.intType, "toULong", types.ulongType, "kk_int_to_ulong"),
                 ("Long", types.longType, "toByte", types.byteType, "kk_long_to_byte"),
                 ("Long", types.longType, "toShort", types.shortType, "kk_long_to_short"),
-                ("Long", types.longType, "toUByte", types.ubyteType, "kk_long_to_ubyte"),
-                ("Long", types.longType, "toUShort", types.ushortType, "kk_long_to_ushort"),
-                ("Long", types.longType, "toUInt", types.uintType, "kk_long_to_uint"),
-                ("Long", types.longType, "toULong", types.ulongType, "kk_long_to_ulong"),
                 ("Int", types.intType, "toLong", types.longType, "kk_int_to_long"),
                 ("Int", types.intType, "toFloat", types.floatType, "kk_int_to_float"),
                 ("Long", types.longType, "toInt", types.intType, "kk_long_to_int"),
@@ -126,7 +118,7 @@ extension DataFlowSemaPhase {
                 }
             }
 
-            for stub in smallSignedConversions(types) {
+            for stub in signedConversionDeclarations(types) {
                 let ownerName = stub.ownerName
                 let owner = kotlinPkg + [interner.intern(ownerName)]
                 guard !nativeSourceIndex.contains(owner: owner, name: interner.intern(stub.name), arity: 0) else {
@@ -154,36 +146,43 @@ extension DataFlowSemaPhase {
         }
     }
 
-    private func smallSignedConversions(_ types: TypeSystem) -> [(
+    private func signedConversionDeclarations(_ types: TypeSystem) -> [(
         ownerName: String, name: String, link: String, receiver: TypeID, result: TypeID, isExtension: Bool
     )] {
-        let smallIntegerConversions: [(
-            name: String, link: String, receiver: TypeID, result: TypeID
+        let signedIntegerConversions: [(
+            ownerName: String, name: String, link: String, receiver: TypeID, result: TypeID
         )] = [
-            ("toUInt", "kk_int_to_uint", types.byteType, types.uintType),
-            ("toULong", "kk_int_to_ulong", types.byteType, types.ulongType),
-            ("toFloat", "kk_int_to_float", types.byteType, types.floatType),
-            ("toDouble", "kk_int_to_double_bits", types.byteType, types.doubleType),
-            ("toUByte", "kk_int_to_ubyte", types.byteType, types.ubyteType),
-            ("toUShort", "kk_int_to_ushort", types.byteType, types.ushortType),
-            ("toByte", "kk_int_to_byte", types.shortType, types.byteType),
-            ("toUInt", "kk_int_to_uint", types.shortType, types.uintType),
-            ("toULong", "kk_int_to_ulong", types.shortType, types.ulongType),
-            ("toFloat", "kk_int_to_float", types.shortType, types.floatType),
-            ("toDouble", "kk_int_to_double_bits", types.shortType, types.doubleType),
-            ("toUByte", "kk_int_to_ubyte", types.shortType, types.ubyteType),
-            ("toUShort", "kk_int_to_ushort", types.shortType, types.ushortType),
+            ("Int", "toUByte", "kk_int_to_ubyte", types.intType, types.ubyteType),
+            ("Int", "toUShort", "kk_int_to_ushort", types.intType, types.ushortType),
+            ("Int", "toUInt", "kk_int_to_uint", types.intType, types.uintType),
+            ("Int", "toULong", "kk_int_to_ulong", types.intType, types.ulongType),
+            ("Long", "toUByte", "kk_long_to_ubyte", types.longType, types.ubyteType),
+            ("Long", "toUShort", "kk_long_to_ushort", types.longType, types.ushortType),
+            ("Long", "toUInt", "kk_long_to_uint", types.longType, types.uintType),
+            ("Long", "toULong", "kk_long_to_ulong", types.longType, types.ulongType),
+            ("Byte", "toUInt", "kk_int_to_uint", types.byteType, types.uintType),
+            ("Byte", "toULong", "kk_int_to_ulong", types.byteType, types.ulongType),
+            ("Byte", "toFloat", "kk_int_to_float", types.byteType, types.floatType),
+            ("Byte", "toDouble", "kk_int_to_double_bits", types.byteType, types.doubleType),
+            ("Byte", "toUByte", "kk_int_to_ubyte", types.byteType, types.ubyteType),
+            ("Byte", "toUShort", "kk_int_to_ushort", types.byteType, types.ushortType),
+            ("Short", "toByte", "kk_int_to_byte", types.shortType, types.byteType),
+            ("Short", "toUInt", "kk_int_to_uint", types.shortType, types.uintType),
+            ("Short", "toULong", "kk_int_to_ulong", types.shortType, types.ulongType),
+            ("Short", "toFloat", "kk_int_to_float", types.shortType, types.floatType),
+            ("Short", "toDouble", "kk_int_to_double_bits", types.shortType, types.doubleType),
+            ("Short", "toUByte", "kk_int_to_ubyte", types.shortType, types.ubyteType),
+            ("Short", "toUShort", "kk_int_to_ushort", types.shortType, types.ushortType),
         ]
-        return smallIntegerConversions.map { stub in
-            let owner = stub.receiver == types.byteType ? "Byte" : "Short"
-            return (owner, stub.name, stub.link, stub.receiver, stub.result, types.isUnsigned(stub.result))
+        return signedIntegerConversions.map { stub in
+            (stub.ownerName, stub.name, stub.link, stub.receiver, stub.result, types.isUnsigned(stub.result))
         }
     }
 
     func obsoletePrecomputedConversion(
         in metadata: IndexedMetadataFile, symbols: SymbolTable, types: TypeSystem
     ) -> String? {
-        for stub in smallSignedConversions(types) where stub.isExtension {
+        for stub in signedConversionDeclarations(types) where stub.isExtension {
             let owner = "kotlin.\(stub.ownerName)"
             let member = "\(owner).\(stub.name)"
             for position in metadata.fQNameRange(matching: member) {

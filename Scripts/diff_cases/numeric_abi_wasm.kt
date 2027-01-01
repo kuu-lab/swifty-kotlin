@@ -3,6 +3,8 @@
 import kotlin.uuid.Uuid
 import kotlin.comparisons.compareValues
 import kotlin.comparisons.naturalOrder
+import kotlin.comparisons.reverseOrder
+import kotlin.comparisons.compareBy
 import kotlin.math.hypot
 import kotlin.math.nextTowards
 import kotlin.math.nextDown
@@ -1005,6 +1007,38 @@ private fun caseStaticNarrowCompare() {
     narrowUShortRow(32767u.toUShort())
     narrowUShortRow(32768u.toUShort())
     narrowUShortRow(UShort.MAX_VALUE)
+
+    fun signedUnsignedLexicalSame() {
+        fun Int.toUInt(): UInt = 7u
+        fun Int?.toUInt(): UInt = 9u
+        fun Int.implicit(): UInt = toUInt()
+        fun generic(x: Int): String {
+            fun <T> Int.toUInt(): String = "generic-int"
+            return x.toUInt<String>()
+        }
+        val x = -13
+        val present: Int? = x
+        val absent: Int? = null
+        val reference: () -> UInt = x::toUInt
+        println("${x.toUInt()}|${present?.toUInt()}|${absent?.toUInt()}|${x.implicit()}|${reference()}|${present.toUInt()}|${absent.toUInt()}|${generic(x)}")
+    }
+    fun signedUnsignedLexicalDifferent() {
+        fun Long.toULong(): String = "long"
+        fun Long?.toULong(): String = "nullable-long"
+        fun Long.implicit(): String = toULong()
+        fun generic(x: Long): String {
+            fun <T> Long.toULong(): String = "generic-long"
+            return x.toULong<String>()
+        }
+        val x = -13L
+        val present: Long? = x
+        val absent: Long? = null
+        val reference: () -> String = x::toULong
+        println("${x.toULong()}|${present?.toULong()}|${absent?.toULong()}|${x.implicit()}|${reference()}|${present.toULong()}|${absent.toULong()}|${generic(x)}")
+    }
+    println("[signed_unsigned_lexical_conversion]")
+    signedUnsignedLexicalSame()
+    signedUnsignedLexicalDifferent()
 }
 
 private fun caseNextTowards() {
@@ -1710,6 +1744,17 @@ private fun printStringComparison(lhs: String, rhs: String) {
     println(lhs > rhs)
 }
 
+private class RegionIndexedOnly(private val text: String) : CharSequence {
+    var lengthReads = 0
+    var unitReads = 0
+    override val length: Int get() { lengthReads++; return text.length }
+    override fun get(index: Int): Char { unitReads++; return text[index] }
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = text.subSequence(startIndex, endIndex)
+    override fun toString(): String = "not the indexed text"
+}
+private fun regionCompare(a: CharSequence, ao: Int, b: CharSequence, bo: Int, n: Int, fold: Boolean): Boolean =
+    a.regionMatches(ao, b, bo, n, fold)
+
 private fun runStringCompareUTF16Domain() {
     println("[wasm_triple_render]")
     val triple: Any = Triple(7, "two", 9)
@@ -1739,6 +1784,31 @@ private fun runStringCompareUTF16Domain() {
     println("\uD801".equals("\uD801", ignoreCase = true))
     println("\uDC00".equals("\uDC28", ignoreCase = true))
     println("ß".equals("SS", ignoreCase = true))
+    val upper = "\uD801\uDC00"
+    val lower = "\uD801\uDC28"
+    val a = "x${upper}z"
+    val b = "y${lower}z"
+    println(regionCompare(a, 1, b, 1, 2, true))
+    println(regionCompare(a, 1, b, 1, 2, false))
+    println(regionCompare(a, 1, b, 1, 1, true))
+    println(regionCompare(a, 2, b, 2, 1, true))
+    println(regionCompare(a, 1, b, 1, 3, true))
+    println(regionCompare(a, 0, b, 0, 4, true))
+    println(regionCompare(a, 1, lower, 0, 2, true))
+    println(regionCompare(lower, 0, a, 1, 2, true))
+    println(regionCompare(RegionIndexedOnly(a), 1, b, 1, 2, true))
+    println(regionCompare(a, 1, RegionIndexedOnly(b), 1, 2, true))
+    println(regionCompare(RegionIndexedOnly(a), 1, RegionIndexedOnly(b), 1, 2, true))
+    println(regionCompare(RegionIndexedOnly("xéZ"), 1, RegionIndexedOnly("yÉz"), 1, 2, true))
+    println(regionCompare("abc", 3, "def", 3, 0, true))
+    println(regionCompare("abc", -1, "abc", 0, 1, true))
+    println(regionCompare("abc", 2, "abc", 2, 2, true))
+    val left = RegionIndexedOnly("abc")
+    val right = RegionIndexedOnly("xbc")
+    println(regionCompare(left, -1, right, 0, 1, true))
+    println("${left.lengthReads},${right.lengthReads},${left.unitReads},${right.unitReads}")
+    println(regionCompare(left, 0, right, 0, 3, true))
+    println("${left.lengthReads},${right.lengthReads},${left.unitReads},${right.unitReads}")
 }
 
 private fun printNullableStringOrder(lhs: String?, rhs: String?) {
@@ -1781,6 +1851,8 @@ private fun caseUuidFromLongs() {
     println(Uuid.fromLongs(0L, -1L).compareTo(Uuid.fromLongs(0L, 1L)))
 }
 
+private fun orderingByScale(scale: Int): Comparator<Int> = compareBy { value -> value * scale }
+
 private fun runGenericStringOrderingDomain() {
     println("[wasm_list_view_render]")
     val root = mutableListOf(1, 2, 3, 4)
@@ -1809,6 +1881,24 @@ private fun runGenericStringOrderingDomain() {
     println(natural.compare("😀", "\uE000"))
     println(natural.compare("\uE000", "😀"))
     println(natural.compare("x\u0000", "x\u0000"))
+
+    println("[wasm_generic_comparator_closures]")
+    val a = Uuid.fromLongs(0L, 1L)
+    val b = Uuid.fromLongs(0L, -1L)
+    val high = Uuid.fromLongs(Long.MIN_VALUE, 0L)
+    val uuidOrder = naturalOrder<Uuid>()
+    println(a.compareTo(b))
+    println(uuidOrder.compare(a, b))
+    println(uuidOrder.compare(b, a))
+    println(uuidOrder.compare(a, Uuid.fromLongs(0L, 1L)))
+    println(uuidOrder.compare(high, a))
+    println(reverseOrder<Uuid>().compare(a, b))
+    println(reverseOrder<Uuid>().compare(b, a))
+    println(compareBy<Uuid> { it }.compare(a, b))
+    println(compareValues<Uuid>(null, a))
+    println(naturalOrder<Int>().compare(2, 5))
+    println(orderingByScale(3).compare(2, 5))
+    println(orderingByScale(-3).compare(2, 5))
 }
 
 fun main() {
