@@ -121,7 +121,8 @@ private func delegateStubRegistryEntries() -> [SyntheticDelegateStubRegistryEntr
                 symbols: symbols,
                 types: types,
                 interner: interner,
-                nativeSourceIndex: context.nativeSourceIndex
+                nativeSourceIndex: context.nativeSourceIndex,
+                jvmSourceIndex: context.isJVMTarget ? context.bundledIndex : .empty
             )
         },
         SyntheticDelegateStubRegistryEntry(name: "ExtendedStdlibBuckets") { phase, symbols, types, interner, context in
