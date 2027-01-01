@@ -501,7 +501,7 @@ struct BundledStdlibTemplateTests {
             #expect(!native.contains("@file:kotlin.jvm.JvmName"))
             #expect(!native.contains("@kotlin.jvm.JvmName(\"sumOf"))
             #expect(jvm.hasPrefix("@file:kotlin.jvm.JvmName(\"SequencesKt\")"))
-            let methods = jvm.components(separatedBy: "\n\n").dropFirst()
+            let methods = jvm.components(separatedBy: "\n\n").filter { $0.contains(">.sum():") }
             try #require(methods.count == types.count)
             var remainder = native[...]
             for (type, method) in zip(types, methods) {
@@ -660,16 +660,47 @@ struct BundledStdlibTemplateTests {
         #expect(jvm.hasPrefix("@file:kotlin.jvm.JvmName(\"CollectionsKt\")"))
         #expect(native.contains("private fun checkAverageCountOverflow(count: Int) {"))
         #expect(jvm.contains("private fun checkAverageCountOverflow(count: Int): Int {"))
-        let start = "@kotlin.jvm.JvmName(\"averageOfByte\")"
-        let nativeStart = try #require(native.range(of: start)?.lowerBound)
-        let jvmStart = try #require(jvm.range(of: start)?.lowerBound)
-        #expect(native[nativeStart...].hasPrefix(jvm[jvmStart...]))
+        let averages = jvm.components(separatedBy: "\n\n").filter { $0.contains(">.average(): Double") }
+        try #require(averages.count == 6)
+        #expect(native.contains(averages.joined(separator: "\n\n")))
         #expect(!jvm.contains("Iterable<T>.firstOrNull("))
         #expect(!jvm.contains("Iterable<T>.last("))
         #expect(native.components(separatedBy: ".average(): Double").count == 7)
-        #expect(jvm.components(separatedBy: ".average(): Double").count == 7)
         for type in ["Byte", "Short", "Int", "Long", "Float", "Double"] {
             #expect(native.contains("@kotlin.jvm.JvmName(\"averageOf\(type)\")\npublic fun Iterable<\(type)>.average(): Double"))
+        }
+    }
+
+    @Test
+    func floatingExtremaShareTraversalAndKeepPlatformComparisons() throws {
+        let manifest = try JVMStdlibCatalog.manifest()
+        let bundled = try Self.bundledNativeSources.get()
+        let owners = [
+            ("Iterable", "collections/Iterables", "collections/IterableExtrema", "collections/CollectionsKt"),
+            ("Sequence", "sequences/SequenceAggregateHOF", "sequences/SequenceScalarExtrema", "sequences/SequencesKt"),
+        ]
+        for (receiver, owner, residual, facade) in owners {
+            let path = "kotlin/\(owner).kt.tmpl"
+            let common = try #require(manifest.declarations.first { $0.path == path })
+            let platform = try #require(manifest.declarations.first { $0.path == "kotlin/\(residual).kt" })
+            #expect(common.commonSource == true)
+            #expect(common.runtimeFacade == "kotlin/\(facade)")
+            let source = try #require(bundled.first { $0.path == "__bundled_kotlin/\(owner).kt" })
+            let native = String(decoding: source.contents, as: UTF8.self)
+            let jvm = try String(decoding: JVMStdlibCatalog.readDeclaration(common), as: UTF8.self)
+            let remaining = try String(decoding: JVMStdlibCatalog.readDeclaration(platform), as: UTF8.self)
+            for type in ["Float", "Double"] {
+                for operation in ["min", "max"] {
+                    let prefix = "public fun \(receiver)<\(type)>.\(operation)OrNull(): \(type)? {"
+                    #expect(!remaining.contains(prefix))
+                    let start = try #require(native.range(of: prefix)?.lowerBound)
+                    let end = try #require(native[start...].range(of: "\n}")?.upperBound)
+                    let body = String(native[start ..< end])
+                    let helper = operation == "min" ? "comparisonMinOf" : "kk_max_\(type.lowercased())"
+                    #expect(body.contains(helper + "("))
+                    #expect(jvm.contains(body.replacingOccurrences(of: helper, with: "kotlin.math.\(operation)")))
+                }
+            }
         }
     }
 
