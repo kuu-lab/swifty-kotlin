@@ -537,6 +537,14 @@ extension TypeCheckHelpers {
                 // actual primitive member. Never elevate unrelated extensions.
                 let sourceFQName = Array(ownerFQName.dropLast()) + [calleeName]
                 for candidate in sema.symbols.lookupAll(fqName: sourceFQName) {
+                    // Compact-index shells omit annotation bodies. Demand only
+                    // the exact imported stdlib zero-arity receiver-owner row;
+                    // import materialization validates the marker and signature.
+                    if sema.symbols.isImportedStdlibSymbol(candidate),
+                       let shape = sema.symbols.importedMemberIndexShape(for: candidate),
+                       shape.arity == 0, shape.receiverOwnerFQName == ownerFQName {
+                        _ = sema.symbols.functionSignature(for: candidate)
+                    }
                     guard let symbol = sema.symbols.symbol(candidate),
                           symbol.flags.contains(.compilerDefinedMember),
                           sema.symbols.isSourceBackedSymbol(candidate),

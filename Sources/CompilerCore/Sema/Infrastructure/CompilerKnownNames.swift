@@ -35,6 +35,7 @@ package enum KnownCompilerAnnotation: String, CaseIterable {
     case unsafeVariance = "kotlin.UnsafeVariance"
     case ksPlatformType = "kotlin.internal.KsPlatformType"
     case ksSymbolName = "kotlin.internal.KsSymbolName"
+    case ksPrimitiveMember = "kotlin.internal.KsPrimitiveMember"
     case ksCharSequenceGet = "kotlin.internal.KsCharSequenceGet"
     case nativeThreadLocal = "kotlin.native.concurrent.ThreadLocal"
     case inlineOnly = "kotlin.internal.InlineOnly"
@@ -65,7 +66,7 @@ package enum KnownCompilerAnnotation: String, CaseIterable {
     /// not widen it implicitly.
     private var isKnownBuiltInFallback: Bool {
         switch self {
-        case .ksPlatformType, .retention, .mustBeDocumented, .jvmInline, .jvmSynchronized, .jvmRecord, .jvmSynthetic, .jvmRepeatable,
+        case .ksPlatformType, .ksPrimitiveMember, .retention, .mustBeDocumented, .jvmInline, .jvmSynchronized, .jvmRecord, .jvmSynthetic, .jvmRepeatable,
              .lowPriorityInOverloadResolution, .implicitIntegerCoercion, .onlyInputTypes,
              .nonStableParameterNames, .jsExport, .inherited, .serializationTransient, .serializationSerialName:
             false
