@@ -1,6 +1,28 @@
 import java.util.IdentityHashMap
 import java.util.TreeMap
 
+private val entriesFailure = IllegalStateException("entries failed")
+
+private class FailingEntries(
+    private val entries: Iterator<Map.Entry<String, Int>>,
+    private val failNext: Boolean
+) : Iterator<Map.Entry<String, Int>> {
+    private var count = 0
+
+    override fun hasNext(): Boolean {
+        println("hasNext $count")
+        if (!failNext && count == 1) throw entriesFailure
+        return entries.hasNext()
+    }
+
+    override fun next(): Map.Entry<String, Int> {
+        println("next $count")
+        if (failNext && count == 1) throw entriesFailure
+        count++
+        return entries.next()
+    }
+}
+
 class Pair2(override val key: String, override val value: Int) : Map.Entry<String, Int>
 
 class Source(private val backing: Map<String, Int>, private val shape: Int) : Map<String, Int> {
@@ -13,7 +35,8 @@ class Source(private val backing: Map<String, Int>, private val shape: Int) : Ma
                 object : AbstractSet<Map.Entry<String, Int>>() {
                     override val size: Int get() = backing.size
                     override fun iterator(): Iterator<Map.Entry<String, Int>> {
-                        if (backing.containsKey("boom")) throw IllegalStateException("entries failed")
+                        if (backing.containsKey("boom")) throw entriesFailure
+                        if (shape >= 3) return FailingEntries(backing.entries.iterator(), shape == 4)
                         return backing.entries.iterator()
                     }
                 }
@@ -32,7 +55,10 @@ class Sub(source: Map<String, Int>) : HashMap<String, Int>(source)
 class LinkedSub(source: Map<String, Int>) : LinkedHashMap<String, Int>(source)
 
 fun attempt(label: String, action: () -> Any?) {
-    val outcome = try { action().toString() } catch (e: IllegalStateException) { "threw ${e.message}" }
+    val outcome = try { action().toString() } catch (e: IllegalStateException) {
+        check(e === entriesFailure)
+        "threw ${e.message}"
+    }
     println("$label $outcome")
 }
 
@@ -56,6 +82,12 @@ fun throwingCopies(source: Map<String, Int>) {
     attempt("throwing LinkedHashMap") { LinkedHashMap(source) }
     attempt("throwing TreeMap") { TreeMap(source) }
     attempt("throwing toMap") { source.toMap() }
+    attempt("throwing HashMapSub") { Sub(source) }
+    attempt("throwing LinkedHashMapSub") { LinkedSub(source) }
+    attempt("throwing plus") { mapOf("z" to 0) + source }
+    attempt("throwing plusLeft") { source + ("z" to 0) }
+    attempt("throwing toMutableMap") { source.toMutableMap() }
+    attempt("throwing putAll") { LinkedHashMap<String, Int>().also { it.putAll(source) } }
     attempt("throwing treePutAll") { TreeMap<String, Int>().also { it.putAll(source) } }
     attempt("throwing identityPutAll") { IdentityHashMap<String, Int>().also { it.putAll(source) }.size }
 }
@@ -64,4 +96,10 @@ fun main() {
     val data = linkedMapOf("b" to 2, "a" to 1)
     for (shape in 0..2) copies("shape$shape", Source(data, shape))
     throwingCopies(Source(mapOf("boom" to 1), 2))
+    for (shape in 3..4) {
+        val target = linkedMapOf("z" to 0)
+        val source: Map<String, Int> = Source(data, shape)
+        attempt("partial putAll") { target.putAll(source) }
+        println(target)
+    }
 }

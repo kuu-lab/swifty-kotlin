@@ -177,7 +177,7 @@ extension WasmCodegenTests {
     callback.append(.returnValue(int(0)))
     fixture.function(90, "sourceRead", args, callback)
     var ctor: [KIRInstruction] = []
-    _ = fixture.call("kk_type_register_super", [int(ids[1]), int(ids[0])], &ctor)
+    _ = fixture.call("__kk_type_register_super", [int(ids[1]), int(ids[0])], &ctor)
     let obj = fixture.call("kk_object_new", [int(2), int(ids[1])], &ctor)
     let funRef = arena.appendExpr(.unit)
     ctor.append(.constValue(result: funRef, value: .symbolRef(SymbolID(rawValue: 90))))

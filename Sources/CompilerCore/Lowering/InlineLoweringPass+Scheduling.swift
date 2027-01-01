@@ -1,3 +1,5 @@
+import RuntimeABI
+
 extension InlineLoweringPass {
     func expandNestedBodylessInlineCalls(
         index: InlineExpansionIndex,
@@ -121,15 +123,7 @@ extension InlineLoweringPass {
         // focused lowering tests, so its callable lookup must not depend on
         // `run` having initialized this cache first.
         if functionInvokeCallees.isEmpty {
-            functionInvokeCallees = Set([
-                "kk_function_invoke", "kk_function_invoke_0", "kk_function_invoke_2",
-                "kk_function_invoke_3", "kk_function_invoke_4", "kk_function_invoke_5",
-                "kk_function_invoke_6",
-                "kk_suspend_function_invoke", "kk_suspend_function_invoke_0",
-                "kk_suspend_function_invoke_2", "kk_suspend_function_invoke_3",
-                "kk_suspend_function_invoke_4", "kk_suspend_function_invoke_5",
-                "kk_suspend_function_invoke_6",
-            ].map { ctx.interner.intern($0) })
+            functionInvokeCallees = Set(RuntimeFunctionInvocation.all.map { ctx.interner.intern($0.spec.name) })
         }
         var updated = function
         var body = function.body

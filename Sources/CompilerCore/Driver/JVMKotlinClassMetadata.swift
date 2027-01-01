@@ -29,7 +29,12 @@ extension JVMKotlinClassMetadata {
         let parameters = isClass ? try message.messages(5).map(decoder.typeParameter) : []
         let functions = try message.messages(isClass ? 9 : 3).compactMap { function -> JVMKotlinFunctionInfo? in
             guard function.fields[10] == nil, function.fields[11] == nil else { return nil }
-            let scope = try function.message(30).map { try JVMKotlinMetadataTypes(names: names, table: $0) } ?? decoder
+            var scope = try function.message(30).map { try JVMKotlinMetadataTypes(names: names, table: $0) } ?? decoder
+            let typeParameters = try function.messages(4)
+            for parameter in typeParameters {
+                let name = try scope.name(parameter.integer(2))
+                guard let id = parameter.integer(1), scope.parameterIDs.updateValue(id, forKey: name) == nil else { return nil }
+            }
             let name = try scope.name(function.integer(2))
             let signature = try function.message(100)
             let flags = function.integer(9) ?? function.integer(1).map { ($0 & 63) | (($0 >> 8) << 6) } ?? 6
@@ -37,7 +42,7 @@ extension JVMKotlinClassMetadata {
             return JVMKotlinFunctionInfo(
                 name: name, jvmName: try signature?.integer(1).map(scope.name) ?? name,
                 descriptor: try signature?.integer(2).map(scope.name), flags: flags,
-                typeParameters: try function.messages(4).map(scope.typeParameter),
+                typeParameters: try typeParameters.map(scope.typeParameter),
                 receiver: try scope.type(function, field: 5, indexField: 8),
                 parameters: try function.messages(6).map(scope.parameter), result: result
             )
@@ -46,10 +51,12 @@ extension JVMKotlinClassMetadata {
             guard property.fields[5] == nil, property.fields[10] == nil,
                   property.fields[12] == nil, property.fields[13] == nil else { return nil }
             let signature = try property.message(100)
-            let getter = try signature?.message(3)?.integer(1).map(decoder.name)
+            let getterSignature = try signature?.message(3)
+            let getter = try getterSignature?.integer(1).map(decoder.name)
+            let getterDescriptor = try getterSignature?.integer(2).map(decoder.name)
             let setter = try signature?.message(4)?.integer(1).map(decoder.name)
             let flags = property.integer(11) ?? property.integer(1).map { ($0 & 63) | (($0 >> 8) << 6) } ?? 518
-            return JVMKotlinPropertyInfo(flags: flags, getter: getter, setter: setter)
+            return JVMKotlinPropertyInfo(flags: flags, getter: getter, getterDescriptor: getterDescriptor, setter: setter)
         }
         let typeAliases = try message.messages(isClass ? 11 : 5).compactMap { alias -> JVMKotlinTypeAliasInfo? in
             let name = try decoder.name(alias.integer(2))
@@ -102,6 +109,7 @@ private struct JVMKotlinMetadataTypes {
     let names: [String]
     let entries: [JVMMetadataMessage]
     let firstNullable: Int
+    var parameterIDs: [String: Int] = [:]
 
     init(names: [String], table: JVMMetadataMessage?) throws {
         self.names = names
@@ -158,7 +166,10 @@ private struct JVMKotlinMetadataTypes {
 
     private func classifier(_ message: JVMMetadataMessage) throws -> Classifier {
         if let index = message.integer(7) { return .parameter(index) }
-        if let index = message.integer(9) { return .parameterName(try name(index)) }
+        if let index = message.integer(9) {
+            let parameter = try name(index)
+            return parameterIDs[parameter].map(Classifier.parameter) ?? .parameterName(parameter)
+        }
         return .named(try name(message.integer(6) ?? message.integer(12)))
     }
 

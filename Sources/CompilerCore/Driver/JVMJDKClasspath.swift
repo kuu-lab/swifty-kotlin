@@ -53,8 +53,8 @@ struct JVMJDKClasspath {
             let patterns = importPatterns ?? makeImportPatterns()
             importPatterns = patterns
             for path in importedPaths(in: source, patterns: patterns) {
-                let importedPackages = packagePaths(for: path)
-                let selection = importSelection(for: path, package: importedPackages.first ?? "")
+                let importedPackages = LeanJVMJDKImportPlanning.packagePaths(for: path)
+                let selection = LeanJVMJDKImportPlanning.selection(for: path, package: importedPackages.first ?? "")
                 if selection.usesKotlinPath {
                     recursivePackages.insert("java/nio")
                     requiredLazyClassNames.insert("java/nio/file/Path")
@@ -130,7 +130,7 @@ struct JVMJDKClasspath {
     // Kotlin identifiers may be backtick-escaped (mandatory for keyword
     // segments such as `annotation` in `javax.`annotation`.processing.Generated`).
     // The reference scan must see through the escapes; captures are normalized
-    // by packagePaths(for:) which strips the backticks.
+    // by LeanJVMJDKImportPlanning.packagePaths(for:) which strips the backticks.
     private static let pathSegmentPattern = "(?:[A-Za-z_][A-Za-z0-9_]*|`[^`\\n]+`)"
     private static let dottedPathPattern = pathSegmentPattern + "(?:\\." + pathSegmentPattern + ")*"
 
@@ -170,33 +170,8 @@ struct JVMJDKClasspath {
         return paths
     }
 
-    private static func importSelection(for path: String, package: String) -> JVMJDKImportSelectionResult {
-        var bytes = Array(path.utf8)
-        let pathLength = UInt64(bytes.count)
-        bytes.append(contentsOf: package.utf8)
-        return requireLeanResult(LeanParser.runScan(JVMJDKImportSelectionInput(bytes: bytes, pathLength: pathLength)))
-    }
-
     static func usesKotlinPath(in source: String) -> Bool {
-        importedPaths(in: source).contains { importSelection(for: $0, package: "").usesKotlinPath }
-    }
-
-    static func packagePaths(for path: String) -> Set<String> {
-        let components = path
-            .replacingOccurrences(of: "`", with: "")
-            .split(separator: ".")
-            .map(String.init)
-        let input = JVMJDKPackageBoundaryInput(uppercaseFlags: components.map {
-            $0.first?.isUppercase == true ? 1 : 0
-        })
-        guard let result = LeanParser.runScan(input),
-              let packageEnd = Int(exactly: result.packageEnd),
-              packageEnd == 0 || (packageEnd >= 2 && packageEnd < components.count)
-        else {
-            preconditionFailure("Lean JDK package boundary selection did not return a valid result")
-        }
-        guard packageEnd != 0 else { return [] }
-        return [components.prefix(packageEnd).joined(separator: "/")]
+        importedPaths(in: source).contains { LeanJVMJDKImportPlanning.selection(for: $0, package: "").usesKotlinPath }
     }
 
     private static func locateJavaHome() -> URL? {

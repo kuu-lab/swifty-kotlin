@@ -100,90 +100,76 @@ extension KotlinLexer {
         return tokens
     }
 
-    func scanString(leadingTrivia: [TriviaPiece], start: Int) -> [Token] {
-        let savedOffset = offset
-        if templateExpressionNestingDepth < Self.leanTemplateScanningDepthLimit,
-           let leanTokens = leanScanStringAttempt(leadingTrivia: leadingTrivia, start: start)
-        {
-            return leanTokens
+    func scanString(leadingTrivia: [TriviaPiece], start: Int, dollarCount: Int = 0) -> [Token] {
+        let isRaw = starts(with: "\"\"\"", at: offset + dollarCount)
+        if !isRaw, dollarCount == 0, templateExpressionNestingDepth < Self.leanTemplateScanningDepthLimit {
+            let savedOffset = offset
+            if let tokens = leanScanStringAttempt(leadingTrivia: leadingTrivia, start: start) { return tokens }
+            if stoppedForUnavailableScanner { return [] }
+            offset = savedOffset
         }
-        if stoppedForUnavailableScanner { return [] }
-        offset = savedOffset
-        let openStart = offset
-        offset += 1
-        var tokens: [Token] = []
-        tokens.append(Token(kind: .stringQuote, range: makeRange(start: openStart, end: openStart + 1), leadingTrivia: leadingTrivia))
+
+        let quote: TokenKind = switch (isRaw, dollarCount) {
+        case (false, 0): .stringQuote
+        case (true, 0): .rawStringQuote
+        case (false, _): .multiDollarStringQuote(dollarCount: dollarCount)
+        case (true, _): .multiDollarRawStringQuote(dollarCount: dollarCount)
+        }
+        let quoteWidth = isRaw ? 3 : 1
+        offset += dollarCount + quoteWidth
+        var tokens = [Token(kind: quote, range: makeRange(start: start, end: offset), leadingTrivia: leadingTrivia)]
         var segmentStart = offset
 
-        while offset < byteCount() {
-            let ch = byte(at: offset)
-
-            if ch == 0x22 {
-                appendSegment(to: &tokens, from: segmentStart, to: offset, leadingTrivia: [])
-                tokens.append(Token(kind: .stringQuote, range: makeRange(start: offset, end: offset + 1), leadingTrivia: []))
-                offset += 1
-                return tokens
-            }
-
-            if ch == 0x24, offset + 1 < byteCount(), byte(at: offset + 1) == 0x7B {
-                appendSegment(to: &tokens, from: segmentStart, to: offset, leadingTrivia: [])
-                let templateStart = offset
-                offset += 2
-                tokens.append(Token(kind: .templateExprStart, range: makeRange(start: templateStart, end: templateStart + 2), leadingTrivia: []))
-                let templateExpr = scanTemplateExpression()
-                tokens.append(contentsOf: templateExpr.tokens)
-                tokens.append(Token(kind: .templateExprEnd, range: templateExpr.closeRange, leadingTrivia: []))
-                segmentStart = offset
-                continue
-            }
-
-            if ch == 0x24,
-               offset + 1 < byteCount(),
-               byte(at: offset + 1) == 0x60
-                   || isTemplateIdentifierStart(at: offset + 1)
-            {
-                appendSegment(to: &tokens, from: segmentStart, to: offset, leadingTrivia: [])
-                tokens.append(
-                    Token(
-                        kind: .templateSimpleNameStart,
-                        range: makeRange(start: offset, end: offset + 1),
-                        leadingTrivia: []
-                    )
-                )
-                offset += 1
-                let templateName: Token? = byte(at: offset) == 0x60
-                    ? scanBacktickedIdentifier(leadingTrivia: [], start: offset)
-                    : scanTemplateName(leadingTrivia: [], start: offset)
-                if let templateName {
-                    tokens.append(templateName)
-                    segmentStart = offset
+        while offset + quoteWidth <= byteCount() {
+            switch byte(at: offset) {
+            case 0x22:
+                if isRaw {
+                    if scanRawStringQuoteRun(segmentStart: segmentStart, quoteKind: quote, tokens: &tokens) {
+                        return tokens
+                    }
                     continue
                 }
-                segmentStart = offset
-                continue
-            }
-
-            if ch == 0x5C {
-                if !scanStringEscape(segmentStart: &segmentStart) {
-                    break
+                appendSegment(to: &tokens, from: segmentStart, to: offset, leadingTrivia: [])
+                tokens.append(Token(kind: quote, range: makeRange(start: offset, end: offset + 1), leadingTrivia: []))
+                offset += 1
+                return tokens
+            case 0x24:
+                guard let decision = interpolationDecision(dollarCount: dollarCount) else { continue }
+                let templateStart = offset + decision.literalDollars
+                offset += decision.consumedLength
+                if decision.kind == .literal { continue }
+                appendSegment(to: &tokens, from: segmentStart, to: templateStart, leadingTrivia: [])
+                let range = makeRange(start: templateStart, end: offset)
+                if decision.kind == .expression {
+                    tokens.append(Token(kind: .templateExprStart, range: range, leadingTrivia: []))
+                    let expression = scanTemplateExpression()
+                    tokens.append(contentsOf: expression.tokens)
+                    tokens.append(Token(kind: .templateExprEnd, range: expression.closeRange, leadingTrivia: []))
+                } else {
+                    tokens.append(Token(kind: .templateSimpleNameStart, range: range, leadingTrivia: []))
+                    if byte(at: offset) == 0x60 {
+                        tokens.append(scanBacktickedIdentifier(leadingTrivia: [], start: offset))
+                    } else if let name = scanTemplateName(leadingTrivia: [], start: offset) {
+                        tokens.append(name)
+                    }
                 }
-                continue
-            }
-
-            if ch == 0x0A || ch == 0x0D {
+                segmentStart = offset
+            case 0x5C where !isRaw:
+                if !scanStringEscape(segmentStart: &segmentStart) {
+                    return finishUnterminatedString(&tokens, start: start, segmentStart: segmentStart, isRaw: false)
+                }
+            case 0x0A where !isRaw, 0x0D where !isRaw:
                 diagnostics.error(
                     "KSWIFTK-LEX-0004",
                     "Unescaped line break in string literal.",
                     range: makeRange(start: offset, end: offset + 1)
                 )
                 offset += 1
-                continue
+            default:
+                offset += 1
             }
-
-            offset += 1
         }
-
-        return finishUnterminatedString(&tokens, start: start, segmentStart: segmentStart, isRaw: false)
+        return finishUnterminatedString(&tokens, start: start, segmentStart: segmentStart, isRaw: isRaw)
     }
 
     private func finishUnterminatedString(
@@ -198,68 +184,6 @@ extension KotlinLexer {
         appendSegment(to: &tokens, from: segmentStart, to: byteCount(), leadingTrivia: [])
         offset = byteCount()
         return tokens
-    }
-
-    func scanRawString(leadingTrivia: [TriviaPiece], start: Int) -> [Token] {
-        let quoteStart = offset
-        offset += 3
-        var tokens: [Token] = []
-        tokens.append(
-            Token(
-                kind: .rawStringQuote,
-                range: makeRange(start: quoteStart, end: quoteStart + 3),
-                leadingTrivia: leadingTrivia
-            )
-        )
-
-        var segmentStart = offset
-        while offset + 2 < byteCount() {
-            let ch = byte(at: offset)
-            if ch == 0x22 {
-                if scanRawStringQuoteRun(segmentStart: segmentStart, quoteKind: .rawStringQuote, tokens: &tokens) {
-                    return tokens
-                }
-                continue
-            }
-            if ch == 0x24, byte(at: offset + 1) == 0x7B {
-                appendSegment(to: &tokens, from: segmentStart, to: offset, leadingTrivia: [])
-                let templateStart = offset
-                offset += 2
-                tokens.append(Token(kind: .templateExprStart, range: makeRange(start: templateStart, end: templateStart + 2), leadingTrivia: []))
-                let templateExpr = scanTemplateExpression()
-                tokens.append(contentsOf: templateExpr.tokens)
-                tokens.append(Token(kind: .templateExprEnd, range: templateExpr.closeRange, leadingTrivia: []))
-                segmentStart = offset
-                continue
-            }
-            if ch == 0x24,
-               byte(at: offset + 1) == 0x60
-                   || isTemplateIdentifierStart(at: offset + 1)
-            {
-                appendSegment(to: &tokens, from: segmentStart, to: offset, leadingTrivia: [])
-                tokens.append(
-                    Token(
-                        kind: .templateSimpleNameStart,
-                        range: makeRange(start: offset, end: offset + 1),
-                        leadingTrivia: []
-                    )
-                )
-                offset += 1
-                let templateName: Token? = byte(at: offset) == 0x60
-                    ? scanBacktickedIdentifier(leadingTrivia: [], start: offset)
-                    : scanTemplateName(leadingTrivia: [], start: offset)
-                if let templateName {
-                    tokens.append(templateName)
-                    segmentStart = offset
-                    continue
-                }
-                segmentStart = offset
-                continue
-            }
-            offset += 1
-        }
-
-        return finishUnterminatedString(&tokens, start: start, segmentStart: segmentStart, isRaw: true)
     }
 
     /// Replays the Lean template-scan event stream: gaps between events are
@@ -367,11 +291,7 @@ extension KotlinLexer {
                 case 5, 6:
                     guard isLast, !outcome.terminal else { return nil }
                     offset = event.start
-                    if event.type == 6 {
-                        tokens.append(contentsOf: scanRawString(leadingTrivia: pendingTrivia, start: event.start))
-                    } else {
-                        tokens.append(contentsOf: scanString(leadingTrivia: pendingTrivia, start: event.start))
-                    }
+                    tokens.append(contentsOf: scanString(leadingTrivia: pendingTrivia, start: event.start))
                     resume = true
                 case 7:
                     guard isLast, !outcome.terminal else { return nil }
@@ -448,11 +368,7 @@ extension KotlinLexer {
             }
 
             if byte(at: offset) == 0x22 {
-                if starts(with: "\"\"\"", at: offset) {
-                    tokens.append(contentsOf: scanRawString(leadingTrivia: leadingTrivia, start: offset))
-                } else {
-                    tokens.append(contentsOf: scanString(leadingTrivia: leadingTrivia, start: offset))
-                }
+                tokens.append(contentsOf: scanString(leadingTrivia: leadingTrivia, start: offset))
                 continue
             }
 
@@ -558,66 +474,9 @@ extension KotlinLexer {
         return makeRange(start: offset, end: offset)
     }
 
-    func scanMultiDollarString(leadingTrivia: [TriviaPiece], start: Int, dollarCount: Int) -> [Token] {
-        let openStart = offset
-        offset += dollarCount + 1
-        var tokens: [Token] = []
-        tokens.append(
-            Token(
-                kind: .multiDollarStringQuote(dollarCount: dollarCount),
-                range: makeRange(start: openStart, end: openStart + dollarCount + 1),
-                leadingTrivia: leadingTrivia
-            )
-        )
-        var segmentStart = offset
-
-        while offset < byteCount() {
-            let ch = byte(at: offset)
-
-            if ch == 0x22 {
-                appendSegment(to: &tokens, from: segmentStart, to: offset, leadingTrivia: [])
-                tokens.append(
-                    Token(
-                        kind: .multiDollarStringQuote(dollarCount: dollarCount),
-                        range: makeRange(start: offset, end: offset + 1),
-                        leadingTrivia: []
-                    )
-                )
-                offset += 1
-                return tokens
-            }
-
-            if ch == 0x24 {
-                scanDollarInterpolation(dollarCount: dollarCount, segmentStart: &segmentStart, tokens: &tokens)
-                continue
-            }
-
-            if ch == 0x5C {
-                if !scanStringEscape(segmentStart: &segmentStart) {
-                    break
-                }
-                continue
-            }
-
-            if ch == 0x0A || ch == 0x0D {
-                diagnostics.error(
-                    "KSWIFTK-LEX-0004",
-                    "Unescaped line break in string literal.",
-                    range: makeRange(start: offset, end: offset + 1)
-                )
-                offset += 1
-                continue
-            }
-
-            offset += 1
-        }
-
-        return finishUnterminatedString(&tokens, start: start, segmentStart: segmentStart, isRaw: false)
-    }
-
-    private func scanDollarInterpolation(dollarCount: Int, segmentStart: inout Int, tokens: inout [Token]) {
+    private func interpolationDecision(dollarCount: Int) -> LeanParser.MultiDollarInterpolationDecision? {
         let dollarStart = offset
-        let consecutiveDollars = countConsecutiveDollars(at: offset)
+        let consecutiveDollars = dollarCount == 0 ? 1 : countConsecutiveDollars(at: offset)
         let afterDollars = offset + consecutiveDollars
         let followingByteKind: MultiDollarFollowingByteKind
         if afterDollars >= byteCount() {
@@ -633,7 +492,7 @@ extension KotlinLexer {
         }
 
         guard let decision = LeanParser.multiDollarInterpolation(
-            requiredWidth: dollarCount,
+            requiredWidth: max(1, dollarCount),
             consecutiveDollars: consecutiveDollars,
             followingByteKind: followingByteKind.rawValue
         ) else {
@@ -643,52 +502,9 @@ extension KotlinLexer {
                 range: makeRange(start: dollarStart, end: afterDollars)
             )
             offset = afterDollars
-            return
+            return nil
         }
-
-        switch decision.kind {
-        case .literal:
-            offset = dollarStart + decision.consumedLength
-        case .expression:
-            let templateStart = dollarStart + decision.literalDollars
-            appendSegment(to: &tokens, from: segmentStart, to: templateStart, leadingTrivia: [])
-            let consumedEnd = dollarStart + decision.consumedLength
-            offset = consumedEnd
-            tokens.append(
-                Token(
-                    kind: .templateExprStart,
-                    range: makeRange(start: templateStart, end: consumedEnd),
-                    leadingTrivia: []
-                )
-            )
-            let templateExpr = scanTemplateExpression()
-            tokens.append(contentsOf: templateExpr.tokens)
-            tokens.append(Token(kind: .templateExprEnd, range: templateExpr.closeRange, leadingTrivia: []))
-            segmentStart = offset
-        case .simpleName:
-            let templateStart = dollarStart + decision.literalDollars
-            appendSegment(to: &tokens, from: segmentStart, to: templateStart, leadingTrivia: [])
-            let consumedEnd = dollarStart + decision.consumedLength
-            tokens.append(
-                Token(
-                    kind: .templateSimpleNameStart,
-                    range: makeRange(start: templateStart, end: consumedEnd),
-                    leadingTrivia: []
-                )
-            )
-            offset = consumedEnd
-            if byte(at: offset) == 0x60 {
-                tokens.append(scanBacktickedIdentifier(leadingTrivia: [], start: offset))
-                segmentStart = offset
-                return
-            }
-            if let templateName = scanTemplateName(leadingTrivia: [], start: offset) {
-                tokens.append(templateName)
-                segmentStart = offset
-                return
-            }
-            segmentStart = offset
-        }
+        return decision
     }
 
     private func scanStringEscape(segmentStart: inout Int) -> Bool {
@@ -736,40 +552,6 @@ extension KotlinLexer {
         }
         offset += 2
         return true
-    }
-
-    func scanMultiDollarRawString(leadingTrivia: [TriviaPiece], start: Int, dollarCount: Int) -> [Token] {
-        let quoteStart = offset
-        let quoteKind = TokenKind.multiDollarRawStringQuote(dollarCount: dollarCount)
-        offset += dollarCount + 3
-        var tokens: [Token] = []
-        tokens.append(
-            Token(
-                kind: quoteKind,
-                range: makeRange(start: quoteStart, end: quoteStart + dollarCount + 3),
-                leadingTrivia: leadingTrivia
-            )
-        )
-
-        var segmentStart = offset
-        while offset + 2 < byteCount() {
-            let ch = byte(at: offset)
-            if ch == 0x22 {
-                if scanRawStringQuoteRun(segmentStart: segmentStart, quoteKind: quoteKind, tokens: &tokens) {
-                    return tokens
-                }
-                continue
-            }
-
-            if ch == 0x24 {
-                scanDollarInterpolation(dollarCount: dollarCount, segmentStart: &segmentStart, tokens: &tokens)
-                continue
-            }
-
-            offset += 1
-        }
-
-        return finishUnterminatedString(&tokens, start: start, segmentStart: segmentStart, isRaw: true)
     }
 
     private func scanRawStringQuoteRun(segmentStart: Int, quoteKind: TokenKind, tokens: inout [Token]) -> Bool {

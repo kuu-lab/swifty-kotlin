@@ -24,6 +24,10 @@ extension WasmRuntimeHelpers {
         emitLoadAt(&code, baseLocal: receiver, byteOffset: L.typeIDOffset)
         code.i64Const(stableNominalTypeID("kotlin.time.Instant"))
         code.op(WasmOpcode.i64Ne)
+        emitLoadAt(&code, baseLocal: receiver, byteOffset: L.metaOffset)
+        code.i64Const(4)
+        code.op(WasmOpcode.i64Ne)
+        code.op(WasmOpcode.i32Or)
         code.openIf()
         code.op(WasmOpcode.unreachable)
         code.end()
@@ -130,6 +134,72 @@ extension WasmRuntimeHelpers {
             code.end()
         }
         code.i64Const(0)
+    }
+
+    static func emitInstantUntilBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
+        let seconds = 2, nanos = 3
+        let millis = seconds
+        let maxMillis = Int64.max / 2
+        let maxNanosInMillis: Int64 = 4_611_686_018_426
+        let nanosPerMilli: Int64 = 1_000_000
+
+        func returnInfinityOutside(_ limit: Int64, local: Int) {
+            code.localGet(local)
+            code.i64Const(limit)
+            code.op(WasmOpcode.i64GtS)
+            code.returnIf(Int64.max)
+            code.localGet(local)
+            code.i64Const(-limit)
+            code.op(WasmOpcode.i64LtS)
+            code.returnIf(-Int64.max + 2)
+        }
+
+        emitInstantReceiverGuard(&code, ctx: ctx, receiver: 0)
+        emitInstantReceiverGuard(&code, ctx: ctx, receiver: 1)
+        emitLoadAt(&code, baseLocal: 1, byteOffset: L.instantEpochSecondsOffset)
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.instantEpochSecondsOffset)
+        code.op(WasmOpcode.i64Sub)
+        code.localSet(seconds)
+        returnInfinityOutside(maxMillis / 1_000, local: seconds)
+
+        emitLoadAt(&code, baseLocal: 1, byteOffset: L.instantNanoOfSecondOffset)
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.instantNanoOfSecondOffset)
+        code.op(WasmOpcode.i64Sub)
+        code.localSet(nanos)
+        code.localGet(seconds)
+        code.i64Const(1_000)
+        code.op(WasmOpcode.i64Mul)
+        code.localGet(nanos)
+        code.i64Const(nanosPerMilli)
+        code.op(WasmOpcode.i64DivS)
+        code.op(WasmOpcode.i64Add)
+        code.localSet(millis)
+        returnInfinityOutside(maxMillis, local: millis)
+
+        code.localGet(millis)
+        code.i64Const(-maxNanosInMillis)
+        code.op(WasmOpcode.i64GeS)
+        code.localGet(millis)
+        code.i64Const(maxNanosInMillis)
+        code.op(WasmOpcode.i64LeS)
+        code.op(WasmOpcode.i32And)
+        code.openIf(result: .i64)
+        code.localGet(millis)
+        code.i64Const(nanosPerMilli)
+        code.op(WasmOpcode.i64Mul)
+        code.localGet(nanos)
+        code.i64Const(nanosPerMilli)
+        code.op(WasmOpcode.i64RemS)
+        code.op(WasmOpcode.i64Add)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Shl)
+        code.elseBranch()
+        code.localGet(millis)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Shl)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Or)
+        code.end()
     }
 
     static func emitInstantDistantPredicateBody(

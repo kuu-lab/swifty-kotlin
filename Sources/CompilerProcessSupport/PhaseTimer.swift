@@ -46,7 +46,6 @@ public final class PhaseTimer {
 
     private var subPhaseStack: [SubPhase] = []
     private var accumulatedRecords: [PhaseRecord] = []
-    private var activeAccumulations: [String: Int] = [:]
 
     public init() {
         if ProcessInfo.processInfo.environment["KSWIFTK_TIME_PHASES_STREAM"] == "1" {
@@ -84,7 +83,6 @@ public final class PhaseTimer {
         currentSubRecords = []
         subPhaseStack = []
         accumulatedRecords = []
-        activeAccumulations = [:]
         emitProgress("phase-begin", name: name, timestamp: currentPhaseStart)
     }
 
@@ -122,7 +120,8 @@ public final class PhaseTimer {
         }
     }
 
-    private func appendAccumulatedRecord(name: String, startTime: UInt64, endTime: UInt64, duration: UInt64) {
+    private func appendAccumulatedRecord(name: String, startTime: UInt64, endTime: UInt64) {
+        let duration = endTime - startTime
         if let index = accumulatedRecords.firstIndex(where: { $0.name == name }) {
             let previous = accumulatedRecords[index]
             accumulatedRecords[index] = PhaseRecord(
@@ -149,8 +148,6 @@ public final class PhaseTimer {
             return try body()
         }
         if accumulating {
-            let depth = activeAccumulations[name, default: 0]
-            activeAccumulations[name] = depth + 1
             let attributedName = attributingAccumulationToCurrentSubPhase
                 ? subPhaseStack.last.map { "\(name).\($0.name)" }
                 : nil
@@ -158,19 +155,10 @@ public final class PhaseTimer {
             let start = DispatchTime.now().uptimeNanoseconds
             defer {
                 let end = DispatchTime.now().uptimeNanoseconds
-                let duration = end - start
                 lock.lock()
-                let updated = (activeAccumulations[name] ?? 1) - 1
-                if updated <= 0 {
-                    activeAccumulations.removeValue(forKey: name)
-                } else {
-                    activeAccumulations[name] = updated
-                }
-                appendAccumulatedRecord(name: name, startTime: start, endTime: end, duration: duration)
+                appendAccumulatedRecord(name: name, startTime: start, endTime: end)
                 if let attributedName {
-                    appendAccumulatedRecord(
-                        name: attributedName, startTime: start, endTime: end, duration: duration
-                    )
+                    appendAccumulatedRecord(name: attributedName, startTime: start, endTime: end)
                 }
                 lock.unlock()
             }

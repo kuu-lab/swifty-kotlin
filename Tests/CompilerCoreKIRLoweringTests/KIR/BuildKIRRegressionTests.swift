@@ -123,6 +123,12 @@ struct BuildKIRRegressionTests {
     private func sharedBuildKIRLoweredCtx() throws -> CompilationContext {
         try Self._sharedBuildKIRLoweredCtx.get()
     }
+    private func containsBinary(_ operation: KIRBinaryOp, in body: [KIRInstruction]) -> Bool {
+        body.contains { instruction in
+            if case let .binary(op, _, _, _) = instruction { return op == operation }
+            return false
+        }
+    }
     @Test func testLoadSourcesPhaseReportsMissingInputsAndUnreadableFiles() {
         let emptyCtx = makeCompilationContext(inputs: [], includeStdlib: true)
         #expect(throws: (any Error).self) { try LoadSourcesPhase().run(emptyCtx) }
@@ -188,12 +194,7 @@ struct BuildKIRRegressionTests {
         let ctx = try sharedBuildKIRCtx()
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "main0", in: module, interner: ctx.interner)
-        #expect(!(body.contains { instruction in
-            guard case let .binary(op, _, _, _) = instruction else {
-                return false
-            }
-            return op == .add
-        }))
+        #expect(!(containsBinary(.add, in: body)))
     }
     @Test func testBuildKIRStringLengthDoesNotUseLegacyGetter() throws {
         let runtime = try RuntimeNames()
@@ -293,12 +294,7 @@ struct BuildKIRRegressionTests {
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "main7", in: module, interner: ctx.interner)
 
-        #expect(body.contains { instruction in
-            guard case let .binary(op, _, _, _) = instruction else {
-                return false
-            }
-            return op == .add
-        })
+        #expect(containsBinary(.add, in: body))
         #expect(!extractCallees(from: body, interner: ctx.interner).contains("plus"))
     }
     @Test func testBuildKIRUsesChosenMemberOperatorSymbolForBinaryPlusExpression() throws {
@@ -356,12 +352,7 @@ struct BuildKIRRegressionTests {
         #expect(callSymbol == chosenSymbol)
         #expect(callee == chosenSemanticSymbol.name)
         #expect(!(runtime.operatorNames.contains(ctx.interner.resolve(callee))))
-        #expect(!(body.contains { instruction in
-            guard case let .binary(op, _, _, _) = instruction else {
-                return false
-            }
-            return op == .add
-        }))
+        #expect(!(containsBinary(.add, in: body)))
         #expect(!(body.contains { instruction in
             guard case let .call(_, callCallee, _, _, _, _, _, _) = instruction else {
                 return false
@@ -479,12 +470,7 @@ struct BuildKIRRegressionTests {
         #expect(callSymbol == chosenSymbol)
         #expect(callee == chosenSemanticSymbol.name)
         #expect(symbolNames(for: arguments, module: module, sema: sema, interner: ctx.interner) == ["a"])
-        #expect(!(body.contains { instruction in
-            guard case let .binary(op, _, _, _) = instruction else {
-                return false
-            }
-            return op == .subtract
-        }))
+        #expect(!(containsBinary(.subtract, in: body)))
     }
 
     @Test func testLocalDeclDoesNotBoxWhenDeclaredTypeMatchesInitializer() throws {

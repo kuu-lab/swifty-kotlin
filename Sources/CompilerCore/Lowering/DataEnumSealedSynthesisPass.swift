@@ -57,15 +57,13 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
             if nominalSymbol.kind == .enumClass,
                !nominalSymbol.flags.contains(.expectDeclaration)
             {
-                synthesizeEnumHelpers(
+                if let initializer = synthesizeEnumHelpers(
                     nominalSymbol: nominalSymbol, intType: intType,
                     module: module, sema: sema,
                     existingFunctionSymbols: existingFunctionSymbols,
                     globalInventory: &enumGlobalInventory, ctx: ctx
-                )
-                let initName = ctx.interner.intern("__enum_static_init_\(ctx.interner.resolve(nominalSymbol.name))")
-                if let initSymbol = sema.symbols.lookup(fqName: nominalSymbol.fqName + [initName]) {
-                    enumStaticInitCallees.append((initName, initSymbol, nominalSymbolID))
+                ) {
+                    enumStaticInitCallees.append((initializer.name, initializer.symbol, nominalSymbolID))
                 }
             }
             if nominalSymbol.flags.contains(.sealedType) {
@@ -404,6 +402,11 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
             var memberSymbols = Set(spec.ownMemberNames.flatMap { name in
                 sema.symbols.lookupAll(fqName: enumFQName + [interner.intern(name)])
             })
+            if let generated = sema.symbols.generatedEnumStaticFunction(
+                for: classSymbol, named: interner.intern("valueOf"), types: sema.types, interner: interner
+            ) {
+                memberSymbols.insert(generated)
+            }
             if let companionSymbol = sema.symbols.companionObjectSymbolIfKnown(for: classSymbol),
                let companion = sema.symbols.symbol(companionSymbol)
             {
@@ -541,7 +544,7 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
         existingFunctionSymbols: Set<SymbolID>,
         globalInventory: inout EnumGlobalInventory,
         ctx: KIRContext
-    ) {
+    ) -> (name: InternedString, symbol: SymbolID)? {
         let entries = enumEntrySymbols(owner: nominalSymbol, symbols: sema.symbols)
         let helperName = ctx.interner.intern("\(ctx.interner.resolve(nominalSymbol.name))$enumValuesCount")
         appendSyntheticConstantFunctionIfNeeded(
@@ -586,7 +589,7 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
             existingFunctionSymbols: existingFunctionSymbols,
             interner: ctx.interner
         )
-        let valueOfOwner: SemanticSymbol = if let companionSymbol = sema.symbols.companionObjectSymbolIfKnown(for: nominalSymbol.id),
+        let entriesOwner: SemanticSymbol = if let companionSymbol = sema.symbols.companionObjectSymbolIfKnown(for: nominalSymbol.id),
                                               let companionSym = sema.symbols.symbol(companionSymbol)
         {
             companionSym
@@ -594,7 +597,7 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
             nominalSymbol
         }
         appendSyntheticEnumEntriesGetterIfNeeded(
-            owner: valueOfOwner,
+            owner: entriesOwner,
             enumSymbol: nominalSymbol,
             entries: entries,
             module: module,
@@ -604,7 +607,7 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
         )
         appendSyntheticEnumValueOfIfNeeded(
             name: ctx.interner.intern("valueOf"),
-            owner: valueOfOwner,
+            owner: nominalSymbol,
             enumName: nominalSymbol.fqName.map(ctx.interner.resolve).joined(separator: "."),
             enumType: sema.types.make(.classType(ClassType(
                 classSymbol: nominalSymbol.id,
@@ -617,7 +620,7 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
             existingFunctionSymbols: existingFunctionSymbols,
             interner: ctx.interner
         )
-        appendSyntheticEnumStaticInitIfNeeded(
+        return appendSyntheticEnumStaticInitIfNeeded(
             owner: nominalSymbol,
             entries: entries,
             module: module,
