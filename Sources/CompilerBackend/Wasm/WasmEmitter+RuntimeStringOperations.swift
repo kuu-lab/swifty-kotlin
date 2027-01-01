@@ -1808,8 +1808,9 @@ extension WasmRuntimeHelpers {
         _ code: inout WasmCode, ctx: WasmModuleContext, argumentCount: Int
     ) {
         let data = argumentCount, len = argumentCount + 1, buf = argumentCount + 2
-        let i = argumentCount + 3, j = argumentCount + 4, cl = argumentCount + 5
-        let obj = argumentCount + 6
+        let i = argumentCount + 3, written = argumentCount + 4, leftBytes = argumentCount + 5
+        let cursor = argumentCount + 6, high = argumentCount + 7, low = argumentCount + 8
+        let scalar = argumentCount + 9
         code.localGet(1)
         code.i64Const(0)
         code.op(WasmOpcode.i64LtS)
@@ -1824,14 +1825,13 @@ extension WasmRuntimeHelpers {
         emitThrow(&code, ctx: ctx, ctorName: "__kk_illegal_argument_exception_new_message")
         code.end()
         emitLoadStringBytes(&code, string: 0, data: data, length: len)
-        emitLoadAt(&code, baseLocal: 0, byteOffset: 8)
-        code.localSet(cl)
         code.localGet(len)
         code.localGet(1)
         code.op(WasmOpcode.i64Mul)
         emitHelperCall(&code, ctx: ctx, "$__kk_wasm_alloc", 1)
         code.localSet(buf)
         code.i64Const(0)
+        code.localTee(written)
         code.localSet(i)
         code.openBlock()
         // An empty source contributes no bytes regardless of count.
@@ -1843,36 +1843,31 @@ extension WasmRuntimeHelpers {
         code.localGet(1)
         code.op(WasmOpcode.i64GeS)
         code.brIf(1)
-        code.i64Const(0)
-        code.localSet(j)
-        code.beginCountedLoop(index: j, limit: len, unsigned: true)
         code.localGet(buf)
-        code.op(WasmOpcode.i32WrapI64)
-        code.localGet(i)
-        code.localGet(len)
-        code.op(WasmOpcode.i64Mul)
-        code.localGet(j)
+        code.localGet(written)
+        code.localTee(leftBytes)
         code.op(WasmOpcode.i64Add)
         code.op(WasmOpcode.i32WrapI64)
-        code.op(WasmOpcode.i32Add)
         code.localGet(data)
         code.op(WasmOpcode.i32WrapI64)
-        code.localGet(j)
-        code.op(WasmOpcode.i32WrapI64)
-        code.op(WasmOpcode.i32Add)
-        code.i32Load8U()
-        code.i32Store8()
-        code.endCountedLoop(index: j)
-        code.endCountedLoop(index: i)
-        code.localGet(cl)
-        code.localGet(1)
-        code.op(WasmOpcode.i64Mul)
-        code.localSet(cl)
         code.localGet(len)
+        code.op(WasmOpcode.i32WrapI64)
+        code.memoryCopy()
+        code.localGet(leftBytes)
+        code.localGet(len)
+        code.op(WasmOpcode.i64Add)
+        code.localSet(written)
+        emitCanonicalizeConcatBoundary(
+            &code, ctx: ctx, buffer: buf, leftBytes: leftBytes, rightBytes: len,
+            total: written, cursor: cursor, high: high, low: low, scalar: scalar
+        )
+        code.endCountedLoop(index: i)
+        let charLength = leftBytes
+        emitLoadAt(&code, baseLocal: 0, byteOffset: 8)
         code.localGet(1)
         code.op(WasmOpcode.i64Mul)
-        code.localSet(len)
-        emitWrapString(&code, ctx: ctx, dataLocal: buf, charLenLocal: cl, byteLenLocal: len, scratchLocal: obj)
+        code.localSet(charLength)
+        emitWrapString(&code, ctx: ctx, dataLocal: buf, charLenLocal: charLength, byteLenLocal: written, scratchLocal: cursor)
     }
 
     static func emitStringTrimBody(

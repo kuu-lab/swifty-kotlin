@@ -3430,7 +3430,7 @@ enum WasmRuntimeHelpers {
             extraLocals = 3
             emitStringByteSliceBody(&code, ctx: ctx, argumentCount: argumentCount)
         case "__kk_wasm_string_repeat":
-            extraLocals = 7
+            extraLocals = 10
             emitStringRepeatBody(&code, ctx: ctx, argumentCount: argumentCount)
         case "__kk_wasm_string_trim":
             extraLocals = 7
