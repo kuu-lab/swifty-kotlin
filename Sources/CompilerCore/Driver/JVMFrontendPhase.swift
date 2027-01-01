@@ -20,6 +20,8 @@ final class JVMPreparationPhase: CompilerPhase {
             guard flag.hasPrefix("assertions=") else { return true }
             return AssertionsMode(rawValue: String(flag.dropFirst("assertions=".count))) == nil
         }
+        let supportsOptimization = o.optLevel == .O0 ||
+            (o.optLevel == .O2 && !o.stdlibOnly && (o.emit == .jvmClass || o.emit == .jvmJar))
         guard (!o.inputs.isEmpty || o.stdlibOnly), o.stdlibLibraryPath == nil,
               o.searchPaths.isEmpty, o.libraryPaths.isEmpty, o.linkLibraries.isEmpty,
               o.entryPointFQName == nil, o.incrementalCachePath == nil,
@@ -29,10 +31,10 @@ final class JVMPreparationPhase: CompilerPhase {
                       || $0.hasPrefix("jobs=")
                       || $0 == CompilerOptions.legacyNonExhaustiveWhenFlag
               }),
-              o.irFlags.isEmpty, !hasUnsupportedRuntimeFlags, o.optLevel == .O0,
+              o.irFlags.isEmpty, !hasUnsupportedRuntimeFlags, supportsOptimization,
               !o.debugInfo, o.target == .hostDefault(),
               !ctx.sourceManager.containsFile(path: Self.consolePath) else {
-            ctx.diagnostics.error("KSWIFTK-JVM-0001", "JVM requires source files and does not support Native libraries/target triples, custom entry points, incremental compilation, optimization, debug info or unsupported feature flags.", range: nil)
+            ctx.diagnostics.error("KSWIFTK-JVM-0001", "JVM requires source files and does not support Native libraries/target triples, custom entry points, incremental compilation, unsupported optimization levels, debug info or unsupported feature flags.", range: nil)
             return
         }
         let imports: JVMClasspathIndex
