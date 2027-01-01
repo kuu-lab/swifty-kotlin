@@ -679,19 +679,10 @@ enum WasmRuntimeHelpers {
         "__kkThrowableMessage": 1,
         "__kk_throwable_cause": 1,
         "__kkThrowableCause": 1,
-        "kk_atomic_ref_create": 1,
-        "__kk_atomic_ref_load": 1,
-        "__kk_atomic_ref_store": 2,
-        "__kk_atomic_ref_exchange": 2,
         "kk_char_toDouble": 1,
         "kk_min_float": 2, "kk_max_float": 2,
         "kk_min_double": 2, "kk_max_double": 2,
         "kk_char_code": 1,
-        "kk_atomic_bool_create": 1,
-        "__kk_atomic_bool_load": 1,
-        "__kk_atomic_bool_store": 2,
-        "__kk_atomic_bool_exchange": 2,
-        "__kk_atomic_bool_compareAndExchange": 3,
         "__kk_char_numeric_value": 1,
         "__kk_ktypeprojection_get_variance": 1,
         "__kk_bytearrayinputstream_new": 1,
@@ -708,18 +699,6 @@ enum WasmRuntimeHelpers {
         "__kk_input_stream_mark_supported": 1,
         "__kk_input_stream_close_throwing": 1,
         "kk_char_toDoubleOrNull": 1,
-        "kk_atomic_int_create": 1,
-        "__kk_atomic_int_load": 1,
-        "__kk_atomic_int_store": 2,
-        "__kk_atomic_int_exchange": 2,
-        "kk_atomic_int_compareAndSet": 3,
-        "__kk_atomic_int_compareAndExchange": 3,
-        "__kk_atomic_int_fetchAndAdd": 2,
-        "__kk_atomic_int_addAndFetch": 2,
-        "__kk_atomic_int_fetchAndIncrement": 1,
-        "__kk_atomic_int_fetchAndDecrement": 1,
-        "__kk_atomic_int_incrementAndFetch": 1,
-        "__kk_atomic_int_decrementAndFetch": 1,
         "kk_string_compareTo_flat": 2,
         "__kk_string_encodeToByteArray_range_flat": 3,
         "__kk_builder_list_new": 1,
@@ -727,18 +706,6 @@ enum WasmRuntimeHelpers {
         "__kk_reader_read_range": 4,
         "__kk_string_encodeToByteArray_charset_flat": 2,
         "__kk_identity": 1,
-        "kk_atomic_long_create": 1,
-        "__kk_atomic_long_load": 1,
-        "__kk_atomic_long_store": 2,
-        "__kk_atomic_long_exchange": 2,
-        "kk_atomic_long_compareAndSet": 3,
-        "__kk_atomic_long_compareAndExchange": 3,
-        "__kk_atomic_long_fetchAndAdd": 2,
-        "__kk_atomic_long_addAndFetch": 2,
-        "__kk_atomic_long_fetchAndIncrement": 1,
-        "__kk_atomic_long_fetchAndDecrement": 1,
-        "__kk_atomic_long_incrementAndFetch": 1,
-        "__kk_atomic_long_decrementAndFetch": 1,
         "__kk_string_compareTo_member": 2,
         "__kk_string_intern": 1,
         "__kk_charset_name": 1,
@@ -799,6 +766,7 @@ enum WasmRuntimeHelpers {
         "__kk_kclass_object_instance": 1,
         "__kk_enum_entries_from_array": 1,
     ].merging(charsetTags.mapValues { _ in 0 }) { _, new in new }
+        .merging(atomicScalars.mapValues { $0.operation.arity }) { _, new in new }
 
     static func isEmittedHelperName(_ name: String) -> Bool {
         fixedArityHelpers[name] != nil || kclassMetadataFlagMasks[name] != nil
@@ -930,6 +898,9 @@ enum WasmRuntimeHelpers {
             guard argumentCount == 1 else { return nil }
             emitKFunctionModifierFlagBody(&code, ctx: ctx, mask: mask)
             return finish(code: &code, extraLocals: 1)
+        }
+        if let scalar = atomicScalars[name] {
+            return emitAtomicScalarBody(ctx: ctx, word: scalar.word, operation: scalar.operation)
         }
         if let entry = mutableListDispatch[name] {
             emitMutableContainerDispatch(
@@ -2515,31 +2486,6 @@ enum WasmRuntimeHelpers {
         case "__kk_string_builder_toString":
             extraLocals = 0
             emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
-        case "kk_atomic_int_create":
-            extraLocals = 1
-            emitAtomicIntNewBody(&code, ctx: ctx)
-        case "__kk_atomic_int_load",
-             "__kk_atomic_int_store",
-             "__kk_atomic_int_exchange",
-             "kk_atomic_int_compareAndSet",
-             "__kk_atomic_int_compareAndExchange",
-             "__kk_atomic_int_fetchAndAdd",
-             "__kk_atomic_int_addAndFetch",
-             "__kk_atomic_int_fetchAndIncrement",
-             "__kk_atomic_int_fetchAndDecrement",
-             "__kk_atomic_int_incrementAndFetch",
-             "__kk_atomic_int_decrementAndFetch":
-            extraLocals = 2
-            emitAtomicIntAccessBody(&code, ctx: ctx, name: name, argumentCount: argumentCount)
-        // `LazyImpl` field words mirror the class layout
-        // `initializer@2, mode@3, lock@4, cached@5, computed@6` (byte 16...48).
-        case "kk_atomic_bool_create":
-            extraLocals = 1
-            emitAtomicBooleanNewBody(&code, ctx: ctx)
-        case "__kk_atomic_bool_load", "__kk_atomic_bool_store",
-             "__kk_atomic_bool_exchange", "__kk_atomic_bool_compareAndExchange":
-            extraLocals = 1
-            emitAtomicBooleanAccessBody(&code, ctx: ctx, name: name, argumentCount: argumentCount)
         case "kk_atomic_ref_array_of":
             extraLocals = 2
             emitAtomicReferenceArrayOfBody(&code, ctx: ctx)
@@ -2610,28 +2556,6 @@ enum WasmRuntimeHelpers {
                             valueLocal: argumentCount - 1)
                 code.localGet(argumentCount)
             }
-        case "kk_atomic_ref_create":
-            extraLocals = 1
-            emitAtomicReferenceNewBody(&code, ctx: ctx)
-        case "__kk_atomic_ref_load", "__kk_atomic_ref_store", "__kk_atomic_ref_exchange":
-            extraLocals = 1
-            emitAtomicReferenceAccessBody(&code, ctx: ctx, name: name, argumentCount: argumentCount)
-        case "kk_atomic_long_create":
-            extraLocals = 1
-            emitAtomicLongNewBody(&code, ctx: ctx)
-        case "__kk_atomic_long_load",
-             "__kk_atomic_long_store",
-             "__kk_atomic_long_exchange",
-             "kk_atomic_long_compareAndSet",
-             "__kk_atomic_long_compareAndExchange",
-             "__kk_atomic_long_fetchAndAdd",
-             "__kk_atomic_long_addAndFetch",
-             "__kk_atomic_long_fetchAndIncrement",
-             "__kk_atomic_long_fetchAndDecrement",
-             "__kk_atomic_long_incrementAndFetch",
-             "__kk_atomic_long_decrementAndFetch":
-            extraLocals = 2
-            emitAtomicLongAccessBody(&code, ctx: ctx, name: name, argumentCount: argumentCount)
         case "kk_lazy_get_value":
             extraLocals = 1
             emitLoadAt(&code, baseLocal: 0, byteOffset: 48)
