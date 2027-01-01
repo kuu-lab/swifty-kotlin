@@ -190,14 +190,31 @@ struct DurationDeclarationOwnershipTests {
         let symbols = sema.symbols
         let owner = ["kotlin", "time", "Duration"].map(ctx.interner.intern)
         let companionPath = owner + [ctx.interner.intern("Companion")]
-        let durations = symbols.lookupAll(fqName: owner)
-        let companions = symbols.lookupAll(fqName: companionPath)
+        // Imported metadata can also synthesize package-prefix symbols at a
+        // nominal FQN. Those are not competing nominal declarations.
+        let durations = symbols.lookupAll(fqName: owner).filter { symbols.symbol($0)?.kind != .package }
+        let companions = symbols.lookupAll(fqName: companionPath).filter { symbols.symbol($0)?.kind != .package }
         try #require(durations.count == 1 && companions.count == 1)
         let duration = try #require(durations.first)
         let companion = try #require(companions.first)
+        #expect(symbols.lookupNominal(fqName: owner) == duration)
+        #expect(symbols.lookupNominal(fqName: companionPath) == companion)
         for declaration in [duration, companion] {
-            #expect(mode.matchesOrigin(of: declaration, in: ctx))
-            #expect(!symbols.isSyntheticStubSymbol(declaration))
+            #expect(symbols.isSourceBackedSymbol(declaration))
+            switch mode {
+            case .source:
+                #expect(mode.matchesOrigin(of: declaration, in: ctx))
+                #expect(!symbols.isSyntheticStubSymbol(declaration))
+            case .artifact:
+                // The importer marks materialized metadata records synthetic
+                // because they have no source location. Require exact stdlib
+                // metadata provenance rather than the source-only stub flag.
+                #expect(symbols.isImportedStdlibSymbol(declaration))
+                #expect(symbols.symbol(declaration)?.flags.contains(.importedLibrary) == true)
+                #expect(symbols.symbol(declaration)?.declSite == nil)
+            case .none:
+                Issue.record("Duration ownership requires a declaration provider")
+            }
         }
         #expect(symbols.symbol(duration)?.kind == .class)
         #expect(symbols.symbol(duration)?.flags.contains(.valueType) == true)
