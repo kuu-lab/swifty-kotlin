@@ -841,8 +841,10 @@ extension TypeCheckHelpers {
         }
         var ownerQueue: [SymbolID] = [receiverNominal]
         var visited: Set<SymbolID> = []
-        while !ownerQueue.isEmpty {
-            let owner = ownerQueue.removeFirst()
+        var nextOwner = 0
+        while nextOwner < ownerQueue.count {
+            let owner = ownerQueue[nextOwner]
+            nextOwner += 1
             guard visited.insert(owner).inserted,
                   let ownerSymbol = sema.symbols.symbol(owner)
             else {
@@ -1017,8 +1019,10 @@ extension TypeCheckHelpers {
         var ownerQueue: [SymbolID] = nominalRoots
         var visited: Set<SymbolID> = []
         var inheritedInterface: (owner: SymbolID, symbol: SymbolID, type: TypeID)?
-        while !ownerQueue.isEmpty {
-            let owner = ownerQueue.removeFirst()
+        var nextOwner = 0
+        while nextOwner < ownerQueue.count {
+            let owner = ownerQueue[nextOwner]
+            nextOwner += 1
             guard visited.insert(owner).inserted else { continue }
             guard let ownerSymbol = sema.symbols.symbol(owner) else { continue }
             let memberFQName = ownerSymbol.fqName + [calleeName]
@@ -1156,8 +1160,10 @@ extension TypeCheckHelpers {
     ) -> SemanticSymbol? {
         var ownerQueue = allNominalSymbols(of: receiverType, types: sema.types, symbols: sema.symbols)
         var visited: Set<SymbolID> = []
-        while !ownerQueue.isEmpty {
-            let owner = ownerQueue.removeFirst()
+        var nextOwner = 0
+        while nextOwner < ownerQueue.count {
+            let owner = ownerQueue[nextOwner]
+            nextOwner += 1
             guard visited.insert(owner).inserted,
                   let ownerSymbol = sema.symbols.symbol(owner)
             else {
@@ -1295,8 +1301,10 @@ extension TypeCheckHelpers {
         var ownerQueue = nominalRoots
         var visited: Set<SymbolID> = []
         var candidates: [InheritedMemberPropertyCandidate] = []
-        while !ownerQueue.isEmpty {
-            let owner = ownerQueue.removeFirst()
+        var nextOwner = 0
+        while nextOwner < ownerQueue.count {
+            let owner = ownerQueue[nextOwner]
+            nextOwner += 1
             guard visited.insert(owner).inserted,
                   let ownerSymbol = sema.symbols.symbol(owner)
             else {
