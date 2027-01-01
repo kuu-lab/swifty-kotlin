@@ -90,11 +90,6 @@ private func delegateStubRegistryEntries() -> [SyntheticDelegateStubRegistryEntr
         SyntheticDelegateStubRegistryEntry(name: "Duration") { phase, symbols, types, interner, _ in
             phase.registerSyntheticDurationStubs(symbols: symbols, interner: interner)
         },
-        SyntheticDelegateStubRegistryEntry(name: "InstantRuntimeBridges") { phase, symbols, types, interner, _ in
-            phase.registerSyntheticInstantStubs(
-                symbols: symbols, types: types, interner: interner
-            )
-        },
         SyntheticDelegateStubRegistryEntry(name: "ExperimentalTimeAnchors") { phase, symbols, types, interner, context in
             phase.registerSyntheticExperimentalTimeStubs(symbols: symbols, types: types, interner: interner, bundledIndex: context.bundledIndex)
         },
