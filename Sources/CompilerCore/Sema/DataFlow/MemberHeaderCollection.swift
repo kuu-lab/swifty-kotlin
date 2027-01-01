@@ -384,9 +384,6 @@ extension DataFlowSemaPhase {
             }
 
             if ctx.sourceManager.origin(of: sourceFileID)?.isBundledStdlib == true {
-                returnType = javaThreadLocalReturnType(
-                    returnType, fqName: memberFQName, types: types, interner: interner
-                )
                 returnType = javaCollectionsReturnType(
                     returnType, fqName: memberFQName, types: types, interner: interner
                 )

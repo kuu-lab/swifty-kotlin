@@ -173,6 +173,83 @@ struct ImportedExtensionPropertyLexicalScopeTests {
         }
     }
 
+    @Test(arguments: [false, true])
+    func functionReceiverExtensionGettersEvaluateOnce(imported: Bool) throws {
+        let directory = try makeBackendTestTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let library = directory.appendingPathComponent("CallableProvider.kklib")
+        try withTemporaryFile(contents: """
+        package provider
+        var count = 0
+        val (() -> Int).name: Int get() = this()
+        val (() -> Int).returnType: Int get() = this()
+        val (() -> Int).parameters: Int get() = this()
+        val (() -> Int).other: Int get() = this()
+        fun make(): () -> Int { count++; return { 7 } }
+        """) { provider in
+            if imported {
+                let options = CompilerOptions(moduleName: "CallableProvider", inputs: [provider],
+                    outputPath: library.path, emit: .library, target: CompilerTestSupport.defaultTargetTriple(),
+                    includeStdlib: false, allowDefaultStdlibLibrary: false)
+                let result = CompilerDriver(backendPhases: makeBackendPhases).runForTesting(options: options)
+                try #require(result.exitCode == 0, "\(result.diagnostics)")
+                try #require(FileManager.default.fileExists(atPath: library.appendingPathComponent("metadata.bin").path))
+            }
+            try withTemporaryFile(contents: """
+            package consumer
+            import provider.*
+            import provider.name as shown
+            fun nameScore(): Int = make().name
+            fun returnTypeScore(): Int = make().returnType
+            fun parametersScore(): Int = make().parameters
+            fun otherScore(): Int = make().other
+            fun aliasScore(): Int = make().shown
+            fun plainReference(): Int = make()()
+            """) { input in
+                let ctx = makeCompilationContext(inputs: imported ? [input] : [provider, input],
+                    searchPaths: imported ? [library.path] : [], includeStdlib: false, allowDefaultStdlibLibrary: false)
+                try runToKIR(ctx)
+                try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+                let sema = try #require(ctx.sema)
+                let kir = try #require(ctx.kir)
+                let make = try #require(sema.symbols.lookupAll(fqName: ["provider", "make"].map(ctx.interner.intern)).first {
+                    sema.symbols.functionSignature(for: $0) != nil
+                })
+                for (functionName, propertyName) in [
+                    ("nameScore", "name"), ("returnTypeScore", "returnType"),
+                    ("parametersScore", "parameters"), ("otherScore", "other"), ("aliasScore", "name")
+                ] {
+                    let id = try property(ctx, ["provider", propertyName])
+                    let getter = try #require(sema.symbols.extensionPropertyGetterAccessor(for: id))
+                    #expect(sema.symbols.extensionPropertyReceiverType(for: id) != nil)
+                    #expect((sema.symbols.importedProjectProvider(for: id) != nil) == imported)
+                    let function = try #require(findAllKIRFunctions(in: kir).first {
+                        ctx.interner.resolve($0.name) == functionName
+                    })
+                    let receivers = function.body.compactMap { instruction -> KIRExprID? in
+                        guard case let .call(symbol, _, args, result, _, _, _, _) = instruction,
+                              symbol == make, args.isEmpty else { return nil }
+                        return result
+                    }
+                    #expect(receivers.count == 1)
+                    let getterCalls = function.body.compactMap { instruction -> [KIRExprID]? in
+                        guard case let .call(symbol, _, args, _, _, _, _, _) = instruction,
+                              symbol == getter else { return nil }
+                        return args
+                    }
+                    #expect(getterCalls == [receivers])
+                }
+                let plain = try #require(findAllKIRFunctions(in: kir).first {
+                    ctx.interner.resolve($0.name) == "plainReference"
+                })
+                #expect(plain.body.filter {
+                    guard case let .call(symbol, _, _, _, _, _, _, _) = $0 else { return false }
+                    return symbol == make
+                }.count == 1)
+            }
+        }
+    }
+
     private func property(_ ctx: CompilationContext, _ fqn: [String]) throws -> SymbolID {
         let sema = try #require(ctx.sema)
         return try #require(sema.symbols.lookupAll(fqName: fqn.map(ctx.interner.intern)).first {
@@ -261,6 +338,155 @@ struct ImportedExtensionPropertyLexicalScopeTests {
             guard case let .call(symbol, _, args, _, _, _, _, _) = instruction else { return false }
             return symbol == getter && args.count == 1
         })
+    }
+
+
+    @Test(arguments: [false, true])
+    func explicitlyImportedGetterOutranksSamePackage(imported: Bool) throws {
+        let dir = try makeBackendTestTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let library = dir.appendingPathComponent("PropertyTierProvider.kklib")
+        let base = """
+            package provider
+            class Box(val value:Int)
+            val Box.marker: Int get() = value
+            val Box.sameType: String get() = "package"
+            interface Left
+            interface Right
+            class Both: Left, Right
+            """
+        let alternate = """
+            package alternate
+            import provider.Box
+            val Box.marker: String get() = "alternate"
+            val Box.sameType: String get() = "explicit"
+            val provider.Left.ambig: String get() = "left"
+            val provider.Right.ambig: String get() = "right"
+            """
+        let unrelated = """
+            package unrelated
+            class Other
+            val Other.marker: String get() = "other"
+            """
+        let baseReads = """
+            fun direct(b:Box):Int = b.marker
+            fun safe(b:Box?):Int? = b?.marker
+            """
+        let importedReads = """
+            fun direct(b:Box):String = b.marker
+            fun safe(b:Box?):String? = b?.marker
+            fun sameType(b:Box):String = b.sameType
+            fun safeSameType(b:Box?):String? = b?.sameType
+            """
+        try withTemporaryFiles(contents: [base, alternate, unrelated]) { providers in
+            if imported {
+                let options = CompilerOptions(moduleName: "PropertyTierProvider", inputs: providers,
+                    outputPath: library.path, emit: .library, target: CompilerTestSupport.defaultTargetTriple(),
+                    includeStdlib: false, allowDefaultStdlibLibrary: false)
+                let result = CompilerDriver(backendPhases: makeBackendPhases).runForTesting(options: options)
+                try #require(result.exitCode == 0, "\(result.diagnostics)")
+            }
+            func context(_ input: String) -> CompilationContext {
+                makeCompilationContext(inputs: imported ? [input] : providers + [input],
+                    searchPaths: imported ? [library.path] : [], includeStdlib: false, allowDefaultStdlibLibrary: false)
+            }
+            for header in ["package provider", "package provider\nimport alternate.*",
+                           "package provider\nimport unrelated.marker"] {
+                try withTemporaryFile(contents: header + "\n" + baseReads) { input in
+                    let ctx = context(input)
+                    try runToKIR(ctx)
+                    try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+                    try checkGetterTier(ctx, expected: ["direct": ["provider", "marker"],
+                                                       "safe": ["provider", "marker"]])
+                }
+            }
+            try withTemporaryFile(contents: """
+                package provider
+                import alternate.marker as foreign
+                fun direct(b:Box):Int = b.marker
+                fun safe(b:Box?):String? = b?.foreign
+                """) { input in
+                let ctx = context(input)
+                try runToKIR(ctx)
+                try #require(!ctx.diagnostics.hasError)
+                try checkGetterTier(ctx, expected: ["direct": ["provider", "marker"],
+                                                   "safe": ["alternate", "marker"]])
+            }
+            try withTemporaryFile(contents: """
+                package provider
+                import alternate.ambig
+                fun ambiguous(b:Both):String = b.ambig
+                """) { input in
+                let ctx = context(input)
+                try runSema(ctx)
+                // Existing ambiguity path diagnoses rather than binding a
+                // first arbitrary property; this leaf does not change it.
+                #expect(ctx.errorDiagnostics.map(\.code) == ["KSWIFTK-SEMA-0024"])
+                let sema = try #require(ctx.sema)
+                let ast = try #require(ctx.ast)
+                let calls = ast.arena.exprs.enumerated().compactMap { index, expr -> ExprID? in
+                    guard case let .memberCall(_, name, _, _, _) = expr,
+                          ctx.interner.resolve(name) == "ambig"
+                    else { return nil }
+                    return ExprID(rawValue: Int32(index))
+                }
+                try #require(calls.count == 1)
+                #expect(sema.bindings.callBinding(for: calls[0]) == nil)
+                #expect(sema.bindings.exprType(for: calls[0]) == sema.types.errorType)
+            }
+            try withTemporaryFile(contents: """
+                package provider
+                import alternate.sameType
+                fun sameType(b:Box):String = b.sameType
+                fun safeSameType(b:Box?):String? = b?.sameType
+                """) { input in
+                let ctx = context(input)
+                try runToKIR(ctx)
+                try #require(!ctx.diagnostics.hasError)
+                try checkGetterTier(ctx, expected: ["sameType": ["alternate", "sameType"],
+                                                   "safeSameType": ["alternate", "sameType"]])
+            }
+            try withTemporaryFile(contents: "package provider\nimport alternate.marker\n" + baseReads) { input in
+                let ctx = context(input)
+                try runSema(ctx)
+                #expect(ctx.errorDiagnostics.map(\.code).sorted() == ["KSWIFTK-SEMA-0469", "KSWIFTK-SEMA-0469"])
+            }
+            try withTemporaryFile(contents: "package provider\nimport alternate.marker\nimport alternate.sameType\n" + importedReads) { input in
+                let ctx = context(input)
+                try runToKIR(ctx)
+                try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+                try checkGetterTier(ctx, expected: [
+                    "direct": ["alternate", "marker"], "safe": ["alternate", "marker"],
+                    "sameType": ["alternate", "sameType"], "safeSameType": ["alternate", "sameType"],
+                ])
+            }
+        }
+    }
+
+    private func checkGetterTier(_ ctx: CompilationContext, expected: [String: [String]]) throws {
+        let sema = try #require(ctx.sema)
+        let kir = try #require(ctx.kir)
+        var expectedGetterCounts: [SymbolID: Int] = [:]
+        for (functionName, fqn) in expected {
+            let selected = try property(ctx, fqn)
+            let getter = try #require(sema.symbols.extensionPropertyGetterAccessor(for: selected))
+            expectedGetterCounts[getter, default: 0] += 1
+            let receiver = try #require(sema.symbols.functionSignature(for: getter)?.receiverType)
+            let function = try #require(findAllKIRFunctions(in: kir).first {
+                ctx.interner.resolve($0.name) == functionName
+            })
+            #expect(function.body.filter { instruction in
+                guard case let .call(symbol, _, args, _, _, _, _, _) = instruction else { return false }
+                return symbol == getter && args.count == 1
+                    && args.first.flatMap { kir.arena.exprType($0) }.map(sema.types.makeNonNullable)
+                        == sema.types.makeNonNullable(receiver)
+            }.count == 1)
+        }
+        for (getter, count) in expectedGetterCounts {
+            let bindings = sema.bindings.callBindings.values.filter { $0.chosenCallee == getter }
+            #expect(bindings.count == count)
+            #expect(bindings.allSatisfy { $0.parameterMapping.isEmpty })
+        }
     }
 }
 #endif

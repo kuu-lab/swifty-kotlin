@@ -64,7 +64,7 @@ struct CodegenBackendStringToListTests {
             println(text.asSequence().toList())
             println(text.toMutableList().size)
             println(text.toList().toCharArray().size)
-            println(text.toTypedArray().size)
+            println(text.toList().toTypedArray().size)
 
             val destination = mutableListOf<Char>('!')
             println(text.toCollection(destination))

@@ -125,7 +125,7 @@ extension StdlibArtifactRegressionTests {
         """
         try withTemporaryFile(contents: source) { inputPath in
             let outputPath = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
-            defer { try? FileManager.default.removeItem(atPath: outputPath) }
+            defer { removeTestExecutable(atPath: outputPath) }
             let options = CompilerOptions(
                 moduleName: "GCShadowFrames", inputs: [inputPath], outputPath: outputPath,
                 emit: .executable, target: CompilerTestSupport.defaultTargetTriple(), optLevel: OptimizationLevel.O0,

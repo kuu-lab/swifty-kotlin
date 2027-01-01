@@ -34,15 +34,6 @@ public final class IncrementalCompilationCache {
 
     private var configHashMemo: (options: CompilerOptions, hash: String)?
 
-    private func configurationHash(for options: CompilerOptions) -> String {
-        if let memo = configHashMemo, memo.options == options {
-            return memo.hash
-        }
-        let hash = Self.buildConfigurationHash(for: options)
-        configHashMemo = (options, hash)
-        return hash
-    }
-
     private var trustedFileDigests: [String: String]?
 
     private var previousDependencyGraph: DependencyGraph?
@@ -187,20 +178,10 @@ public final class IncrementalCompilationCache {
     }
 
 
-    public func computeCurrentFingerprints(for paths: [String], sourceManager: SourceManager) {
+    public func computeCurrentFingerprints(for paths: [String], sourceManager: SourceManager? = nil) {
         currentFingerprints = [:]
         for path in paths {
             guard let fingerprint = computeCurrentFingerprint(for: path, sourceManager: sourceManager) else {
-                continue
-            }
-            currentFingerprints[path] = fingerprint
-        }
-    }
-
-    public func computeCurrentFingerprints(for paths: [String]) {
-        currentFingerprints = [:]
-        for path in paths {
-            guard let fingerprint = computeCurrentFingerprint(for: path, sourceManager: nil) else {
                 continue
             }
             currentFingerprints[path] = fingerprint
@@ -238,7 +219,7 @@ public final class IncrementalCompilationCache {
         }
 
         if let options,
-           previousBuildConfigurationHash != configurationHash(for: options)
+           previousBuildConfigurationHash != buildConfigurationHash(for: options)
         {
             return nil
         }
@@ -260,7 +241,7 @@ public final class IncrementalCompilationCache {
     }
 
     public func restoreCachedOutput(for options: CompilerOptions) -> Bool {
-        guard previousBuildConfigurationHash == configurationHash(for: options),
+        guard previousBuildConfigurationHash == buildConfigurationHash(for: options),
               let artifact = previousOutputArtifact
         else {
             return false
@@ -315,10 +296,7 @@ public final class IncrementalCompilationCache {
             return true
         } catch {
             try? fm.removeItem(atPath: tempDestinationPath)
-            let message = "[IncrementalCompilationCache] Failed to restore cached output at '\(cachePath)': \(error)\n"
-            if let data = message.data(using: .utf8) {
-                FileHandle.standardError.write(data)
-            }
+            Self.writeStderr("[IncrementalCompilationCache] Failed to restore cached output at '\(cachePath)': \(error)\n")
             return false
         }
     }
@@ -332,11 +310,16 @@ public final class IncrementalCompilationCache {
     }
 
     public func buildConfigurationHash(for options: CompilerOptions) -> String {
-        configurationHash(for: options)
+        if let memo = configHashMemo, memo.options == options {
+            return memo.hash
+        }
+        let hash = Self.buildConfigurationHash(for: options)
+        configHashMemo = (options, hash)
+        return hash
     }
 
     public func loadFrontendState(for options: CompilerOptions) -> IncrementalFrontendState? {
-        let buildHash = configurationHash(for: options)
+        let buildHash = buildConfigurationHash(for: options)
         guard previousBuildConfigurationHash == buildHash else {
             return nil
         }
@@ -441,13 +424,13 @@ public final class IncrementalCompilationCache {
             }
             if let options {
                 pruneArtifactGenerations(
-                    rootFD: rootFD, keeping: configurationHash(for: options)
+                    rootFD: rootFD, keeping: buildConfigurationHash(for: options)
                 )
             }
             let manifest = CacheManifest(
                 version: 1,
                 fingerprints: Array(fingerprints),
-                buildConfigurationHash: options.map(configurationHash(for:)),
+                buildConfigurationHash: options.map(buildConfigurationHash(for:)),
                 outputArtifact: cachedArtifact
             )
             let encoder = JSONEncoder()
@@ -506,10 +489,7 @@ public final class IncrementalCompilationCache {
             previousOutputArtifact = manifest.outputArtifact
             previousDependencyGraph = dependencyGraph
         } catch {
-            let message = "[IncrementalCompilationCache] Failed to save cache at '\(cachePath)': \(error)\n"
-            if let data = message.data(using: .utf8) {
-                FileHandle.standardError.write(data)
-            }
+            Self.writeStderr("[IncrementalCompilationCache] Failed to save cache at '\(cachePath)': \(error)\n")
         }
     }
 
@@ -532,7 +512,7 @@ public final class IncrementalCompilationCache {
             return nil
         }
 
-        let buildHash = configurationHash(for: options)
+        let buildHash = buildConfigurationHash(for: options)
         guard let artifactsFD = CacheSecurity.openSubdirectory(in: rootFD, name: "artifacts", allowCreate: true) else {
             return nil
         }
@@ -562,10 +542,7 @@ public final class IncrementalCompilationCache {
             )
         } catch {
             try? fm.removeItem(atPath: tempDestinationPath)
-            let message = "[IncrementalCompilationCache] Failed to cache output artifact at '\(cachePath)': \(error)\n"
-            if let data = message.data(using: .utf8) {
-                FileHandle.standardError.write(data)
-            }
+            Self.writeStderr("[IncrementalCompilationCache] Failed to cache output artifact at '\(cachePath)': \(error)\n")
             return nil
         }
     }

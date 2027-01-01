@@ -20,10 +20,61 @@ public value class Worker @PublishedApi internal constructor(private val runtime
     public val isTerminated: Boolean
         get() = this.__kkWorkerIsTerminated() != 0
 
+    public val id: Int
+        get() = this.__kkWorkerId()
+
+    public val name: String
+        get() = this.__kkWorkerName() ?: "worker $id"
+
+    public fun executeAfter(afterMicroseconds: Long = 0L, operation: () -> Unit): Unit {
+        if (afterMicroseconds < 0L) {
+            throw IllegalArgumentException("Timeout parameter must be non-negative")
+        }
+        this.__kkWorkerExecuteAfter(afterMicroseconds, operation)
+    }
+
+    @IgnorableReturnValue
+    public fun processQueue(): Boolean = this.__kkWorkerProcessQueue() != 0
+
+    @IgnorableReturnValue
+    public fun park(timeoutMicroseconds: Long, process: Boolean = false): Boolean {
+        if (timeoutMicroseconds < -1L) {
+            throw IllegalArgumentException()
+        }
+        return this.__kkWorkerPark(timeoutMicroseconds, process) != 0
+    }
+
+    @ExperimentalStdlibApi
+    public val platformThreadId: ULong
+        get() = this.__kkWorkerPlatformThreadId()
+
+    @Deprecated("Use kotlinx.cinterop.StableRef instead", level = DeprecationLevel.WARNING)
+    public fun asCPointer(): COpaquePointer? = this.__kkWorkerAsCPointer()
+
+    @KsSymbolName("kk_worker_execute")
+    public external fun <T1, T2> execute(
+        mode: TransferMode,
+        producer: () -> T1,
+        job: (T1) -> T2
+    ): Future<T2>
+
+    public fun requestTermination(processScheduledJobs: Boolean = true): Future<Unit> =
+        this.__kkWorkerRequestTermination(processScheduledJobs)
+
     public companion object {
+        public fun start(errorReporting: Boolean = true, name: String? = null): Worker =
+            __nativeConcurrentStartWorker(errorReporting, name)
+
+        public val current: Worker
+            get() = __nativeConcurrentCurrentWorker()
+
         @Deprecated("Use kotlinx.cinterop.StableRef instead", level = DeprecationLevel.WARNING)
         public fun fromCPointer(pointer: COpaquePointer?): Worker =
             workerFromOpaquePointer(pointer)
+
+        @ExperimentalStdlibApi
+        public val activeWorkers: List<Worker>
+            get() = __nativeConcurrentActiveWorkers()
     }
 }
 
@@ -36,17 +87,8 @@ private external fun Worker.__kkWorkerId(): Int
 @KsSymbolName("kk_worker_name")
 private external fun Worker.__kkWorkerName(): String?
 
-@KsSymbolName("kk_worker_execute")
-private external fun <T1, T2> Worker.__kkWorkerExecute(
-    mode: TransferMode,
-    producer: () -> T1,
-    job: (T1) -> T2
-): Future<T2>
-
 @KsSymbolName("kk_worker_request_termination")
-private external fun Worker.__kkWorkerRequestTermination(
-    processScheduledJobs: Boolean
-): Future<Unit>
+private external fun Worker.__kkWorkerRequestTermination(processScheduledJobs: Boolean): Future<Unit>
 
 @KsSymbolName("kk_worker_execute_after")
 private external fun Worker.__kkWorkerExecuteAfter(
@@ -65,46 +107,6 @@ private external fun Worker.__kkWorkerPlatformThreadId(): ULong
 
 @KsSymbolName("kk_worker_as_cpointer")
 private external fun Worker.__kkWorkerAsCPointer(): COpaquePointer?
-
-public val Worker.id: Int
-    get() = __kkWorkerId()
-
-public val Worker.name: String
-    get() = __kkWorkerName() ?: "worker $id"
-
-public fun Worker.executeAfter(afterMicroseconds: Long = 0L, operation: () -> Unit): Unit {
-    if (afterMicroseconds < 0L) {
-        throw IllegalArgumentException("Timeout parameter must be non-negative")
-    }
-    __kkWorkerExecuteAfter(afterMicroseconds, operation)
-}
-
-@IgnorableReturnValue
-public fun Worker.processQueue(): Boolean = __kkWorkerProcessQueue() != 0
-
-@IgnorableReturnValue
-public fun Worker.park(timeoutMicroseconds: Long, process: Boolean = false): Boolean {
-    if (timeoutMicroseconds < -1L) {
-        throw IllegalArgumentException()
-    }
-    return __kkWorkerPark(timeoutMicroseconds, process) != 0
-}
-
-@ExperimentalStdlibApi
-public val Worker.platformThreadId: ULong
-    get() = __kkWorkerPlatformThreadId()
-
-@Deprecated("Use kotlinx.cinterop.StableRef instead", level = DeprecationLevel.WARNING)
-public fun Worker.asCPointer(): COpaquePointer? = __kkWorkerAsCPointer()
-
-public fun <T1, T2> Worker.execute(
-    mode: TransferMode,
-    producer: () -> T1,
-    job: (T1) -> T2
-): Future<T2> = __kkWorkerExecute(mode, producer, job)
-
-public fun Worker.requestTermination(processScheduledJobs: Boolean = true): Future<Unit> =
-    __kkWorkerRequestTermination(processScheduledJobs)
 
 public fun Worker.equals(other: Any?): Boolean =
     other is Worker && id == (other as Worker).id
@@ -127,22 +129,5 @@ public inline fun <R> withWorker(
     }
 }
 
-// Keep the extension entry points while the compiler still uses its Worker
-// member fallback; moving them to the nominal declarations is a separate step.
-
-public fun Worker.Companion.start(errorReporting: Boolean = true, name: String? = null): Worker =
-    __nativeConcurrentStartWorker(errorReporting, name)
-
-public val Worker.Companion.current: Worker
-    get() = __nativeConcurrentCurrentWorker()
-
-@Deprecated("Use kotlinx.cinterop.StableRef instead", level = DeprecationLevel.WARNING)
-public fun Worker.Companion.fromCPointer(pointer: COpaquePointer?): Worker =
-    workerFromOpaquePointer(pointer)
-
 private fun workerFromOpaquePointer(pointer: COpaquePointer?): Worker =
     if (pointer != null) __nativeConcurrentWorkerFromCPointer(pointer) else throw IllegalArgumentException()
-
-@ExperimentalStdlibApi
-public val Worker.Companion.activeWorkers: List<Worker>
-    get() = __nativeConcurrentActiveWorkers()

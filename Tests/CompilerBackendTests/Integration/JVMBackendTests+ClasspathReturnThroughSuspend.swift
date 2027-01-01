@@ -158,4 +158,52 @@ extension JVMBackendTests {
         }
     }
 }
+
+extension JVMBackendTests {
+    @Test
+    func importedOrdinaryInvokeDoesNotAcquireAnOperatorReceiver() throws {
+        try withWorkspace { root in
+            let provider = """
+                package fixture
+                fun invoke(value: Int): Int = value + 1
+                class ForeignCallable {
+                    operator fun invoke(value: Int): Int = value * 3
+                }
+                class ForeignExtension
+                operator fun ForeignExtension.invoke(value: Int): Int = value * 4
+                """
+            try provider.write(to: root.appendingPathComponent("Provider.kt"), atomically: true, encoding: .utf8)
+            let library = root.appendingPathComponent("provider.jar")
+            let compiled = try jvmTool("kotlinc", ["Provider.kt", "-d", library.path], root: root)
+            try #require(compiled.exitCode == 0, "\(compiled.stderr)")
+            let classpath = [library.path] + (try m11Runtime()).components(separatedBy: ":")
+            let consumer = """
+                import fixture.*
+                class LocalCallable { operator fun invoke(value: Int): Int = value * 2 }
+                fun main() {
+                    println(invoke(10))
+                    println(fixture.invoke(20))
+                    val local = LocalCallable()
+                    println(local(3))
+                    println(local.invoke(4))
+                    val foreign = ForeignCallable()
+                    println(foreign(5))
+                    println(foreign.invoke(6))
+                    val extension = ForeignExtension()
+                    println(extension(7))
+                    val f: (Int) -> Int = { it + 100 }
+                    println(f(8))
+                    println(f.invoke(9))
+                }
+                """
+            for mode in [EmitMode.jvmClass, .jvmJar] {
+                try assertJVMOutputInWorkspace(
+                    consumer, root: root, expected: "11\n21\n6\n8\n15\n18\n28\n108\n109\n",
+                    mode: mode, inputName: "Main.kt", classpath: classpath,
+                    mainClass: "MainKt", useJarLauncher: false, javaOptions: ["-Xverify:all"]
+                )
+            }
+        }
+    }
+}
 #endif

@@ -120,9 +120,9 @@ enum RuntimePendingLaunchQueue {
     /// the caller yields. Only pool-bound work needs staging until `flush()` to
     /// keep synchronous cancellation from racing with dispatch.
     static func enqueue(job: RuntimeJobHandle, workItem: DispatchWorkItem) {
-        if let scheduler = job.continuationState?.scope?.testSchedulerIfPresent() {
+        if let scope = job.continuationState?.scope, let scheduler = scope.testSchedulerIfPresent() {
             let boxedWorkItem = RuntimeWorkItemBox(workItem)
-            scheduler.schedule(after: 0) {
+            scheduler.schedule(after: 0, scope: scope) {
                 boxedWorkItem.performUnlessCancelled()
             }
             return
@@ -325,7 +325,7 @@ final class RuntimeJobHandle: @unchecked Sendable {
     }
 
     func registerChild(_ childHandle: Int) {
-        let childJob = runtimeJobHandle(from: childHandle) ?? runtimeAsyncTask(from: childHandle)?.completionJob
+        let childJob = runtimeCompletionJob(from: childHandle)
         childJob?.attachParent(self)
         lock.lock()
         if !childJobHandles.contains(childHandle) {
@@ -345,7 +345,7 @@ final class RuntimeJobHandle: @unchecked Sendable {
     }
 
     func detachChild(_ childHandle: Int) {
-        let childJob = runtimeJobHandle(from: childHandle) ?? runtimeAsyncTask(from: childHandle)?.completionJob
+        let childJob = runtimeCompletionJob(from: childHandle)
         childJob?.clearParentIfMatches(self)
         lock.lock()
         childJobHandles.removeAll { $0 == childHandle }
@@ -569,7 +569,12 @@ final class RuntimeJobHandle: @unchecked Sendable {
 
     /// Producer close callbacks must finish before joiners, snapshots, or a
     /// concurrently registered completion handler can observe completion.
-    private func publishCompletion(cause: Int, beforeNotification: () -> Void = {}) {
+    private func publishCompletion(
+        cause: Int,
+        pendingResumers: [@Sendable (Int) -> Void] = [],
+        pendingHandlers: [CompletionHandlerEntry] = [],
+        beforeNotification: () -> Void = {}
+    ) {
         closeProducerChannel(cause: cause)
         beforeNotification()
         lock.lock()
@@ -581,7 +586,9 @@ final class RuntimeJobHandle: @unchecked Sendable {
         completionHandlers = []
         lock.unlock()
         completionSemaphore.signal()
+        for resumer in pendingResumers { resumer(terminal) }
         for resumer in resumers { resumer(terminal) }
+        for entry in pendingHandlers { entry.handler(cause) }
         for entry in handlers { entry.handler(cause) }
     }
 
@@ -646,7 +653,6 @@ final class RuntimeJobHandle: @unchecked Sendable {
         var stateToResume: RuntimeContinuationState?
         var shouldSignalCompletion = false
         var joinResumersToRun: [@Sendable (Int) -> Void] = []
-        var terminalForJoin = 0
         var onCancellingHandlersToRun: [CompletionHandlerEntry] = []
         var allHandlersToRun: [CompletionHandlerEntry] = []
         lock.lock()
@@ -674,7 +680,6 @@ final class RuntimeJobHandle: @unchecked Sendable {
                 producerCompletionPending = producerChannel != nil
                 joinResumersToRun = joinResumers
                 joinResumers = []
-                terminalForJoin = terminalValueLocked()
                 allHandlersToRun = completionHandlers
                 completionHandlers = []
             } else {
@@ -695,21 +700,9 @@ final class RuntimeJobHandle: @unchecked Sendable {
             entry.handler(resolvedCause)
         }
         if shouldSignalCompletion {
-            closeProducerChannel(cause: resolvedCause)
-            lock.lock()
-            producerCompletionPending = false
-            joinResumersToRun.append(contentsOf: joinResumers)
-            allHandlersToRun.append(contentsOf: completionHandlers)
-            joinResumers = []
-            completionHandlers = []
-            lock.unlock()
-            completionSemaphore.signal()
-            for resumer in joinResumersToRun {
-                resumer(terminalForJoin)
-            }
-            for entry in allHandlersToRun {
-                entry.handler(terminalForJoin)
-            }
+            publishCompletion(
+                cause: resolvedCause, pendingResumers: joinResumersToRun, pendingHandlers: allHandlersToRun
+            )
         }
         return true
     }

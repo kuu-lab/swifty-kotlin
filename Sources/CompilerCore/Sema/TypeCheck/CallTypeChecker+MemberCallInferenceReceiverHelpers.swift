@@ -15,9 +15,14 @@ extension CallTypeChecker {
     func preferCollectionToListCandidates(
         _ candidates: [SymbolID],
         receiverType: TypeID,
+        argumentCount: Int,
         sema: SemaModule,
         interner: StringInterner
     ) -> [SymbolID] {
+        // The retained collection conversion preference describes the
+        // zero-argument compatibility call. Authored parameterized
+        // overloads must keep the ordinary candidate applicability set.
+        guard argumentCount == 0 else { return candidates }
         func candidateReceiverNominal(_ candidate: SymbolID) -> SymbolID? {
             guard let receiver = sema.symbols.functionSignature(for: candidate)?.receiverType else {
                 return nil
@@ -204,8 +209,7 @@ extension CallTypeChecker {
                     }
                     if isDispatchMemberFunction(candidate, sema: sema),
                        isDispatchMemberFunction(other, sema: sema),
-                       !omitsDefaultArguments(candSig, argumentCount: argumentTypes.count),
-                       omitsDefaultArguments(otherSig, argumentCount: argumentTypes.count)
+                       canWinMemberTie(candSig, against: otherSig, argumentCount: argumentTypes.count)
                     {
                         return false
                     }
@@ -352,6 +356,22 @@ extension CallTypeChecker {
         }
     }
 
+    // Preserve inherited overloads that could win a tie against a more
+    // derived member. The resolver still checks applicability and specificity.
+    private func canWinMemberTie(
+        _ candidate: FunctionSignature, against other: FunctionSignature, argumentCount: Int
+    ) -> Bool {
+        if candidate.typeParameterSymbols.count == candidate.classTypeParameterCount,
+           other.typeParameterSymbols.count > other.classTypeParameterCount {
+            return true
+        }
+        if !candidate.valueParameterIsVararg.contains(true), other.valueParameterIsVararg.contains(true) {
+            return true
+        }
+        return !omitsDefaultArguments(candidate, argumentCount: argumentCount)
+            && omitsDefaultArguments(other, argumentCount: argumentCount)
+    }
+
     private func omitsDefaultArguments(_ signature: FunctionSignature, argumentCount: Int) -> Bool {
         let isVararg = signature.valueParameterIsVararg
         let fixedCount = signature.parameterTypes.indices.filter { index in
@@ -491,7 +511,9 @@ extension CallTypeChecker {
                guard case let .classType(boundClass) = sema.types.kind(of: sema.types.makeNonNullable(bound)) else {
                    return false
                }
-               return boundClass.classSymbol == declaredClass.classSymbol
+               return boundClassCanSupplyReceiver(
+                   boundClass.classSymbol, declaredClass.classSymbol, declaredReceiver: declaredReceiver, sema: sema
+               )
            })
         {
             return true
@@ -572,15 +594,8 @@ extension CallTypeChecker {
         }
         if case let .classType(declaredCt) = sema.types.kind(of: declared),
            case let .classType(actualCt) = sema.types.kind(of: actual),
-           actualCt.classSymbol != declaredCt.classSymbol,
-           sema.types.isNominalSubtypeSymbol(actualCt.classSymbol, of: declaredCt.classSymbol),
-           hasTypeParameterArgument(declaredCt.args)
-        {
-            return true
-        }
-        if case let .classType(declaredCt) = sema.types.kind(of: declared),
-           case let .classType(actualCt) = sema.types.kind(of: actual),
-           actualCt.classSymbol == declaredCt.classSymbol,
+           (actualCt.classSymbol == declaredCt.classSymbol
+               || sema.types.isNominalSubtypeSymbol(actualCt.classSymbol, of: declaredCt.classSymbol)),
            hasTypeParameterArgument(declaredCt.args)
         {
             return true
@@ -613,6 +628,17 @@ extension CallTypeChecker {
         return false
     }
 
+    private func boundClassCanSupplyReceiver(
+        _ boundClass: SymbolID,
+        _ declaredClass: SymbolID,
+        declaredReceiver: TypeID,
+        sema: SemaModule
+    ) -> Bool {
+        boundClass == declaredClass
+            || (sema.types.isNominalSubtypeSymbol(boundClass, of: declaredClass)
+                && typeMentionsTypeParameter(declaredReceiver, sema: sema))
+    }
+
     private func typeParameterHasNonNullUpperBoundMatchingReceiver(
         _ symbol: SymbolID,
         declaredReceiver: TypeID,
@@ -625,7 +651,10 @@ extension CallTypeChecker {
         return sema.symbols.typeParameterUpperBounds(for: symbol).contains { bound in
             let nonNullBound = sema.types.makeNonNullable(bound)
             guard case let .classType(boundClass) = sema.types.kind(of: nonNullBound),
-                  boundClass.classSymbol == declaredClass.classSymbol,
+                  boundClassCanSupplyReceiver(
+                      boundClass.classSymbol, declaredClass.classSymbol,
+                      declaredReceiver: declaredReceiver, sema: sema
+                  ),
                   sema.types.nullabilitySubtype(
                       sema.types.nullability(of: nonNullBound),
                       sema.types.nullability(of: declaredReceiver)

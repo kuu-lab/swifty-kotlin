@@ -19,12 +19,13 @@ struct CodegenBackendObjectEmissionTests {
             let tempDir = FileManager.default.temporaryDirectory
 
             let outputBase = tempDir.appendingPathComponent(UUID().uuidString).path
+            defer { removeTestExecutable(atPath: outputBase) }
             let options = CompilerOptions(
                 moduleName: "DefaultObjectSmoke",
                 inputs: [path],
                 outputPath: outputBase,
                 emit: .object,
-                target: defaultTargetTriple(),
+                target: TargetTriple.hostDefault(),
                 includeStdlib: false
             )
             let ctx = makeBackendTestContext(options: options)

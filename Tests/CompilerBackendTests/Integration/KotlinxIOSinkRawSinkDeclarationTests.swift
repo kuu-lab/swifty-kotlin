@@ -125,7 +125,7 @@ struct KotlinxIOSinkRawSinkDeclarationTests {
     """
 
     @Test
-    func declarationsSurviveSourceFreshKlibAndProducerConsumerAtO0AndO2() throws {
+    func declarationsSurviveSourceFreshKlibAndProducerConsumerAtO0() throws {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("kuu2612-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -136,29 +136,29 @@ struct KotlinxIOSinkRawSinkDeclarationTests {
         let stdlib = try StdlibArtifactBuilder.build(outputBase: stdlibBase, target: target)
         try assertFreshKlibDeclarationMetadata(at: stdlib)
 
-        let level = try #require(OptimizationLevel(rawValue: 0))
+        let level = OptimizationLevel.O0
 
         let sourceExecutable = try compile(
-            consumer, module: "SinkRawSinkSourceO\(0)", emit: .executable,
+            consumer, module: "SinkRawSinkSourceO\(level.rawValue)", emit: .executable,
             directory: directory, level: level, target: target, stdlib: nil,
             searchPaths: [], includeStdlib: true
         )
         try assertRuns(sourceExecutable, expected: expectedOutput)
 
         let libraryExecutable = try compile(
-            consumer, module: "SinkRawSinkLibraryO\(0)", emit: .executable,
+            consumer, module: "SinkRawSinkLibraryO\(level.rawValue)", emit: .executable,
             directory: directory, level: level, target: target, stdlib: stdlib,
             searchPaths: [], includeStdlib: false
         )
         try assertRuns(libraryExecutable, expected: expectedOutput)
 
         let producerLibrary = try compile(
-            producer, module: "SinkRawSinkProducerO\(0)", emit: .library,
+            producer, module: "SinkRawSinkProducerO\(level.rawValue)", emit: .library,
             directory: directory, level: level, target: target, stdlib: stdlib,
             searchPaths: [], includeStdlib: false
         )
         let producerConsumerExecutable = try compile(
-            producerConsumer, module: "SinkRawSinkProducerConsumerO\(0)", emit: .executable,
+            producerConsumer, module: "SinkRawSinkProducerConsumerO\(level.rawValue)", emit: .executable,
             directory: directory, level: level, target: target, stdlib: stdlib,
             searchPaths: [producerLibrary], includeStdlib: false
         )

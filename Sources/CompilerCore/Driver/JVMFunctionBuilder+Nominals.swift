@@ -1,17 +1,57 @@
 extension JVMFunctionBuilder {
-    func implicitEnumValues(_ id: ExprID, args: [CallArgument]) throws -> JVMIntrinsicResult? {
+    func enumStaticMethod(for selected: SymbolID) -> JVMForeignMethod? {
         let sema = program.sema
-        guard args.isEmpty,
-              let selected = sema.bindings.callBinding(for: id)?.chosenCallee,
-              let symbol = sema.symbols.symbol(selected),
-              symbol.kind == .function,
-              symbol.flags.contains(.synthetic), symbol.flags.contains(.static),
-              context.interner.resolve(symbol.name) == "values",
-              let parent = sema.symbols.parentSymbol(for: selected),
-              let plan = program.classes[parent], plan.isEnum else { return nil }
+        guard let parent = sema.symbols.parentSymbol(for: selected),
+              let member = sema.symbols.symbol(selected),
+              sema.symbols.generatedEnumStaticFunction(
+                  for: parent, named: member.name, types: sema.types, interner: context.interner
+              ) == selected,
+              let owner = try? program.className(parent)
+        else { return nil }
+        let name = context.interner.resolve(member.name)
+        let parameters: [JVMValueType] = name == "valueOf" ? [.string] : []
+        let result = JVMValueType.reference(name == "valueOf" ? owner : "[L" + owner + ";", nullable: false)
+        return JVMForeignMethod(
+            owner: owner, name: name, descriptor: "(" + parameters.map(\.descriptor).joined() + ")" + result.descriptor,
+            parameters: parameters, result: result, isStatic: true, isInterface: false, isAbstract: false
+        )
+    }
+
+    func isEnumFunctionReference(_ symbol: SymbolID) -> Bool {
+        let symbols = program.sema.symbols
+        guard let declaration = symbols.symbol(symbol),
+              ["values", "valueOf"].contains(context.interner.resolve(declaration.name)),
+              let parent = symbols.parentSymbol(for: symbol)
+        else { return false }
+        if symbols.symbol(parent)?.kind == .enumClass {
+            return enumStaticMethod(for: symbol) != nil
+        }
+        guard let owner = symbols.parentSymbol(for: parent),
+              symbols.symbol(owner)?.kind == .enumClass
+        else { return false }
+        return symbols.companionObjectSymbol(for: owner) == parent
+    }
+
+    private func enumStaticCall(_ id: ExprID, args: [CallArgument]) throws -> JVMIntrinsicResult? {
+        let sema = program.sema
+        guard let binding = sema.bindings.callBinding(for: id) else { return nil }
+        if sema.wellKnownSymbols.enumIntrinsic(for: binding.chosenCallee) == .enumValueOf,
+           args.count == 1, let type = binding.substitutedTypeArguments.first,
+           case let .classType(actual) = sema.types.kind(of: program.specialized(type)),
+           actual.nullability == .nonNull, sema.symbols.symbol(actual.classSymbol)?.kind == .enumClass
+        {
+            let owner = try program.className(actual.classSymbol)
+            return JVMIntrinsicResult(value: try jdkCall(
+                owner, "valueOf", [.string], .reference(owner, nullable: false),
+                arguments: [requireValue(args[0].expr)], resolved: program.expressionType(id)
+            ))
+        }
+        guard let method = enumStaticMethod(for: binding.chosenCallee) else { return nil }
+        guard args.count == method.parameters.count, !args.contains(where: \.isSpread)
+        else { throw fail("Unsupported JVM enum static call.", id) }
         return JVMIntrinsicResult(value: try jdkCall(
-            plan.name, "values", [], program.enumValuesField(plan).type,
-            resolved: program.expressionType(id)
+            method.owner, method.name, method.parameters, method.result,
+            arguments: args.map { try requireValue($0.expr) }, resolved: program.expressionType(id)
         ))
     }
 
@@ -71,6 +111,11 @@ extension JVMFunctionBuilder {
               let field = imported.fields.first(where: { $0.name == fieldName && $0.isPublic && $0.isStatic && $0.descriptor == "L\(companionName);" }) else { return nil }
         let type = JVMValueType.reference(companionName, nullable: false)
         return try loadStatic(JVMField(owner: owner, name: field.name, type: type, access: field.access))
+    }
+    func externalCompanionValue(for ownerSymbol: SymbolID) throws -> JVMValue? {
+        if let imported = try importedCompanionValue(for: ownerSymbol) { return imported }
+        guard let field = try program.catalogCompanionField(for: ownerSymbol) else { return nil }
+        return try loadStatic(field)
     }
     func importedSingleton(_ name: String) throws -> JVMValue? {
         guard let imports = context.jvmImports, let info = imports.classes[name] else { return nil }
@@ -135,10 +180,10 @@ extension JVMFunctionBuilder {
         }
         if let plan = program.classes[symbol], plan.isObject { return try singleton(plan) }
         if let companion = program.sema.symbols.companionObjectSymbol(for: symbol), let plan = program.classes[companion], plan.isObject { return try singleton(plan) }
-        if let result = try importedCompanionValue(for: symbol) { return result }
+        if let result = try externalCompanionValue(for: symbol) { return result }
         if let parent = program.sema.symbols.parentSymbol(for: symbol),
            program.sema.symbols.companionObjectSymbol(for: parent) == symbol,
-           let result = try importedCompanionValue(for: parent) { return result }
+           let result = try externalCompanionValue(for: parent) { return result }
         if program.sema.symbols.symbol(symbol)?.kind == .object,
            let owner = try? program.className(symbol), let imported = context.jvmImports?.classes[owner],
            let singleton = imported.fields.first(where: {
@@ -165,6 +210,7 @@ extension JVMFunctionBuilder {
 
     func nominalCall(_ id: ExprID, receiver: ExprID?, name: String?, args: [CallArgument]) throws -> JVMIntrinsicResult? {
         if let annotation = try annotationConstruction(args, id: id) { return annotation }
+        if let result = try enumStaticCall(id, args: args) { return result }
         if let binding = program.sema.bindings.callBinding(for: id),
            let method = program.methods[binding.chosenCallee], method.name == "copy", program.sema.symbols.symbol(binding.chosenCallee)?.flags.contains(.synthetic) == true,
            let plan = program.classes.values.first(where: { $0.name == method.owner && $0.modifiers.contains(.data) }) {
@@ -195,49 +241,21 @@ extension JVMFunctionBuilder {
         guard let receiver, let name else { return nil }
         let receiverSymbol = program.sema.bindings.identifierSymbol(for: receiver)
         let enumPlan = receiverSymbol.flatMap { program.classes[$0] }
-        if let plan = enumPlan, plan.isEnum, ["values", "valueOf", "entries"].contains(name) {
-            let params: [JVMValueType] = name == "valueOf" ? [.string] : []
-            guard args.count == params.count, args.allSatisfy({ $0.label == nil && !$0.isSpread }) else { throw fail("Unsupported JVM enum static call.", id) }
-            let result = name == "entries" ? program.enumEntriesField(plan).type : (name == "values" ? program.enumValuesField(plan).type : .reference(plan.name, nullable: false))
-            return JVMIntrinsicResult(value: try jdkCall(plan.name, name == "entries" ? "getEntries" : name, params, result, arguments: args.map { try requireValue($0.expr) }))
-        }
-        if let symbol = receiverSymbol,
-           enumPlan == nil,
+        if name == "entries", args.isEmpty, let symbol = receiverSymbol,
            program.sema.symbols.symbol(symbol)?.kind == .enumClass,
-           ["values", "valueOf", "entries"].contains(name)
+           let selected = program.sema.bindings.identifierSymbol(for: id) ?? program.sema.bindings.callBinding(for: id)?.chosenCallee,
+           let property = program.sema.symbols.symbol(program.sema.symbols.propertySymbol(forAccessor: selected) ?? selected),
+           property.kind == .property, property.flags.contains([.synthetic, .static]),
+           program.sema.symbols.parentSymbol(for: property.id) == symbol
         {
-            let sema = program.sema
-            let selected = sema.bindings.identifierSymbol(for: id) ?? sema.bindings.callBinding(for: id)?.chosenCallee
-            let syntheticEnumMember: Bool
-            if name == "entries" {
-                let propertyID = selected.flatMap { sema.symbols.propertySymbol(forAccessor: $0) ?? $0 }
-                let property = propertyID.flatMap { sema.symbols.symbol($0) }
-                syntheticEnumMember = property?.kind == .property
-                    && property?.flags.contains(.synthetic) == true
-                    && property?.flags.contains(.static) == true
-            } else {
-                let callee = sema.bindings.callBinding(for: id)?.chosenCallee
-                let expectedArity = name == "valueOf" ? 1 : 0
-                syntheticEnumMember = callee.flatMap({ sema.symbols.symbol($0) })?.flags.contains(.synthetic) == true
-                    && callee.flatMap({ sema.symbols.functionSignature(for: $0) })?.parameterTypes.count == expectedArity
-            }
-            guard syntheticEnumMember else { return nil }
-            let params: [JVMValueType] = name == "valueOf" ? [.string] : []
-            guard args.count == params.count, args.allSatisfy({ $0.label == nil && !$0.isSpread }) else { throw fail("Unsupported JVM enum static call.", id) }
             let owner = try program.className(symbol)
-            if name == "entries" {
-                let declaresGetEntries = context.jvmImports?.classes[owner]?.methods.contains {
-                    $0.name == "getEntries" && $0.isStatic && $0.descriptor == "()Lkotlin/enums/EnumEntries;"
-                } ?? false
-                guard declaresGetEntries else { return nil }
-            }
-            let enumType = JVMValueType.reference(owner, nullable: false)
-            let result: JVMValueType = switch name {
-            case "entries": .reference("kotlin/enums/EnumEntries", nullable: false)
-            case "values": .reference("[L" + owner + ";", nullable: false)
-            default: enumType
-            }
-            return JVMIntrinsicResult(value: try jdkCall(owner, name == "entries" ? "getEntries" : name, params, result, arguments: args.map { try requireValue($0.expr) }, resolved: program.expressionType(id)))
+            guard enumPlan?.isEnum == true || context.jvmImports?.classes[owner]?.methods.contains(where: {
+                $0.name == "getEntries" && $0.isStatic && $0.descriptor == "()Lkotlin/enums/EnumEntries;"
+            }) == true else { return nil }
+            return JVMIntrinsicResult(value: try jdkCall(
+                owner, "getEntries", [], .reference("kotlin/enums/EnumEntries", nullable: false),
+                resolved: program.expressionType(id)
+            ))
         }
         if let plan = enumPlan, plan.isEnum, name == "serializer", args.isEmpty {
             let serializerSymbol = program.sema.serializationClasses[plan.symbol]?.companionSerializerMethod
@@ -345,7 +363,7 @@ extension JVMFunctionBuilder {
         func branchBody(_ body: ExprID) throws {
             let source = try expression(body, discarded: discarded)
             if !terminated {
-                if let result, let source { instructions.append(.copy(try convert(source, to: result.type), result)) }
+                if let result, let source { instructions.append(.copy(try convert(source, from: body, to: result.type), result)) }
                 jump(end); hasEnd = true
             }
         }

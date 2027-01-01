@@ -164,12 +164,10 @@ func buildASTModule(
 }
 
 func makeSharedKIRContext(sources: [String]) throws -> CompilationContext {
-    var result: CompilationContext?
     try withTemporaryFiles(contents: sources) { paths in
         let ctx = makeCompilationContext(inputs: paths, includeStdlib: true, allowDefaultStdlibLibrary: false)
         try runToKIR(ctx)
-        result = ctx
+        return ctx
     }
-    return try #require(result)
 }
 #endif

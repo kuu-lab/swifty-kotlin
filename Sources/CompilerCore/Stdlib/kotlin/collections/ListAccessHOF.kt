@@ -14,12 +14,8 @@ public fun <T> List<T>.getOrNull(index: Int): T? {
     return null
 }
 
-public inline fun <T> List<T>.getOrElse(index: Int, defaultValue: (Int) -> T): T {
-    if (index >= 0 && index < size) {
-        return this[index]
-    }
-    return defaultValue(index)
-}
+public inline fun <T> List<T>.getOrElse(index: Int, defaultValue: (Int) -> T): T =
+    elementAtOrElse(index, defaultValue)
 
 // JVM resolves `elementAt` through `Iterable.elementAt`, whose List branch
 // delegates to `get` so bounds errors keep the implementation's own exception

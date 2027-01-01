@@ -14,12 +14,13 @@ struct CodegenBackendDebugInfoMetadataEmissionTests {
         try withTemporaryFile(contents: source) { path in
             let outputBase = FileManager.default.temporaryDirectory
                 .appendingPathComponent(UUID().uuidString).path
+            defer { removeTestExecutable(atPath: outputBase) }
             let options = CompilerOptions(
                 moduleName: "DebugObj",
                 inputs: [path],
                 outputPath: outputBase,
                 emit: .object,
-                target: defaultTargetTriple(),
+                target: TargetTriple.hostDefault(),
                 debugInfo: true,
                 includeStdlib: false
             )
@@ -34,12 +35,13 @@ struct CodegenBackendDebugInfoMetadataEmissionTests {
 
             let noDebugBase = FileManager.default.temporaryDirectory
                 .appendingPathComponent(UUID().uuidString).path
+            defer { removeTestExecutable(atPath: noDebugBase) }
             let noDebugOptions = CompilerOptions(
                 moduleName: "NoDebugObj",
                 inputs: [path],
                 outputPath: noDebugBase,
                 emit: .object,
-                target: defaultTargetTriple(),
+                target: TargetTriple.hostDefault(),
                 debugInfo: false,
                 includeStdlib: false
             )
@@ -74,7 +76,7 @@ struct CodegenBackendDebugInfoMetadataEmissionTests {
                 inputs: [path],
                 outputPath: outputBase,
                 emit: .llvmIR,
-                target: defaultTargetTriple(),
+                target: TargetTriple.hostDefault(),
                 debugInfo: true,
                 includeStdlib: false
             )
@@ -117,13 +119,13 @@ struct CodegenBackendDebugInfoMetadataEmissionTests {
         )
 
         let backendWithDebug = try LLVMBackend(
-            target: defaultTargetTriple(),
+            target: TargetTriple.hostDefault(),
             optLevel: .O0,
             debugInfo: true,
             diagnostics: diagnostics
         )
         let backendNoDebug = try LLVMBackend(
-            target: defaultTargetTriple(),
+            target: TargetTriple.hostDefault(),
             optLevel: .O0,
             debugInfo: false,
             diagnostics: diagnostics
@@ -154,8 +156,8 @@ struct CodegenBackendDebugInfoMetadataEmissionTests {
 
         if bindings.debugInfoAvailable {
             #expect(debugIR.contains("!llvm.dbg") || debugIR.count > noDebugIR.count)
-            #expect(debugIR.components(separatedBy: #"!{i32 1, !"Debug Info Version", i32 3}"#).count == 2)
-            #expect(debugIR.components(separatedBy: #"!{i32 1, !"Dwarf Version", i32 5}"#).count == 2)
+            #expect(debugIR.components(separatedBy: #"!{i32 2, !"Debug Info Version", i32 3}"#).count == 2)
+            #expect(debugIR.components(separatedBy: #"!{i32 2, !"Dwarf Version", i32 5}"#).count == 2)
         }
         #expect(!noDebugIR.contains("!llvm.dbg"))
         #expect(!noDebugIR.contains(#"!"Debug Info Version""#))
@@ -199,7 +201,7 @@ struct CodegenBackendDebugInfoMetadataEmissionTests {
         )
 
         let backend = try LLVMBackend(
-            target: defaultTargetTriple(),
+            target: TargetTriple.hostDefault(),
             optLevel: .O0,
             debugInfo: true,
             diagnostics: diagnostics
@@ -256,7 +258,7 @@ struct CodegenBackendDebugInfoMetadataEmissionTests {
         )
 
         let backend = try LLVMBackend(
-            target: defaultTargetTriple(),
+            target: TargetTriple.hostDefault(),
             optLevel: .O0,
             debugInfo: true,
             diagnostics: diagnostics
@@ -307,13 +309,13 @@ struct CodegenBackendDwarfAndInstructionLocationTrackingTests {
         )
 
         let backendDebug = try LLVMBackend(
-            target: defaultTargetTriple(),
+            target: TargetTriple.hostDefault(),
             optLevel: .O0,
             debugInfo: true,
             diagnostics: diagnostics
         )
         let backendNoDebug = try LLVMBackend(
-            target: defaultTargetTriple(),
+            target: TargetTriple.hostDefault(),
             optLevel: .O0,
             debugInfo: false,
             diagnostics: diagnostics

@@ -364,8 +364,7 @@ public func __kk_foundation_stream_call(_ handle: Int, _ operation: Int, _ arg1:
 public func __kk_foundation_stream_install(_ handle: Int, _ block: Int, _ input: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
         #if canImport(Darwin)
-        guard let callback = RuntimeFoundationCallback(block),
-              runtimeFunctionValueBox(from: block)?.arity == 3 else { try throwFoundationFailure("SDK stream needs a materialized Function3") }
+        guard let callback = RuntimeFoundationCallback(block, arity: 3) else { try throwFoundationFailure("SDK stream needs a materialized Function3") }
         let dispatch = RuntimeFoundationStreamDispatch(callback)
         let stream: Stream = input != 0 ? RuntimeFoundationInputStream(dispatch) : RuntimeFoundationOutputStream(dispatch)
         let old = runtimeStorage.withGCLock { state -> RuntimeForeignResourceLease? in
@@ -391,7 +390,7 @@ public func __kk_foundation_stream_delegate(_ handle: Int, _ block: Int, _ outTh
         guard let stream = runtimeForeignResource(handle, as: Stream.self) else { try throwFoundationFailure("Invalid SDK stream") }
         var proxy: RuntimeFoundationStreamDelegate?
         if block != 0 && block != runtimeNullSentinelInt {
-            guard let callback = RuntimeFoundationCallback(block), runtimeFunctionValueBox(from: block)?.arity == 1 else { try throwFoundationFailure("SDK delegate needs Function1") }
+            guard let callback = RuntimeFoundationCallback(block, arity: 1) else { try throwFoundationFailure("SDK delegate needs Function1") }
             proxy = RuntimeFoundationStreamDelegate(callback)
         }
         let old = runtimeStorage.withGCLock { state -> [AnyObject] in
@@ -439,8 +438,7 @@ public func __kk_foundation_runloop_perform(_ handle: Int, _ modes: Int, _ block
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
         #if canImport(Darwin)
         guard let loop = runtimeForeignResource(handle, as: RunLoop.self),
-              let modes = runtimeArrayBox(from: modes), let callback = RuntimeFoundationCallback(block),
-              runtimeFunctionValueBox(from: block)?.arity == 0 else { try throwFoundationFailure("Invalid SDK run loop block/modes") }
+              let modes = runtimeArrayBox(from: modes), let callback = RuntimeFoundationCallback(block, arity: 0) else { try throwFoundationFailure("Invalid SDK run loop block/modes") }
         let names = modes.elements.compactMap(runtimeStringFromRaw)
         guard names.count == modes.count else { try throwFoundationFailure("Invalid SDK run loop mode") }
         let ticket = RuntimeFoundationRunLoopTicket(callback)
@@ -587,7 +585,7 @@ nonisolated(unsafe) private var runtimeFoundationMainThreadNamed = false
 @_cdecl("__kk_foundation_thread_create")
 public func __kk_foundation_thread_create(_ block: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
-        guard let callback = RuntimeFoundationCallback(block), runtimeFunctionValueBox(from: block)?.arity == 0 else { try throwFoundationFailure("SDK thread needs Function0") }
+        guard let callback = RuntimeFoundationCallback(block, arity: 0) else { try throwFoundationFailure("SDK thread needs Function0") }
         #if canImport(Darwin)
         let thread = RuntimeFoundationThread(callback: callback)
         #else
@@ -662,9 +660,9 @@ public func __kk_foundation_pinned_bytes_address(_ pinned: Int, _ index: Int, _ 
     runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
         guard let pinned = resolveRuntimeHandle(pinned, as: RuntimePinnedBox.self),
               let array = runtimeArrayBox(from: pinned.objectRaw) else { try throwFoundationFailure("Invalid pinned ByteArray") }
-        let isByteArray = runtimeStorage.withMetadataLock { state in
-            state.arrayTypeIDsByPointer[UInt(bitPattern: pinned.objectRaw)]?.contains(runtimeStableNominalTypeID(fqName: "kotlin.ByteArray")) == true
-        }
+        let isByteArray = runtimeArrayHasType(
+            rawValue: pinned.objectRaw, typeID: runtimeStableNominalTypeID(fqName: "kotlin.ByteArray")
+        )
         guard isByteArray, let address = array.nativeByteAddress(at: index) else {
             throw RuntimeThrownHandle(runtimeAllocateArrayIndexOutOfBoundsException(message: "Invalid ByteArray address index/type"))
         }

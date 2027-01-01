@@ -173,15 +173,12 @@ struct ContextClauseOptInTests {
 @Suite
 struct ContextualImplicitInvokeResolutionTests {
     private func context(_ source: String) -> CompilationContext {
-        let path = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString + ".kt").path
-        let ctx = makeCompilationContext(
-            inputs: [path],
+        makeContextFromSource(
+            source,
             frontendFlags: ["opt-in=kotlin.ExperimentalContextParameters"],
-            includeStdlib: false
+            includeStdlib: false,
+            allowDefaultStdlibLibrary: false
         )
-        _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
-        return ctx
     }
 
     private func selectedInvoke(
@@ -402,4 +399,51 @@ struct ContextualImplicitInvokeResolutionTests {
         })
     }
 }
+
+@Suite
+struct ContextParameterDefaultArgumentTests {
+    @Test
+    func namedContextParameterIsInDefaultValueScope() throws {
+        let ctx = try semaContext(
+            from: """
+        open class C(val value: Int)
+
+        context(ctx: C)
+        fun topLevel(value: C = ctx) = value.value
+
+        fun enclosing() {
+            context(ctx: C, count: Int)
+            fun <T : C> local(value: C = ctx, sample: T) = value.value + sample.value + count
+            val transformer: (Int, String) -> String = fun(index, text): String {
+                val copied: Int = index
+                return text
+            }
+        }
+        """,
+            frontendFlags: ["opt-in=kotlin.ExperimentalContextParameters"],
+            includeStdlib: false
+        )
+
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let localName = ctx.interner.intern("local")
+        let local = try #require(ast.arena.exprs.indices.compactMap { index -> SymbolID? in
+            guard case let .localFunDecl(name, _, _, _, _, _, _, _, _) = ast.arena.exprs[index],
+                  name == localName else { return nil }
+            return sema.bindings.identifierSymbol(for: ExprID(rawValue: Int32(index)))
+        }.first)
+        let signature = try #require(sema.symbols.functionSignature(for: local))
+        let c = try #require(ctx.symbol("C"))
+        let cType = sema.types.make(.classType(ClassType(classSymbol: c)))
+        #expect(signature.contextReceiverTypes == [cType, sema.types.intType])
+        #expect(signature.contextParameterTypes == [cType, sema.types.intType])
+        #expect(signature.contextParameterSymbols.compactMap {
+            sema.symbols.symbol($0).map { ctx.interner.resolve($0.name) }
+        } == ["ctx", "count"])
+        #expect(signature.typeParameterUpperBoundsList == [[cType]])
+
+    }
+}
+
 #endif

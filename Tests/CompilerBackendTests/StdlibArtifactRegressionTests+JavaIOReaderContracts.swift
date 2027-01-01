@@ -455,7 +455,7 @@ extension StdlibArtifactRegressionTests {
                 try withTemporaryFile(contents: consumer) { path in
                     let output = FileManager.default.temporaryDirectory
                         .appendingPathComponent(UUID().uuidString).path
-                    defer { try? FileManager.default.removeItem(atPath: output) }
+                    defer { removeTestExecutable(atPath: output) }
                     let context = try runCodegenPipeline(
                         inputPath: path,
                         moduleName: "JavaReaderConstructors",

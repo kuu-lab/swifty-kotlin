@@ -240,9 +240,7 @@ public fun <K, V> Map<out K, V>.toMap(): Map<K, V> {
         val entry = this.entries.iterator().next()
         return mapOf(Pair(entry.key, entry.value))
     }
-    val typedSource = this as Map<K, V>
-    val copy = typedSource.toMutableMap() as Map<K, V>
-    return copy
+    return (this as Map<K, V>).toMutableMap() as Map<K, V>
 }
 
 @SinceKotlin("1.1")

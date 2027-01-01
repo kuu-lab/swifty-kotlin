@@ -7,10 +7,11 @@ import Testing
 extension JVMBackendTests {
     @Test
     func byteBufferGetUuidNoArgumentExtensionMatchesOfficialRuntime() throws {
-        let mode: EmitMode = .jvmClass
         try withWorkspace { root in
+            // The UUID implementation lives in the official provider. Mixing
+            // two stdlib archives can shadow its internal implementation classes.
             let officialRuntime = try m11Runtime()
-            let ownRuntime = try ownStdlibLibrary()
+            let classpath = officialRuntime.components(separatedBy: ":")
             let source = """
             @file:OptIn(kotlin.uuid.ExperimentalUuidApi::class)
 
@@ -28,20 +29,12 @@ extension JVMBackendTests {
                 println(buffer.position())
             }
             """
-            let compileResult = try compile(
-                source,
-                root: root,
-                mode: .jvmClass,
-                classpath: [ownRuntime.path] + officialRuntime.components(separatedBy: ":")
-            )
-            #expect(compileResult.0 == 0, "\(compileResult.1.map(\.message))")
-
-            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
-            let candidateClasspath = ([artifact, ownRuntime.path] + officialRuntime.components(separatedBy: ":"))
-                .joined(separator: ":")
-            let candidate = try java(["-cp", candidateClasspath, "HelloKt"])
-            #expect(candidate.stdout == "true\n16\n")
-            #expect(candidate.stderr.isEmpty)
+            for mode in [EmitMode.jvmClass, .jvmJar] {
+                try assertJVMOutputInWorkspace(
+                    source, root: root, expected: "true\n16\n", mode: mode,
+                    classpath: classpath, useJarLauncher: false
+                )
+            }
 
             _ = try jvmTool("kotlinc", ["hello.kt", "-cp", officialRuntime, "-d", "reference.jar"], root: root)
             let reference = try java([

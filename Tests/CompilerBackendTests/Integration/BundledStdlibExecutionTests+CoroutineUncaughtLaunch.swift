@@ -15,7 +15,7 @@ extension BundledStdlibExecutionTests {
             let fm = FileManager.default
             let outputBase = fm.temporaryDirectory
                 .appendingPathComponent(UUID().uuidString).path
-            defer { try? fm.removeItem(atPath: outputBase) }
+            defer { removeTestExecutable(atPath: outputBase) }
 
             let options = makeTestOptions(
                 moduleName: moduleName,

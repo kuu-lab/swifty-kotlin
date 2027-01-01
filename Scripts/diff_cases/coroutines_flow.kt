@@ -31,6 +31,9 @@ import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.onSubscription
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
@@ -734,6 +737,26 @@ suspend fun boom(): Int {
     throw RuntimeException("boom")
 }
 
+private suspend fun CoroutineScope.observeIndependentFailure(useCollection: Boolean) {
+    val pending = CompletableDeferred<Int>()
+    val problem = IllegalStateException("later")
+    val failed = CompletableDeferred<Int>()
+    failed.completeExceptionally(problem)
+    val observed = async(start = CoroutineStart.UNDISPATCHED) {
+        try {
+            if (useCollection) listOf(pending, failed).awaitAll() else awaitAll(pending, failed)
+            false
+        } catch (ex: Throwable) {
+            ex === problem
+        }
+    }
+    // Complete the first input even on a slow path, so a regression cannot hang the case.
+    println(observed.isCompleted)
+    println(pending.isActive)
+    pending.complete(7)
+    println(observed.await())
+}
+
 private fun caseCollectionAwaitAllAndJoinAllResolveAndRun() = runBlocking {
     val ds = listOf(async { 1 }, async { 2 }, async { 3 })
     println(ds.awaitAll().sum())
@@ -750,6 +773,16 @@ private fun caseCollectionAwaitAllAndJoinAllResolveAndRun() = runBlocking {
     } catch (e: Throwable) {
         println(e.message)
     }
+    observeIndependentFailure(false)
+    observeIndependentFailure(true)
+    val first = CompletableDeferred<Int>()
+    val last = CompletableDeferred<Int>()
+    last.complete(5)
+    first.complete(9)
+    println(awaitAll(first, last, first))
+    println(listOf(first, last, first).awaitAll())
+    println(awaitAll<Int>().size)
+    println(emptyList<Deferred<Int>>().awaitAll().size)
     println("done")
 }
 
@@ -2452,6 +2485,22 @@ private fun caseFixtureCoroutinesFlowKsp499() = runBlocking {
     println(source.reduce { acc, value -> acc + value })
 }
 
+private fun caseFlowSubscriptionActionsAndCounters() = runBlocking {
+    val shared = MutableSharedFlow<Int>(replay = 1)
+    val sharedCount = shared.subscriptionCount
+    shared.tryEmit(3)
+    val decorated = shared.onSubscription { emit(1) }.onSubscription { emit(2) }
+    println(decorated.take(3).toList())
+    println(shared.subscriptionCount === sharedCount)
+    println(sharedCount.value)
+
+    val state = MutableStateFlow(5)
+    val stateCount = state.subscriptionCount
+    println(state.onSubscription { emit(4) }.take(2).toList())
+    println(state.subscriptionCount === stateCount)
+    println(stateCount.value)
+}
+
 @OptIn(ExperimentalCoroutinesApi::class)
 private fun caseCombineWaitsForOtherSourcesAfterAnEmptySourceCompletes() = runBlocking<Unit> {
     val started = CompletableDeferred<Unit>()
@@ -2623,6 +2672,8 @@ fun main() {
     println("[migrated_suspend_try_finally]")
     caseMigratedSuspendTryFinally()
 
+    println("[flow_subscription_actions_and_counters]")
+    caseFlowSubscriptionActionsAndCounters()
     println("[flow_combine_empty_source_completion]")
     caseCombineWaitsForOtherSourcesAfterAnEmptySourceCompletes()
     println("[flow_latest_cancels_previous_suspending_work]")

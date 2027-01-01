@@ -8,6 +8,21 @@ import Testing
 struct IntegerNarrowingPassTests {
     private static nonisolated(unsafe) let sharedSema: SemaModule = makeSemaModule().ctx
 
+    private func makeSingleCallFixture(
+        _ calleeName: String, arguments: [KIRExprID], result: KIRExprID,
+        interner: StringInterner, arena: KIRArena, sema: SemaModule?
+    ) throws -> (KIRModule, KIRDeclID, KIRContext) {
+        let (module, declID) = makeModule(
+            body: [
+                .call(callee: try loweringCompilerCallee(calleeName, interner: interner), arguments: arguments, result: result, canThrow: false),
+                .returnUnit,
+            ],
+            interner: interner,
+            arena: arena
+        )
+        return (module, declID, makeKIRContext(interner: interner, sema: sema))
+    }
+
     // MARK: - Arithmetic narrowing
 
     @Test
@@ -20,15 +35,9 @@ struct IntegerNarrowingPassTests {
         let lhs = arena.appendExpr(.temporary(0), type: intType)
         let rhs = arena.appendExpr(.temporary(1), type: intType)
         let result = arena.appendExpr(.temporary(2), type: intType)
-        let (module, declID) = makeModule(
-            body: [
-                .call(callee: try loweringCompilerCallee("op_add", interner: interner), arguments: [lhs, rhs], result: result, canThrow: false),
-                .returnUnit,
-            ],
-            interner: interner,
-            arena: arena
+        let (module, declID, ctx) = try makeSingleCallFixture(
+            "op_add", arguments: [lhs, rhs], result: result, interner: interner, arena: arena, sema: sema
         )
-        let ctx = makeKIRContext(interner: interner, sema: sema)
 
         #expect(IntegerNarrowingPass().shouldRun(module: module, ctx: ctx))
         try IntegerNarrowingPass().run(module: module, ctx: ctx)
@@ -60,15 +69,9 @@ struct IntegerNarrowingPassTests {
         let lhs = arena.appendExpr(.temporary(0), type: longType)
         let rhs = arena.appendExpr(.temporary(1), type: longType)
         let result = arena.appendExpr(.temporary(2), type: longType)
-        let (module, declID) = makeModule(
-            body: [
-                .call(callee: try loweringCompilerCallee("op_add", interner: interner), arguments: [lhs, rhs], result: result, canThrow: false),
-                .returnUnit,
-            ],
-            interner: interner,
-            arena: arena
+        let (module, declID, ctx) = try makeSingleCallFixture(
+            "op_add", arguments: [lhs, rhs], result: result, interner: interner, arena: arena, sema: sema
         )
-        let ctx = makeKIRContext(interner: interner, sema: sema)
 
         let originalBody = bodyInDecl(declID, module: module)
         try IntegerNarrowingPass().run(module: module, ctx: ctx)
@@ -115,15 +118,9 @@ struct IntegerNarrowingPassTests {
         let type = sema.types.make(.primitive(primitive, .nonNull))
         let value = arena.appendTemporary(type: type)
         let result = arena.appendTemporary(type: type)
-        let (module, declID) = makeModule(
-            body: [
-                .call(callee: try loweringCompilerCallee("op_inv", interner: interner), arguments: [value], result: result, canThrow: false),
-                .returnUnit,
-            ],
-            interner: interner,
-            arena: arena
+        let (module, declID, ctx) = try makeSingleCallFixture(
+            "op_inv", arguments: [value], result: result, interner: interner, arena: arena, sema: sema
         )
-        let ctx = makeKIRContext(interner: interner, sema: sema)
         let pass = IntegerNarrowingPass()
 
         #expect(pass.shouldRun(module: module, ctx: ctx))
@@ -168,15 +165,9 @@ struct IntegerNarrowingPassTests {
         let lhs = arena.appendExpr(.temporary(0), type: sema.types.charType)
         let rhs = arena.appendExpr(.temporary(1), type: sema.types.intType)
         let result = arena.appendExpr(.temporary(2), type: sema.types.charType)
-        let (module, declID) = makeModule(
-            body: [
-                .call(callee: try loweringCompilerCallee(calleeName, interner: interner), arguments: [lhs, rhs], result: result, canThrow: false),
-                .returnUnit,
-            ],
-            interner: interner,
-            arena: arena
+        let (module, declID, ctx) = try makeSingleCallFixture(
+            calleeName, arguments: [lhs, rhs], result: result, interner: interner, arena: arena, sema: sema
         )
-        let ctx = makeKIRContext(interner: interner, sema: sema)
 
         try IntegerNarrowingPass().run(module: module, ctx: ctx)
 
@@ -204,15 +195,9 @@ struct IntegerNarrowingPassTests {
         let lhs = arena.appendExpr(.temporary(0), type: operandType)
         let rhs = arena.appendExpr(.temporary(1), type: operandType)
         let result = arena.appendExpr(.temporary(2), type: sema.types.uintType)
-        let (module, declID) = makeModule(
-            body: [
-                .call(callee: try loweringCompilerCallee("op_add", interner: interner), arguments: [lhs, rhs], result: result, canThrow: false),
-                .returnUnit,
-            ],
-            interner: interner,
-            arena: arena
+        let (module, declID, ctx) = try makeSingleCallFixture(
+            "op_add", arguments: [lhs, rhs], result: result, interner: interner, arena: arena, sema: sema
         )
-        let ctx = makeKIRContext(interner: interner, sema: sema)
 
         try IntegerNarrowingPass().run(module: module, ctx: ctx)
 
@@ -244,15 +229,9 @@ struct IntegerNarrowingPassTests {
         let value = arena.appendExpr(.temporary(0), type: intType)
         let distance = arena.appendExpr(.temporary(1), type: intType)
         let result = arena.appendExpr(.temporary(2), type: intType)
-        let (module, declID) = makeModule(
-            body: [
-                .call(callee: try loweringCompilerCallee("op_shl", interner: interner), arguments: [value, distance], result: result, canThrow: false),
-                .returnUnit,
-            ],
-            interner: interner,
-            arena: arena
+        let (module, declID, ctx) = try makeSingleCallFixture(
+            "op_shl", arguments: [value, distance], result: result, interner: interner, arena: arena, sema: sema
         )
-        let ctx = makeKIRContext(interner: interner, sema: sema)
 
         try IntegerNarrowingPass().run(module: module, ctx: ctx)
 
@@ -276,15 +255,9 @@ struct IntegerNarrowingPassTests {
         let value = arena.appendExpr(.temporary(0), type: longType)
         let distance = arena.appendExpr(.temporary(1), type: intType)
         let result = arena.appendExpr(.temporary(2), type: longType)
-        let (module, declID) = makeModule(
-            body: [
-                .call(callee: try loweringCompilerCallee("op_shl", interner: interner), arguments: [value, distance], result: result, canThrow: false),
-                .returnUnit,
-            ],
-            interner: interner,
-            arena: arena
+        let (module, declID, ctx) = try makeSingleCallFixture(
+            "op_shl", arguments: [value, distance], result: result, interner: interner, arena: arena, sema: sema
         )
-        let ctx = makeKIRContext(interner: interner, sema: sema)
 
         try IntegerNarrowingPass().run(module: module, ctx: ctx)
 
@@ -313,15 +286,9 @@ struct IntegerNarrowingPassTests {
         let value = arena.appendExpr(.temporary(0), type: uintType)
         let distance = arena.appendExpr(.temporary(1), type: intType)
         let result = arena.appendExpr(.temporary(2), type: uintType)
-        let (module, declID) = makeModule(
-            body: [
-                .call(callee: try loweringCompilerCallee(shift.0, interner: interner), arguments: [value, distance], result: result, canThrow: false),
-                .returnUnit,
-            ],
-            interner: interner,
-            arena: arena
+        let (module, declID, ctx) = try makeSingleCallFixture(
+            shift.0, arguments: [value, distance], result: result, interner: interner, arena: arena, sema: sema
         )
-        let ctx = makeKIRContext(interner: interner, sema: sema)
 
         try IntegerNarrowingPass().run(module: module, ctx: ctx)
 
@@ -352,15 +319,9 @@ struct IntegerNarrowingPassTests {
         let value = arena.appendExpr(.temporary(0), type: ulongType)
         let distance = arena.appendExpr(.temporary(1), type: intType)
         let result = arena.appendExpr(.temporary(2), type: ulongType)
-        let (module, declID) = makeModule(
-            body: [
-                .call(callee: try loweringCompilerCallee(shift.0, interner: interner), arguments: [value, distance], result: result, canThrow: false),
-                .returnUnit,
-            ],
-            interner: interner,
-            arena: arena
+        let (module, declID, ctx) = try makeSingleCallFixture(
+            shift.0, arguments: [value, distance], result: result, interner: interner, arena: arena, sema: sema
         )
-        let ctx = makeKIRContext(interner: interner, sema: sema)
 
         try IntegerNarrowingPass().run(module: module, ctx: ctx)
 
@@ -384,15 +345,9 @@ struct IntegerNarrowingPassTests {
         let lhs = arena.appendExpr(.temporary(0), type: uintType)
         let rhs = arena.appendExpr(.temporary(1), type: uintType)
         let result = arena.appendExpr(.temporary(2), type: uintType)
-        let (module, declID) = makeModule(
-            body: [
-                .call(callee: try loweringCompilerCallee("op_add", interner: interner), arguments: [lhs, rhs], result: result, canThrow: false),
-                .returnUnit,
-            ],
-            interner: interner,
-            arena: arena
+        let (module, declID, ctx) = try makeSingleCallFixture(
+            "op_add", arguments: [lhs, rhs], result: result, interner: interner, arena: arena, sema: sema
         )
-        let ctx = makeKIRContext(interner: interner, sema: sema)
 
         #expect(IntegerNarrowingPass().shouldRun(module: module, ctx: ctx))
         try IntegerNarrowingPass().run(module: module, ctx: ctx)
@@ -423,15 +378,9 @@ struct IntegerNarrowingPassTests {
         let lhs = arena.appendExpr(.temporary(0), type: ulongType)
         let rhs = arena.appendExpr(.temporary(1), type: ulongType)
         let result = arena.appendExpr(.temporary(2), type: ulongType)
-        let (module, declID) = makeModule(
-            body: [
-                .call(callee: try loweringCompilerCallee("op_add", interner: interner), arguments: [lhs, rhs], result: result, canThrow: false),
-                .returnUnit,
-            ],
-            interner: interner,
-            arena: arena
+        let (module, declID, ctx) = try makeSingleCallFixture(
+            "op_add", arguments: [lhs, rhs], result: result, interner: interner, arena: arena, sema: sema
         )
-        let ctx = makeKIRContext(interner: interner, sema: sema)
 
         let originalBody = bodyInDecl(declID, module: module)
         try IntegerNarrowingPass().run(module: module, ctx: ctx)
@@ -455,15 +404,9 @@ struct IntegerNarrowingPassTests {
         let sema = Self.sharedSema
         let v0 = arena.appendExpr(.temporary(0))
         let v1 = arena.appendExpr(.temporary(1))
-        let (module, _) = makeModule(
-            body: [
-                .call(callee: try loweringCompilerCallee("print_raw", interner: interner), arguments: [v0], result: v1, canThrow: false),
-                .returnUnit,
-            ],
-            interner: interner,
-            arena: arena
+        let (module, _, ctx) = try makeSingleCallFixture(
+            "print_raw", arguments: [v0], result: v1, interner: interner, arena: arena, sema: sema
         )
-        let ctx = makeKIRContext(interner: interner, sema: sema)
         #expect(!IntegerNarrowingPass().shouldRun(module: module, ctx: ctx))
     }
 
@@ -474,17 +417,79 @@ struct IntegerNarrowingPassTests {
         let v0 = arena.appendExpr(.temporary(0))
         let v1 = arena.appendExpr(.temporary(1))
         let v2 = arena.appendExpr(.temporary(2))
-        let (module, _) = makeModule(
-            body: [
-                .call(callee: try loweringCompilerCallee("op_add", interner: interner), arguments: [v0, v1], result: v2, canThrow: false),
-                .returnUnit,
-            ],
-            interner: interner,
-            arena: arena
+        let (module, _, ctx) = try makeSingleCallFixture(
+            "op_add", arguments: [v0, v1], result: v2, interner: interner, arena: arena, sema: nil
         )
-        let ctx = makeKIRContext(interner: interner, sema: nil)
         #expect(!IntegerNarrowingPass().shouldRun(module: module, ctx: ctx), "Pass requires sema type info")
     }
 
+}
+
+extension IntegerNarrowingPassTests {
+    @Test(arguments: [0, 1, 2])
+    func noCandidateCallsKeepAlignedLocationsAndRepairMalformedSidecars(mode: Int) throws {
+        let (sema, _, types, interner) = makeSemaModule()
+        let arena = KIRArena()
+        let source = makeRange()
+        let value = arena.appendTemporary(type: types.intType)
+        let body: [KIRInstruction] = [
+            .call(callee: interner.intern("ordinary"), arguments: [value], result: nil, canThrow: true),
+            .returnUnit,
+        ]
+        var fn = KIRFunction(
+            symbol: SymbolID(rawValue: 9000), name: interner.intern("caller"),
+            params: [], returnType: types.unitType, body: body, isSuspend: false, isInline: false,
+            instructionLocations: [source, nil]
+        )
+        if mode == 1 { fn.instructionLocations.removeLast() }
+        if mode == 2 { fn.instructionLocations.append(source) }
+        let decl = arena.appendDecl(.function(fn))
+        let module = KIRModule(files: [], arena: arena)
+        try IntegerNarrowingPass().run(module: module, ctx: makeKIRContext(interner: interner, sema: sema))
+        let result = try #require(arena.decl(decl)?.function)
+        #expect(result.body == body)
+        #expect(result.instructionLocations == [source, nil])
+    }
+
+    @Test
+    func matchingRawCalleeKeepsSourceAuthorityReadEvenWithNoResult() throws {
+        let (sema, symbols, types, interner) = makeSemaModule()
+        let arena = KIRArena()
+        let callee = interner.intern("kk_op_add")
+        let selected = symbols.define(kind: .function, name: callee, fqName: [callee],
+                                      declSite: makeRange(), visibility: .public)
+        symbols.setFunctionSignature(FunctionSignature(
+            parameterTypes: [types.intType], returnType: types.intType, isSuspend: false
+        ), for: selected)
+        _ = arena.appendDecl(.function(KIRFunction(
+            symbol: selected, name: callee, params: [], returnType: types.intType,
+            body: [.returnUnit], isSuspend: false, isInline: false
+        )))
+        let value = arena.appendTemporary(type: types.intType)
+        let result = arena.appendTemporary(type: types.intType)
+        let source = makeRange()
+        let body: [KIRInstruction] = [
+            .call(symbol: selected, callee: callee, arguments: [value], result: nil, canThrow: true),
+            .call(symbol: selected, callee: callee, arguments: [value], result: result, canThrow: false),
+            .call(callee: callee, arguments: [value], result: nil, canThrow: false),
+            .returnUnit,
+        ]
+        let decl = arena.appendDecl(.function(KIRFunction(
+            symbol: SymbolID(rawValue: 9000), name: interner.intern("caller"),
+            params: [], returnType: types.unitType, body: body, isSuspend: false, isInline: false,
+            instructionLocations: [source, nil, source, nil]
+        )))
+        let module = KIRModule(files: [], arena: arena)
+        let (outcome, reads) = symbols.collectOverloadReads {
+            Result { try IntegerNarrowingPass().run(
+                module: module, ctx: makeKIRContext(interner: interner, sema: sema)
+            ) }
+        }
+        try outcome.get()
+        let updated = try #require(arena.decl(decl)?.function)
+        #expect(updated.body == body)
+        #expect(updated.instructionLocations == [source, nil, source, nil])
+        #expect(reads.symbolVersions[selected] != nil)
+    }
 }
 #endif

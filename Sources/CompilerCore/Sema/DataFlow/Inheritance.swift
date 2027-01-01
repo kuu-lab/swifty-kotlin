@@ -194,6 +194,7 @@ extension DataFlowSemaPhase {
                 enclosingTypeParameters: mergedEnclosingTypeParameters,
                 enclosingClassScopes: enclosingClassScopes,
                 ast: ast,
+                sourceManager: sourceManager,
                 symbols: symbols,
                 types: types,
                 interner: interner,
@@ -687,6 +688,7 @@ extension DataFlowSemaPhase {
         enclosingTypeParameters: [InternedString: SymbolID],
         enclosingClassScopes: [[InternedString]] = [],
         ast: ASTModule,
+        sourceManager: SourceManager?,
         symbols: SymbolTable,
         types: TypeSystem,
         interner: StringInterner,
@@ -717,6 +719,7 @@ extension DataFlowSemaPhase {
                     enclosingTypeParameters: enclosingTypeParameters,
                     enclosingClassScopes: enclosingClassScopes,
                     ast: ast,
+                    sourceManager: sourceManager,
                     symbols: symbols, types: types, interner: interner,
                     candidateIsVisible: candidateIsVisible,
                     diagnostics: diagnostics,
@@ -765,6 +768,7 @@ extension DataFlowSemaPhase {
                 enclosingTypeParameters: enclosingTypeParameters,
                 enclosingClassScopes: enclosingClassScopes,
                 ast: ast,
+                sourceManager: sourceManager,
                 symbols: symbols,
                 types: types,
                 interner: interner,
@@ -795,6 +799,7 @@ extension DataFlowSemaPhase {
                 enclosingTypeParameters: enclosingTypeParameters,
                 enclosingClassScopes: enclosingClassScopes,
                 ast: ast,
+                sourceManager: sourceManager,
                 symbols: symbols,
                 types: types,
                 interner: interner,
@@ -1054,6 +1059,7 @@ extension DataFlowSemaPhase {
         enclosingTypeParameters: [InternedString: SymbolID],
         enclosingClassScopes: [[InternedString]],
         ast: ASTModule,
+        sourceManager: SourceManager?,
         symbols: SymbolTable,
         types: TypeSystem,
         interner: StringInterner,
@@ -1087,6 +1093,7 @@ extension DataFlowSemaPhase {
                 enclosingTypeParameters: enclosingTypeParameters,
                 enclosingClassScopes: enclosingClassScopes,
                 ast: ast,
+                sourceManager: sourceManager,
                 symbols: symbols,
                 types: types,
                 interner: interner,
@@ -1109,6 +1116,7 @@ extension DataFlowSemaPhase {
         enclosingTypeParameters: [InternedString: SymbolID],
         enclosingClassScopes: [[InternedString]],
         ast: ASTModule,
+        sourceManager: SourceManager?,
         symbols: SymbolTable,
         types: TypeSystem,
         interner: StringInterner,
@@ -1171,6 +1179,7 @@ extension DataFlowSemaPhase {
                     enclosingTypeParameters: enclosingTypeParameters,
                     enclosingClassScopes: enclosingClassScopes,
                     ast: ast,
+                    sourceManager: sourceManager,
                     symbols: symbols,
                     types: types,
                     interner: interner,
@@ -1266,6 +1275,13 @@ extension DataFlowSemaPhase {
             if let invisibleFallback {
                 return resolvedType(invisibleFallback)
             }
+            if let arity = types.functionNInterfaceArity(named: path, interner: interner),
+               let function = ensureSyntheticFunctionInterface(
+                   arity: arity, symbols: symbols, types: types, interner: interner
+               )
+            {
+                return resolvedType(function)
+            }
             reportUnresolved?(unresolvedSupertypeSegment(
                 path: path,
                 currentPackage: currentPackage,
@@ -1285,6 +1301,7 @@ extension DataFlowSemaPhase {
                 enclosingTypeParameters: enclosingTypeParameters,
                 enclosingClassScopes: enclosingClassScopes,
                 ast: ast,
+                sourceManager: sourceManager,
                 symbols: symbols,
                 types: types,
                 interner: interner,
@@ -1301,6 +1318,7 @@ extension DataFlowSemaPhase {
                     enclosingTypeParameters: enclosingTypeParameters,
                     enclosingClassScopes: enclosingClassScopes,
                     ast: ast,
+                    sourceManager: sourceManager,
                     symbols: symbols,
                     types: types,
                     interner: interner,
@@ -1320,6 +1338,7 @@ extension DataFlowSemaPhase {
                 enclosingTypeParameters: enclosingTypeParameters,
                 enclosingClassScopes: enclosingClassScopes,
                 ast: ast,
+                sourceManager: sourceManager,
                 symbols: symbols,
                 types: types,
                 interner: interner,
@@ -1333,6 +1352,9 @@ extension DataFlowSemaPhase {
             return ExtensionFunctionTypeSupport.normalizeAnnotatedType(
                 baseType: baseType,
                 annotations: annotations,
+                file: usageRange.flatMap { ast.file(for: $0.start.file) },
+                sourceManager: sourceManager,
+                lexicalOwners: Array(enclosingClassScopes.reversed()),
                 symbols: symbols,
                 types: types,
                 interner: interner,
@@ -1353,6 +1375,7 @@ extension DataFlowSemaPhase {
         enclosingTypeParameters: [InternedString: SymbolID],
         enclosingClassScopes: [[InternedString]],
         ast: ASTModule,
+        sourceManager: SourceManager?,
         symbols: SymbolTable,
         types: TypeSystem,
         interner: StringInterner,
@@ -1368,6 +1391,7 @@ extension DataFlowSemaPhase {
                 enclosingTypeParameters: enclosingTypeParameters,
                 enclosingClassScopes: enclosingClassScopes,
                 ast: ast,
+                sourceManager: sourceManager,
                 symbols: symbols, types: types, interner: interner,
                 candidateIsVisible: candidateIsVisible,
                 diagnostics: diagnostics,
@@ -1462,6 +1486,7 @@ extension DataFlowSemaPhase {
 
     func validateClassDelegation(
         ast: ASTModule,
+        sourceManager: SourceManager?,
         symbols: SymbolTable,
         bindings: BindingTable,
         types: TypeSystem,
@@ -1505,6 +1530,7 @@ extension DataFlowSemaPhase {
                         enclosingTypeParameters: enclosingTypeParameters,
                         enclosingClassScopes: enclosingClassScopes,
                         ast: ast,
+                        sourceManager: sourceManager,
                         symbols: symbols,
                         types: types,
                         interner: interner,

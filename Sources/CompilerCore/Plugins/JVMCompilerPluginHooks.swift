@@ -90,6 +90,16 @@ enum JVMClasspathNominalProjection {
     }
 }
 
+/// Function-source facts contributed by a plugin for the actual rendering role.
+enum JVMClasspathFunctionSourceRole: Equatable {
+    case fileFacade, nominalMember
+}
+
+struct JVMClasspathFunctionSourceProjection {
+    let annotationPrefix: String
+    let hasDefaultArguments: Bool
+}
+
 /// A supplemental source member and the exact classfile method it replaces.
 struct JVMClasspathSupplementalMethodProjection {
     let sourceName: String
@@ -225,6 +235,13 @@ enum JVMFrameworkClasspathExposureRules {
         for plugin in plugins {
             plugin.finalizeSyntheticJVMDeclarations(context)
         }
+    }
+
+    static func functionSourceProjection(_ method: JVMForeignMethod, role: JVMClasspathFunctionSourceRole) -> JVMClasspathFunctionSourceProjection? {
+        for plugin in sourceProjectionPlugins {
+            if let projection = plugin.jvmClasspathFunctionSourceProjection(method, role: role) { return projection }
+        }
+        return nil
     }
 
     static func nominalProjection(_ info: JVMClassInfo, in classpath: JVMClasspathIndex) -> JVMClasspathNominalProjection? {

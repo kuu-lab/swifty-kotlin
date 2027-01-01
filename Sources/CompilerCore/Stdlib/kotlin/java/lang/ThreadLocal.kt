@@ -1,6 +1,7 @@
 package java.lang
 
 import java.util.function.Supplier
+import kotlin.internal.KsPlatformType
 import kotlin.internal.KsSymbolName
 
 @KsSymbolName("__kk_thread_local_new")
@@ -21,9 +22,10 @@ private external fun __threadLocalRemove(handle: Long): Unit
 public open class ThreadLocal<T> {
     private val handle: Long = __threadLocalNew()
 
-    protected open fun initialValue(): T? = null
+    protected open fun initialValue(): @KsPlatformType T = null
 
-    public open fun get(): T? {
+    @Suppress("UNCHECKED_CAST")
+    public open fun get(): @KsPlatformType T {
         if (!__threadLocalHasValue(handle)) {
             __threadLocalStore(handle, initialValue())
         }

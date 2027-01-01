@@ -19,11 +19,8 @@ public class StringWriter : Writer {
 
     public fun write(value: CharArray, offset: Int, length: Int): Unit {
         checkReaderWriterRange(offset, length, value)
-        var index = 0
-        while (index < length) {
-            write(value[offset + index].toString())
-            index += 1
-        }
+        if (length == 0) return
+        write(value.concatToString(offset, offset + length))
     }
 
     public fun write(value: String, offset: Int, length: Int): Unit {

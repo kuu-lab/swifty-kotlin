@@ -32,7 +32,7 @@ struct JavaUtilArraysSortTests {
         let stdlibArtifact = fromSource ? nil : try StdlibArtifactRegressionTests.buildStdlibArtifact()
         let output = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString).path
-        defer { try? FileManager.default.removeItem(atPath: output) }
+        defer { removeTestExecutable(atPath: output) }
 
         let options = CompilerOptions(
             moduleName: moduleName,

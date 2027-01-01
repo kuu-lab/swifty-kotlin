@@ -33,7 +33,7 @@ extension StdlibArtifactRegressionTests {
             try withTemporaryFile(contents: source) { inputPath in
                 let outputBase = FileManager.default.temporaryDirectory
                     .appendingPathComponent(UUID().uuidString).path
-                defer { try? FileManager.default.removeItem(atPath: outputBase) }
+                defer { removeTestExecutable(atPath: outputBase) }
                 let context = CompilationContext(
                     options: CompilerOptions(
                         moduleName: "CoroutineContextFold",

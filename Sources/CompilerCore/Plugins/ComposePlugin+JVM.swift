@@ -1,3 +1,4 @@
+import struct CompilerJVMABI.JVMImportedComposeCall
 import Foundation
 
 extension JVMClasspathIndex {
@@ -79,7 +80,7 @@ extension JVMClasspathIndex {
     }
 
     func injectComposeUIContracts(into sourceManager: SourceManager) {
-        func inject(_ path: String, _ source: String, method: JVMForeignMethod, composable: JVMCompose.ImportedCall? = nil) {
+        func inject(_ path: String, _ source: String, method: JVMForeignMethod, composable: JVMImportedComposeCall? = nil) {
             guard let file = sourceManager.addGeneratedJVMDeclaration(
                 path: path, contents: Data(source.utf8), provenance: .pluginGenerated
             ) else {
@@ -220,6 +221,13 @@ extension ComposePlugin {
         lazyPackagePrefix: "androidx/compose/"
     )
 
+    func jvmClasspathFunctionSourceProjection(_ method: JVMForeignMethod, role: JVMClasspathFunctionSourceRole) -> JVMClasspathFunctionSourceProjection? {
+        guard let abi = method.kotlinComposeABI else { return nil }
+        return .init(annotationPrefix: Self.jvmSourceAnnotationPrefix(composable: true,
+            readOnly: role == .nominalMember && Self.hasJVMReadOnlyComposableAnnotation(method.annotations)),
+            hasDefaultArguments: abi.defaults > 0)
+    }
+
     func jvmClasspathNominalProjection(_ info: JVMClassInfo, in classpath: JVMClasspathIndex) -> JVMClasspathNominalProjection? {
         if classpath.hasComposeRuntime && info.name == JVMCompose.composer {
             // The lowering calls these group operations directly. Composer's
@@ -244,7 +252,7 @@ extension ComposePlugin {
             sourceName: "setContent",
             source: "external fun setContent(content: @androidx.compose.runtime.Composable () -> Unit): Unit\n",
             method: method,
-            recordBinding: { $0.composeContentSymbols.insert($1) }
+            recordBinding: { $0.pluginBindings.recordContentBinding(for: $1) }
         )
     }
 

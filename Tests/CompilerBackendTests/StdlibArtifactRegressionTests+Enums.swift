@@ -246,7 +246,7 @@ extension StdlibArtifactRegressionTests {
             let outputBase = FileManager.default.temporaryDirectory
                 .appendingPathComponent(UUID().uuidString)
                 .path
-            defer { try? FileManager.default.removeItem(atPath: outputBase) }
+            defer { removeTestExecutable(atPath: outputBase) }
             let ctx = CompilerTestSupport.makeCompilationContext(
                 inputs: [userPath],
                 moduleName: "EnumInitializerFailure",
@@ -334,7 +334,7 @@ extension StdlibArtifactRegressionTests {
             println(FutureState.COMPUTED.value)
             println(FutureState.CANCELLED.value)
             println(FutureState.THROWN.value)
-            println(FutureState.valueOf(name = "THROWN").value)
+            println(FutureState.valueOf(value = "THROWN").value)
             println(FutureState.values().size)
 
             println(TransferMode.entries.size)
@@ -347,7 +347,7 @@ extension StdlibArtifactRegressionTests {
             let outputBase = FileManager.default.temporaryDirectory
                 .appendingPathComponent(UUID().uuidString)
                 .path
-            defer { try? FileManager.default.removeItem(atPath: outputBase) }
+            defer { removeTestExecutable(atPath: outputBase) }
             let ctx = makeCompilationContext(
                 inputs: [userPath],
                 moduleName: "ImportedEnumMembersArtifact",

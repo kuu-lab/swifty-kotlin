@@ -20,7 +20,23 @@ struct RuntimeNativeConcurrentTopLevelTests {
     @Test
     func liveHandleCastsPreserveNilWrongKindAndFutureState() {
         let wrongKind = registerRuntimeObject(RuntimeStringBox("not a worker or future"))
+        // Genuine live callback entries; the nil/wrong-kind worker guard must
+        // reject before admitting either callback.
+        let producer: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { _, thrown in
+            thrown?.pointee = 0
+            return 21
+        }
+        let job: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = { _, value, thrown in
+            thrown?.pointee = 0
+            return value * 2
+        }
+        let producerRaw = unsafeBitCast(producer, to: Int.self)
+        let jobRaw = unsafeBitCast(job, to: Int.self)
         for handle in [0, wrongKind] {
+            #expect(kk_worker_execute(handle, 0, producerRaw, 0, jobRaw, 0) == 0)
+            #expect(kk_worker_request_termination(handle, 1) == 0)
+            #expect(kk_worker_is_terminated(handle) == 1)
+            #expect(kk_worker_name(handle) == 0)
             #expect(kk_future_is_ready(handle) == 0)
             #expect(kk_future_getState(handle) == 0)
             #expect(__kk_native_concurrent_wait_worker_termination(handle) == 0)
@@ -447,3 +463,20 @@ struct RuntimeThreadLocalTests {
         }
     }
 }
+
+#if canImport(Testing)
+extension RuntimeThreadLocalTests {
+    @Test func ignoresNonThreadLocalHandlesWithoutChangingStoredValues() {
+        let receiver = __kk_thread_local_new()
+        _ = __kk_thread_local_store(receiver, 42)
+        let unrelated = registerRuntimeObject(RuntimeListBox(elements: []))
+        for invalid in [0, unrelated] {
+            _ = __kk_thread_local_store(invalid, 7)
+            #expect(__kk_thread_local_has_value(invalid) == 0)
+            #expect(__kk_thread_local_value(invalid) == runtimeNullSentinelInt)
+            _ = __kk_thread_local_remove(invalid)
+        }
+        #expect(__kk_thread_local_value(receiver) == 42)
+    }
+}
+#endif

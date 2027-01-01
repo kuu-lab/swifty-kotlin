@@ -79,16 +79,11 @@ public abstract class Graphics {
     }
 }
 
-internal class RasterGraphics(
-    private val target: BufferedImage,
-    private val tx0: Int = 0,
-    private val ty0: Int = 0
-) : Graphics() {
+internal class RasterGraphics(private val target: BufferedImage) : Graphics() {
     override var color: Color = Color.BLACK
-    private var tx = tx0
-    private var ty = ty0
+    private var tx = 0
+    private var ty = 0
     private var font: Font = Font("Dialog", Font.PLAIN, 12)
-    private var disposed = false
 
     override fun setColor(color: Color?) {
         if (color != null) this.color = color
@@ -100,13 +95,8 @@ internal class RasterGraphics(
         tx += x; ty += y
     }
 
-    override fun clearRect(x: Int, y: Int, width: Int, height: Int) {
-        for (row in y + ty until y + ty + height) {
-            for (col in x + tx until x + tx + width) {
-                if (target.inBounds(col, row)) target.writePixel(col, row, 0)
-            }
-        }
-    }
+    override fun clearRect(x: Int, y: Int, width: Int, height: Int) =
+        fillPixels(x, y, width, height, 0)
 
     override fun drawLine(x1: Int, y1: Int, x2: Int, y2: Int) {
         var px = x1 + tx; var py = y1 + ty
@@ -133,8 +123,10 @@ internal class RasterGraphics(
         drawLine(x, y + height, x, y)
     }
 
-    override fun fillRect(x: Int, y: Int, width: Int, height: Int) {
-        val rgb = color.rgb
+    override fun fillRect(x: Int, y: Int, width: Int, height: Int) =
+        fillPixels(x, y, width, height, color.rgb)
+
+    private fun fillPixels(x: Int, y: Int, width: Int, height: Int, rgb: Int) {
         for (row in y + ty until y + ty + height) {
             for (col in x + tx until x + tx + width) {
                 if (target.inBounds(col, row)) target.writePixel(col, row, rgb)
@@ -216,7 +208,5 @@ internal class RasterGraphics(
 
     override fun getFont(): Font = font
 
-    override fun dispose() {
-        disposed = true
-    }
+    override fun dispose() = Unit
 }

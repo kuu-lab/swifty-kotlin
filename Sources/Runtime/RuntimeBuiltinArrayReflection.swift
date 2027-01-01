@@ -5,6 +5,8 @@ private struct BuiltinArrayDescriptor {
     let element: String
     let elementToken: Int64
     let storage: String?
+
+    var usesGenericIterator: Bool { name == "Array" || storage != nil }
 }
 
 private let builtinArrays: [BuiltinArrayDescriptor] = [
@@ -76,7 +78,8 @@ private func unsignedArrayValue(_ value: Int, token: Int64) -> Int {
 
 private func invokeArrayMember(_ environment: Int, _ arguments: Int, _: Int, _ thrown: UnsafeMutablePointer<Int>?) -> Int {
     thrown?.pointee = 0
-    guard let receiver = runtimeListBox(from: arguments)?.elements.first,
+    guard let values = runtimeListBox(from: arguments)?.elements,
+          let receiver = values.first,
           let array = runtimeArrayBox(from: receiver) else {
         thrown?.pointee = runtimeAllocateIllegalArgumentException(message: "Expected an array receiver.")
         return runtimeNullSentinelInt
@@ -85,7 +88,6 @@ private func invokeArrayMember(_ environment: Int, _ arguments: Int, _: Int, _ t
         let index = (environment - 200) / 8
         let operation = (environment - 200) % 8
         let descriptor = builtinArrays[index]
-        let values = runtimeListBox(from: arguments)?.elements ?? []
         switch operation {
         case 0:
             let copy = kk_array_new(array.count)
@@ -98,7 +100,7 @@ private func invokeArrayMember(_ environment: Int, _ arguments: Int, _: Int, _ t
         case 1: return kk_box_bool(values.count > 1 ? kk_any_member_equals(receiver, values[1]) : 0)
         case 2: return kk_box_int(kk_any_member_hashCode(receiver))
         case 3:
-            let iteratorName = descriptor.name == "Array" || descriptor.storage != nil ? "kotlin.collections.Iterator" : "kotlin.collections.\(descriptor.element)Iterator"
+            let iteratorName = descriptor.usesGenericIterator ? "kotlin.collections.Iterator" : "kotlin.collections.\(descriptor.element)Iterator"
             let iteratorBox = RuntimeListIteratorBox(values: array.values, currentValue: { array.value(at: $0) })
             let reflectedName = descriptor.name == "Array"
                 ? "kotlin.jvm.internal.ArrayIterator"
@@ -131,7 +133,7 @@ private func invokeArrayMember(_ environment: Int, _ arguments: Int, _: Int, _ t
         let index = (environment - 100) / 2
         let setter = (environment - 100) % 2 == 1
         let descriptor = builtinArrays[index]
-        guard let values = runtimeListBox(from: arguments)?.elements, values.count >= (setter ? 3 : 2) else {
+        guard values.count >= (setter ? 3 : 2) else {
             thrown?.pointee = runtimeAllocateIllegalArgumentException(message: "Missing array index or value.")
             return runtimeNullSentinelInt
         }
@@ -178,10 +180,10 @@ private func invokeArrayMember(_ environment: Int, _ arguments: Int, _: Int, _ t
         targetTypeID: runtimeStableNominalTypeID(fqName: "kotlin.\(storage)"))
 }
 
-private let arrayPropertyGet: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = { property, receiver, thrown in
+let builtinPropertyGet: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = { property, receiver, thrown in
     __kk_kcallable_call(property, registerRuntimeObject(RuntimeListBox(elements: [receiver])), thrown)
 }
-private let arrayPropertyDelegate: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = { _, _, thrown in
+let builtinPropertyDelegate: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = { _, _, thrown in
     thrown?.pointee = 0
     return runtimeNullSentinelInt
 }
@@ -205,9 +207,9 @@ func ensureBuiltinArrayMembers(_ classRaw: Int) {
             0
         )
         _ = kk_object_register_itable_iface(property, Int(kProperty1RuntimeTypeID), 1)
-        _ = kk_object_register_itable_method(property, 1, 0, unsafeBitCast(arrayPropertyGet, to: Int.self))
-        _ = kk_object_register_itable_method(property, 1, 1, unsafeBitCast(arrayPropertyDelegate, to: Int.self))
-        _ = kk_object_register_itable_method(property, 1, 2, unsafeBitCast(arrayPropertyGet, to: Int.self))
+        _ = kk_object_register_itable_method(property, 1, 0, unsafeBitCast(builtinPropertyGet, to: Int.self))
+        _ = kk_object_register_itable_method(property, 1, 1, unsafeBitCast(builtinPropertyDelegate, to: Int.self))
+        _ = kk_object_register_itable_method(property, 1, 2, unsafeBitCast(builtinPropertyGet, to: Int.self))
         let receiverName = runtimeMakeStringRaw("kotlin.\(descriptor.name)")
         let receiver = __kk_kparameter_create_typed(0, runtimeNullSentinelInt, receiverName, 0, 0, classBox.typeToken, property)
         runtimeKParameterBox(from: receiver)?.reflectedTypeRaw = arrayClassType(descriptor, classRaw: classRaw)
@@ -281,7 +283,7 @@ func ensureBuiltinArrayMembers(_ classRaw: Int) {
         let returnType: Int
         if operation == 0 {
             returnType = arrayClassType(descriptor, classRaw: classRaw)
-        } else if operation == 3 && (descriptor.name == "Array" || descriptor.storage != nil) {
+        } else if operation == 3 && descriptor.usesGenericIterator {
             let classifier = __kk_kclass_create(Int(resultToken), resultRaw)
             returnType = registerRuntimeObject(RuntimeKTypeBox(classifierRaw: classifier, argumentRaws: [__kk_ktypeprojection_create(arrayElementType(descriptor, classRaw: classRaw), 2)], isMarkedNullable: false, typeNameRaw: resultRaw))
         } else {
@@ -296,7 +298,7 @@ func ensureBuiltinArrayMembers(_ classRaw: Int) {
     }
     addCommon("equals", operation: 1, resultName: "kotlin.Boolean", resultToken: bool, argument: ("other", "kotlin.Any?", RuntimeTypeTokenEncoding.anyBase | RuntimeTypeTokenEncoding.nullableBit), operatorFlag: true)
     addCommon("hashCode", operation: 2, resultName: "kotlin.Int", resultToken: RuntimeTypeTokenEncoding.intBase)
-    let iteratorName = descriptor.name == "Array" || descriptor.storage != nil ? "kotlin.collections.Iterator" : "kotlin.collections.\(descriptor.element)Iterator"
+    let iteratorName = descriptor.usesGenericIterator ? "kotlin.collections.Iterator" : "kotlin.collections.\(descriptor.element)Iterator"
     addCommon("iterator", operation: 3, resultName: iteratorName, resultToken: runtimeTypeToken(forQualifiedName: iteratorName), operatorFlag: true)
     addCommon("toString", operation: 4, resultName: "kotlin.String", resultToken: RuntimeTypeTokenEncoding.stringBase)
     if descriptor.storage != nil {

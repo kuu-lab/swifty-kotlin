@@ -71,10 +71,6 @@ private struct RuntimeFormatSpecifier {
     }
 }
 
-private enum RuntimeParsedFormatToken {
-    case specifier(RuntimeFormatSpecifier, next: Int)
-}
-
 internal let runtimeFormatMaxWidth = 100_000
 internal let runtimeFormatMaxPrecision = 100_000
 internal let runtimeFormatMaxArgumentIndex = 100_000
@@ -146,11 +142,7 @@ private func runtimeValidateFormatSpecifier(_ specifier: RuntimeFormatSpecifier)
     case "b", "h":
         // '#' is checked ahead of missing width and the other bad flags
         // for %b/%h (java.util.Formatter's checkGeneral).
-        if flags.contains("#") {
-            throw RuntimeFormatError(
-                kind: "FormatFlagsConversionMismatchException",
-                message: "Conversion = \(conversion), Flags = #")
-        }
+        try flagsMismatch(["#"])
         if specifier.width == nil && flags.contains("-") { try missingFormatWidth() }
         try flagsMismatch(["+", " ", "0", ",", "("])
     case "s":
@@ -188,8 +180,7 @@ private func runtimeValidateFormatSpecifier(_ specifier: RuntimeFormatSpecifier)
         }
         switch conversion {
         case "d": try flagsMismatch(["#"])
-        case "o", "x": try flagsMismatch([","])
-        case "e": try flagsMismatch([","])
+        case "o", "x", "e": try flagsMismatch([","])
         case "g": try flagsMismatch(["#"])
         case "a": try flagsMismatch([",", "("])
         default: break
@@ -361,12 +352,7 @@ private func runtimeFormatArgumentClassName(_ value: RuntimeValue) -> String? {
 }
 
 private func runtimeFormatNominalClassName(typeID: Int64) -> String {
-    let token = Int(
-        truncatingIfNeeded: (typeID & RuntimeTypeTokenEncoding.payloadMask)
-            << RuntimeTypeTokenEncoding.payloadShift
-            | RuntimeTypeTokenEncoding.nominalBase
-    )
-    return runtimeJavaBinaryNameForTypeToken(token)
+    runtimeJavaBinaryNameForTypeToken(runtimeNominalTypeToken(typeID))
 }
 
 private func runtimeFormatString(_ template: String, values arguments: [RuntimeValue], locale: Locale? = nil) throws -> String {
@@ -419,10 +405,9 @@ private func runtimeFormatString(_ template: String, values arguments: [RuntimeV
     var validationCursor = 0
     while validationCursor < characters.count {
         if characters[validationCursor] == "%" {
-            if case let .specifier(specifier, next) = try runtimeParseFormatToken(characters, start: validationCursor) {
-                try runtimeValidateFormatSpecifier(specifier)
-                validationCursor = next
-            }
+            let (specifier, next) = try runtimeParseFormatToken(characters, start: validationCursor)
+            try runtimeValidateFormatSpecifier(specifier)
+            validationCursor = next
         } else {
             validationCursor += 1
         }
@@ -461,63 +446,64 @@ private func runtimeFormatString(_ template: String, values arguments: [RuntimeV
             continue
         }
 
-        switch try runtimeParseFormatToken(characters, start: cursor) {
-        case let .specifier(specifier, next):
-            if specifier.conversion == "%" || specifier.conversion == "n" {
-                let rendered = specifier.conversion == "n" ? "\n" : runtimeApplyStringWidth("%", specifier: specifier)
-                if rendered.utf8.count > remainingBudget { outputStopped = true }
-                if !outputStopped {
-                    result += rendered
-                    remainingBudget -= rendered.utf8.count
-                }
-                cursor = next
-                continue
+        let (specifier, next) = try runtimeParseFormatToken(characters, start: cursor)
+        if specifier.conversion == "%" || specifier.conversion == "n" {
+            let rendered = specifier.conversion == "n" ? "\n" : runtimeApplyStringWidth("%", specifier: specifier)
+            if rendered.utf8.count > remainingBudget { outputStopped = true }
+            if !outputStopped {
+                result += rendered
+                remainingBudget -= rendered.utf8.count
             }
-            let argumentIndex: Int?
-            if specifier.reusesPreviousArgument {
-                argumentIndex = lastArgumentIndex
-            } else if let explicitArgumentIndex = specifier.explicitArgumentIndex {
-                argumentIndex = explicitArgumentIndex
-            } else {
-                argumentIndex = implicitArgumentIndex
-                implicitArgumentIndex += 1
-            }
-            if let argumentIndex {
-                lastArgumentIndex = argumentIndex
-            }
-            let argument: RuntimeValue
-            if let argumentIndex, arguments.indices.contains(argumentIndex) {
-                argument = arguments[argumentIndex]
-            } else {
-                throw RuntimeFormatError(
-                    kind: "MissingFormatArgumentException",
-                    message: "Format specifier '\(specifier.jvmDescription)'"
-                )
-            }
-            try runtimeValidateFormatArgument(argument, specifier: specifier)
-            if outputStopped {
-                cursor = next
-                continue
-            }
-            let rendered = runtimeFormatArgumentIsNull(argument) && specifier.normalizedConversion != "b"
-                ? runtimeApplyStringWidth(runtimeFormatStringValue(argument, specifier: specifier, locale: locale), specifier: specifier)
-                : runtimeRenderFormattedArgument(argument, specifier: specifier, locale: locale)
-            let renderedBytes = rendered.utf8.count
-            guard renderedBytes <= remainingBudget else {
-                outputStopped = true
-                cursor = next
-                continue
-            }
-            result += rendered
-            remainingBudget -= renderedBytes
             cursor = next
+            continue
         }
+        let argumentIndex: Int?
+        if specifier.reusesPreviousArgument {
+            argumentIndex = lastArgumentIndex
+        } else if let explicitArgumentIndex = specifier.explicitArgumentIndex {
+            argumentIndex = explicitArgumentIndex
+        } else {
+            argumentIndex = implicitArgumentIndex
+            implicitArgumentIndex += 1
+        }
+        if let argumentIndex {
+            lastArgumentIndex = argumentIndex
+        }
+        let argument: RuntimeValue
+        if let argumentIndex, arguments.indices.contains(argumentIndex) {
+            argument = arguments[argumentIndex]
+        } else {
+            throw RuntimeFormatError(
+                kind: "MissingFormatArgumentException",
+                message: "Format specifier '\(specifier.jvmDescription)'"
+            )
+        }
+        try runtimeValidateFormatArgument(argument, specifier: specifier)
+        if outputStopped {
+            cursor = next
+            continue
+        }
+        let rendered = runtimeFormatArgumentIsNull(argument) && specifier.normalizedConversion != "b"
+            ? runtimeApplyStringWidth(runtimeFormatStringValue(argument, specifier: specifier, locale: locale), specifier: specifier)
+            : runtimeRenderFormattedArgument(argument, specifier: specifier, locale: locale)
+        let renderedBytes = rendered.utf8.count
+        guard renderedBytes <= remainingBudget else {
+            outputStopped = true
+            cursor = next
+            continue
+        }
+        result += rendered
+        remainingBudget -= renderedBytes
+        cursor = next
     }
 
     return result
 }
 
-private func runtimeParseFormatToken(_ characters: [Character], start: Int) throws -> RuntimeParsedFormatToken {
+private func runtimeParseFormatToken(
+    _ characters: [Character],
+    start: Int
+) throws -> (specifier: RuntimeFormatSpecifier, next: Int) {
     var cursor = start + 1
     guard cursor < characters.count else {
         throw runtimeUnknownFormatConversion("%")
@@ -631,8 +617,8 @@ private func runtimeParseFormatToken(_ characters: [Character], start: Int) thro
         next += 1
     }
 
-    return .specifier(
-        RuntimeFormatSpecifier(
+    return (
+        specifier: RuntimeFormatSpecifier(
             explicitArgumentIndex: explicitArgumentIndex,
             flags: flags,
             width: width,
@@ -650,9 +636,6 @@ private func runtimeRenderFormattedArgument(
     locale: Locale?
 ) -> String {
     switch specifier.normalizedConversion {
-    case "s":
-        let rendered = runtimeFormatStringValue(value, specifier: specifier, locale: locale)
-        return runtimeApplyStringWidth(rendered, specifier: specifier)
     case "b":
         let boolean = runtimeFormatBooleanValue(value)
         let value = specifier.precision.map { String(boolean.prefix($0)) } ?? boolean

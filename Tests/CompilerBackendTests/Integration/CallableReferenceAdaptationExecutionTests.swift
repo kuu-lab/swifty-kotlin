@@ -108,6 +108,106 @@ struct OrdinaryCallableReferenceSpecificityTests {
         }
     }
 
+    @Test
+    func constructorCallbacksPreserveBoundOwnerArguments() throws {
+        let producer = """
+        package scope
+        class Wrapped<E>(val callback: (E) -> Unit) {
+            fun send(event: E) = callback(event)
+        }
+        class Event<out E>(val value: E)
+        class Handler<T> {
+            fun consume(event: Event<T>) {}
+        }
+        """
+        let consumer = """
+        package user
+        import scope.*
+        class Observer<T> {
+            private val implicit = Wrapped(::consume)
+            private val explicit = Wrapped(this::consume)
+            private val concrete = Wrapped(Handler<String>()::consume)
+            private fun consume(event: Event<T>) {}
+            fun submit(value: T) {
+                implicit.send(Event(value))
+                explicit.send(Event(value))
+                concrete.send(Event("fixed"))
+            }
+        }
+        """
+
+        func check(library: String?) throws {
+            func analyze(_ source: String) throws -> CompilationContext {
+                try withTemporaryFiles(contents: library == nil ? [producer, source] : [source]) { paths in
+                    let ctx = CompilerTestSupport.makeCompilationContext(
+                        inputs: paths, searchPaths: library.map { [$0] } ?? [],
+                        includeStdlib: false, allowDefaultStdlibLibrary: false
+                    )
+                    try runSema(ctx)
+                    return ctx
+                }
+            }
+            let ctx = try analyze(consumer)
+            try #require(!ctx.diagnostics.hasError, "\(ctx.errorDiagnostics)")
+            let sema = try #require(ctx.sema)
+            func symbol(_ path: String...) throws -> SymbolID {
+                try #require(sema.symbols.lookup(fqName: path.map(ctx.interner.intern)))
+            }
+            let owner = try symbol("user", "Observer")
+            let parameter = try #require(sema.types.nominalTypeParameterSymbols(for: owner).first)
+            let lexicalType = sema.types.make(.typeParam(TypeParamType(symbol: parameter)))
+            let event = try symbol("scope", "Event")
+            let wrapped = try symbol("scope", "Wrapped")
+            let member = try symbol("user", "Observer", "consume")
+            let concreteMember = try symbol("scope", "Handler", "consume")
+            let refs = try references(ctx)
+            try #require(refs.count == 3)
+            for ((id, _), property) in zip(refs, ["implicit", "explicit", "concrete"]) {
+                let concrete = property == "concrete"
+                let argument = concrete ? sema.types.stringType : lexicalType
+                let input = sema.types.make(.classType(ClassType(classSymbol: event, args: [.invariant(argument)])))
+                let result = sema.types.make(.classType(ClassType(classSymbol: wrapped, args: [.invariant(input)])))
+                let value = try symbol("user", "Observer", property)
+                #expect(sema.symbols.propertyType(for: value) == result)
+                #expect(sema.bindings.identifierSymbol(for: id) == (concrete ? concreteMember : member))
+                #expect(!sema.bindings.isUnboundCallableRef(id))
+                let reference = try #require(sema.bindings.exprType(for: id))
+                guard case let .functionType(callback) = sema.types.kind(of: reference) else {
+                    Issue.record("Expected a bound callback for \(property)")
+                    continue
+                }
+                #expect(callback.params == [input])
+            }
+
+            for invalid in [
+                "val unbound = Wrapped(Handler<String>::consume)",
+                "val wrong = Wrapped<Event<Int>>(Handler<String>()::consume)",
+                "class Bad<T> { fun consume(e: Event<T>) {}\nval wrong = Wrapped<Event<Int>>(::consume) }",
+                "fun bad() { Wrapped(Handler<String>()::consume).send(Event(1)) }",
+                "fun <X> generic(value: X) {}\nval free = Wrapped(::generic)",
+                "class Generic<T> { fun <X> consume(e: Event<X>) {}\nval free = Wrapped(::consume) }",
+                """
+                class Ambiguous<T> {
+                    fun consume(value: Int) {}
+                    fun consume(value: String) {}
+                    val choice = Wrapped(::consume)
+                }
+                """,
+            ] {
+                let rejected = try analyze("package user\nimport scope.*\n\(invalid)")
+                #expect(rejected.diagnostics.hasError, "\(invalid) must not be applicable")
+            }
+        }
+
+        try check(library: nil)
+        try withCompiledLibrary(
+            source: producer, moduleName: "BoundOwner", includeStdlib: false, allowDefaultStdlibLibrary: false
+        ) { library in
+            try #require(FileManager.default.fileExists(atPath: library + "/metadata.bin"))
+            try check(library: library)
+        }
+    }
+
     private func references(_ ctx: CompilationContext) throws -> [(ExprID, InternedString)] {
         let ast = try #require(ctx.ast)
         return ast.arena.exprs.enumerated().compactMap { index, expr in

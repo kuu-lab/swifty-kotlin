@@ -26,7 +26,7 @@ struct KlibBodyExecutionTests {
             .appendingPathComponent(UUID().uuidString).path
         defer {
             try? fm.removeItem(atPath: sourcePath)
-            try? fm.removeItem(atPath: outputBase)
+            removeTestExecutable(atPath: outputBase)
         }
         try """
         import demo.add
@@ -129,7 +129,7 @@ struct KlibBodyExecutionTests {
             """) { sourcePath in
                 let outputBase = FileManager.default.temporaryDirectory
                     .appendingPathComponent(UUID().uuidString).path
-                defer { try? FileManager.default.removeItem(atPath: outputBase) }
+                defer { removeTestExecutable(atPath: outputBase) }
                 let options = CompilerOptions(
                     moduleName: "KlibDefaultFieldInitializers",
                     inputs: [sourcePath],
@@ -180,7 +180,7 @@ struct KlibBodyExecutionTests {
             """) { sourcePath in
                 let outputBase = FileManager.default.temporaryDirectory
                     .appendingPathComponent(UUID().uuidString).path
-                defer { try? FileManager.default.removeItem(atPath: outputBase) }
+                defer { removeTestExecutable(atPath: outputBase) }
                 let options = CompilerOptions(
                     moduleName: "KlibSuspendDefaultArguments",
                     inputs: [sourcePath],

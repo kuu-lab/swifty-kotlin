@@ -73,7 +73,7 @@ extension StdlibArtifactRegressionTests {
         """
         try withTemporaryFile(contents: source) { inputPath in
             let outputPath = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
-            defer { try? FileManager.default.removeItem(atPath: outputPath) }
+            defer { removeTestExecutable(atPath: outputPath) }
             let context = try runCodegenPipeline(inputPath: inputPath, moduleName: "ConcurrentThread", outputPath: outputPath, optLevel: .O0, allowDefaultStdlibLibrary: false, stdlibLibraryPath: artifactPath, prepareTestStdlibCache: false)
             try assertNoDiagnosticErrors(context)
             try LinkPhase().run(context)
@@ -114,7 +114,7 @@ extension StdlibArtifactRegressionTests {
             try withTemporaryFile(contents: source) { path in
                 let output = FileManager.default.temporaryDirectory
                     .appendingPathComponent(UUID().uuidString).path
-                defer { try? FileManager.default.removeItem(atPath: output) }
+                defer { removeTestExecutable(atPath: output) }
                 let options = CompilerOptions(
                     moduleName: "JavaThreadLocalConsumer", inputs: [path],
                     outputPath: output, emit: .executable,
@@ -135,11 +135,16 @@ extension StdlibArtifactRegressionTests {
                 #expect(result.stderr.isEmpty)
                 #expect(result.stdout == expected)
                 let sema = try #require(ctx.sema)
+                let owner = try #require(ctx.symbol("java.lang.ThreadLocal"))
+                let parameter = try #require(sema.types.nominalTypeParameterSymbols(for: owner).first)
+                let expectedReturn = sema.types.make(.typeParam(TypeParamType(
+                    symbol: parameter, nullability: .platformType
+                )))
                 for method in ["get", "initialValue"] {
                     let fq = ["java", "lang", "ThreadLocal", method].map(ctx.interner.intern)
                     let symbol = try #require(sema.symbols.lookup(fqName: fq))
                     let signature = try #require(sema.symbols.functionSignature(for: symbol))
-                    #expect(sema.types.nullability(of: signature.returnType) == .platformType)
+                    #expect(signature.returnType == expectedReturn)
                 }
             }
         }

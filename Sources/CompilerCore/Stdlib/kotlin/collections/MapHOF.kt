@@ -1,5 +1,6 @@
 package kotlin.collections
 
+import kotlin.comparisons.minOf as comparisonMinOf
 import kotlin.internal.KsSymbolName
 import kotlin.internal.__valuesEqual
 import kotlin.contracts.ExperimentalContracts
@@ -191,16 +192,7 @@ public inline fun <K, V> Map<out K, V>.minOf(selector: (Map.Entry<K, V>) -> Doub
     if (!iterator.hasNext()) throw NoSuchElementException()
     var minValue = selector(iterator.next())
     while (iterator.hasNext()) {
-        val value = selector(iterator.next())
-        if (value.isNaN()) {
-            minValue = value
-        } else if (!minValue.isNaN()) {
-            if (minValue == 0.0 && value == 0.0) {
-                minValue = if (minValue.toBits() < 0L || value.toBits() < 0L) -0.0 else 0.0
-            } else if (value < minValue) {
-                minValue = value
-            }
-        }
+        minValue = comparisonMinOf(minValue, selector(iterator.next()))
     }
     return minValue
 }
@@ -214,16 +206,7 @@ public inline fun <K, V> Map<out K, V>.minOf(selector: (Map.Entry<K, V>) -> Floa
     if (!iterator.hasNext()) throw NoSuchElementException()
     var minValue = selector(iterator.next())
     while (iterator.hasNext()) {
-        val value = selector(iterator.next())
-        if (value.isNaN()) {
-            minValue = value
-        } else if (!minValue.isNaN()) {
-            if (minValue == 0.0f && value == 0.0f) {
-                minValue = if (minValue.toBits() < 0 || value.toBits() < 0) -0.0f else 0.0f
-            } else if (value < minValue) {
-                minValue = value
-            }
-        }
+        minValue = comparisonMinOf(minValue, selector(iterator.next()))
     }
     return minValue
 }
@@ -246,16 +229,7 @@ public inline fun <K, V> Map<out K, V>.minOfOrNull(selector: (Map.Entry<K, V>) -
     if (!iterator.hasNext()) return null
     var minValue = selector(iterator.next())
     while (iterator.hasNext()) {
-        val value = selector(iterator.next())
-        if (value.isNaN()) {
-            minValue = value
-        } else if (!minValue.isNaN()) {
-            if (minValue == 0.0 && value == 0.0) {
-                minValue = if (minValue.toBits() < 0L || value.toBits() < 0L) -0.0 else 0.0
-            } else if (value < minValue) {
-                minValue = value
-            }
-        }
+        minValue = comparisonMinOf(minValue, selector(iterator.next()))
     }
     return minValue
 }
@@ -269,16 +243,7 @@ public inline fun <K, V> Map<out K, V>.minOfOrNull(selector: (Map.Entry<K, V>) -
     if (!iterator.hasNext()) return null
     var minValue = selector(iterator.next())
     while (iterator.hasNext()) {
-        val value = selector(iterator.next())
-        if (value.isNaN()) {
-            minValue = value
-        } else if (!minValue.isNaN()) {
-            if (minValue == 0.0f && value == 0.0f) {
-                minValue = if (minValue.toBits() < 0 || value.toBits() < 0) -0.0f else 0.0f
-            } else if (value < minValue) {
-                minValue = value
-            }
-        }
+        minValue = comparisonMinOf(minValue, selector(iterator.next()))
     }
     return minValue
 }

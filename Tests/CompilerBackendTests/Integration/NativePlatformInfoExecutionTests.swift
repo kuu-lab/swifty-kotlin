@@ -19,7 +19,7 @@ struct NativePlatformInfoExecutionTests {
         )
         let outputBase = FileManager.default.temporaryDirectory
             .appendingPathComponent("NativePlatformInfo-\(UUID().uuidString)").path
-        defer { try? FileManager.default.removeItem(atPath: outputBase) }
+        defer { removeTestExecutable(atPath: outputBase) }
 
         let context = makeCompilationContext(
             inputs: [fixture.path],
