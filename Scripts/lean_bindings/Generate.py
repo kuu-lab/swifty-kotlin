@@ -2067,6 +2067,17 @@ MULTI_QUERY_EXPORTS = {
         ],
         ["state", "query0", "query1"] + [f"arg{i}" for i in range(9)], "UnsafeRawPointer", "const void *",
     ),
+    "ParserProofs.Runtime.TypeAnnotationParameterScopeFFI.compute": (
+        "TypeAnnotationScopeBorrowedMultiQueryScan", "kswiftk_lean_parser_type_annotation_parameter_scope",
+        "kswiftk_lean_type_annotation_scope_compute", ["UInt32"], "IO UInt64",
+        [
+            ("ParserProofs.Runtime.TypeAnnotationParameterScopeFFI.query", "kswiftk_lean_type_annotation_scope_query",
+             ["UInt8", "UInt64"], "IO UInt64"),
+            ("ParserProofs.Runtime.TypeAnnotationParameterScopeFFI.emit", "kswiftk_lean_type_annotation_scope_emit",
+             ["UInt32", "UInt32"], "IO Unit"),
+        ],
+        ["state", "query0", "query1", "arg0"], "UnsafeMutableRawPointer", "void *",
+    ),
     "ParserProofs.Runtime.RuntimeArrayComponentFFI.compute": (
         "RuntimeArrayComponentBorrowedMultiQueryScan", "kswiftk_lean_parser_array_component_plan",
         "kswiftk_lean_array_component_plan", ["UInt32", "UInt32", "Bool"], "IO Unit",

@@ -96,10 +96,10 @@ namespace ParserProofs.Runtime.TypeAnnotationParameterScopeFFI
 open ParserProofs.TypeAnnotationParameterScope
 
 @[extern "kswiftk_lean_type_annotation_scope_query"]
-private opaque query (context : USize) (operation : UInt8) (index : UInt64) : IO UInt64
+opaque query (context : USize) (operation : UInt8) (index : UInt64) : IO UInt64
 
 @[extern "kswiftk_lean_type_annotation_scope_emit"]
-private opaque emit (context : USize) (name symbol : UInt32) : IO Unit
+opaque emit (context : USize) (name symbol : UInt32) : IO Unit
 
 private def missing : UInt64 := 0xffffffffffffffff
 
@@ -125,6 +125,7 @@ private def readParameters (context : USize) (symbol : UInt32) (source : Paramet
       result := bind result (entry >>> 32).toUInt32 entry.toUInt32
   return result
 
+-- @describe borrowedMultiQueryScan ParserProofs.Runtime.TypeAnnotationParameterScopeFFI.compute ParserProofs.Runtime.TypeAnnotationParameterScopeFFI.query ParserProofs.Runtime.TypeAnnotationParameterScopeFFI.emit
 @[export kswiftk_lean_type_annotation_scope_compute]
 def compute (context : USize) (first : UInt32) : IO UInt64 := do
   let metadata : Metadata IO := {
