@@ -632,6 +632,7 @@ enum WasmRuntimeHelpers {
         "__kk_wasm_long_array_min_or_null": 1,
         "__kk_wasm_long_array_max_or_null": 1,
         "kk_job_key": 0,
+        "kk_job_key_get": 1,
         "__kk_mutex_create": 0,
         "__kk_mutex_isLocked": 1,
         "__kk_mutex_holdsLock": 2,
@@ -1040,6 +1041,20 @@ enum WasmRuntimeHelpers {
             code.globalSet(cached)
             code.end()
             code.localGet(0)
+        case "kk_job_key_get":
+            extraLocals = 0
+            // This raw ABI returns the default Job key for genuine Job
+            // carriers. Ordinary source key access still dispatches its
+            // actual override; no lifecycle state is inferred here.
+            code.localGet(0)
+            code.i64Const(Int64(bitPattern: UInt64(stableNominalTypeID("kotlinx.coroutines.Job")) << 9 | 6))
+            emitHelperCall(&code, ctx: ctx, "kk_op_is", 2)
+            code.i64Truthy()
+            code.openIf(result: .i64)
+            emitHelperCall(&code, ctx: ctx, "kk_job_key", 0)
+            code.elseBranch()
+            code.i64Const(L.nullSentinel)
+            code.end()
         case "kk_non_cancellable_instance":
             // Native returns a preallocated immortal handle; the wasm object
             // model allocates the singleton box lazily and caches it in a
