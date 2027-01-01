@@ -52,7 +52,7 @@ struct CollectionLiteralLoweringTests {
         }
     }
 
-    @Test(arguments: ["HashMap", "LinkedHashMap"], ["subtype", "map", "capacity", "unrelated"])
+    @Test(arguments: ["HashMap", "LinkedHashMap"], ["subtype", "map", "bounded", "unbounded", "capacity", "unrelated"])
     func mapConstructorsCopyOnlyMapArguments(name: String, source: String) throws {
         let interner = StringInterner()
         let arena = KIRArena()
@@ -74,6 +74,19 @@ struct CollectionLiteralLoweringTests {
             argumentType = nominal(user)
         case "map":
             argumentType = nominal(map)
+        case "bounded", "unbounded":
+            types.symbolTable = symbols
+            let parameter = symbols.define(
+                kind: .typeParameter, name: interner.intern("M"), fqName: ["user", "M"].map(interner.intern),
+                declSite: nil, visibility: .public, flags: []
+            )
+            if source == "bounded" {
+                let bound = types.make(.classType(ClassType(
+                    classSymbol: map, args: [.invariant(types.stringType), .invariant(types.intType)], nullability: .nonNull
+                )))
+                symbols.setTypeParameterUpperBounds([bound], for: parameter)
+            }
+            argumentType = types.make(.typeParam(TypeParamType(symbol: parameter, nullability: .nonNull)))
         case "capacity":
             argumentType = types.intType
         default:
@@ -94,7 +107,7 @@ struct CollectionLiteralLoweringTests {
         let allocation = try requireLoweringRuntimeCall(factory, in: body, interner: interner)
         #expect(allocation.result == result)
         let putAll = try loweringRuntimeABI("mutable_map_putAll")
-        if source == "subtype" || source == "map" {
+        if source == "subtype" || source == "map" || source == "bounded" {
             let copy = try requireLoweringRuntimeCall(putAll, in: body, interner: interner)
             #expect(copy.arguments == [result, argument])
             #expect(copy.thrownResult == thrown)

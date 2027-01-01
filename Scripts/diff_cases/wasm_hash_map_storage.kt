@@ -72,6 +72,11 @@ fun fill(map: MutableMap<String, Int>) {
     map.put("c", 3)
 }
 
+fun <M : Map<String, Int>> copyFromBound(source: M) {
+    println(HashMap<String, Int>(source))
+    println(LinkedHashMap<String, Int>(source))
+}
+
 fun exercise(map: MutableMap<String, Int>) {
     fill(map)
     println(map)
@@ -131,6 +136,7 @@ fun main() {
     println(LinkedHashMap<String, Int>(tagged))
     val widened: Map<String, Int> = Fixed()
     println(HashMap<String, Int>(widened))
+    copyFromBound(Fixed())
 
     val copied = Copied(mapOf("a" to 1, "b" to 2))
     println("${copied.tag} $copied ${copied.size}")

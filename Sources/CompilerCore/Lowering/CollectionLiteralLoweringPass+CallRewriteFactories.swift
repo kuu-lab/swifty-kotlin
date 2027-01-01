@@ -319,10 +319,16 @@ extension CollectionLiteralConstructionLoweringPass {
                 }
                 guard let sema = ctx.sema,
                       let type = module.arena.exprType(argument),
-                      let source = resolveClassType(type, sema: sema),
                       let map = sema.symbols.lookup(fqName: mapFQName)
                 else { return nil }
-                return sema.types.isNominalSubtypeSymbol(source.classSymbol, of: map) ? argument : nil
+                if let source = resolveClassType(type, sema: sema) {
+                    return sema.types.isNominalSubtypeSymbol(source.classSymbol, of: map) ? argument : nil
+                }
+                guard case .typeParam = sema.types.kind(of: type) else { return nil }
+                let anyMap = sema.types.make(.classType(ClassType(
+                    classSymbol: map, args: [.star, .star], nullability: .nonNull
+                )))
+                return sema.types.isSubtype(type, anyMap) ? argument : nil
             }
             loweredBody.append(.call(callee: constructorCallee, arguments: [nullExpr, nullExpr2, zeroExpr], result: result, canThrow: false))
             if let copyArgument {
