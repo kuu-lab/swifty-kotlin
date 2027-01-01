@@ -1698,6 +1698,17 @@ private fun printStringComparison(lhs: String, rhs: String) {
     println(lhs > rhs)
 }
 
+private class RegionIndexedOnly(private val text: String) : CharSequence {
+    var lengthReads = 0
+    var unitReads = 0
+    override val length: Int get() { lengthReads++; return text.length }
+    override fun get(index: Int): Char { unitReads++; return text[index] }
+    override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = text.subSequence(startIndex, endIndex)
+    override fun toString(): String = "not the indexed text"
+}
+private fun regionCompare(a: CharSequence, ao: Int, b: CharSequence, bo: Int, n: Int, fold: Boolean): Boolean =
+    a.regionMatches(ao, b, bo, n, fold)
+
 private fun runStringCompareUTF16Domain() {
     println("[wasm_triple_render]")
     val triple: Any = Triple(7, "two", 9)
@@ -1727,6 +1738,31 @@ private fun runStringCompareUTF16Domain() {
     println("\uD801".equals("\uD801", ignoreCase = true))
     println("\uDC00".equals("\uDC28", ignoreCase = true))
     println("ß".equals("SS", ignoreCase = true))
+    val upper = "\uD801\uDC00"
+    val lower = "\uD801\uDC28"
+    val a = "x${upper}z"
+    val b = "y${lower}z"
+    println(regionCompare(a, 1, b, 1, 2, true))
+    println(regionCompare(a, 1, b, 1, 2, false))
+    println(regionCompare(a, 1, b, 1, 1, true))
+    println(regionCompare(a, 2, b, 2, 1, true))
+    println(regionCompare(a, 1, b, 1, 3, true))
+    println(regionCompare(a, 0, b, 0, 4, true))
+    println(regionCompare(a, 1, lower, 0, 2, true))
+    println(regionCompare(lower, 0, a, 1, 2, true))
+    println(regionCompare(RegionIndexedOnly(a), 1, b, 1, 2, true))
+    println(regionCompare(a, 1, RegionIndexedOnly(b), 1, 2, true))
+    println(regionCompare(RegionIndexedOnly(a), 1, RegionIndexedOnly(b), 1, 2, true))
+    println(regionCompare(RegionIndexedOnly("xéZ"), 1, RegionIndexedOnly("yÉz"), 1, 2, true))
+    println(regionCompare("abc", 3, "def", 3, 0, true))
+    println(regionCompare("abc", -1, "abc", 0, 1, true))
+    println(regionCompare("abc", 2, "abc", 2, 2, true))
+    val left = RegionIndexedOnly("abc")
+    val right = RegionIndexedOnly("xbc")
+    println(regionCompare(left, -1, right, 0, 1, true))
+    println("${left.lengthReads},${right.lengthReads},${left.unitReads},${right.unitReads}")
+    println(regionCompare(left, 0, right, 0, 3, true))
+    println("${left.lengthReads},${right.lengthReads},${left.unitReads},${right.unitReads}")
 }
 
 private fun printNullableStringOrder(lhs: String?, rhs: String?) {
