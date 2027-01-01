@@ -1029,6 +1029,44 @@ extension TypeCheckHelpers {
                 )
             }
             let hasBoundEnclosingInstance = boundReceiver.map { isInnerConstructor($0.symbol) } ?? false
+            let ownerArguments = boundOwnerArguments()
+            // A direct nominal receiver has already supplied its complete
+            // owner slots. For a read-only projection those slots are captures,
+            // not the concrete upper bounds inferred by a second receiver
+            // constraint. Equating both would reject a valid callable shape.
+            let hasCompleteProjectedOwnerReceiver: Bool = {
+                guard let boundReceiver, !hasBoundEnclosingInstance,
+                      signature.classTypeParameterCount == signature.typeParameterSymbols.count,
+                      !ownerArguments.isEmpty,
+                      ownerArguments.count == signature.classTypeParameterCount,
+                      let owner = sema.symbols.parentSymbol(for: boundReceiver.symbol),
+                      let receiverType = signature.receiverType,
+                      case let .classType(receiver) = types.kind(of: boundReceiver.receiverType),
+                      case let .classType(declared) = types.kind(of: receiverType),
+                      receiver.classSymbol == owner, declared.classSymbol == owner,
+                      receiver.nullability == .nonNull, declared.nullability == .nonNull,
+                      types.allTypeParameterSymbols(for: owner) == signature.typeParameterSymbols
+                else { return false }
+                let declaredArguments = types.allTypeArguments(for: declared)
+                let actualArguments = types.allTypeArguments(for: receiver)
+                guard declaredArguments.count == ownerArguments.count,
+                      actualArguments.count == ownerArguments.count,
+                      zip(declaredArguments, signature.typeParameterSymbols).allSatisfy({ argument, symbol in
+                          guard case let .invariant(type) = argument,
+                                case let .typeParam(parameter) = types.kind(of: type)
+                          else { return false }
+                          return parameter.symbol == symbol && parameter.capture == nil
+                      }),
+                      !actualArguments.contains(where: {
+                          if case .in = $0 { return true }
+                          return false
+                      })
+                else { return false }
+                return ownerArguments.contains {
+                    guard case let .typeParam(parameter) = types.kind(of: $0) else { return false }
+                    return parameter.capture?.writeForbidden == true
+                }
+            }()
             if let nullableReceiverConstraint {
                 constraints += resolver.decomposeSubtypeConstraint(
                     subtype: nullableReceiverConstraint.actual,
@@ -1038,7 +1076,7 @@ extension TypeCheckHelpers {
                     blameRange: nil
                 )
             } else if let boundReceiver, let receiverType = signature.receiverType,
-               !hasBoundEnclosingInstance
+               !hasBoundEnclosingInstance, !hasCompleteProjectedOwnerReceiver
             {
                 constraints += resolver.decomposeSubtypeConstraint(
                     subtype: boundReceiver.receiverType,
@@ -1070,7 +1108,7 @@ extension TypeCheckHelpers {
                         ))
                     }
                 } else {
-                    for (symbol, argument) in zip(signature.typeParameterSymbols, boundOwnerArguments()) {
+                    for (symbol, argument) in zip(signature.typeParameterSymbols, ownerArguments) {
                         guard let variable = typeVars[symbol] else { continue }
                         constraints.append(VariableConstraint(
                             kind: .equal, left: .variable(variable), right: .type(argument)
