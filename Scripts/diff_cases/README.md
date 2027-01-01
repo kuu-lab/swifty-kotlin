@@ -194,6 +194,8 @@ use `env -u DIFF_STDLIB_LIBRARY DIFF_NATIVE_STDLIB_MODE=source DIFF_KSWIFTC_FLAG
   interface default bodies, erased generic returns from nested singletons
   and HashSet superclass constructors. Cached coverage remains in
   `classes_delegation.kt` and `nested_object_generic_return_matrix.kt`.
+- [Value rendering](../diff_source_cases/interfaces_value_classes.kt) checks
+  generated data-class methods for Unit and nullable Unit properties.
 - [Native strings](../diff_source_cases/strings_native.kt) tests the
   `CharSequence.length` interface slot with the top-level stdlib extensions
   present in the same module.
