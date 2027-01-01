@@ -516,6 +516,28 @@ import TestStdlibCache
     }
 
 
+    @Test func abstractOnRuntimeBridgeFunctionIsNotRedundant() throws {
+        let source = """
+        interface Bridge {
+            @KsSymbolName("__bridge_count")
+            abstract fun count(): Int
+            abstract fun plain(): Int
+            @KsSymbolName("__bridge_size")
+            abstract val size: Int
+        }
+        """
+        let ctx = try semaContext(
+            from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0007", atLeast: true)], includeStdlib: false
+        )
+        let messages = ctx.diagnostics.diagnostics
+            .filter { $0.code == "KSWIFTK-SEMA-REDUNDANT-MODIFIER" }
+            .map(\.message)
+            .sorted()
+        #expect(messages.count == 2, "\(messages)")
+        #expect(messages.first?.hasPrefix("'plain'") == true, "\(messages)")
+        #expect(messages.last?.hasPrefix("'size'") == true, "\(messages)")
+    }
+
     @Test func testInterfaceMemberCannotBeProtected() throws {
         let sources: [String] = [
             // protected member function

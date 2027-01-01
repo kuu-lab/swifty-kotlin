@@ -1219,6 +1219,7 @@ extension DataFlowSemaPhase {
         let hasExplicitVisibility: Bool
         let isFunction: Bool
         let overrideRange: SourceRange?
+        let isRuntimeBridgeFunction: Bool
     }
 
     private func extractMemberMeta(
@@ -1256,7 +1257,8 @@ extension DataFlowSemaPhase {
                 visibility: explicitVisibility(fun.modifiers) ?? .public,
                 hasExplicitVisibility: explicitVisibility(fun.modifiers) != nil,
                 isFunction: true,
-                overrideRange: fun.overrideKeywordRange
+                overrideRange: fun.overrideKeywordRange,
+                isRuntimeBridgeFunction: hasCompilerAnnotation(.ksSymbolName, on: fun.annotations)
             )
         case let .propertyDecl(prop):
             return MemberMeta(
@@ -1271,7 +1273,8 @@ extension DataFlowSemaPhase {
                 visibility: explicitVisibility(prop.modifiers) ?? .public,
                 hasExplicitVisibility: explicitVisibility(prop.modifiers) != nil,
                 isFunction: false,
-                overrideRange: prop.overrideKeywordRange
+                overrideRange: prop.overrideKeywordRange,
+                isRuntimeBridgeFunction: false
             )
         default:
             return nil
@@ -1687,7 +1690,7 @@ extension DataFlowSemaPhase {
                 )
             }
 
-            if memberMeta.hasAbstract {
+            if memberMeta.hasAbstract, !memberMeta.isRuntimeBridgeFunction {
                 let ownerName = ownerSym.fqName.map { ctx.interner.resolve($0) }.joined(separator: ".")
                 ctx.diagnostics.warning(
                     "KSWIFTK-SEMA-REDUNDANT-MODIFIER",
