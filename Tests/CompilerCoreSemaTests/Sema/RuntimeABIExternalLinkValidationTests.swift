@@ -50,6 +50,36 @@ struct RuntimeABIExternalLinkValidationTests {
         #expect(declarations.last?.receiverType == "String")
     }
 
+    @Test func testGenericExtensionPropertyBridgePreservesReceiverAndResultType() throws {
+        let declarations = bundledKsSymbolNameDeclarations(in: """
+        @KsSymbolName("unbounded") val <T> T.value: T
+        @KsSymbolName("bounded") external val <T : CVariable> T.ptr: CPointer<T>
+        @KsSymbolName("nested") val <T : Container<List<Int>>, U : (T) -> String> T.nested: Pair<T, U>
+        @KsSymbolName("qualified") val <T : kotlin.Any> T.value: T
+        @KsSymbolName("plain") val String.length: Int
+        @KsSymbolName("top") val count: Int
+        """, relativePath: "genericProperties.kt")
+        #expect(declarations.map(\.linkName) == ["unbounded", "bounded", "nested", "qualified", "plain", "top"])
+        #expect(declarations.map(\.receiverType) == ["T", "T", "T", "T", "String", nil])
+        #expect(declarations.map(\.returnType) == ["T", "CPointer<T>", "Pair<T, U>", "T", "Int", "Int"])
+        #expect(declarations.map(\.arity) == [0, 0, 0, 0, 0, 0])
+        #expect(declarations.map(\.hasReceiver) == [true, true, true, true, true, false])
+        #expect(propertyFunctionHeader(in: "val <T : Container<List<Int>> T.ptr: CPointer<T>") == nil)
+        #expect(propertyFunctionHeader(in: "val <T : CVariable> ptr: CPointer<T>") == nil)
+        #expect(propertyFunctionHeader(in: "val <T : CVariable> T.ptr") == nil)
+
+        let actual = try #require(collectBundledKsSymbolNameDeclarations().first { $0.linkName == "kk_cvar_ptr" })
+        #expect(actual.relativePath == "kotlinx/cinterop/VariablePointer.kt")
+        #expect(actual.receiverType == "T")
+        #expect(actual.returnType == "CPointer<T>")
+        #expect(actual.arity == 0)
+        #expect(actual.hasReceiver)
+        let spec = try #require(RuntimeABISpec.byName[actual.linkName])
+        #expect(spec.parameters.map(\.type) == [.intptr])
+        #expect(runtimeABIArityCandidates(for: actual, specs: [spec]) == [0, 1])
+        #expect(expectedRuntimeABIParameterTypeVariants(for: actual) == [[RuntimeABICType.intptr.rawValue]])
+    }
+
     @Test func testRegisteredSemaExternalLinkNamesExistInRuntimeABI() throws {
         let ctx = try semaContext(from: "fun noop() {}", includeStdlib: true)
         let sema = try #require(ctx.sema)
@@ -140,6 +170,39 @@ struct RuntimeABIExternalLinkValidationTests {
         }
     }
 
+    @Test func testExternalReifiedRuntimeBridgeCountsOnlyExplicitTypeWitnesses() throws {
+        let declarations = bundledKsSymbolNameDeclarations(in: """
+        @KsSymbolName("kk_reified_test")
+        external inline fun <reified T : Container<List<Int>>, U, reified V : (T) -> U> f(value: Int): T
+        @KsSymbolName("kk_plain_test")
+        external fun <T> f(value: T): T
+        @KsSymbolName("kk_nonexternal_test")
+        inline fun <reified T> f(value: T): T
+        @KsSymbolName("kk_fn_source_test")
+        external inline fun <reified T> f(value: T): T
+        @KsSymbolName("foreign_test")
+        external inline fun <reified T> f(value: T): T
+        @KsSymbolName("kk_qualified_test")
+        external inline fun <reified T : kotlin.Any> f(): T
+        @KsSymbolName("kk_malformed_test")
+        external inline fun <reified T : List<Int> f(): Int
+        """, relativePath: "reified.kt")
+        #expect(declarations.map(\.linkName) == ["kk_reified_test", "kk_plain_test", "kk_nonexternal_test", "kk_fn_source_test", "foreign_test", "kk_qualified_test", "kk_malformed_test"])
+        #expect(declarations.map { runtimeABIArityCandidates(for: $0, specs: []) } == [[3], [1], [1], [1], [1], [1], [0]])
+        let reified = try #require(declarations.first)
+        #expect(reified.arity == 1)
+        #expect(runtimeABIArityCandidates(for: reified, specs: []) == [3])
+        #expect(expectedRuntimeABIParameterTypes(for: reified) == Array(repeating: RuntimeABICType.intptr.rawValue, count: 3))
+
+        for (link, count) in [("kk_cinterop_alignof", 1), ("kk_cinterop_sizeof", 1), ("kk_interpret_cpointer", 2)] {
+            let declaration = try #require(collectBundledKsSymbolNameDeclarations().first { $0.linkName == link })
+            let spec = try #require(RuntimeABISpec.byName[link])
+            #expect(runtimeABIArityCandidates(for: declaration, specs: [spec]) == [count])
+            #expect(expectedRuntimeABIParameterTypeVariants(for: declaration) == [Array(repeating: RuntimeABICType.intptr.rawValue, count: count)])
+            #expect(spec.parameters.map(\.type) == Array(repeating: RuntimeABICType.intptr, count: count))
+        }
+    }
+
     @Test(arguments: ["suspend () -> T", "suspend CoroutineScope.() -> T"])
     func testTimeoutLauncherUsesPackedChildContinuationABI(blockType: String) throws {
         let declarations = bundledKsSymbolNameDeclarations(in: """
@@ -203,6 +266,41 @@ struct RuntimeABIExternalLinkValidationTests {
         }
     }
 
+    @Test func testSuspendBottomRuntimeBridgeReturnsPhysicalWord() throws {
+        let declarations = bundledKsSymbolNameDeclarations(in: """
+        @KsSymbolName("kk_suspend_bottom")
+        external suspend fun park(): Nothing
+        @KsSymbolName("kk_bottom")
+        external fun fail(): Nothing
+        @KsSymbolName("kk_nonexternal_bottom")
+        suspend fun localPark(): Nothing
+        @KsSymbolName("kk_fn_source_bottom")
+        external suspend fun sourcePark(): Nothing
+        @KsSymbolName("foreign_bottom")
+        external suspend fun foreignPark(): Nothing
+        @KsSymbolName("kk_suspend_unit")
+        external suspend fun wait(): Unit
+        """, relativePath: "suspendBottom.kt")
+        #expect(declarations.map(\.linkName) == ["kk_suspend_bottom", "kk_bottom", "kk_nonexternal_bottom", "kk_fn_source_bottom", "foreign_bottom", "kk_suspend_unit"])
+        #expect(declarations.map { expectedRuntimeABIReturnType(for: $0) } == [
+            RuntimeABICType.intptr.rawValue, RuntimeABICType.noreturn.rawValue,
+            RuntimeABICType.noreturn.rawValue, RuntimeABICType.noreturn.rawValue,
+            RuntimeABICType.noreturn.rawValue, RuntimeABICType.intptr.rawValue,
+        ])
+
+        let actual = try #require(collectBundledKsSymbolNameDeclarations().first { $0.linkName == "kk_await_cancellation" })
+        let spec = try #require(RuntimeABISpec.byName[actual.linkName])
+        #expect(actual.relativePath == "native/AwaitCancellation.kt")
+        #expect(actual.returnType == "Nothing")
+        #expect(actual.isSuspend)
+        #expect(actual.isExternal)
+        #expect(actual.arity == 0)
+        #expect(!spec.isThrowing)
+        #expect(spec.parameters.map(\.type) == [.intptr])
+        #expect(spec.returnType == .intptr)
+        #expect(expectedRuntimeABIReturnType(for: actual) == spec.returnTypeString)
+    }
+
     @Test func testKIRHardcodedRuntimeLinkNamesExistInRuntimeABI() throws {
         let runtimeABINames = Set(RuntimeABISpec.allFunctions.map(\.name))
         let compilerCore = packageRoot().appendingPathComponent("Sources/CompilerCore")
@@ -223,6 +321,45 @@ struct RuntimeABIExternalLinkValidationTests {
             missing.isEmpty,
             Comment(rawValue: "KIR runtime link name literals missing from RuntimeABISpec: \(missing.joined(separator: ", "))")
         )
+    }
+
+    @Test func testChannelReceiveValidationUsesPhysicalOutputSlots() throws {
+        let actual = try #require(collectBundledKsSymbolNameDeclarations().first { $0.linkName == "kk_channel_receive" })
+        let spec = try #require(RuntimeABISpec.byName[actual.linkName])
+        #expect(actual.relativePath == "kotlinx/coroutines/channels/Channel.kt")
+        #expect(actual.hasReceiver)
+        #expect(actual.isSuspend)
+        #expect(actual.arity == 0)
+        #expect(spec.isThrowing)
+        #expect(spec.parameters.map(\.type) == [.intptr, .intptr, .nullableIntptrPointer, .nullableIntptrPointer])
+        #expect(spec.returnType == .intptr)
+        #expect(runtimeABIArityCandidates(for: actual, specs: [spec]) == [4])
+        #expect(expectedRuntimeABIParameterTypeVariants(for: actual) == [[
+            RuntimeABICType.intptr.rawValue, RuntimeABICType.intptr.rawValue,
+            RuntimeABICType.nullableIntptrPointer.rawValue,
+        ]])
+        for count in [1, 2] {
+            for throwsChannel in [false, true] {
+                let plan = LeanChannelReceiveCallPlanner.plan(argumentCount: count, usesThrownChannel: throwsChannel)
+                #expect(plan.contains(.appendContinuationPlaceholder) == (count == 1))
+                #expect(plan.contains([.appendOutValueSlot, .appendOutThrownArgument]))
+                #expect(plan.contains(.allocateOutThrownSlot) == throwsChannel)
+            }
+        }
+
+        // A coincident spelling with the wrong declaration shape must not
+        // inherit the channel-receive output-slot contract in the scanner.
+        let other = bundledKsSymbolNameDeclarations(in: """
+        @KsSymbolName("kk_channel_receive")
+        external fun receive(): Int
+        interface Other {
+            @KsSymbolName("kk_channel_receive")
+            suspend fun receive(extra: Int): Int
+        }
+        """, relativePath: "other.kt")
+        #expect(other.count == 2)
+        #expect(other.map { runtimeABIArityCandidates(for: $0, specs: []) } == [[0], [1, 3]])
+        #expect(other.map { expectedRuntimeABIParameterTypes(for: $0) } == [[], Array(repeating: RuntimeABICType.intptr.rawValue, count: 3)])
     }
 
     @Test func testBundledKsSymbolNameDeclarationsMatchRuntimeABIArity() throws {
@@ -562,6 +699,7 @@ struct RuntimeABIExternalLinkValidationTests {
     fileprivate struct BundledKsSymbolNameDeclaration: Sendable {
         let linkName: String
         let isExternal: Bool
+        let reifiedRuntimeTokenCount: Int
         let arity: Int
         let functionTypedParameterCount: Int
         let hasReceiver: Bool
@@ -667,6 +805,7 @@ struct RuntimeABIExternalLinkValidationTests {
                                 BundledKsSymbolNameDeclaration(
                                     linkName: constructorLinkName,
                                     isExternal: false,
+                                    reifiedRuntimeTokenCount: 0,
                                     arity: signature.valueParameterTypes.count,
                                     functionTypedParameterCount: signature.functionTypedParameterCount,
                                     hasReceiver: false,
@@ -693,6 +832,7 @@ struct RuntimeABIExternalLinkValidationTests {
                     declarations.append(BundledKsSymbolNameDeclaration(
                         linkName: linkName,
                         isExternal: false,
+                        reifiedRuntimeTokenCount: 0,
                         arity: 0,
                         functionTypedParameterCount: 0,
                         hasReceiver: false,
@@ -722,27 +862,34 @@ struct RuntimeABIExternalLinkValidationTests {
 
             guard !pendingLinkNames.isEmpty,
                   let functionHeader = propertyFunctionHeader(in: line)
-                    ?? functionHeader(startingAt: index, in: lines),
-                  let signature = functionSignatureInfo(in: functionHeader)
+                    ?? functionHeader(startingAt: index, in: lines)
             else {
                 continue
             }
+            let isExternal = functionHeader
+                .split(whereSeparator: { $0 == " " || $0 == "\t" })
+                .contains { $0 == "external" }
+            func carriesReifiedTokens(_ link: String) -> Bool {
+                isExternal && isRuntimeABIBridgeLinkName(link) && !CallLowerer.isSourceBackedLinkName(link)
+            }
+            guard let signature = functionSignatureInfo(in: functionHeader,
+                countsRuntimeReifiedTokens: pendingLinkNames.contains(where: carriesReifiedTokens))
+            else { continue }
             // A constructor allocates the instance instead of receiving one, so it has no
             // receiver parameter even though it is declared inside a class scope.
             let isConstructor = headerIsConstructor(functionHeader)
             let scopeKind = pendingScope?.kind
             let isInObjectScope = scopeKind == .objectLike
             let hasReceiver = !isConstructor
-                && ((scopeKind == .classLike) || functionHeaderHasExtensionReceiver(functionHeader))
+                && ((scopeKind == .classLike) || (signature.reifiedTypeParameterCount > 0
+                    ? signature.receiverType != nil : functionHeaderHasExtensionReceiver(functionHeader)))
             let isSuspend = functionHeader.contains("suspend fun")
-            let isExternal = functionHeader
-                .split(whereSeparator: { $0 == " " || $0 == "\t" })
-                .contains { $0 == "external" }
             for linkName in pendingLinkNames {
                 declarations.append(
                     BundledKsSymbolNameDeclaration(
                         linkName: linkName,
                         isExternal: isExternal,
+                        reifiedRuntimeTokenCount: carriesReifiedTokens(linkName) ? signature.reifiedTypeParameterCount : 0,
                         arity: signature.valueParameterTypes.count,
                         functionTypedParameterCount: signature.functionTypedParameterCount,
                         hasReceiver: hasReceiver,
@@ -828,18 +975,41 @@ struct RuntimeABIExternalLinkValidationTests {
 
     private func propertyFunctionHeader(in line: String) -> String? {
         let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.hasPrefix("//"), !trimmed.hasPrefix("*"),
-              let regex = try? NSRegularExpression(pattern: #"\b(?:val|var)\s+([^:]+):\s*([^={]+)"#),
-              let match = regex.firstMatch(in: trimmed, range: NSRange(trimmed.startIndex..., in: trimmed)),
-              let nameRange = Range(match.range(at: 1), in: trimmed),
-              let typeRange = Range(match.range(at: 2), in: trimmed)
+        guard !trimmed.hasPrefix("//"), !trimmed.hasPrefix("*") else { return nil }
+        // A leading property type-parameter list may contain bound colons.
+        // Strip it before finding the actual receiver/name and result type.
+        var declaration = trimmed
+        let genericPrefix = trimmed.range(of: #"\b(?:val|var)\s+<"#, options: .regularExpression)
+        if let genericPrefix {
+            let start = trimmed.index(before: genericPrefix.upperBound)
+            var depth = 0
+            var previous: Character?
+            var end: String.Index?
+            for index in trimmed.indices[start...] {
+                let character = trimmed[index]
+                if character == "<" { depth += 1 }
+                if character == ">", previous != "-" {
+                    depth -= 1
+                    if depth == 0 { end = trimmed.index(after: index); break }
+                }
+                previous = character
+            }
+            guard let end else { return nil }
+            declaration = String(trimmed[..<start]) + trimmed[end...]
+        }
+        guard let regex = try? NSRegularExpression(pattern: #"\b(?:val|var)\s+([^:]+):\s*([^={]+)"#),
+              let match = regex.firstMatch(in: declaration, range: NSRange(declaration.startIndex..., in: declaration)),
+              let nameRange = Range(match.range(at: 1), in: declaration),
+              let typeRange = Range(match.range(at: 2), in: declaration)
         else { return nil }
-        let name = trimmed[nameRange].trimmingCharacters(in: .whitespaces)
-        let type = trimmed[typeRange].trimmingCharacters(in: .whitespaces)
+        let name = declaration[nameRange].trimmingCharacters(in: .whitespaces)
+        let type = declaration[typeRange].trimmingCharacters(in: .whitespaces)
+        guard genericPrefix == nil || name.contains(".") else { return nil }
         return "fun \(name)(): \(type)"
     }
 
     private struct FunctionSignatureInfo {
+        let reifiedTypeParameterCount: Int
         let receiverType: String?
         let valueParameterTypes: [String]
         let valueParameterIsVararg: [Bool]
@@ -850,7 +1020,7 @@ struct RuntimeABIExternalLinkValidationTests {
         }
     }
 
-    private func functionSignatureInfo(in header: String) -> FunctionSignatureInfo? {
+    private func functionSignatureInfo(in header: String, countsRuntimeReifiedTokens: Bool = false) -> FunctionSignatureInfo? {
         let suffix: Substring
         if let funRange = header.range(of: "fun ") {
             suffix = header[funRange.upperBound...]
@@ -859,10 +1029,14 @@ struct RuntimeABIExternalLinkValidationTests {
         } else {
             return nil
         }
-        guard let openParen = suffix.firstIndex(of: "(") else {
+        let typeParameters = countsRuntimeReifiedTokens ? leadingFunctionTypeParameters(in: suffix) : nil
+        // A function-type bound can contain parentheses before the actual
+        // parameter list. Only change this path for explicit reified binders.
+        let parameterStart = typeParameters.flatMap { $0.reifiedCount > 0 ? $0.end : nil } ?? suffix.startIndex
+        guard let openParen = suffix[parameterStart...].firstIndex(of: "(") else {
             return nil
         }
-        let namePrefix = suffix[..<openParen].trimmingCharacters(in: .whitespacesAndNewlines)
+        let namePrefix = suffix[parameterStart..<openParen].trimmingCharacters(in: .whitespacesAndNewlines)
         let receiverType = namePrefix.lastIndex(of: ".").map {
             String(namePrefix[..<$0]).trimmingCharacters(in: .whitespacesAndNewlines)
         }
@@ -913,11 +1087,51 @@ struct RuntimeABIExternalLinkValidationTests {
         }
 
         return FunctionSignatureInfo(
+            reifiedTypeParameterCount: typeParameters?.reifiedCount ?? 0,
             receiverType: receiverType,
             valueParameterTypes: valueParameterTypes,
             valueParameterIsVararg: valueParameterIsVararg,
             returnType: returnType
         )
+    }
+
+    // Count only explicit top-level reified binders. A nested bound may
+    // itself contain commas, type arguments or function-type arrows.
+    private func leadingFunctionTypeParameters(in suffix: Substring) -> (end: String.Index, reifiedCount: Int)? {
+        let text = suffix.drop(while: \.isWhitespace)
+        guard text.first == "<" else { return nil }
+        var angleDepth = 0
+        var parenDepth = 0
+        var previous: Character?
+        var binderStart = text.index(after: text.startIndex)
+        var reifiedCount = 0
+        func countBinder(endingAt index: String.Index) {
+            let words = text[binderStart..<index].split(whereSeparator: \.isWhitespace)
+            if words.first == "reified", words.count > 1 { reifiedCount += 1 }
+        }
+        for index in text.indices {
+            let character = text[index]
+            switch character {
+            case "<": angleDepth += 1
+            case "(": parenDepth += 1
+            case ")":
+                parenDepth -= 1
+                guard parenDepth >= 0 else { return nil }
+            case "," where angleDepth == 1 && parenDepth == 0:
+                countBinder(endingAt: index)
+                binderStart = text.index(after: index)
+            case ">" where previous != "-":
+                angleDepth -= 1
+                if angleDepth == 0 {
+                    guard parenDepth == 0 else { return nil }
+                    countBinder(endingAt: index)
+                    return (text.index(after: index), reifiedCount)
+                }
+            default: break
+            }
+            previous = character
+        }
+        return nil
     }
 
     private func splitTopLevelCommaSeparated(_ text: String) -> [String] {
@@ -1014,10 +1228,17 @@ struct RuntimeABIExternalLinkValidationTests {
         for declaration: BundledKsSymbolNameDeclaration,
         specs: [RuntimeABIFunctionSpec]
     ) -> Set<Int> {
-        var candidates = Set([declaration.arity])
+        // A linked reified binder has a required word-sized token, not an
+        // optional extra slot. Keep legacy arity candidates for other calls.
+        var candidates = declaration.reifiedRuntimeTokenCount == 0 ? Set([declaration.arity]) : Set<Int>()
         var loweredArity = declaration.arity
         if declaration.hasReceiver {
             loweredArity += 1
+        }
+        if specs.contains(where: { $0.functionResultTypeToken != nil }) {
+            loweredArity += 1
+        } else {
+            loweredArity += declaration.reifiedRuntimeTokenCount
         }
         if !usesCoroutineBlockEntryPoint(declaration) {
             loweredArity += declaration.functionTypedParameterCount
@@ -1036,6 +1257,7 @@ struct RuntimeABIExternalLinkValidationTests {
         }) {
             loweredArity += 1
         }
+        if let shape = channelReceiveABIShape(for: declaration) { return [shape.arity] }
         candidates.insert(loweredArity)
         if declaration.isInObjectScope {
             // Object / companion object members may or may not pass the object
@@ -1063,6 +1285,7 @@ struct RuntimeABIExternalLinkValidationTests {
             }) {
                 flatCount += 1
             }
+            flatCount += declaration.reifiedRuntimeTokenCount
             candidates.insert(flatCount)
             if declaration.isInObjectScope {
                 // Object / companion object receiver is a single intptr (non-String).
@@ -1130,6 +1353,24 @@ struct RuntimeABIExternalLinkValidationTests {
         RuntimeABICType.intptr.rawValue,
     ]
 
+    // The NativeEmitter direct-call route explicitly handles kk_channel_receive
+    // using this planner: its status result is not the Kotlin received value.
+    // Derive the extra physical slots from the same planner, only for the
+    // annotated suspend receiver declaration with no source value arguments.
+    private func channelReceiveABIShape(for declaration: BundledKsSymbolNameDeclaration) -> (core: [String], arity: Int)? {
+        guard declaration.linkName == "kk_channel_receive", declaration.hasReceiver,
+              declaration.isSuspend, declaration.arity == 0,
+              !declaration.isConstructor, !declaration.isInObjectScope
+        else { return nil }
+        let word = RuntimeABICType.intptr.rawValue
+        var core = [word, word] // receiver, hidden continuation
+        let plan = LeanChannelReceiveCallPlanner.plan(argumentCount: core.count, usesThrownChannel: true)
+        if plan.contains(.appendContinuationPlaceholder) { core.append(word) }
+        if plan.contains(.appendOutValueSlot) { core.append(RuntimeABICType.nullableIntptrPointer.rawValue) }
+        // The signature checker already removes the actual thrown slot.
+        return (core, core.count + (plan.contains(.appendOutThrownArgument) ? 1 : 0))
+    }
+
     private func expectedRuntimeABIParameterTypeVariants(for declaration: BundledKsSymbolNameDeclaration) -> [[String]] {
         let base = expectedRuntimeABIParameterTypes(for: declaration)
         if declaration.isInObjectScope && !declaration.hasReceiver {
@@ -1142,6 +1383,7 @@ struct RuntimeABIExternalLinkValidationTests {
     }
 
     private func expectedRuntimeABIParameterTypes(for declaration: BundledKsSymbolNameDeclaration) -> [String] {
+        if let shape = channelReceiveABIShape(for: declaration) { return shape.core }
         let isFlat = declaration.linkName.hasSuffix("_flat")
         var types: [String] = []
         if declaration.hasReceiver {
@@ -1175,6 +1417,11 @@ struct RuntimeABIExternalLinkValidationTests {
         if declaration.isSuspend {
             types.append(RuntimeABICType.intptr.rawValue)
         }
+        if RuntimeABISpec.byName[declaration.linkName]?.functionResultTypeToken != nil {
+            types.append(RuntimeABICType.intptr.rawValue)
+        } else {
+            types.append(contentsOf: Array(repeating: RuntimeABICType.intptr.rawValue, count: declaration.reifiedRuntimeTokenCount))
+        }
         // KSP-717: a "_flat" bridge returning String reconstructs its result
         // out-of-band, via three nullable intptr* out-params (length,
         // byteCount, hash) appended after the source parameters -- mirrors
@@ -1204,6 +1451,14 @@ struct RuntimeABIExternalLinkValidationTests {
             return RuntimeABICType.nullableUInt8Pointer.rawValue
         }
         if normalized == "Nothing" {
+            // A suspend runtime entry can return COROUTINE_SUSPENDED even
+            // when its logical Kotlin result is bottom. Never treat that
+            // physical return as a non-suspending noreturn function.
+            if returnType == "Nothing", declaration.isSuspend, declaration.isExternal,
+               isRuntimeABIBridgeLinkName(declaration.linkName),
+               !CallLowerer.isSourceBackedLinkName(declaration.linkName) {
+                return RuntimeABICType.intptr.rawValue
+            }
             return RuntimeABICType.noreturn.rawValue
         }
         return RuntimeABICType.intptr.rawValue

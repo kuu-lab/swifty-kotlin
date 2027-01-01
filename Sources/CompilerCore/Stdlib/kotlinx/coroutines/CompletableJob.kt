@@ -6,19 +6,19 @@ import kotlin.internal.KsSymbolName
 @KsSymbolName("__kk_job_bind_wrapper")
 internal external fun __kkJobBindWrapper(wrapper: Any, job: Job, parent: Job?): Job
 
-@KsSymbolName("kk_job_complete")
+@KsSymbolName("__kk_job_complete_checked")
 internal external fun __kkJobComplete(job: Job, value: Any?): Boolean
 
-@KsSymbolName("kk_job_complete_exceptionally")
+@KsSymbolName("__kk_job_complete_exceptionally_checked")
 internal external fun __kkJobCompleteExceptionally(job: Job, exception: Throwable): Boolean
 
 @KsSymbolName("kk_job_join")
 internal external suspend fun __kkJobJoin(job: Job)
 
 public interface CompletableJob : Job {
-    @KsSymbolName("kk_job_complete_unit")
+    @KsSymbolName("__kk_job_complete_unit_checked")
     public fun complete(): Boolean
-    @KsSymbolName("kk_job_complete_exceptionally")
+    @KsSymbolName("__kk_job_complete_exceptionally_checked")
     public fun completeExceptionally(exception: Throwable): Boolean
 }
 

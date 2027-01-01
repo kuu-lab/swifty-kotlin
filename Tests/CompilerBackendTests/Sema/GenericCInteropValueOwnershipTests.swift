@@ -197,6 +197,193 @@ struct GenericCInteropValueOwnershipTests {
     }
 
     @Test
+    func starProjectedImportedPropertiesKeepTheirActualOwnerBound() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let left = "package left\nclass Bounded<T : Boolean>(val value: T)"
+        let right = "package right\nclass Bounded<T : Byte>(val value: T)"
+        let leftLibrary = try compileBoundFixture(left, module: "left", directory: directory)
+        let rightLibrary = try compileBoundFixture(right, module: "right", directory: directory)
+
+        for (name, bound, opposite, ownSource, ownLibrary) in [
+            ("left", "Boolean", "Byte", left, leftLibrary),
+            ("right", "Byte", "Boolean", right, rightLibrary),
+        ] {
+            let modes: [(String, [String], [String])] = [
+                ("source single", [ownSource], []),
+                ("source both", [left, right], []),
+                ("fresh single", [], [ownLibrary.path]),
+                ("fresh left/right", [], [leftLibrary.path, rightLibrary.path]),
+                ("fresh right/left", [], [rightLibrary.path, leftLibrary.path]),
+            ]
+            for (surface, providerSources, libraries) in modes {
+                for invalid in [false, true] {
+                    let path = directory.appendingPathComponent(UUID().uuidString + ".kt").path
+                    let sources = providerSources.map { _ in
+                        directory.appendingPathComponent(UUID().uuidString + ".kt").path
+                    }
+                    let usage = """
+                        import \(name).Bounded as B
+                        fun readStar(x: B<*>): \(invalid ? opposite : bound) = x.value
+                        fun readOut(x: B<out \(bound)>): \(bound) = x.value
+                        """
+                    let ctx = makeCompilationContext(inputs: sources + [path], searchPaths: libraries,
+                        includeStdlib: false, allowDefaultStdlibLibrary: false)
+                    for (providerPath, source) in zip(sources, providerSources) {
+                        _ = ctx.sourceManager.addFile(path: providerPath, contents: Data(source.utf8))
+                    }
+                    _ = ctx.sourceManager.addFile(path: path, contents: Data(usage.utf8))
+                    try runSema(ctx)
+                    let sema = try #require(ctx.sema)
+                    let ast = try #require(ctx.ast)
+                    let owner = try #require(sema.symbols.lookupNominal(
+                        fqName: [name, "Bounded"].map(ctx.interner.intern)))
+                    let boundType = bound == "Boolean" ? sema.types.booleanType : sema.types.byteType
+                    let reads = ast.arena.exprs.indices.compactMap { index -> (ExprID, SourceRange)? in
+                        let id = ExprID(rawValue: Int32(index))
+                        guard let range = ast.arena.exprRange(id),
+                              ctx.sourceManager.path(of: range.start.file) == path,
+                              let symbol = sema.bindings.identifierSymbol(for: id),
+                              sema.symbols.symbol(symbol)?.kind == .property,
+                              sema.symbols.parentSymbol(for: symbol) == owner
+                        else { return nil }
+                        return (id, range)
+                    }.sorted { $0.1.start.offset < $1.1.start.offset }
+                    try #require(reads.count == 2, "\(surface), \(name): \(reads)")
+                    let star = try #require(sema.bindings.exprType(for: reads[0].0))
+                    guard case let .typeParam(parameter) = sema.types.kind(of: star),
+                          let capture = parameter.capture else {
+                        Issue.record("Missing star capture: \(surface), \(name)")
+                        continue
+                    }
+                    #expect(capture.lower == sema.types.nothingType)
+                    #expect(capture.upper == boundType, "\(surface), \(name)")
+                    #expect(capture.origin?.argumentIndex == 0)
+                    #expect(sema.bindings.exprType(for: reads[1].0) == boundType)
+                    let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+                    if invalid {
+                        #expect(errors.map(\.code) == ["KSWIFTK-SEMA-0469"], "\(surface): \(errors)")
+                        #expect(errors.first?.primaryRange?.contains(reads[0].1) == true)
+                    } else {
+                        #expect(errors.isEmpty, "\(surface): \(errors)")
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    func starProjectedNominalSubtypingKeepsIndependentOwnerBounds() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let left = "package left\nclass Bounded<T : Boolean>(val value: T)"
+        let right = "package right\nclass Bounded<T : Byte>(val value: T)"
+        let leftLibrary = try compileBoundFixture(left, module: "left", directory: directory)
+        let rightLibrary = try compileBoundFixture(right, module: "right", directory: directory)
+        for (name, bound, ownSource, ownLibrary) in [("left", "Boolean", left, leftLibrary),
+                                                     ("right", "Byte", right, rightLibrary)] {
+            let modes: [(String, [String], [String])] = [
+                ("source single", [ownSource], []), ("source both", [left, right], []),
+                ("fresh single", [], [ownLibrary.path]),
+                ("fresh left/right", [], [leftLibrary.path, rightLibrary.path]),
+                ("fresh right/left", [], [rightLibrary.path, leftLibrary.path]),
+            ]
+            for (surface, providerSources, libraries) in modes {
+                for invalid in [false, true] {
+                    let path = directory.appendingPathComponent(UUID().uuidString + ".kt").path
+                    let sources = providerSources.map { _ in
+                        directory.appendingPathComponent(UUID().uuidString + ".kt").path
+                    }
+                    let usage = """
+                        import \(name).Bounded as B
+                        fun convert(x: B<*>): B<out \(invalid ? "Nothing" : bound)> = x
+                        """
+                    let ctx = makeCompilationContext(inputs: sources + [path], searchPaths: libraries,
+                        includeStdlib: false, allowDefaultStdlibLibrary: false)
+                    for (providerPath, source) in zip(sources, providerSources) {
+                        _ = ctx.sourceManager.addFile(path: providerPath, contents: Data(source.utf8))
+                    }
+                    _ = ctx.sourceManager.addFile(path: path, contents: Data(usage.utf8))
+                    try runSema(ctx)
+                    let sema = try #require(ctx.sema)
+                    let owner = try #require(sema.symbols.lookupNominal(
+                        fqName: [name, "Bounded"].map(ctx.interner.intern)))
+                    let upper = bound == "Boolean" ? sema.types.booleanType : sema.types.byteType
+                    let star = sema.types.make(.classType(ClassType(classSymbol: owner, args: [.star])))
+                    let out = sema.types.make(.classType(ClassType(classSymbol: owner, args: [.out(upper)])))
+                    #expect(sema.types.isSubtype(star, out), "\(surface), \(name)")
+                    let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+                    #expect(errors.map(\.code) == (invalid ? ["KSWIFTK-SEMA-0469"] : []),
+                            "\(surface), \(name): \(errors)")
+                }
+            }
+        }
+    }
+
+    @Test
+    func nestedStarProjectedPropertiesPreserveEnclosingAndOwnSlots() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let provider = """
+            package nested
+            class Outer<T : Boolean>(val outer: T) {
+                inner class Inner<U : Byte>(val inner: U, val outerValue: T)
+            }
+            """
+        let library = try compileBoundFixture(provider, module: "NestedBounds", directory: directory)
+        for imported in [false, true] {
+            for invalid in [false, true] {
+                let sourcePath = directory.appendingPathComponent(UUID().uuidString + ".kt").path
+                let path = directory.appendingPathComponent(UUID().uuidString + ".kt").path
+                let usage = """
+                    import nested.Outer
+                    fun outer(x: Outer<*>.Inner<*>): \(invalid ? "Byte" : "Boolean") = x.outerValue
+                    fun inner(x: Outer<*>.Inner<*>): \(invalid ? "Boolean" : "Byte") = x.inner
+                    """
+                let ctx = makeCompilationContext(inputs: imported ? [path] : [sourcePath, path],
+                    searchPaths: imported ? [library.path] : [], includeStdlib: false, allowDefaultStdlibLibrary: false)
+                if !imported { _ = ctx.sourceManager.addFile(path: sourcePath, contents: Data(provider.utf8)) }
+                _ = ctx.sourceManager.addFile(path: path, contents: Data(usage.utf8))
+                try runSema(ctx)
+                let sema = try #require(ctx.sema)
+                let ast = try #require(ctx.ast)
+                let owner = try #require(sema.symbols.lookupNominal(
+                    fqName: ["nested", "Outer", "Inner"].map(ctx.interner.intern)))
+                let own = try #require(sema.types.nominalTypeParameterSymbols(for: owner).first)
+                let ownType = sema.types.make(.typeParam(TypeParamType(symbol: own)))
+                let direct = sema.types.substituteNominalTypeParameters(in: ownType, owner: owner, ownerArgs: [.star])
+                #expect(sema.types.capturedReadableUpperBound(of: direct) == sema.types.byteType)
+                for (index, name, bound) in [(0, "outerValue", sema.types.booleanType),
+                                              (1, "inner", sema.types.byteType)] {
+                    let reads = ast.arena.exprs.indices.map { ExprID(rawValue: Int32($0)) }.filter { id in
+                        guard let range = ast.arena.exprRange(id),
+                              ctx.sourceManager.path(of: range.start.file) == path,
+                              let symbol = sema.bindings.identifierSymbol(for: id)
+                        else { return false }
+                        return sema.symbols.parentSymbol(for: symbol) == owner
+                            && sema.symbols.symbol(symbol)?.name == ctx.interner.intern(name)
+                    }
+                    try #require(reads.count == 1)
+                    let type = try #require(sema.bindings.exprType(for: reads[0]))
+                    guard case let .typeParam(parameter) = sema.types.kind(of: type),
+                          let capture = parameter.capture else {
+                        Issue.record("Missing nested star capture: \(name)")
+                        continue
+                    }
+                    #expect(capture.lower == sema.types.nothingType)
+                    #expect(capture.upper == bound)
+                    #expect(capture.origin?.argumentIndex == index)
+                }
+                let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+                #expect(errors.map(\.code) == (invalid ? ["KSWIFTK-SEMA-0469", "KSWIFTK-SEMA-0469"] : []))
+            }
+        }
+    }
+
+    @Test
     func nestedImportedConstructorKeepsEnclosingAndOwnBinderPositions() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

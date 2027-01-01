@@ -388,13 +388,11 @@ final class LambdaLowerer {
             }
         }
         for capture in functionCaptureBindings {
-            let captureExpr = arena.appendExpr(.symbolRef(capture.param.symbol), type: capture.param.type)
-            lambdaBody.append(.constValue(result: captureExpr, value: .symbolRef(capture.param.symbol)))
+            let captureExpr = emitConstant(.symbolRef(capture.param.symbol), type: capture.param.type, arena: arena, into: &lambdaBody)
             bindCapture(capture, value: captureExpr, receiverSymbol: capture.param.symbol, into: &lambdaBody)
         }
         for (paramIndex, lambdaParam) in lambdaParameters.enumerated() {
-            let paramExpr = arena.appendExpr(.symbolRef(lambdaParam.symbol), type: lambdaParam.type)
-            lambdaBody.append(.constValue(result: paramExpr, value: .symbolRef(lambdaParam.symbol)))
+            let paramExpr = emitConstant(.symbolRef(lambdaParam.symbol), type: lambdaParam.type, arena: arena, into: &lambdaBody)
             let normalizedParamExpr: KIRExprID
             if needsClosureParam, paramIndex > 0 {
                 normalizedParamExpr = normalizeHOFPrimitiveParameter(
@@ -429,8 +427,7 @@ final class LambdaLowerer {
             let kkArrayGet = interner.intern("kk_array_get_inbounds")
             for (captureIndex, capture) in captureBindings.enumerated() {
                 let fieldOffset = Int64(captureIndex + 2)
-                let offsetExpr = arena.appendExpr(.intLiteral(fieldOffset), type: sema.types.intType)
-                lambdaBody.append(.constValue(result: offsetExpr, value: .intLiteral(fieldOffset)))
+                let offsetExpr = emitConstant(.intLiteral(fieldOffset), type: sema.types.intType, arena: arena, into: &lambdaBody)
                 let loadedExpr = arena.appendTemporary(type: capture.param.type)
                 lambdaBody.append(.call(callee: kkArrayGet, arguments: [closureObjExpr, offsetExpr], result: loadedExpr, canThrow: false))
                 bindCapture(capture, value: loadedExpr, receiverSymbol: capture.param.symbol, into: &lambdaBody)
@@ -477,16 +474,11 @@ final class LambdaLowerer {
         }
         bindCoroutineScopeLambdaReceiver(exprID, sema: sema, arena: arena, interner: interner, instructions: &lambdaBody)
         registerLambdaReceiverValue(lambdaExprID: exprID, hasReceiverParam: hasReceiverParam)
-        let effectiveParamNames: [InternedString] = if params.isEmpty, let functionType, !functionType.params.isEmpty {
-            [interner.intern("it")]
-        } else {
-            params
-        }
-        let valueParamStart = (needsClosureParam ? 1 : 0) + contextParameterCount
-            + (hasReceiverParam ? 1 : 0)
-        for (i, paramName) in effectiveParamNames.enumerated() where valueParamStart + i < lambdaParameters.count {
-            driver.ctx.registerLambdaParam(symbol: lambdaParameters[valueParamStart + i].symbol, forName: paramName)
-        }
+        registerLambdaValueParameterNames(
+            params, functionType: functionType, lambdaParameters: lambdaParameters,
+            closureParamCount: needsClosureParam ? 1 : 0, contextParameterCount: contextParameterCount,
+            hasReceiverParam: hasReceiverParam, interner: interner
+        )
 
         lowerLambdaBody(
             bodyExpr: bodyExpr, lambdaParameters: lambdaParameters,
@@ -511,14 +503,10 @@ final class LambdaLowerer {
         // picked up by CoroutineLoweringPass's CPS transform, so its suspend calls
         // run without a valid continuation and corrupt memory at runtime instead
         // of suspending. Detect that mismatch directly from the lowered body so
-        let effectiveIsSuspend = (functionType?.isSuspend ?? false)
-            || lambdaBodyRequiresSuspend(lambdaBody, arena: arena, sema: sema, interner: interner)
-        let hasNonLocalReturn = lambdaBody.contains { instruction in
-            if case .nonLocalReturn = instruction { return true }
-            return false
-        }
-        let hasNonLocalLoopJump = KIRExternalLoopJump.containsExternalJump(in: lambdaBody)
-            || sema.bindings.loopJumpLambdaPaths.values.contains { $0.contains(exprID) }
+        let (effectiveIsSuspend, hasNonLocalReturn, hasNonLocalLoopJump) = lambdaBodyEffects(
+            lambdaBody, exprID: exprID, functionType: functionType,
+            arena: arena, sema: sema, interner: interner
+        )
 
         let lambdaDecl = arena.appendDecl(
             .function(
@@ -569,8 +557,7 @@ final class LambdaLowerer {
                     )
                 )
             )
-        let lambdaValueExpr = arena.appendExpr(.symbolRef(lambdaSymbol), type: lambdaValueType)
-        instructions.append(.constValue(result: lambdaValueExpr, value: .symbolRef(lambdaSymbol)))
+        let lambdaValueExpr = emitConstant(.symbolRef(lambdaSymbol), type: lambdaValueType, arena: arena, into: &instructions)
         let captureArgs = captureBindings.map(\.valueExpr)
         driver.ctx.registerCallableValue(
             lambdaValueExpr,
@@ -728,6 +715,36 @@ final class LambdaLowerer {
         }
     }
 
+    private func registerLambdaValueParameterNames(
+        _ params: [InternedString], functionType: FunctionType?, lambdaParameters: [KIRParameter],
+        closureParamCount: Int, contextParameterCount: Int, hasReceiverParam: Bool, interner: StringInterner
+    ) {
+        let effectiveParamNames: [InternedString] = if params.isEmpty, let functionType, !functionType.params.isEmpty {
+            [interner.intern("it")]
+        } else {
+            params
+        }
+        let valueParamStart = closureParamCount + contextParameterCount + (hasReceiverParam ? 1 : 0)
+        for (i, paramName) in effectiveParamNames.enumerated() where valueParamStart + i < lambdaParameters.count {
+            driver.ctx.registerLambdaParam(symbol: lambdaParameters[valueParamStart + i].symbol, forName: paramName)
+        }
+    }
+
+    private func lambdaBodyEffects(
+        _ lambdaBody: [KIRInstruction], exprID: ExprID, functionType: FunctionType?,
+        arena: KIRArena, sema: SemaModule, interner: StringInterner
+    ) -> (isSuspend: Bool, hasNonLocalReturn: Bool, hasNonLocalLoopJump: Bool) {
+        let effectiveIsSuspend = (functionType?.isSuspend ?? false)
+            || lambdaBodyRequiresSuspend(lambdaBody, arena: arena, sema: sema, interner: interner)
+        let hasNonLocalReturn = lambdaBody.contains { instruction in
+            if case .nonLocalReturn = instruction { return true }
+            return false
+        }
+        let hasNonLocalLoopJump = KIRExternalLoopJump.containsExternalJump(in: lambdaBody)
+            || sema.bindings.loopJumpLambdaPaths.values.contains { $0.contains(exprID) }
+        return (effectiveIsSuspend, hasNonLocalReturn, hasNonLocalLoopJump)
+    }
+
     private func lowerLambdaBody(
         bodyExpr: ExprID, lambdaParameters: [KIRParameter],
         contextParameterTypes: [TypeID], closureParamCount: Int,
@@ -814,8 +831,7 @@ final class LambdaLowerer {
         var lambdaBody: [KIRInstruction] = [.beginBlock]
 
         for (paramIndex, lambdaParam) in lambdaParameters.enumerated() {
-            let paramExpr = arena.appendExpr(.symbolRef(lambdaParam.symbol), type: lambdaParam.type)
-            lambdaBody.append(.constValue(result: paramExpr, value: .symbolRef(lambdaParam.symbol)))
+            let paramExpr = emitConstant(.symbolRef(lambdaParam.symbol), type: lambdaParam.type, arena: arena, into: &lambdaBody)
             driver.ctx.setLocalValue(paramExpr, for: lambdaParam.symbol)
 
             if paramIndex == contextParameterCount, hasExplicitReceiverParam {
@@ -826,15 +842,11 @@ final class LambdaLowerer {
         bindCoroutineScopeLambdaReceiver(exprID, sema: sema, arena: arena, interner: interner, instructions: &lambdaBody)
         registerLambdaReceiverValue(lambdaExprID: exprID, hasReceiverParam: functionType?.receiver != nil)
 
-        let effectiveParamNames: [InternedString] = if params.isEmpty, let functionType, !functionType.params.isEmpty {
-            [interner.intern("it")]
-        } else {
-            params
-        }
-        let valueParamStart = contextParameterCount + (hasExplicitReceiverParam ? 1 : 0)
-        for (i, paramName) in effectiveParamNames.enumerated() where valueParamStart + i < lambdaParameters.count {
-            driver.ctx.registerLambdaParam(symbol: lambdaParameters[valueParamStart + i].symbol, forName: paramName)
-        }
+        registerLambdaValueParameterNames(
+            params, functionType: functionType, lambdaParameters: lambdaParameters,
+            closureParamCount: 0, contextParameterCount: contextParameterCount,
+            hasReceiverParam: hasExplicitReceiverParam, interner: interner
+        )
 
         lowerLambdaBody(
             bodyExpr: bodyExpr, lambdaParameters: lambdaParameters,
@@ -846,14 +858,10 @@ final class LambdaLowerer {
             lambdaBody: &lambdaBody
         )
 
-        let effectiveIsSuspend = (functionType?.isSuspend ?? false)
-            || lambdaBodyRequiresSuspend(lambdaBody, arena: arena, sema: sema, interner: interner)
-        let hasNonLocalReturn = lambdaBody.contains { instruction in
-            if case .nonLocalReturn = instruction { return true }
-            return false
-        }
-        let hasNonLocalLoopJump = KIRExternalLoopJump.containsExternalJump(in: lambdaBody)
-            || sema.bindings.loopJumpLambdaPaths.values.contains { $0.contains(exprID) }
+        let (effectiveIsSuspend, hasNonLocalReturn, hasNonLocalLoopJump) = lambdaBodyEffects(
+            lambdaBody, exprID: exprID, functionType: functionType,
+            arena: arena, sema: sema, interner: interner
+        )
 
         let lambdaDecl = arena.appendDecl(
             .function(
@@ -904,8 +912,7 @@ final class LambdaLowerer {
                     )
                 )
             )
-        let lambdaValueExpr = arena.appendExpr(.symbolRef(lambdaSymbol), type: lambdaValueType)
-        instructions.append(.constValue(result: lambdaValueExpr, value: .symbolRef(lambdaSymbol)))
+        let lambdaValueExpr = emitConstant(.symbolRef(lambdaSymbol), type: lambdaValueType, arena: arena, into: &instructions)
 
         if !hasNonLocalReturn {
             emitFunctionDescription(

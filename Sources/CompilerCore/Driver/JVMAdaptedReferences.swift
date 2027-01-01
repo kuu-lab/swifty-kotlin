@@ -1,8 +1,12 @@
 import Foundation
 
 extension JVMFunctionBuilder {
-    func adaptedReference(_ id: ExprID, symbol: SymbolID, receiver: ExprID?, unbound: Bool) throws -> JVMValue {
-        guard let binding = program.sema.bindings.callableReferenceBinding(for: id), let function = functionType(id),
+    func adaptedReference(
+        _ id: ExprID, symbol: SymbolID, receiver: ExprID?, unbound: Bool, isAdapted: Bool
+    ) throws -> JVMValue {
+        let binding = program.sema.bindings.callableReferenceBinding(for: id)
+            ?? CallBinding(chosenCallee: symbol, substitutedTypeArguments: [], parameterMapping: [:])
+        guard let function = functionType(id),
               let signature = program.sema.symbols.functionSignature(for: symbol),
               function.contextReceivers.isEmpty, binding.boundContextParameterTypes.isEmpty else {
             throw fail("Missing JVM callable reference adaptation.", id)
@@ -10,7 +14,7 @@ extension JVMFunctionBuilder {
         let collectionMethod = program.collectionInterfaceMethods[symbol]
         let supportedCollectionReference = collectionMethod?.owner == "java/util/Map" && collectionMethod?.name == "putIfAbsent"
         let sourceBacked = program.textLibraryMethods[symbol].flatMap { $0.adaptation == nil ? $0 : nil }
-        let sourceMethod = program.methods[symbol]
+        let sourceMethod = program.methods[symbol] ?? enumStaticMethod(for: symbol)
         // The import lookup can trigger lazy classpath injection, so it keeps
         // the legacy evaluation order: it is skipped exactly when a
         // higher-priority candidate is present, in which case the Lean
@@ -145,11 +149,12 @@ extension JVMFunctionBuilder {
         else { helper.instructions.append(.call(ref!, values, returned)) }
         helper.instructions.append(.returnValue(resultType == .unit ? nil : try returned.map { try helper.convert($0, to: resultType) }))
         program.syntheticFunctions[container, default: []].append(helper.finish())
-        var generated = try program.closureClass(name, captures: captures.enumerated().map { ("capture\($0.offset)", $0.element.type) }, inputs: inputTypes, result: resultType, helper: helperRef, suspend: function.isSuspend, superclass: "kotlin/jvm/internal/AdaptedFunctionReference")
+        let superclass = isAdapted ? "kotlin/jvm/internal/AdaptedFunctionReference" : "kotlin/jvm/internal/FunctionReferenceImpl"
+        var generated = try program.closureClass(name, captures: captures.enumerated().map { ("capture\($0.offset)", $0.element.type) }, inputs: inputTypes, result: resultType, helper: helperRef, suspend: function.isSuspend, superclass: superclass)
         let arity = inputTypes.count + (function.isSuspend ? 1 : 0)
         guard arity <= 22 else { throw fail("JVM adapted reference arity exceeds 22.", id) }
         program.functionArities.insert(arity)
-        var flags: Int32 = member || constructor ? 0 : 1
+        var flags: Int32 = member || constructor || !isAdapted ? 0 : 1
         if hasVarargConversion { flags |= 2 }
         if !signature.isSuspend && function.isSuspend { flags |= 4 }
         if resultType == .unit && physicalResult != .unit { flags |= 8 }

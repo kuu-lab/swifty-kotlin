@@ -1376,3 +1376,21 @@ representation**: Native Class and Constructor values are opaque runtime
 handles, while exact lookup requires their corresponding type metadata. This
 increases `__kk_*` by two with no public `kk_*` additions; RuntimeABISpec
 registration updates the canonical ABI specVersion.
+
+### #27306 Native case-sensitive string search
+
+The §13-2 reasons for `__kk_string_search_flat` are memory representation and
+measured performance. Native owns the borrowed ASCII bytes and the UTF-16
+cache. One nonthrowing entry handles both search directions, increasing
+`__kk_*` by one and leaving the public `kk_*` count unchanged. Registration
+in `RuntimeABISpec` updates the derived `specVersion`. Custom `CharSequence`
+receivers, character needles and case folding stay in Kotlin.
+
+On Linux x86-64 with Swift 6.3 and the search function compiled with `-O`,
+a warmed runtime call took 3.67 ms forward and 3.10 ms backward to miss
+`xyz` in one million ASCII `a` characters. Searching for `風車` in
+`日本語の文章ですよね` repeated 40,000 times took 1.17 ms and 1.03 ms.
+These are median process CPU times per call over 11 batches of five,
+excluding string construction and first cache fill. They measure the
+runtime entry point in isolation. The issue reports about 440 ms and
+220 ms respectively for whole-program forward misses on similar inputs.

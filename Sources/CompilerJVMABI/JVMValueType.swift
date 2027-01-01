@@ -21,7 +21,13 @@ public enum JVMValueType: Hashable, Sendable {
         case let .reference(name, _, _): name.hasPrefix("[") ? name : "L" + name + ";"
         }
     }
-    public var width: Int { self == .unit ? 0 : (self == .long || self == .ulong || self == .double ? 2 : 1) }
+    public var width: Int {
+        switch self {
+        case .unit: 0
+        case .long, .ulong, .double: 2
+        default: 1
+        }
+    }
     /// Box the physical scalar or unsigned-array carrier when it has a JVM
     /// wrapper. Existing references (including platform types), String and
     /// Unit are unchanged; Unit-to-object conversion is a separate contract.
@@ -96,16 +102,15 @@ extension JVMValueType {
         }
     }
     public var stackType: JVMValueType {
-        if self == .ulong { return .long }
-        if [.byte, .short, .char, .uint, .ubyte, .ushort].contains(self) { return .int }
-        return self
+        switch self {
+        case .ulong: .long
+        case .byte, .short, .char, .uint, .ubyte, .ushort: .int
+        default: self
+        }
     }
     public var boxName: String? {
         switch self {
         case .uint, .ulong, .ubyte, .ushort, .unsignedArray: return unsignedName
-        default: break
-        }
-        switch self {
         case .int: return "java/lang/Integer"
         case .long: return "java/lang/Long"
         case .float: return "java/lang/Float"
@@ -118,7 +123,11 @@ extension JVMValueType {
         }
     }
     public var stringParameter: JVMValueType {
-        if unsignedName != nil { return .reference("java/lang/Object", nullable: true) }
-        return [.byte, .short].contains(self) ? .int : (referenceName != nil && self != .string ? .reference("java/lang/Object", nullable: true) : self)
+        switch self {
+        case .byte, .short: .int
+        case .uint, .ulong, .ubyte, .ushort, .unsignedArray, .reference:
+            .reference("java/lang/Object", nullable: true)
+        default: self
+        }
     }
 }

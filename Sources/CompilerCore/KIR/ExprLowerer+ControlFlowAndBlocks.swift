@@ -385,43 +385,26 @@ extension ExprLowerer {
                 instructions: &instructions
             )
 
-        case let .breakExpr(label, _):
+        case let .breakExpr(label, _), let .continueExpr(label, _):
             // CODE-001: Inline only finally blocks whose try scope is exited
-            // by this break.  If the loop is nested inside a try body,
-            // break stays within the try scope and should not trigger finally.
+            // by the jump. If the loop is nested inside a try body, the jump
+            // stays within the try scope and should not trigger finally.
             inlineFinallyBlocksForBreakOrContinue(
                 label: label,
                 ast: ast, sema: sema, arena: arena, interner: interner,
                 propertyConstantInitializers: propertyConstantInitializers,
                 instructions: &instructions
             )
-            let targetLabel: Int32? = if let label {
+            let targetLabel: Int32? = if case .breakExpr = expr {
                 driver.ctx.breakLabel(for: label)
             } else {
-                driver.ctx.breakLabel(for: nil)
+                driver.ctx.continueLabel(for: label)
             }
             if let targetLabel {
                 instructions.append(.jump(targetLabel))
             }
             // Keep the sema type so enclosing try/block lowering sees that
             // this jump has no normal successor to route through finally.
-            return emitConstant(.unit, type: sema.types.nothingType, arena: arena, into: &instructions)
-
-        case let .continueExpr(label, _):
-            inlineFinallyBlocksForBreakOrContinue(
-                label: label,
-                ast: ast, sema: sema, arena: arena, interner: interner,
-                propertyConstantInitializers: propertyConstantInitializers,
-                instructions: &instructions
-            )
-            let targetLabel: Int32? = if let label {
-                driver.ctx.continueLabel(for: label)
-            } else {
-                driver.ctx.continueLabel(for: nil)
-            }
-            if let targetLabel {
-                instructions.append(.jump(targetLabel))
-            }
             return emitConstant(.unit, type: sema.types.nothingType, arena: arena, into: &instructions)
 
         case let .localFunDecl(localFunName, _, localFunValueParams, _, localFunBody, _, _, _, isTailrec):

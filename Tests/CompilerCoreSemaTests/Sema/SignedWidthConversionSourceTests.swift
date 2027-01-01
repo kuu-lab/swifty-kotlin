@@ -326,14 +326,12 @@ struct SignedWidthConversionSourceTests {
     }
 
 
-    @Test
-    func importedUnsignedExtensionStaysInLexicalScope() throws {
-        // The current encoded authored declaration has a primitive receiver
-        // owner for lookup, but its lexical FQName is the kotlin package.
+    private func makeConversionArtifact(
+        _ records: [MetadataRecord], precomputed: Bool = false
+    ) throws -> URL {
         let artifact = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString).appendingPathExtension("kklib")
         try FileManager.default.createDirectory(at: artifact, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: artifact) }
         try FileManager.default.createDirectory(
             at: artifact.appendingPathComponent("inline-kir"), withIntermediateDirectories: true
         )
@@ -349,19 +347,68 @@ struct SignedWidthConversionSourceTests {
             "target": "\(target.arch)-\(target.vendor)-\(target.os)",
             "compilerVersion": CompilerBuildInfo.version,
             "metadata": "metadata.bin",
+            "precomputedSyntheticStubs": precomputed,
             "bundledMemberIndex": "bundled-members.bin",
             "inlineKIRDir": "inline-kir",
             "objects": ["stdlib.o"],
         ]
         try JSONSerialization.data(withJSONObject: manifest).write(to: artifact.appendingPathComponent("manifest.json"))
+        try MetadataEncoder().serializeCompactIndexed(records).write(to: artifact.appendingPathComponent("metadata.bin"))
+        try BundledDeclarationIndex.precomputedMemberIndexData(records: records, interner: StringInterner())
+            .write(to: artifact.appendingPathComponent("bundled-members.bin"))
+        return artifact
+    }
+
+    @Test(arguments: [false, true])
+    func onlyPrecomputedNominalUnsignedStubsRequireRebuilding(precomputed: Bool) throws {
+        let record = MetadataRecord(
+            kind: .function, callableBodyOrigin: .noSourceBody, mangledName: "kk_int_to_uint",
+            fqName: "kotlin.Byte.toUInt", receiverOwnerFQName: "kotlin.Byte",
+            typeSignature: "F0<RB,UI>", externalLinkName: "kk_int_to_uint"
+        )
+        let artifact = try makeConversionArtifact([record], precomputed: precomputed)
+        defer { try? FileManager.default.removeItem(at: artifact) }
+        _ = try semaContext(
+            from: "fun probe() {}",
+            expecting: precomputed ? [
+                .error("KSWIFTK-LIB-0024", containing: "Rebuild the stdlib with --stdlib-only --emit library"),
+                .error("KSWIFTK-LIB-0020"),
+            ] : [],
+            stdlibLibraryPath: artifact.path
+        )
+    }
+
+    @Test
+    func authoredAndSignedConversionsRemainLoadable() throws {
+        let records = [
+            MetadataRecord(
+                kind: .function, callableBodyOrigin: .noSourceBody, mangledName: "kk_int_to_float",
+                fqName: "kotlin.Byte.toFloat", receiverOwnerFQName: "kotlin.Byte",
+                typeSignature: "F0<RB,F>", externalLinkName: "kk_int_to_float"
+            ),
+            MetadataRecord(
+                kind: .function, callableBodyOrigin: .noSourceBody, mangledName: "kk_int_to_uint",
+                fqName: "kotlin.toUInt", receiverOwnerFQName: "kotlin.Short",
+                typeSignature: "F0<RS,UI>", externalLinkName: "kk_int_to_uint",
+                annotations: [MetadataAnnotationRecord(annotationFQName: "kotlin.internal.KsSymbolName")]
+            ),
+        ]
+        let artifact = try makeConversionArtifact(records, precomputed: true)
+        defer { try? FileManager.default.removeItem(at: artifact) }
+        _ = try semaContext(from: "fun probe() {}", stdlibLibraryPath: artifact.path)
+    }
+
+    @Test
+    func importedUnsignedExtensionStaysInLexicalScope() throws {
+        // The current encoded authored declaration has a primitive receiver
+        // owner for lookup, but its lexical FQName is the kotlin package.
         let record = MetadataRecord(
             kind: .function, callableBodyOrigin: .noSourceBody, mangledName: "kk_int_to_uint",
             fqName: "kotlin.toUInt", arity: 0, receiverOwnerFQName: "kotlin.Byte",
             typeSignature: "F0<RB,UI>", externalLinkName: "kk_int_to_uint"
         )
-        try MetadataEncoder().serializeCompactIndexed([record]).write(to: artifact.appendingPathComponent("metadata.bin"))
-        try BundledDeclarationIndex.precomputedMemberIndexData(records: [record], interner: StringInterner())
-            .write(to: artifact.appendingPathComponent("bundled-members.bin"))
+        let artifact = try makeConversionArtifact([record])
+        defer { try? FileManager.default.removeItem(at: artifact) }
         let cases = [
             ("fun Byte.toUInt(): String = \"lexical\"\nfun Byte.convert(): String = toUInt()", false),
             ("fun Byte.convert(): UInt = toUInt()", true),

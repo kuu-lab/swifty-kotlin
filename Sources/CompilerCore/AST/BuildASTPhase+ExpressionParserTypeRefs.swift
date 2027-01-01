@@ -11,16 +11,13 @@ extension BuildASTPhase.ExpressionParser {
         from startIndex: Int,
         functionTypeOnly: Bool = false
     ) -> (expr: ExprID?, typeRef: TypeRefID, range: SourceRange)? {
-        guard let parsed = TypeRefParserCore.parseTypeRefPrefix(
+        guard let parsed = TypeRefParserCore.parseCallableReceiverPrefix(
             tokens[startIndex...],
             interner: interner,
             astArena: astArena,
-            options: .declaration,
             recursionDepth: recursionDepth
         ),
             let typeRef = astArena.typeRef(parsed.ref),
-            startIndex + parsed.consumed < tokens.endIndex,
-            tokens[startIndex + parsed.consumed].kind == .symbol(.doubleColon),
             // The `::` must lie at or ahead of the parser's current position.
             // A `::` behind `index` was already folded into the expression
             // (e.g. the `::class` in `T::class.findAssociatedObject<A>()`), so

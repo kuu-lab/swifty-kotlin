@@ -16,7 +16,7 @@ node kotlinFile f0:0..193
     tok identifier(Int) f0:35..38
     node block f0:39..193
       tok symbol({) f0:39..40
-      node statement f0:45..146
+      node statement f0:45..191
         tok keyword(return) f0:45..51
         tok keyword(if) f0:52..54
         tok symbol(() f0:55..56

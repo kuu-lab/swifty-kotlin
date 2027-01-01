@@ -203,7 +203,7 @@ extension WasmRuntimeHelpers {
             // against — user classes do this in their ctor callables, but an
             // intrinsic ctor has no lowered body to carry the registrations.
             let edgeHelper = ctx.emittedHelperIndex(
-                for: "kk_type_register_super",
+                for: "__kk_type_register_super",
                 argumentCount: 2
             )
             let ioEdges = fqName == "kotlinx.io.IOException" ? [
