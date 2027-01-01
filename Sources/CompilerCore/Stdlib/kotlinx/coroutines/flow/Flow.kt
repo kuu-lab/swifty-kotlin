@@ -237,6 +237,7 @@ private class FlowCombineEvent(val index: Int, val value: Any?, val completed: B
 // bounded channel before already-scheduled siblings run. Epoch batching follows
 // upstream combine; completion markers are control events and do not split a
 // value batch.
+@Suppress("UNCHECKED_CAST")
 internal fun <T, R> combineInternal(
     flows: List<Flow<T>>,
     transform: suspend FlowCollector<R>.(Array<T>) -> Unit
@@ -304,7 +305,6 @@ internal fun <T, R> combineInternal(
                 }
                 if (batchHasValue && missingValues == 0) {
                     val values = latest.copyOf()
-                    @Suppress("UNCHECKED_CAST")
                     transform(collector, values as Array<T>)
                 }
             }

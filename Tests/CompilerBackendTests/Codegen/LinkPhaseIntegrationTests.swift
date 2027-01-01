@@ -963,16 +963,17 @@ struct LinkPhaseIntegrationTests {
 
     @Test
     func testLinkPhaseSkipsForObjectEmitMode() throws {
-        let objectCtx = makeCompilationContext(inputs: [], moduleName: "SkipLink", emit: .object, includeStdlib: true)
+        let objectCtx = makeCompilationContext(inputs: [], moduleName: "SkipLink", emit: .object)
         try LinkPhase().run(objectCtx)
     }
 
     @Test
     func testLinkPhaseFailsWhenObjectIsMissingForExecutable() throws {
-        let missingObjectCtx = makeCompilationContext(inputs: [], moduleName: "MissingObj", emit: .executable, includeStdlib: true)
-        #expect(throws: (any Error).self) {
+        let missingObjectCtx = makeCompilationContext(inputs: [], moduleName: "MissingObj", emit: .executable)
+        #expect(throws: CompilerPipelineError.self) {
             try LinkPhase().run(missingObjectCtx)
         }
+        #expect(missingObjectCtx.errorDiagnostics.map(\.code) == ["KSWIFTK-LINK-0004"])
     }
 
     @Test
@@ -981,11 +982,12 @@ struct LinkPhaseIntegrationTests {
         defer { try? FileManager.default.removeItem(at: tempObjectURL) }
         try Data().write(to: tempObjectURL)
 
-        let noKirCtx = makeCompilationContext(inputs: [], moduleName: "NoKir", emit: .executable, includeStdlib: true)
-        noKirCtx.generatedObjectPath = tempObjectURL.path
-        #expect(throws: (any Error).self) {
+        let noKirCtx = makeCompilationContext(inputs: [], moduleName: "NoKir", emit: .executable)
+        noKirCtx.storeGeneratedObjectPath(tempObjectURL.path)
+        #expect(throws: CompilerPipelineError.self) {
             try LinkPhase().run(noKirCtx)
         }
+        #expect(noKirCtx.errorDiagnostics.isEmpty)
     }
 
     @Test
@@ -1328,7 +1330,7 @@ struct LinkPhaseIntegrationTests {
             // Entry resolution needs real AST/bindings; a KIR-only fixture
             // reports missing main before it can exercise target diagnostics.
             try runToKIR(ctx)
-            ctx.generatedObjectPath = tempObjectURL.path
+            ctx.storeGeneratedObjectPath(tempObjectURL.path)
 
             #expect(throws: (any Error).self) {
                 try LinkPhase().run(ctx)
