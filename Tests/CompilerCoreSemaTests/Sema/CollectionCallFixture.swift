@@ -27,6 +27,24 @@ struct CollectionCallFixture {
         signature.typeParameterSymbols.map { sema.types.make(.typeParam(TypeParamType(symbol: $0))) }
     }
 
+    func function(_ parameters: [TypeID], returning result: TypeID) -> TypeID {
+        sema.types.make(.functionType(FunctionType(params: parameters, returnType: result)))
+    }
+
+    func memberCall(_ name: String) throws -> (id: ExprID, receiver: ExprID, arguments: [ExprID]) {
+        let calls = memberCallExprIDs(named: name, in: ast, path: ctx.inputPath(), ctx: ctx, interner: ctx.interner)
+        try #require(calls.count == 1, "Expected one call to \(name)")
+        let call = calls[0]
+        let expression = try #require(ast.arena.expr(call))
+        let operands: (ExprID, [ExprID])? = if case let .memberCall(base, _, _, arguments, _) = expression {
+            (base, arguments.map(\.expr))
+        } else {
+            nil
+        }
+        let (receiver, arguments) = try #require(operands)
+        return (call, receiver, arguments)
+    }
+
     func initializer(_ name: String) throws -> ExprID {
         let declaration = firstExprID(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expr in
             guard case let .localDecl(local, _, _, _, _, _, _) = expr else { return false }
