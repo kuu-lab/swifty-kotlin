@@ -1,6 +1,3 @@
-/// `properties` also remains here: unlike its `member`/`declaredMember`
-/// siblings, it is not a real kotlin-stdlib name, and diff cases rely on
-/// being able to freely shadow it with a real user-declared extension.
 extension CallLowerer {
 
     private static let kclassAnyMemberCallees: [String: String] = [
@@ -10,7 +7,6 @@ extension CallLowerer {
         "typeParameters": "__kk_kclass_type_parameters",
         "supertypes": "__kk_kclass_supertypes",
         "visibility": "__kk_kclass_visibility",
-        "properties": "__kk_kclass_properties",
     ]
 
     func lowerKClassReifiedTypeNameHint(
@@ -86,11 +82,6 @@ extension CallLowerer {
         guard Self.kclassMembers.contains(memberName) else { return false }
         if memberName == "isInstance" {
             return isSelectedKClassIsInstance(exprID, sema: sema, interner: interner)
-        }
-        if memberName == "properties" {
-            // Only the unbound compatibility property uses reflection metadata.
-            return sema.bindings.callBindings[exprID] == nil
-                && sema.bindings.identifierSymbol(for: exprID) == nil
         }
         // Reified associated-object lookup has an ordinary extension
         // declaration. Only that selected declaration uses the runtime bridge.
