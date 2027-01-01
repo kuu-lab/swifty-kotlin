@@ -151,6 +151,7 @@ internal class SharedFlowImpl<T>(
         collectImpl(collector, null)
     }
 
+    @Suppress("UNCHECKED_CAST")
     internal suspend fun collectImpl(
         collector: suspend (T) -> Unit,
         sharing: SnapshotSharingController?
@@ -171,7 +172,6 @@ internal class SharedFlowImpl<T>(
                     awaitValue(slot)
                 }
                 collectorContext.ensureActive()
-                @Suppress("UNCHECKED_CAST")
                 collector(newValue as T)
             }
         } finally {
