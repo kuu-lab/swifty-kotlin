@@ -104,6 +104,10 @@ extension WasmRuntimeHelpers {
             return .ctor(fqName: "java.sql.SQLException", messageArg: nil, causeArg: nil)
         case "__kk_jdbc_sql_exception_new_message":
             return .ctor(fqName: "java.sql.SQLException", messageArg: 0, causeArg: nil)
+        case "__kk_character_coding_exception_new":
+            return .ctor(fqName: "kotlin.text.CharacterCodingException", messageArg: nil, causeArg: nil)
+        case "__kk_character_coding_exception_new_message":
+            return .ctor(fqName: "kotlin.text.CharacterCodingException", messageArg: 0, causeArg: nil)
         case "$__kk_wasm_io_exception_new_message":
             return .ctor(fqName: "kotlinx.io.IOException", messageArg: 0, causeArg: nil)
         case "$__kk_wasm_malformed_input_exception_new_message":
@@ -203,7 +207,7 @@ extension WasmRuntimeHelpers {
             // against — user classes do this in their ctor callables, but an
             // intrinsic ctor has no lowered body to carry the registrations.
             let edgeHelper = ctx.emittedHelperIndex(
-                for: "kk_type_register_super",
+                for: "__kk_type_register_super",
                 argumentCount: 2
             )
             let ioEdges = fqName == "kotlinx.io.IOException" ? [
@@ -221,6 +225,8 @@ extension WasmRuntimeHelpers {
                 platformEdges = [("java.lang.ArrayStoreException", "kotlin.RuntimeException")]
             case "java.sql.SQLException":
                 platformEdges = [("java.sql.SQLException", "kotlin.Exception")]
+            case "kotlin.text.CharacterCodingException":
+                platformEdges = [("kotlin.text.CharacterCodingException", "kotlin.Exception")]
             default:
                 platformEdges = []
             }
@@ -242,7 +248,7 @@ extension WasmRuntimeHelpers {
             // `cause` at vtable[3]; point all at the accessor helpers
             // (receiver-in-arg0 matches call shape).
             let registerVtable = ctx.emittedHelperIndex(
-                for: "kk_object_register_vtable_method",
+                for: "__kk_object_register_vtable_method",
                 argumentCount: 3
             )
             for (slot, helper) in [

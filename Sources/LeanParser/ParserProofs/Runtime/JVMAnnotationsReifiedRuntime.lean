@@ -1,6 +1,7 @@
 import BackendProofs.JVMAnnotationsReified
 import Init.Data.SInt.Basic
 import BackendProofs.JVMConstantToReified
+import ParserProofs.Runtime.WordPlan
 
 set_option warningAsError true
 
@@ -128,12 +129,6 @@ end ParserProofs.Runtime.JVMAnnotationPrimitive
 
 namespace ParserProofs.Runtime.JVMAnnotationProxyOrder
 
-@[extern "kswiftk_lean_word_plan_read_input"]
-opaque readInput (context : USize) (index : UInt64) : UInt64
-
-@[extern "kswiftk_lean_word_plan_write_output"]
-opaque writeOutput (context : USize) (index value : UInt64) : IO Unit
-
 structure Input where
   words : Array UInt64
 
@@ -177,10 +172,10 @@ def run (input : Input) : Result :=
 def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
   let limit := inputCount.toNat
   let some order := memberOrder limit (fun index =>
-    if index < limit then some (readInput context (UInt64.ofNat index)) else none)
+    if index < limit then some (WordPlan.readWord context (UInt64.ofNat index)) else none)
     | return 18446744073709551615
   for (index, position) in order.zipIdx do
-    writeOutput context (UInt64.ofNat position) (UInt64.ofNat index)
+    WordPlan.writeWord context (UInt64.ofNat position) (UInt64.ofNat index)
   return UInt64.ofNat order.length
 
 end ParserProofs.Runtime.JVMAnnotationProxyOrder

@@ -1,3 +1,5 @@
+import ParserProofs.LambdaTokenScan
+
 section
 
 set_option warningAsError true
@@ -448,56 +450,10 @@ end ParserProofs
 
 namespace ParserProofs.LambdaDestructuring
 
-/-- Token classes relevant to destructuring-entry structure. -/
-inductive LDCls where
-  | comma
-  | assign
-  | valKw
-  | varKw
-  | lparen
-  | rparen
-  | lbracket
-  | rbracket
-  | lbrace
-  | rbrace
-  | lessThan
-  | greaterThan
-  | at
-  | colon
-  | templateExprStart
-  | templateExprEnd
-  | other
-  deriving DecidableEq, Repr
+open ParserProofs.LambdaTokenScan
 
-structure LDToken where
-  cls : LDCls
-  hasText : Bool
-  deriving DecidableEq, Repr
-
-/-- Bracket depth tracker mirroring BuildASTPhase.BracketDepth. -/
-structure LDDepth where
-  angle : Nat := 0
-  paren : Nat := 0
-  bracket : Nat := 0
-  brace : Nat := 0
-  deriving DecidableEq, Repr
-
-def LDDepth.zero : LDDepth := ⟨0, 0, 0, 0⟩
-
-def LDDepth.atTop (d : LDDepth) : Bool :=
-  d.angle == 0 && d.paren == 0 && d.bracket == 0 && d.brace == 0
-
-def LDDepth.track (d : LDDepth) (cls : LDCls) : LDDepth :=
-  match cls with
-  | .lessThan => { d with angle := d.angle + 1 }
-  | .greaterThan => { d with angle := d.angle.pred }
-  | .lparen => { d with paren := d.paren + 1 }
-  | .rparen => { d with paren := d.paren.pred }
-  | .lbracket => { d with bracket := d.bracket + 1 }
-  | .rbracket => { d with bracket := d.bracket.pred }
-  | .lbrace => { d with brace := d.brace + 1 }
-  | .rbrace => { d with brace := d.brace.pred }
-  | _ => d
+abbrev LDCls := LambdaTokenScan.Cls
+abbrev LDToken := LambdaTokenScan.Token
 
 /-- Oracles for the parts that stay in Swift. Callers must evaluate them
     lazily, mirroring the original short-circuiting. -/
@@ -505,178 +461,8 @@ structure LDOracles where
   annotationEnd : List LDToken → Nat → Option Nat
   typeWellFormed : List LDToken → Nat → Nat → Bool
 
-def ldTok (tokens : List LDToken) (idx : Nat) : LDToken :=
-  tokens.getD idx ⟨.other, false⟩
-
-/-- Entry range splitting: positions of top-level commas delimit entries; a
-    trailing comma yields no final empty entry, matching the Swift loop. -/
-def ldEntryRangesGo (tokens : List LDToken) (entryStart idx : Nat) (depth : LDDepth)
-    (acc : List (Nat × Nat)) : Nat → List (Nat × Nat)
-  | 0 =>
-    if entryStart < tokens.length then acc ++ [(entryStart, tokens.length)] else acc
-  | fuel + 1 =>
-    if idx < tokens.length then
-      let tok := ldTok tokens idx
-      let isSplit := tok.cls == .comma && depth.atTop
-      let depth' := depth.track tok.cls
-      if isSplit then
-        ldEntryRangesGo tokens (idx + 1) (idx + 1) depth' (acc ++ [(entryStart, idx)]) fuel
-      else
-        ldEntryRangesGo tokens entryStart (idx + 1) depth' acc fuel
-    else
-      if entryStart < tokens.length then acc ++ [(entryStart, tokens.length)] else acc
-
-def ldEntryRanges (tokens : List LDToken) : List (Nat × Nat) :=
-  ldEntryRangesGo tokens 0 0 LDDepth.zero [] (tokens.length + 1)
-
-private def ldEntryRangesFastGo :
-    List LDToken → Nat → Nat → LDDepth → List (Nat × Nat) → List (Nat × Nat)
-  | [], entryStart, idx, _, revAcc =>
-    (if entryStart < idx then (entryStart, idx) :: revAcc else revAcc).reverse
-  | tok :: rest, entryStart, idx, depth, revAcc =>
-    let isSplit := tok.cls == .comma && depth.atTop
-    let depth' := depth.track tok.cls
-    if isSplit then
-      ldEntryRangesFastGo rest (idx + 1) (idx + 1) depth' ((entryStart, idx) :: revAcc)
-    else
-      ldEntryRangesFastGo rest entryStart (idx + 1) depth' revAcc
-
-private def ldEntryRangesFast (tokens : List LDToken) : List (Nat × Nat) :=
-  ldEntryRangesFastGo tokens 0 0 LDDepth.zero []
-
-private theorem ldEntryRangesFastGo_eq (tokens : List LDToken) (entryStart idx : Nat)
-    (depth : LDDepth) (revAcc : List (Nat × Nat)) (fuel : Nat)
-    (hidx : idx ≤ tokens.length) (hfuel : tokens.length - idx < fuel) :
-    ldEntryRangesFastGo (tokens.drop idx) entryStart idx depth revAcc =
-      ldEntryRangesGo tokens entryStart idx depth revAcc.reverse fuel := by
-  induction fuel generalizing entryStart idx depth revAcc with
-  | zero => omega
-  | succ fuel ih =>
-    rw [ldEntryRangesGo]
-    by_cases hlt : idx < tokens.length
-    · have hdrop : tokens.drop idx = tokens[idx] :: tokens.drop (idx + 1) :=
-        List.drop_eq_getElem_cons hlt
-      have htok : ldTok tokens idx = tokens[idx] := by
-        simp [ldTok, List.getD_eq_getElem?_getD, hlt]
-      rw [hdrop, ldEntryRangesFastGo, htok]
-      simp only [hlt, ↓reduceIte]
-      by_cases hsplit : (tokens[idx].cls == .comma && depth.atTop) = true
-      · simp only [hsplit, ↓reduceIte]
-        have h := ih (idx + 1) (idx + 1) (depth.track tokens[idx].cls)
-          ((entryStart, idx) :: revAcc) (by omega) (by omega)
-        simpa [List.reverse_cons] using h
-      · simp only [hsplit, Bool.false_eq_true, ↓reduceIte]
-        exact ih entryStart (idx + 1) (depth.track tokens[idx].cls) revAcc (by omega) (by omega)
-    · have heq : idx = tokens.length := by omega
-      subst heq
-      simp [ldEntryRangesFastGo]
-      by_cases hstart : entryStart < tokens.length <;> simp [hstart]
-
-@[csimp] private theorem ldEntryRanges_eq_fast : @ldEntryRanges = @ldEntryRangesFast := by
-  funext tokens
-  symm
-  simpa [ldEntryRangesFast, ldEntryRanges] using
-    ldEntryRangesFastGo_eq tokens 0 0 LDDepth.zero [] (tokens.length + 1) (Nat.zero_le _) (by omega)
-
-def ldIsValVar (cls : LDCls) : Bool := cls == .valKw || cls == .varKw
-
-def ldFullFormCount (tokens : List LDToken) (ranges : List (Nat × Nat)) : Nat :=
-  ranges.foldl (fun acc range =>
-    if ldIsValVar (ldTok tokens range.1).cls then acc + 1 else acc) 0
-
-/-- Find the first top-level `=` scanning indices (nameIdx, endIdx), i.e. the
-    Swift `declaration.indices.dropFirst()` loop starting after the name. -/
-def ldFindAssign (tokens : List LDToken) (idx endIdx : Nat) (depth : LDDepth) : Nat → Option Nat
-  | 0 => none
-  | fuel + 1 =>
-    if idx >= endIdx then none
-    else
-      let tok := ldTok tokens idx
-      if tok.cls == .assign && depth.atTop then some idx
-      else ldFindAssign tokens (idx + 1) endIdx (depth.track tok.cls) fuel
-
-private def ldFindAssignFastGo (rem : List LDToken) (idx endIdx : Nat) (depth : LDDepth) :
-    Nat → Option Nat
-  | 0 => none
-  | fuel + 1 =>
-    if idx >= endIdx then none
-    else
-      let (tok, nextRem) : LDToken × List LDToken := match rem with
-        | [] => (⟨.other, false⟩, [])
-        | t :: rest => (t, rest)
-      if tok.cls == .assign && depth.atTop then some idx
-      else ldFindAssignFastGo nextRem (idx + 1) endIdx (depth.track tok.cls) fuel
-
-private theorem ldFindAssignFastGo_eq (tokens : List LDToken) (idx endIdx : Nat) (depth : LDDepth)
-    (fuel : Nat) :
-    ldFindAssignFastGo (tokens.drop idx) idx endIdx depth fuel =
-      ldFindAssign tokens idx endIdx depth fuel := by
-  induction fuel generalizing idx depth with
-  | zero => rfl
-  | succ fuel ih =>
-    simp only [ldFindAssignFastGo, ldFindAssign]
-    split
-    · rfl
-    · by_cases hlt : idx < tokens.length
-      · have hdrop : tokens.drop idx = tokens[idx] :: tokens.drop (idx + 1) :=
-          List.drop_eq_getElem_cons hlt
-        have htok : ldTok tokens idx = tokens[idx] := by
-          simp [ldTok, List.getD_eq_getElem?_getD, hlt]
-        rw [hdrop, htok]
-        simp only [ih]
-      · have hdrop : tokens.drop idx = [] := List.drop_eq_nil_of_le (by omega)
-        have hdrop_next : tokens.drop (idx + 1) = [] := List.drop_eq_nil_of_le (by omega)
-        have htok : ldTok tokens idx = ⟨.other, false⟩ := by
-          simp [ldTok, List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega : tokens.length ≤ idx)]
-        rw [hdrop, htok]
-        have h := ih (idx + 1) (depth.track .other)
-        rw [hdrop_next] at h
-        simp only [h]
-
-private def ldFindAssignFast (tokens : List LDToken) (idx endIdx : Nat) (depth : LDDepth)
-    (fuel : Nat) : Option Nat :=
-  ldFindAssignFastGo (tokens.drop idx) idx endIdx depth fuel
-
-@[csimp] private theorem ldFindAssign_eq_fast : @ldFindAssign = @ldFindAssignFast := by
-  funext tokens idx endIdx depth fuel
-  symm
-  exact ldFindAssignFastGo_eq tokens idx endIdx depth fuel
-
-/-- Skip leading annotations: each `@` must parse via the oracle. -/
-def ldSkipAnnotationsGo (tokens : List LDToken) (oracles : LDOracles) (endIdx idx : Nat) :
-    Nat → Nat
-  | 0 => idx
-  | fuel + 1 =>
-    if idx < endIdx && (ldTok tokens idx).cls == .at then
-      match oracles.annotationEnd tokens idx with
-      | some next => ldSkipAnnotationsGo tokens oracles endIdx next fuel
-      | none => idx
-    else idx
-
 def ldSkipAnnotations (tokens : List LDToken) (oracles : LDOracles) (start endIdx : Nat) : Nat :=
-  ldSkipAnnotationsGo tokens oracles endIdx start (endIdx - start + 1)
-
-/-- Find the index of the closer matching the opener at `openIdx`. -/
-def ldCloseIndexGo (tokens : List LDToken) (opener closer : LDCls) (endIdx idx depth : Nat) :
-    Nat → Option Nat
-  | 0 => none
-  | fuel + 1 =>
-    if idx >= endIdx then none
-    else
-      let tok := ldTok tokens idx
-      if tok.cls == opener then ldCloseIndexGo tokens opener closer endIdx (idx + 1) (depth + 1) fuel
-      else if tok.cls == closer then
-        if depth == 1 then some idx else ldCloseIndexGo tokens opener closer endIdx (idx + 1) (depth - 1) fuel
-      else ldCloseIndexGo tokens opener closer endIdx (idx + 1) depth fuel
-
-def ldCloseIndex (tokens : List LDToken) (openIdx endIdx : Nat) : Option Nat :=
-  let opener := ldTok tokens openIdx
-  let closer :=
-    if opener.cls == .lparen then LDCls.rparen
-    else if opener.cls == .lbracket then LDCls.rbracket
-    else LDCls.other
-  if closer == .other then none
-  else ldCloseIndexGo tokens opener.cls closer endIdx openIdx 0 (endIdx - openIdx + 1)
+  skipAnnotationsGo tokens oracles.annotationEnd endIdx start (endIdx - start + 1)
 
 mutual
 /-- isDestructuringEntries over a token list: every split entry must be valid,
@@ -686,11 +472,11 @@ def ldIsEntries (tokens : List LDToken) (oracles : LDOracles) : Nat → Bool
   | fuel + 1 =>
     if tokens.isEmpty then false
     else
-      let ranges := ldEntryRanges tokens
+      let ranges := entryRanges tokens
       if ranges.isEmpty then false
       else if !(ranges.all fun range => ldIsEntry tokens oracles fuel range.1 range.2) then false
       else
-        let fullForms := ldFullFormCount tokens ranges
+        let fullForms := fullFormCount tokens ranges
         fullForms == 0 || fullForms == ranges.length
 
 /-- isDestructuringEntry over tokens[start, end). -/
@@ -699,21 +485,21 @@ def ldIsEntry (tokens : List LDToken) (oracles : LDOracles) (fuel : Nat)
   match fuel with
   | 0 => false
   | step + 1 =>
-    let first := ldTok tokens start
+    let first := tokenAt tokens start
     if start >= endIdx then false
     else
-      let isFullForm := ldIsValVar first.cls
+      let isFullForm := isValVar first.cls
       let declStart := if isFullForm then start + 1 else start
-      let declName := ldTok tokens declStart
+      let declName := tokenAt tokens declStart
       if declStart >= endIdx || !declName.hasText then false
       else
-        match ldFindAssign tokens (declStart + 1) endIdx LDDepth.zero (endIdx - declStart + 1) with
+        match findAssign tokens (declStart + 1) endIdx Depth.zero (endIdx - declStart + 1) with
         | some eqIdx =>
           isFullForm &&
             ldWellFormed tokens oracles step declStart eqIdx &&
             (eqIdx + 1 < endIdx) &&
             (eqIdx + 2 == endIdx) &&
-            (ldTok tokens (eqIdx + 1)).hasText
+            (tokenAt tokens (eqIdx + 1)).hasText
         | none =>
           ldWellFormed tokens oracles step declStart endIdx
 
@@ -726,10 +512,10 @@ def ldWellFormed (tokens : List LDToken) (oracles : LDOracles) (fuel : Nat)
     let idx := ldSkipAnnotations tokens oracles start endIdx
     if idx >= endIdx then false
     else
-      let tok := ldTok tokens idx
+      let tok := tokenAt tokens idx
       let afterName :=
         if tok.cls == .lparen || tok.cls == .lbracket then do
-          let closeIdx ← ldCloseIndex tokens idx endIdx
+          let closeIdx ← closeIndex tokens idx endIdx
           let inner := (tokens.drop (idx + 1)).take (closeIdx - (idx + 1))
           if ldIsEntries inner oracles step then some (closeIdx + 1) else none
         else if tok.hasText then some (idx + 1)
@@ -739,7 +525,7 @@ def ldWellFormed (tokens : List LDToken) (oracles : LDOracles) (fuel : Nat)
       | some next =>
         if next == endIdx then true
         else
-          if (ldTok tokens next).cls != .colon then false
+          if (tokenAt tokens next).cls != .colon then false
           else if next + 1 >= endIdx then false
           else oracles.typeWellFormed tokens (next + 1) endIdx
 end
@@ -755,24 +541,24 @@ structure LDEntry where
 def ldParseEntry (tokens : List LDToken) (start endIdx : Nat) : Option LDEntry :=
   if start >= endIdx then none
   else
-    let first := ldTok tokens start
-    let hasValVar := ldIsValVar first.cls
+    let first := tokenAt tokens start
+    let hasValVar := isValVar first.cls
     let nameIdx := if hasValVar then start + 1 else start
     if nameIdx >= endIdx then none
     else
-      let name := ldTok tokens nameIdx
+      let name := tokenAt tokens nameIdx
       if !name.hasText then none
       else
-        match ldFindAssign tokens (nameIdx + 1) endIdx LDDepth.zero (endIdx - nameIdx + 1) with
+        match findAssign tokens (nameIdx + 1) endIdx Depth.zero (endIdx - nameIdx + 1) with
         | some eqIdx =>
-          if eqIdx + 1 < endIdx && (ldTok tokens (eqIdx + 1)).hasText then
+          if eqIdx + 1 < endIdx && (tokenAt tokens (eqIdx + 1)).hasText then
             some ⟨nameIdx, hasValVar, first.cls == .varKw, some (eqIdx + 1)⟩
           else some ⟨nameIdx, hasValVar, first.cls == .varKw, none⟩
         | none => some ⟨nameIdx, hasValVar, first.cls == .varKw, none⟩
 
 /-- parseDestructuringEntries over the same ranges the validator iterates. -/
 def ldParseEntries (tokens : List LDToken) : List LDEntry :=
-  ldEntryRanges tokens |>.filterMap fun range => ldParseEntry tokens range.1 range.2
+  entryRanges tokens |>.filterMap fun range => ldParseEntry tokens range.1 range.2
 
 /-- The mutable flag list is empty unless at least one entry used val/var. -/
 def ldMutableFlags (entries : List LDEntry) : List Bool :=

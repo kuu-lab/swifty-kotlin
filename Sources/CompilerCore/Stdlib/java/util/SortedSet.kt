@@ -1,6 +1,7 @@
 package java.util
 
 import kotlin.collections.MutableSet
+import kotlin.internal.KsPlatformType
 import kotlin.internal.KsSymbolName
 
 // Members are bodiless @KsSymbolName declarations (the MutableMap.remove
@@ -10,7 +11,7 @@ import kotlin.internal.KsSymbolName
 
 public interface SortedSet<E> : MutableSet<E> {
     @KsSymbolName("__kk_sorted_set_comparator")
-    public fun comparator(): Comparator<in E>?
+    public fun comparator(): @KsPlatformType Comparator<in @KsPlatformType E>
 
     @KsSymbolName("__kk_sorted_set_first")
     public fun first(): E

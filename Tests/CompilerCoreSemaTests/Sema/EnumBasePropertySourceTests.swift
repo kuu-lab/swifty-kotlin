@@ -83,27 +83,20 @@ struct EnumBasePropertySourceTests {
         #expect(scope.lookup(ordinal) == [property])
     }
 
-    @Test(arguments: [false, true])
-    func onlyTheCharReceiverKeySuppressesTheCategoryFacade(receiverOwned: Bool) {
-        let symbols = SymbolTable()
-        let types = TypeSystem()
-        let interner = StringInterner()
-        let oldIndex = BundledSyntheticStubRegistration.bundledIndex
-        let oldTypes = BundledSyntheticStubRegistration.types
-        defer {
-            BundledSyntheticStubRegistration.bundledIndex = oldIndex
-            BundledSyntheticStubRegistration.types = oldTypes
+    @Test func charArithmeticDoesNotRequireTextDeclarations() throws {
+        let ctx = try semaContext(from: """
+            fun offset(c: Char, n: Int): Char = c + n
+            fun previous(c: Char): Char = c - 1
+            fun distance(c: Char, other: Char): Int = c - other
+            """, includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let owner = try #require(sema.types.charClassSymbol)
+        #expect(ctx.symbol("kotlin.Char") == owner)
+        #expect(sema.symbols.companionObjectSymbol(for: owner) != nil)
+        for name in ["CharCategory", "CharDirectionality", "category", "directionality", "code"] {
+            #expect(ctx.symbol("kotlin.text.\(name)") == nil)
         }
-        let owner = ["kotlin", receiverOwned ? "Char" : "text"].map(interner.intern)
-        BundledSyntheticStubRegistration.bundledIndex = BundledDeclarationIndex(
-            keys: [BundledMemberKey(ownerFQName: owner, name: interner.intern("category"), arity: 0)]
-        )
-        BundledSyntheticStubRegistration.types = types
-        DataFlowSemaPhase().registerSyntheticCharStubs(symbols: symbols, types: types, interner: interner)
-        for name in ["category", "directionality", "code"] {
-            let declarations = symbols.lookupAll(fqName: ["kotlin", "text", name].map(interner.intern))
-            #expect(declarations.count == (name == "category" && receiverOwned ? 0 : 1))
-        }
+        #expect(ctx.symbol("kotlin.code") == nil)
     }
 
     @Test(arguments: StdlibMode.allCases)
@@ -112,9 +105,7 @@ struct EnumBasePropertySourceTests {
             TestStdlibCache.shared.prepare()
             _ = try #require(CompilerOptions.defaultStdlibLibraryPath)
         }
-        let categoryUsage = mode == .none ? """
-            fun readCategory(c: Char): kotlin.text.CharCategory = c.category
-            """ : """
+        let categoryUsage = mode == .none ? "" : """
             import kotlin.text.category
             import kotlin.text.category as aliasedCategory
 
@@ -163,6 +154,10 @@ struct EnumBasePropertySourceTests {
             $0.code == "KSWIFTK-SEMA-0102" &&
                 ($0.message.contains("Enum.name") || $0.message.contains("Enum.ordinal"))
         })
+        guard mode != .none else {
+            #expect(ctx.symbol("kotlin.text.CharCategory") == nil)
+            return
+        }
         let charCategory = try #require(ctx.symbol("kotlin.text.CharCategory"))
         let categoryType = sema.types.make(.classType(ClassType(
             classSymbol: charCategory, args: [], nullability: .nonNull
@@ -174,50 +169,40 @@ struct EnumBasePropertySourceTests {
             return signature.receiverType == sema.types.charType && signature.parameterTypes.isEmpty
         }
         let ast = try #require(ctx.ast)
-        if mode == .none {
-            #expect(facades.count == 1)
-            let facade = try #require(facades.first)
-            #expect(sema.symbols.isSyntheticStubSymbol(facade))
-            #expect(sema.symbols.externalLinkName(for: facade) == "kk_char_category")
-            #expect(sema.symbols.functionSignature(for: facade)?.returnType == categoryType)
-        } else {
-            // The receiver-keyed bundled index suppresses only the old
-            // category facade. Real property/getter declarations own reads.
-            #expect(facades.isEmpty)
-            let properties = declarations.filter {
-                sema.symbols.symbol($0)?.kind == .property
-                    && sema.symbols.extensionPropertyReceiverType(for: $0) == sema.types.charType
-            }
-            #expect(properties.count == 1)
-            let property = try #require(properties.first)
-            #expect(sema.symbols.propertyType(for: property) == categoryType)
-            #expect(sema.symbols.isSourceBackedSymbol(property))
-            #expect(!sema.symbols.isSyntheticStubSymbol(property))
-            #expect(sema.symbols.externalLinkName(for: property) == nil)
-            let getter = try #require(sema.symbols.extensionPropertyGetterAccessor(for: property))
-            #expect(sema.symbols.functionSignature(for: getter)?.returnType == categoryType)
-            #expect(sema.symbols.externalLinkName(for: getter) != "kk_char_category")
-            if mode == .source {
-                #expect(sema.symbols.symbol(property)?.declSite.map {
-                    ctx.sourceManager.path(of: $0.start.file)
-                } == "__bundled_native/CharCategoryProperty.kt")
-            } else {
-                #expect(sema.symbols.isImportedStdlibSymbol(property))
-            }
-            for name in ["category", "aliasedCategory"] {
-                let reads = memberCallExprIDs(named: name, in: ast, interner: ctx.interner)
-                    .filter { isUserSourceExpr($0, in: ctx) }
-                #expect(reads.count == 1)
-                let read = try #require(reads.first)
-                #expect(sema.bindings.extensionPropertyGetterCalls[read]?.chosenCallee == getter)
-            }
-            #expect(sema.bindings.identifierSymbols.contains { expr, symbol in
-                symbol == property && isUserSourceExpr(expr, in: ctx)
-                    && sema.bindings.implicitReceiverMemberReceiverType(for: expr) == sema.types.charType
-            })
-            #expect(!ctx.diagnostics.diagnostics.contains {
-                $0.code == "KSWIFTK-SEMA-0102" && $0.message.contains("category")
-            })
+        #expect(facades.isEmpty)
+        let properties = declarations.filter {
+            sema.symbols.symbol($0)?.kind == .property
+                && sema.symbols.extensionPropertyReceiverType(for: $0) == sema.types.charType
         }
+        #expect(properties.count == 1)
+        let property = try #require(properties.first)
+        #expect(sema.symbols.propertyType(for: property) == categoryType)
+        #expect(sema.symbols.isSourceBackedSymbol(property))
+        #expect(!sema.symbols.isSyntheticStubSymbol(property))
+        #expect(sema.symbols.externalLinkName(for: property) == nil)
+        let getter = try #require(sema.symbols.extensionPropertyGetterAccessor(for: property))
+        #expect(sema.symbols.functionSignature(for: getter)?.returnType == categoryType)
+        #expect(sema.symbols.externalLinkName(for: getter) != "kk_char_category")
+        if mode == .source {
+            #expect(sema.symbols.symbol(property)?.declSite.map {
+                ctx.sourceManager.path(of: $0.start.file)
+            } == "__bundled_kotlin/text/CharCategoryProperty.kt")
+        } else {
+            #expect(sema.symbols.isImportedStdlibSymbol(property))
+        }
+        for name in ["category", "aliasedCategory"] {
+            let reads = memberCallExprIDs(named: name, in: ast, interner: ctx.interner)
+                .filter { isUserSourceExpr($0, in: ctx) }
+            #expect(reads.count == 1)
+            let read = try #require(reads.first)
+            #expect(sema.bindings.extensionPropertyGetterCalls[read]?.chosenCallee == getter)
+        }
+        #expect(sema.bindings.identifierSymbols.contains { expr, symbol in
+            symbol == property && isUserSourceExpr(expr, in: ctx)
+                && sema.bindings.implicitReceiverMemberReceiverType(for: expr) == sema.types.charType
+        })
+        #expect(!ctx.diagnostics.diagnostics.contains {
+            $0.code == "KSWIFTK-SEMA-0102" && $0.message.contains("category")
+        })
     }
 }

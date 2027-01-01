@@ -6,12 +6,17 @@ import Testing
 @Suite
 struct GenericConstructorLambdaInputInferenceTests {
     // Keep the Sema gate focused; source/artifact compilation is covered by the CLI case.
-    private func checkSources(_ sources: [String]) throws -> CompilationContext {
+    private func checkSources(
+        _ sources: [String], expecting expected: [ExpectedDiagnostic] = []
+    ) throws -> CompilationContext {
         var result: CompilationContext?
         // kotlin.CharSequence is intentionally omitted: the compiler registers
         // a synthetic shell for it during bootstrap, and redeclaring it in user
         // source must keep surfacing KSWIFTK-SEMA-0001.
-        let ctx = try semaContext(from: sources + ["package kotlin\nobject Unit\nabstract class Number"], includeStdlib: false)
+        let ctx = try semaContext(
+            from: sources + ["package kotlin\nobject Unit\nabstract class Number"],
+            expecting: expected, includeStdlib: false
+        )
         result = ctx
         return try #require(result)
     }
@@ -109,7 +114,7 @@ struct GenericConstructorLambdaInputInferenceTests {
             \(declaration)
             """
         }
-        let ctx = try checkSources(sources)
+        let ctx = try checkSources(sources, expecting: [.error(atLeast: true)])
         for (index, path) in ctx.options.inputs.dropLast().enumerated() {
             let errors = diagnosticsForPath(path, in: ctx).filter { $0.severity == .error }
             #expect(!errors.isEmpty, "Invalid callback input must be rejected: \(Self.rejectedDeclarations[index])")

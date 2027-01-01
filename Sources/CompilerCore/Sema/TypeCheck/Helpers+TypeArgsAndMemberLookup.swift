@@ -15,6 +15,7 @@ extension TypeCheckHelpers {
         let name: InternedString
         let extensionReceiverType: TypeID?
         let parameterTypes: [TypeID]
+        let varargFlags: [Bool]
         let methodTypeParameterCount: Int
         let methodUpperBounds: [[TypeID]]
         let isSuspend: Bool
@@ -536,6 +537,14 @@ extension TypeCheckHelpers {
                 // actual primitive member. Never elevate unrelated extensions.
                 let sourceFQName = Array(ownerFQName.dropLast()) + [calleeName]
                 for candidate in sema.symbols.lookupAll(fqName: sourceFQName) {
+                    // Compact-index shells omit annotation bodies. Demand only
+                    // the exact imported stdlib zero-arity receiver-owner row;
+                    // import materialization validates the marker and signature.
+                    if sema.symbols.isImportedStdlibSymbol(candidate),
+                       let shape = sema.symbols.importedMemberIndexShape(for: candidate),
+                       shape.arity == 0, shape.receiverOwnerFQName == ownerFQName {
+                        _ = sema.symbols.functionSignature(for: candidate)
+                    }
                     guard let symbol = sema.symbols.symbol(candidate),
                           symbol.flags.contains(.compilerDefinedMember),
                           sema.symbols.isSourceBackedSymbol(candidate),
@@ -604,12 +613,16 @@ extension TypeCheckHelpers {
                     name: calleeName,
                     extensionReceiverType: extensionReceiverType,
                     parameterTypes: parameterTypes,
+                    varargFlags: OverloadResolver.normalizeFlags(
+                        signature.valueParameterIsVararg, count: parameterTypes.count
+                    ),
                     methodTypeParameterCount: methodParameters.count,
                     methodUpperBounds: upperBounds,
                     isSuspend: signature.isSuspend
                 )
                 if !methodParameters.isEmpty, let alignedKey = keyOrder.first(where: { existing in
                     guard existing.isSuspend == signature.isSuspend,
+                          existing.varargFlags == key.varargFlags,
                           existing.methodTypeParameterCount == methodParameters.count,
                           let targetParameters = methodParametersByKey[existing]
                     else { return false }
@@ -828,8 +841,10 @@ extension TypeCheckHelpers {
         }
         var ownerQueue: [SymbolID] = [receiverNominal]
         var visited: Set<SymbolID> = []
-        while !ownerQueue.isEmpty {
-            let owner = ownerQueue.removeFirst()
+        var nextOwner = 0
+        while nextOwner < ownerQueue.count {
+            let owner = ownerQueue[nextOwner]
+            nextOwner += 1
             guard visited.insert(owner).inserted,
                   let ownerSymbol = sema.symbols.symbol(owner)
             else {
@@ -1004,8 +1019,10 @@ extension TypeCheckHelpers {
         var ownerQueue: [SymbolID] = nominalRoots
         var visited: Set<SymbolID> = []
         var inheritedInterface: (owner: SymbolID, symbol: SymbolID, type: TypeID)?
-        while !ownerQueue.isEmpty {
-            let owner = ownerQueue.removeFirst()
+        var nextOwner = 0
+        while nextOwner < ownerQueue.count {
+            let owner = ownerQueue[nextOwner]
+            nextOwner += 1
             guard visited.insert(owner).inserted else { continue }
             guard let ownerSymbol = sema.symbols.symbol(owner) else { continue }
             let memberFQName = ownerSymbol.fqName + [calleeName]
@@ -1044,7 +1061,8 @@ extension TypeCheckHelpers {
                     receiverType: receiverType,
                     receiverDeclaration: receiverDeclaration,
                     ownerSymbol: owner,
-                    sema: sema
+                    sema: sema,
+                    readDirectOutProjection: true
                 )
                 if let existing = inheritedInterface {
                     // Preserve class/root and same-owner lookup precedence.
@@ -1142,8 +1160,10 @@ extension TypeCheckHelpers {
     ) -> SemanticSymbol? {
         var ownerQueue = allNominalSymbols(of: receiverType, types: sema.types, symbols: sema.symbols)
         var visited: Set<SymbolID> = []
-        while !ownerQueue.isEmpty {
-            let owner = ownerQueue.removeFirst()
+        var nextOwner = 0
+        while nextOwner < ownerQueue.count {
+            let owner = ownerQueue[nextOwner]
+            nextOwner += 1
             guard visited.insert(owner).inserted,
                   let ownerSymbol = sema.symbols.symbol(owner)
             else {
@@ -1281,8 +1301,10 @@ extension TypeCheckHelpers {
         var ownerQueue = nominalRoots
         var visited: Set<SymbolID> = []
         var candidates: [InheritedMemberPropertyCandidate] = []
-        while !ownerQueue.isEmpty {
-            let owner = ownerQueue.removeFirst()
+        var nextOwner = 0
+        while nextOwner < ownerQueue.count {
+            let owner = ownerQueue[nextOwner]
+            nextOwner += 1
             guard visited.insert(owner).inserted,
                   let ownerSymbol = sema.symbols.symbol(owner)
             else {
@@ -1484,7 +1506,8 @@ extension TypeCheckHelpers {
         receiverType: TypeID,
         receiverDeclaration: SymbolID? = nil,
         ownerSymbol: SymbolID,
-        sema: SemaModule
+        sema: SemaModule,
+        readDirectOutProjection: Bool = false
     ) -> TypeID {
         let nonNullReceiver = nominalReceiverThroughTypeParameterBounds(
             sema.types.nominalKClassReceiverType(receiverType) ?? receiverType,
@@ -1517,19 +1540,41 @@ extension TypeCheckHelpers {
             else {
                 continue
             }
+            let origin = CapturedTypeOrigin(
+                receiverType: nonNullReceiver,
+                receiverDeclaration: receiverDeclaration,
+                parameter: typeParamSymbol,
+                argumentIndex: index
+            )
             switch ownerTypeArgs[index] {
-            case let .invariant(inner), let .out(inner), let .in(inner):
+            case let .invariant(inner):
                 substitution[typeVar] = inner
+            case let .out(inner):
+                // An ordinary direct read exposes the projected upper type.
+                // Keep the capture for nested carriers and write/callable
+                // authority; scoped callback receivers are invariant here.
+                if readDirectOutProjection,
+                   case let .typeParam(readParameter) = sema.types.kind(of: propertyType),
+                   readParameter.symbol == typeParamSymbol, readParameter.capture == nil {
+                    substitution[typeVar] = inner
+                } else {
+                    substitution[typeVar] = sema.types.makeCapturedType(
+                        parameter: typeParamSymbol, lower: sema.types.nothingType, upper: inner,
+                        writeForbidden: true, origin: origin
+                    )
+                }
+            case let .in(inner):
+                let bounds = sema.types.declaredUpperBounds(for: typeParamSymbol)
+                substitution[typeVar] = sema.types.makeCapturedType(
+                    parameter: typeParamSymbol, lower: inner,
+                    upper: sema.types.effectiveUpperBound(of: bounds), origin: origin
+                )
             case .star:
                 substitution[typeVar] = sema.types.capturedTypeForStarProjection(
                     parameter: typeParamSymbol,
                     ownerTypeParameters: ownerTypeParamSymbols,
-                    origin: CapturedTypeOrigin(
-                        receiverType: nonNullReceiver,
-                        receiverDeclaration: receiverDeclaration,
-                        parameter: typeParamSymbol,
-                        argumentIndex: index
-                    )
+                    owner: ownerSymbol, argumentIndex: index,
+                    origin: origin
                 )
             }
         }

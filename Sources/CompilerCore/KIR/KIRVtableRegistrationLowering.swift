@@ -275,7 +275,7 @@ func appendObjectVtableMethodRegistrations<C: RangeReplaceableCollection>(
     )
     if !implementations.isEmpty {
         let intType = sema.types.intType
-        let registerCallee = interner.intern("kk_object_register_vtable_method")
+        let registerCallee = interner.intern("__kk_object_register_vtable_method")
         let anyToStringDispatchSymbol = sema.symbols.lookupAll(
             fqName: [interner.intern("kotlin"), interner.intern("Any"), interner.intern("toString")]
         ).first { symbolID in
@@ -789,7 +789,7 @@ func appendObjectVtablePropertyAccessorRegistrations<C: RangeReplaceableCollecti
     }
 
     let intType = sema.types.intType
-    let registerCallee = interner.intern("kk_object_register_vtable_method")
+    let registerCallee = interner.intern("__kk_object_register_vtable_method")
     let throwableMessageSlot = sema.symbols.throwableMessageGetterSlot(for: nominalSymbol, interner: interner)
     for implementation in implementations {
         // Runtime-allocated exceptions answer the Throwable `message` slot with
@@ -1564,7 +1564,7 @@ func appendFactoryObjectVtableMethodRegistrations<C: RangeReplaceableCollection>
     guard !implementationsBySlot.isEmpty else { return }
 
     let intType = sema.types.intType
-    let registerCallee = interner.intern("kk_object_register_vtable_method")
+    let registerCallee = interner.intern("__kk_object_register_vtable_method")
     for (slot, entry) in implementationsBySlot.sorted(by: { $0.key < $1.key }) {
         let bridgeSymbol = itableBridgeSymbolForMethod(
             interfaceMethod: entry.dispatchMethod,
@@ -1627,9 +1627,9 @@ func appendNominalSupertypeEdgeRegistrations<C: RangeReplaceableCollection>(
             let registerResult = arena.appendTemporary(type: intType)
             let superKind = sema.symbols.symbol(parent)?.kind
             let registerCallee: InternedString = if superKind == .interface {
-                interner.intern("kk_type_register_iface")
+                interner.intern("__kk_type_register_iface")
             } else {
-                interner.intern("kk_type_register_super")
+                interner.intern("__kk_type_register_super")
             }
             instructions.append(.call(callee: registerCallee, arguments: [currentExpr, parentExpr], result: registerResult, canThrow: false))
         }

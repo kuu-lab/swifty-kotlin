@@ -416,7 +416,7 @@ extension NominalSupertypeDiagnosticsTests {
         class A : Base() {
             fun call() = super.f()
             fun plus() = super + 1
-            fun unaryPlus() = +super
+            fun unarySuper() = +super
             fun indexed() = super[0]
             fun containsSuper() = 1 in super
         }

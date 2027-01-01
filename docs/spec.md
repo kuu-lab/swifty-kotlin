@@ -293,18 +293,22 @@ public final class CompilationContext: @unchecked Sendable {
     public let diagnostics: DiagnosticEngine
     public let interner: StringInterner
 
-    public internal(set) var tokens: [Token] = []
-    public internal(set) var tokensByFile: [(FileID, [Token])] = []
-    public internal(set) var syntaxTree: SyntaxArena? = nil
-    public internal(set) var syntaxTreeRoot: NodeID = .init()
-    public internal(set) var syntaxTrees: [(FileID, SyntaxArena, NodeID)] = []
+    public private(set) var tokensByFile: [(FileID, [Token])] = []
+    public var tokens: [Token] { get }
+    public private(set) var syntaxTrees: [(FileID, SyntaxArena, NodeID)] = []
+    public var syntaxTree: SyntaxArena? { syntaxTrees.first?.1 }
+    public var syntaxTreeRoot: NodeID { syntaxTrees.first?.2 ?? NodeID() }
     public internal(set) var ast: ASTModule? = nil
     public internal(set) var sema: SemaModule? = nil
     public internal(set) var kir: KIRModule? = nil
-    public internal(set) var generatedObjectPath: String? = nil
+    public private(set) var generatedObjectPaths: [String] = []
+    public var generatedObjectPath: String? { generatedObjectPaths.first }
     public internal(set) var generatedLLVMIRPath: String? = nil
 }
 ```
+
+通常の字句解析ではファイルごとのトークン列を保持し、`tokens` を参照した時に各ファイル末尾の EOF を除いて連結する。
+`storeLexResults(allTokens:tokensByFile:)` で全体の列を明示した場合はその列を返す。
 
 上記 `CompilationContext` はコアフィールドの抜粋。incremental compilation 系
 （`incrementalCache` / `incrementalRecompileSet` / `incrementalFrontendState` 等）や `phaseTimer` を含む

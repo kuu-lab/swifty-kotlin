@@ -5,8 +5,7 @@ package kotlinx.coroutines
 // `Collection<Deferred<T>>.awaitAll()` / `Collection<Job>.joinAll()` receivers
 // in CoroutineScope.kt cover the `list.awaitAll()` call shape; these cover
 // `joinAll(j1, j2)` / `awaitAll(list)`, which real kotlinx also declares
-// top-level in Await.kt. They delegate to the receiver forms so sequential
-// fail-fast ordering stays identical in both spellings.
+// top-level in Await.kt. Both collection spellings of awaitAll share the same observers.
 public suspend fun joinAll(vararg jobs: Job) {
     for (job in jobs) {
         job.join()

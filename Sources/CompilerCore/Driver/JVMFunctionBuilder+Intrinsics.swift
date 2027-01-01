@@ -88,6 +88,13 @@ extension JVMFunctionBuilder {
         return object
     }
     func intrinsicCall(_ symbolID: SymbolID, args: [CallArgument], id: ExprID) throws -> JVMIntrinsicResult? {
+        if program.sema.wellKnownSymbols.reflectIntrinsic(for: symbolID) == .typeOf {
+            guard args.isEmpty, let binding = program.sema.bindings.callBinding(for: id),
+                  binding.chosenCallee == symbolID, binding.substitutedTypeArguments.count == 1
+            else { throw fail("JVM typeOf requires one concrete type argument and no value arguments.", id) }
+            let type = program.specialized(binding.substitutedTypeArguments[0])
+            return JVMIntrinsicResult(value: try directTypeOf(type, id: id))
+        }
         if let method = program.builtinMethod(symbolID) {
             let receiver = try method.isConstructor || method.isStatic ? nil : instance(id)
             return JVMIntrinsicResult(value: try foreign(method, receiver: receiver, args: args, id: id))
@@ -662,8 +669,8 @@ extension JVMFunctionBuilder {
                collectionCallIsExtension(id) {
                 return nil
             }
-            if ["set", "add", "addAll", "addFirst", "addLast", "remove", "removeAll", "removeAt", "removeFirst", "removeLast", "put", "putIfAbsent", "putAll", "clear"].contains(member), owner != "java/util/ListIterator", !isIteratorRemove { try requireMutableCollection(receiverID, at: id) }
-            if ["set", "add", "addAll", "addFirst", "addLast", "put", "putIfAbsent", "putAll"].contains(member), owner != "java/util/ListIterator" { try requireWritableArguments(receiverID, at: id) }
+            if ["set", "add", "addAll", "addFirst", "addLast", "replaceAll", "remove", "removeAll", "removeAt", "removeFirst", "removeLast", "put", "putIfAbsent", "putAll", "clear"].contains(member), owner != "java/util/ListIterator", !isIteratorRemove { try requireMutableCollection(receiverID, at: id) }
+            if ["set", "add", "addAll", "addFirst", "addLast", "replaceAll", "put", "putIfAbsent", "putAll"].contains(member), owner != "java/util/ListIterator" { try requireWritableArguments(receiverID, at: id) }
             if ["getOrElse", "getOrPut"].contains(member), ["java/util/List", "java/util/Map"].contains(owner) {
                 return try collectionDefaultValueMember(receiverID, owner: owner, member: member, args: args, id: id)
             }
@@ -695,7 +702,7 @@ extension JVMFunctionBuilder {
                 // in Kotlin, so it keeps the closure path and rejects a non-local return.
                 let inlined: InlineLambda? = {
                     guard signature.params.count == 1, case .lambdaLiteral = arena.expr(args[0].expr) else { return nil }
-                    return InlineLambda(id: args[0].expr, scopes: scopes, dispatch: thisValue, receiver: extensionValue, contexts: contextualReceivers, returns: inlineReturns, arguments: inlineArguments, lexicalLambda: lambdaID, stack: inlineStack)
+                    return captureInlineLambda(args[0].expr)
                 }()
                 let callback = inlined == nil ? try requireValue(args[0].expr) : nil
                 let iterator = try jdkMapEntryIterator(source)
@@ -822,6 +829,8 @@ extension JVMFunctionBuilder {
                 if ["java/util/Iterator", "java/util/ListIterator"].contains(owner), args.isEmpty { parameters = []; returns = .unit }
                 else if owner == "java/util/Map", args.count == 2 { parameters = [object, object]; returns = .boolean }
                 else { parameters = [object]; returns = owner == "java/util/Map" ? object : .boolean }
+            case "replaceAll" where owner == "java/util/List":
+                actual = member; parameters = [.reference("java/util/function/UnaryOperator", nullable: false)]; returns = .unit
             case "addFirst", "addLast":
                 actual = member; parameters = [object]; returns = .unit
             case "removeFirst", "removeLast":
@@ -866,35 +875,33 @@ extension JVMFunctionBuilder {
         let nonNullReceiver = semanticReceiver.map { program.sema.types.withNullability(.nonNull, for: $0) }
         if let throwableType, let nonNullReceiver, program.sema.types.isSubtype(nonNullReceiver, throwableType) {
             let receiver = try requireValue(receiverID)
-            switch member {
-            case "message" where args.isEmpty:
-                return JVMIntrinsicResult(value: try jdkCall("java/lang/Throwable", "getMessage", [], .reference("java/lang/String", nullable: true), receiver: receiver))
-            case "localizedMessage" where args.isEmpty:
-                return JVMIntrinsicResult(value: try jdkCall("java/lang/Throwable", "getLocalizedMessage", [], .reference("java/lang/String", nullable: true), receiver: receiver))
-            case "cause" where args.isEmpty:
-                return JVMIntrinsicResult(value: try jdkCall("java/lang/Throwable", "getCause", [], .reference("java/lang/Throwable", nullable: true), receiver: receiver))
-            case "stackTrace" where args.isEmpty:
-                return JVMIntrinsicResult(value: try jdkCall("java/lang/Throwable", "getStackTrace", [], .reference("[Ljava/lang/StackTraceElement;", nullable: false), receiver: receiver))
-            case "stackTrace" where args.count == 1:
-                let stackTrace = try requireValue(args[0].expr)
-                return JVMIntrinsicResult(value: try jdkCall("java/lang/Throwable", "setStackTrace", [.reference("[Ljava/lang/StackTraceElement;", nullable: false)], .unit, receiver: receiver, arguments: [stackTrace]))
-            case "suppressed" where args.isEmpty:
-                return JVMIntrinsicResult(value: try jdkCall("java/lang/Throwable", "getSuppressed", [], .reference("[Ljava/lang/Throwable;", nullable: false), receiver: receiver))
-            case "getSuppressed" where args.isEmpty:
-                return JVMIntrinsicResult(value: try jdkCall("java/lang/Throwable", "getSuppressed", [], .reference("[Ljava/lang/Throwable;", nullable: false), receiver: receiver))
-            case "initCause" where args.count == 1:
-                let cause = try requireValue(args[0].expr)
-                return JVMIntrinsicResult(value: try jdkCall("java/lang/Throwable", "initCause", [.reference("java/lang/Throwable", nullable: true)], .reference("java/lang/Throwable", nullable: false), receiver: receiver, arguments: [cause]))
-            case "addSuppressed" where args.count == 1:
-                let exception = try requireValue(args[0].expr)
-                return JVMIntrinsicResult(value: try jdkCall("java/lang/Throwable", "addSuppressed", [.reference("java/lang/Throwable", nullable: false)], .unit, receiver: receiver, arguments: [exception]))
-            case "printStackTrace" where args.isEmpty:
-                return JVMIntrinsicResult(value: try jdkCall("java/lang/Throwable", "printStackTrace", [], .unit, receiver: receiver))
-            case "fillInStackTrace" where args.isEmpty:
-                return JVMIntrinsicResult(value: try jdkCall("java/lang/Throwable", "fillInStackTrace", [], .reference("java/lang/Throwable", nullable: false), receiver: receiver))
+            let call: (name: String, parameter: JVMValueType?, result: JVMValueType)
+            switch (member, args.count) {
+            case ("message", 0):
+                call = ("getMessage", nil, .reference("java/lang/String", nullable: true))
+            case ("localizedMessage", 0):
+                call = ("getLocalizedMessage", nil, .reference("java/lang/String", nullable: true))
+            case ("cause", 0):
+                call = ("getCause", nil, .reference("java/lang/Throwable", nullable: true))
+            case ("stackTrace", 0):
+                call = ("getStackTrace", nil, .reference("[Ljava/lang/StackTraceElement;", nullable: false))
+            case ("stackTrace", 1):
+                call = ("setStackTrace", .reference("[Ljava/lang/StackTraceElement;", nullable: false), .unit)
+            case ("suppressed", 0), ("getSuppressed", 0):
+                call = ("getSuppressed", nil, .reference("[Ljava/lang/Throwable;", nullable: false))
+            case ("initCause", 1):
+                call = ("initCause", .reference("java/lang/Throwable", nullable: true), .reference("java/lang/Throwable", nullable: false))
+            case ("addSuppressed", 1):
+                call = ("addSuppressed", .reference("java/lang/Throwable", nullable: false), .unit)
+            case ("printStackTrace", 0):
+                call = ("printStackTrace", nil, .unit)
+            case ("fillInStackTrace", 0):
+                call = ("fillInStackTrace", nil, .reference("java/lang/Throwable", nullable: false))
             default:
-                break
+                return nil
             }
+            let arguments = call.parameter == nil ? [] : [try requireValue(args[0].expr)]
+            return JVMIntrinsicResult(value: try jdkCall("java/lang/Throwable", call.name, call.parameter.map { [$0] } ?? [], call.result, receiver: receiver, arguments: arguments))
         }
         return nil
     }

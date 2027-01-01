@@ -30,9 +30,7 @@ final class LinkPhase: CompilerPhase {
     func run(_ ctx: CompilationContext) throws {
         guard ctx.options.emit == .executable else { return }
         guard !ctx.options.target.isWasm else { return }
-        let objectPaths = ctx.generatedObjectPaths.isEmpty
-            ? ctx.generatedObjectPath.map { [$0] } ?? []
-            : ctx.generatedObjectPaths
+        let objectPaths = ctx.generatedObjectPaths
         guard !objectPaths.isEmpty else {
             ctx.diagnostics.error(
                 "KSWIFTK-LINK-0004",

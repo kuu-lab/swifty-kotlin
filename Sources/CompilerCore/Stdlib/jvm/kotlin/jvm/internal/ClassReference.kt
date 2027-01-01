@@ -20,22 +20,8 @@ class ClassReference<T : Any>(val jClass: java.lang.Class<T>): KClass<T> {
     override val visibility: KVisibility? get() {
         if (__jvmClassIsLocal(jClass) || __jvmClassIsAnonymous(jClass)) return null
         val info = metadata
-        if (info.isClass) {
-            return when ((info.root.number(1, 6) and 14) ushr 1) {
-                0 -> KVisibility.INTERNAL
-                1, 4 -> KVisibility.PRIVATE
-                2 -> KVisibility.PROTECTED
-                3 -> KVisibility.PUBLIC
-                else -> null
-            }
-        }
-        val modifiers = __jvmClassModifiers(jClass)
-        return when {
-            (modifiers and 1) != 0 -> KVisibility.PUBLIC
-            (modifiers and 2) != 0 -> KVisibility.PRIVATE
-            (modifiers and 4) != 0 -> KVisibility.PROTECTED
-            else -> null
-        }
+        if (info.isClass) return kotlinVisibility(info.root.number(1, 6))
+        return javaVisibility(__jvmClassModifiers(jClass))
     }
     override val annotations: List<Annotation> get() = visibleAnnotations(jClass)
     override val members: Collection<KCallable<*>> get() {
@@ -70,6 +56,24 @@ class ClassReference<T : Any>(val jClass: java.lang.Class<T>): KClass<T> {
         for (nested in jClass.getDeclaredClasses()) result.add(ClassReference(nested as java.lang.Class<Any>))
         return result
     }
+    private val declaredParameters: Lazy<List<KTypeParameter>> = lazy { readTypeParameters() }
+    override val typeParameters: List<KTypeParameter> get() = declaredParameters.value
+    private fun readTypeParameters(): List<KTypeParameter> {
+        val info = metadata
+        val result = mutableListOf<KTypeParameter>()
+        if (info.isClass) {
+            if (!info.root.has(3)) throw UnsupportedOperationException("Missing class metadata for " + __jvmClassName(jClass))
+            val parameters = info.root.children(5)
+            for (parameter in parameters) result.add(RuntimeTypeParameter(info, parameter, parameters))
+        } else if (jClass.isArray()) {
+            if (!__jvmClassIsPrimitive(jClass.getComponentType()!!)) result.add(ArrayTypeParameter(jClass))
+        } else {
+            for (parameter in jClass.getTypeParameters()) {
+                result.add(javaRuntimeType(parameter).classifier as KTypeParameter)
+            }
+        }
+        return result
+    }
     override val supertypes: List<KType> get() {
         if (metadata.isClass) {
             val parameters = metadata.root.children(5)
@@ -82,15 +86,10 @@ class ClassReference<T : Any>(val jClass: java.lang.Class<T>): KClass<T> {
                 result.add(RuntimeType(metadata, type, parameters))
             }
             val superclass = (jClass as java.lang.Class<*>).getSuperclass()
-            if (superclass == null || __jvmClassName(superclass) == "java.lang.Object") {
-                var hasAny = false
-                for (supertype in result) {
-                    if (reflectionTypeClassifierName(supertype) == "kotlin.Any") {
-                        hasAny = true
-                        break
-                    }
-                }
-                if (!hasAny) result.add(javaRuntimeType(__jvmLoadClass("java.lang.Object", false, null)))
+            if ((superclass == null || __jvmClassName(superclass) == "java.lang.Object")
+                && result.none { reflectionTypeClassifierName(it) == "kotlin.Any" }
+            ) {
+                result.add(javaRuntimeType(__jvmLoadClass("java.lang.Object", false, null)))
             }
             return result
         }
@@ -106,17 +105,10 @@ class ClassReference<T : Any>(val jClass: java.lang.Class<T>): KClass<T> {
             if (isPrimitive && (classifierName == "java.lang.constant.Constable" || classifierName == "java.lang.constant.ConstantDesc")) continue
             result.add(supertype)
         }
-        if (isPrimitive && (primitiveName == "byte" || primitiveName == "short" || primitiveName == "char"
-                || primitiveName == "int" || primitiveName == "long" || primitiveName == "float"
-                || primitiveName == "double" || primitiveName == "boolean")) {
-            var hasSerializable = false
-            for (supertype in result) {
-                if (reflectionTypeClassifierName(supertype) == "java.io.Serializable") {
-                    hasSerializable = true
-                    break
-                }
-            }
-            if (!hasSerializable) result.add(javaRuntimeType(__jvmLoadClass("java.io.Serializable", false, null)))
+        if (isPrimitive && primitiveName != "void"
+            && result.none { reflectionTypeClassifierName(it) == "java.io.Serializable" }
+        ) {
+            result.add(javaRuntimeType(__jvmLoadClass("java.io.Serializable", false, null)))
         }
         if ((reflectionClass as java.lang.Class<*>).isInterface() && result.none { it.classifier == ClassReference(__jvmLoadClass("java.lang.Object", false, null) as java.lang.Class<Any>) }) {
             result.add(javaRuntimeType(__jvmLoadClass("java.lang.Object", false, null)))
@@ -194,7 +186,8 @@ private fun collectMembers(owner: Any, inherited: Boolean, result: MutableList<K
         val flags = node.number(11, node.number(1))
         val signature = metadata.propertySignature(node, 3)
         if ((!inherited || isInheritedMember(flags)) && signatures.add(memberKey(signature))) {
-            result.add(propertyReference(owner, metadata.string(node.number(2)), signature, (flags and 256) != 0))
+            val hasExtension = metadata.isClass && (node.has(5) || node.has(10)) && node.children(17).isEmpty()
+            result.add(propertyReference(owner, metadata.string(node.number(2)), signature, (flags and 256) != 0, hasExtension))
         }
     }
     // Bridges are not separate Kotlin members, but suppress overridden ancestors.
@@ -241,6 +234,16 @@ private fun kotlinName(name: String): String? = when (name) {
     "[D" -> "DoubleArray"
     "[Z" -> "BooleanArray"
     else -> if (name.startsWith("[")) "Array" else if (name.startsWith("kotlin.jvm.functions.Function")) name.substringAfterLast(".") else null
+}
+
+private class ArrayTypeParameter(private val owner: java.lang.Class<*>): KTypeParameter {
+    override val name: String get() = "T"
+    override val variance: KVariance get() = KVariance.INVARIANT
+    override val isReified: Boolean get() = false
+    override val upperBounds: List<KType> get() = listOf(RuntimeClassType(__jvmLoadClass("java.lang.Object", false, null), true))
+    override fun equals(other: Any?): Boolean = other is ArrayTypeParameter && owner == other.owner
+    override fun hashCode(): Int = owner.hashCode()
+    override fun toString(): String = name
 }
 
 private fun reflectionTypeClassifierName(type: KType): String? =

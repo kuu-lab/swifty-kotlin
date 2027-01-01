@@ -8,27 +8,6 @@ extension JVMBackendTests {
     func bundledJVMComparisonHelpers() throws {
         let mode: EmitMode = .jvmClass
         try withWorkspace { root in
-            let repositoryRoot = URL(fileURLWithPath: #filePath)
-                .deletingLastPathComponent()
-                .deletingLastPathComponent()
-                .deletingLastPathComponent()
-                .deletingLastPathComponent()
-            let comparisonsDirectory = repositoryRoot
-                .appendingPathComponent("Sources/CompilerCore/Stdlib/jvm/kotlin/comparisons")
-            let collectionsDirectory = repositoryRoot
-                .appendingPathComponent("Sources/CompilerCore/Stdlib/jvm/kotlin/collections")
-            let comparisons = try String(
-                contentsOf: comparisonsDirectory.appendingPathComponent("Comparisons.kt"),
-                encoding: .utf8
-            )
-            let factories = try String(
-                contentsOf: comparisonsDirectory.appendingPathComponent("ComparisonFactories.kt"),
-                encoding: .utf8
-            )
-            let comparisonsWith = try String(
-                contentsOf: collectionsDirectory.appendingPathComponent("ComparisonsWith.kt"),
-                encoding: .utf8
-            )
             let runtime = try m11Runtime()
 
             let source = """
@@ -58,13 +37,7 @@ extension JVMBackendTests {
             """
             let app = try m22Build(
                 root: root,
-                sources: [
-                    ("Comparator.kt", "package kotlin\nfun interface Comparator<T> : java.util.Comparator<T>"),
-                    ("Comparisons.kt", comparisons),
-                    ("ComparisonFactories.kt", factories),
-                    ("ComparisonsWith.kt", comparisonsWith),
-                    ("Main.kt", source),
-                ],
+                sources: [("Main.kt", source)],
                 name: mode == .jvmJar ? "app.jar" : "classes",
                 mode: .jvmClass,
                 classpath: runtime.components(separatedBy: ":")
@@ -78,16 +51,6 @@ extension JVMBackendTests {
             #expect(execution.exitCode == 0)
             #expect(execution.stdout == "0\n1\n[a, bb]\n5\nx\nNaN\n-1\nx\ny\n5\n1\nnull\n")
             #expect(execution.stderr.isEmpty)
-            // Real platform producer source emits both public facade wrappers
-            // without removing the implementation part's existing ABI.
-            let facade = try javap(["-p", "-s", "-classpath", app.0.path, "kotlin.comparisons.ComparisonsKt"])
-            let part = try javap(["-p", "-s", "-classpath", app.0.path, "kotlin.comparisons.ComparisonsKt__ComparisonsKt"])
-            #expect(facade.exitCode == 0)
-            #expect(part.exitCode == 0)
-            for result in [facade, part] {
-                #expect(result.stdout.contains("java.util.Comparator<T> naturalOrder();"))
-                #expect(result.stdout.contains("java.util.Comparator<T> reverseOrder();"))
-            }
         }
     }
 

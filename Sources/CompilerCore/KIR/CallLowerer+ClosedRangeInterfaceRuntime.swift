@@ -130,11 +130,30 @@ extension CallLowerer {
         return interner.intern(linkName)
     }
 
-    /// An OpenEndRange<Float/Double> value can be either a native range
-    /// handle or an ordinary Kotlin implementation. For the selected linked
-    /// canonical member only, test its actual representation before virtual
-    /// dispatch. No classifier alone authorizes the native range ABI.
-    func emitLinkedFloatingOpenRangeDispatch<C: RangeReplaceableCollection>(
+    func emitIntRangeBoxProbe<C: RangeReplaceableCollection>(
+        receiverID: KIRExprID,
+        sema: SemaModule,
+        arena: KIRArena,
+        interner: StringInterner,
+        instructions: inout C,
+        emitDirect: (inout C) -> Void
+    ) -> Int32 where C.Element == KIRInstruction {
+        let probed = arena.appendTemporary(type: sema.types.nullableAnyType)
+        instructions.append(.call(
+            callee: interner.intern("__kk_int_range_box_or_null"),
+            arguments: [receiverID], result: probed, canThrow: false
+        ))
+        let null = emitConstant(.null, type: sema.types.nullableAnyType, arena: arena, into: &instructions)
+        let interfaceLabel = driver.ctx.makeLoopLabel()
+        let endLabel = driver.ctx.makeLoopLabel()
+        instructions.append(.jumpIfEqual(lhs: probed, rhs: null, target: interfaceLabel))
+        emitDirect(&instructions)
+        instructions.append(.jump(endLabel))
+        instructions.append(.label(interfaceLabel))
+        return endLabel
+    }
+
+    func emitLinkedOpenRangeDispatch<C: RangeReplaceableCollection>(
         chosenCallee: SymbolID?,
         receiverExpr: ExprID,
         receiverType: TypeID,
@@ -154,7 +173,7 @@ extension CallLowerer {
               case let .classType(receiver) = types.kind(of: types.makeNonNullable(receiverType)),
               receiver.args.count == 1,
               case let .invariant(element)? = receiver.args.first,
-              element == types.floatType || element == types.doubleType,
+              element == types.intType || element == types.floatType || element == types.doubleType,
               let chosenCallee, let callee = symbols.symbol(chosenCallee), callee.kind == .function,
               let ownerID = symbols.parentSymbol(for: chosenCallee),
               ownerID == receiver.classSymbol,
@@ -184,11 +203,22 @@ extension CallLowerer {
         }
         let valueType = arguments.dropFirst().first.flatMap(arena.exprType)
         guard member != "contains" || valueType != nil else { return false }
-        guard let probeEndLabel = emitFloatingPointRangeMemberProbe(
-            chosenCallee: chosenCallee, receiverID: receiverID,
-            arguments: arguments, result: result, sema: sema, arena: arena, interner: interner,
-            linkedOpenEndRange: true, instructions: &instructions
-        ) else { return false }
+        let probeEndLabel: Int32
+        if element == types.intType {
+            probeEndLabel = emitIntRangeBoxProbe(
+                receiverID: receiverID, sema: sema, arena: arena,
+                interner: interner, instructions: &instructions
+            ) {
+                $0.append(.call(callee: interner.intern(link), arguments: arguments, result: result, canThrow: false))
+            }
+        } else {
+            guard let end = emitFloatingPointRangeMemberProbe(
+                chosenCallee: chosenCallee, receiverID: receiverID,
+                arguments: arguments, result: result, sema: sema, arena: arena, interner: interner,
+                linkedOpenEndRange: true, instructions: &instructions
+            ) else { return false }
+            probeEndLabel = end
+        }
         var virtualArguments = Array(arguments.dropFirst())
         if let valueType, let value = virtualArguments.first {
             // The external declaration's direct ABI is not the erased

@@ -1120,6 +1120,18 @@ extension DeclTypeChecker {
             baseLocals: defaultValueBaseLocals
         )
 
+        if let bodyRange = skippableBundledBodyRange(of: function) {
+            sema.skippedBundledBodies[symbol] = bodyRange
+            recordContractEffects(
+                function: function, symbol: symbol, signature: signature, ast: ctx.ast,
+                interner: ctx.interner, sema: sema, scope: functionScope
+            )
+            recordDirectInlineLambdaInvocation(
+                function: function, symbol: symbol, signature: signature, ast: ctx.ast, sema: sema
+            )
+            return
+        }
+
         let symbolFlags = sema.symbols.symbol(symbol)?.flags ?? []
         let isAbstract = function.body == .unit
             && symbolFlags.contains(.abstractType)
@@ -1231,6 +1243,21 @@ extension DeclTypeChecker {
             ast: ctx.ast,
             sema: sema
         )
+    }
+
+    func skippableBundledBodyRange(of function: FunDecl) -> SourceRange? {
+        guard let compilationContext = driver.compilationContext,
+              compilationContext.options.skipsDeclaredBundledBodies,
+              compilationContext.sourceManager.origin(of: function.range.start.file)?.isBundledStdlib == true
+        else { return nil }
+        switch function.body {
+        case let .block(_, range):
+            return range
+        case let .expr(_, range):
+            return function.returnType == nil ? nil : range
+        case .unit:
+            return nil
+        }
     }
 
     private func recordDirectInlineLambdaInvocation(

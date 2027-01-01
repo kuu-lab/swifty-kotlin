@@ -870,7 +870,8 @@ extension ExprTypeChecker {
         }
         if operatorCandidates.isEmpty, lhsIsPrimitive {
             let rhsIsNumeric = if case .primitive = sema.types.kind(of: sema.types.makeNonNullable(rhs)) { true } else { false }
-            let shouldSearchForScopedExtension = isArithmeticOperator
+            let charPlusMemberTakesNothing = op == .add && lhs == charType && rhs == sema.types.nothingType
+            let shouldSearchForScopedExtension = isArithmeticOperator && !charPlusMemberTakesNothing
                 && (!rhsIsNumeric || isNullablePrimitiveReceiver || hasInvalidBuiltinCharArithmetic(op: op, lhs: lhs, rhs: rhs, sema: sema))
                 || isRelationalComparison && (isNullablePrimitiveReceiver || !isBuiltinComparisonPair)
             if shouldSearchForScopedExtension {

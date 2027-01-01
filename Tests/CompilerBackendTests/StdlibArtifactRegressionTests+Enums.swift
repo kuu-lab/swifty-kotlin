@@ -334,7 +334,7 @@ extension StdlibArtifactRegressionTests {
             println(FutureState.COMPUTED.value)
             println(FutureState.CANCELLED.value)
             println(FutureState.THROWN.value)
-            println(FutureState.valueOf(name = "THROWN").value)
+            println(FutureState.valueOf(value = "THROWN").value)
             println(FutureState.values().size)
 
             println(TransferMode.entries.size)

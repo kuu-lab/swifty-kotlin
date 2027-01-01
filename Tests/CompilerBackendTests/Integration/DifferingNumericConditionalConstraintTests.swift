@@ -62,15 +62,20 @@ struct DifferingNumericConditionalConstraintTests {
             width(second=second,initial=if(flag) 0 else 1,marker=marker,first=first)
         fun effectful(marker:Left,flag:Boolean,first:(Long)->Long,second:(Byte)->Byte):String =
             width(marker,if(gate(flag)) 0 else 1,first,second)
+        fun retry(marker:Right, flag:Boolean, first:(Long)->Long, second:(Byte)->Byte):String {
+            var local:((Byte)->Byte)?=null
+            local=second
+            return width(second=local,initial=if(gate(flag)) 0 else 1,marker=if(flag) { local=null; marker } else marker,first=first)
+        }
         """)
         try CompilerTestSupport.runSema(legal)
         let sema = try #require(legal.sema)
         let ast = try #require(legal.ast)
         let rows = try calls(legal)
-        #expect(rows.count == 4)
+        #expect(rows.count == 5)
         #expect(!legal.diagnostics.hasError, "\(legal.diagnostics.diagnostics)")
-        let widths = [sema.types.longType, sema.types.byteType, sema.types.byteType, sema.types.longType]
-        let markers = ["Left", "Right", "Right", "Left"]
+        let widths = [sema.types.longType, sema.types.byteType, sema.types.byteType, sema.types.longType, sema.types.byteType]
+        let markers = ["Left", "Right", "Right", "Left", "Right"]
         var selectedByRow: [Int: SymbolID] = [:]
         for (index, row) in rows.enumerated() {
             let binding = sema.bindings.callBinding(for: row.id)
@@ -83,10 +88,17 @@ struct DifferingNumericConditionalConstraintTests {
             }
             #expect(sema.symbols.symbol(marker.classSymbol)?.fqName.map(legal.interner.resolve) == ["provider", markers[index]])
             #expect(sema.symbols.symbol(binding.chosenCallee)?.flags.contains(.importedLibrary) == imported)
-            #expect(binding.parameterMapping == (index == 2 ? [0: 3, 1: 1, 2: 0, 3: 2] : [0: 0, 1: 1, 2: 2, 3: 3]))
+            #expect(binding.parameterMapping == ((index == 2 || index == 4) ? [0: 3, 1: 1, 2: 0, 3: 2] : [0: 0, 1: 1, 2: 2, 3: 3]))
             #expect(binding.substitutedTypeArguments == [widths[index]])
             #expect(sema.bindings.exprType(for: row.id) == sema.types.stringType)
             #expect(sema.bindings.callableTarget(for: row.id) == .symbol(binding.chosenCallee))
+            if index == 4 {
+                let callback = row.args[0].expr
+                let local = try #require(sema.bindings.identifierSymbol(for: callback))
+                let storage = try #require(sema.symbols.propertyType(for: local))
+                #expect(sema.types.nullability(of: storage) == .nullable)
+                #expect(sema.bindings.exprType(for: callback) == sema.types.makeNonNullable(storage))
+            }
             selectedByRow[index] = binding.chosenCallee
             let conditional = row.args[1].expr
             guard case let .ifExpr(_, thenExpr, elseExpr?, _) = ast.arena.expr(conditional) else {
@@ -100,7 +112,7 @@ struct DifferingNumericConditionalConstraintTests {
             try BuildKIRPhase().run(legal)
             let kir = try #require(legal.kir)
             let gate = try #require(sema.symbols.lookup(fqName: ["client", "gate"].map(legal.interner.intern)))
-            for (index, name) in ["wide", "narrow", "named", "effectful"].enumerated() {
+            for (index, name) in ["wide", "narrow", "named", "effectful", "retry"].enumerated() {
                 let chosen = try #require(selectedByRow[index])
                 let body = try findKIRFunctionBody(named: name, in: kir, interner: legal.interner)
                 let targetCalls = body.compactMap { instruction -> [KIRExprID]? in
@@ -116,7 +128,7 @@ struct DifferingNumericConditionalConstraintTests {
                 #expect(body.filter {
                     guard case let .call(symbol, _, _, _, _, _, _, _) = $0 else { return false }
                     return symbol == gate
-                }.count == (index == 3 ? 1 : 0))
+                }.count == (index >= 3 ? 1 : 0))
             }
         }
         let invalid = context("""
@@ -126,14 +138,19 @@ struct DifferingNumericConditionalConstraintTests {
             width(marker,if(flag) 128 else 0,first,second)
         fun fixed(marker:Left,flag:Boolean,n:Int,first:(Long)->Long,second:(Byte)->Byte):String =
             width(marker,if(flag) n else 1,first,second)
+        fun retryBad(marker:Right, flag:Boolean, first:(Long)->Long, second:(Byte)->Byte):String {
+            var local:((Byte)->Byte)?=null
+            local=second
+            return width(marker=if(flag) { local=null; marker } else marker,second=local,initial=if(flag) 0 else 1,first=first)
+        }
         """)
         try CompilerTestSupport.runSema(invalid)
         let badSema = try #require(invalid.sema)
         let badAST = try #require(invalid.ast)
         let badRows = try calls(invalid)
-        let errors = invalid.diagnostics.diagnostics.filter { $0.severity == .error }
-        #expect(badRows.count == 3)
-        #expect(errors.count == 3)
+        let errors = invalid.errorDiagnostics
+        #expect(badRows.count == 4)
+        #expect(errors.count == badRows.count, "\(errors)")
         for (index, row) in badRows.enumerated() {
             let associated = errors.filter { $0.primaryRange == badAST.arena.exprRange(row.id) }
             #expect(associated.count == 1)

@@ -395,7 +395,7 @@ struct ConstPropertyEvaluationTests {
         fun Double.mod(marker: Float): Double = 91.0
         const val USER_VALUE = 7.mod(3)
         const val USER_FLOATING_VALUE = 7.0.mod(marker = 3.0f)
-        """, includeStdlib: false)
+        """, expecting: [.error("KSWIFTK-SEMA-0083", count: 2)], includeStdlib: false)
         #expect(context.errorDiagnostics.filter { $0.code == "KSWIFTK-SEMA-0083" }.count == 2)
     }
 

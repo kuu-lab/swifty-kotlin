@@ -33,7 +33,7 @@ struct GenericCallableReferenceInferenceTests {
         #expect(errors.isEmpty, "Unexpected errors: \(errors)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let ref = try #require(firstExprID(in: ast) { _, expr in
+        let ref = try #require(firstUserExprID(in: ctx) { _, expr in
             if case .callableRef = expr { return true }
             return false
         })
@@ -235,7 +235,7 @@ struct GenericCallableReferenceInferenceTests {
         #expect(!ctx.diagnostics.hasError)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let ref = try #require(firstExprID(in: ast) { _, expr in
+        let ref = try #require(firstUserExprID(in: ctx) { _, expr in
             if case .callableRef = expr { return true }
             return false
         })

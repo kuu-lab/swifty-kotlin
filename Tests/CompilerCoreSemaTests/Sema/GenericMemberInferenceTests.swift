@@ -236,8 +236,20 @@ struct GenericMemberExtensionInferenceTests {
             sema.symbols.symbol(binding.chosenCallee)?.name == ctx.interner.intern("memberValue")
         })
         #expect(sema.bindings.exprType(for: memberCall.key) == sema.types.stringType)
+        let owner = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("GenericOffset")]))
         let memberSignature = try #require(sema.symbols.functionSignature(for: memberCall.value.chosenCallee))
-        #expect(memberSignature.receiverType == nil)
+        let memberReceiver = try #require(memberSignature.receiverType)
+        // Ordinary members store the declared dispatch receiver in their
+        // signature. Member extensions instead have an independent owner.
+        guard case let .classType(dispatchReceiver) = sema.types.kind(of: memberReceiver) else {
+            Issue.record("Expected the inherited ordinary member's nominal dispatch receiver")
+            return
+        }
+        #expect(dispatchReceiver.classSymbol == owner)
+        #expect(sema.symbols.parentSymbol(for: memberCall.value.chosenCallee) == owner)
+        #expect(sema.symbols.memberExtensionOwnerSymbol(for: memberCall.value.chosenCallee) == nil)
+        #expect(sema.symbols.memberExtensionOwnerSymbol(for: call.value.chosenCallee) == owner)
+        #expect(sema.symbols.functionSignature(for: call.value.chosenCallee)?.receiverType == sema.types.intType)
         let module = try #require(ctx.kir)
         let run = try findKIRFunction(named: "run", in: module, interner: ctx.interner)
         #expect(run.returnType == sema.types.stringType)

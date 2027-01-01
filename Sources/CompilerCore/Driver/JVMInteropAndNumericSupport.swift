@@ -162,7 +162,7 @@ extension JVMProgramBuilder {
             isInterface: plan.isInterface,
             methods: methods,
             properties: properties,
-            existing: existing.map(\.reference)
+            existing: existing.map { ($0.reference.name, $0.reference.descriptor) }
         )
 
         func forward(_ target: JVMForeignMethod, as name: String) throws -> JVMFunction {

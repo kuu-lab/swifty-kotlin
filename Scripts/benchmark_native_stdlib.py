@@ -14,7 +14,7 @@ import sys
 import time
 
 sys.dont_write_bytecode = True
-from compare_native_codegen_benchmarks import read_phases
+from compare_native_codegen_benchmarks import decode_receipt, read_phases
 
 # Bound temporary read buffers used by complete file identity SHA-256 scans.
 FILE_HASH_CHUNK_BYTES = 256 * 1024
@@ -314,6 +314,90 @@ def existing_runtime_cache(value):
     return existing_directory(value)
 
 
+def explicit_native_partition_targets(requested):
+    # Restrict the measurement to the unambiguous ASCII native component
+    # subset of ParserProofs.CLITargetTriple.parse. Native component spelling
+    # is preserved; only Wasm has special aliases (already excluded here).
+    # CodegenPhase stores arch-vendor-os in the manifest; the backend plan
+    # appends the separate optional osVersion without another hyphen.
+    if requested is None:
+        return None
+    parts = requested.split("-")
+    if len(parts) not in (3, 4) or any(
+        not re.fullmatch(r"[A-Za-z0-9._+]+", part) for part in parts
+    ):
+        raise ValueError("explicit serial partition target must have 3 or 4 unambiguous ASCII components")
+    manifest_target = "-".join(parts[:3])
+    return manifest_target, manifest_target + (parts[3] if len(parts) == 4 else "")
+
+
+def validate_partition_target(facts, requested, manifest_path, manifest_sha256):
+    # Bind the comparison to the same manifest bytes as the artifact snapshot.
+    raw = manifest_path.read_bytes()
+    if hashlib.sha256(raw).hexdigest() != manifest_sha256:
+        raise ValueError("Native partition manifest changed after artifact hashing")
+    manifest = decode_receipt(raw)
+    target = manifest.get("target") if isinstance(manifest, dict) else None
+    if not isinstance(target, str) or not re.fullmatch(r"[A-Za-z0-9._+\-]+", target):
+        raise ValueError("missing or unsupported Native partition manifest target")
+    expected = explicit_native_partition_targets(requested)
+    if expected is None:
+        # TargetTriple.hostDefault has no separate OS version. Do not infer
+        # the architecture of the compiler executable from Python's process.
+        expected = target, target
+    if (target, facts["target"]) != expected:
+        raise ValueError("Native partition target disagrees with artifact or explicit request")
+    return {"manifest_target": target,
+            "observed_target": facts["target"],
+            "basis": "manifest-and-explicit-request" if requested else "manifest-and-compiler-report"}
+
+
+def read_serial_partition_plan(path, opt):
+    """Observe actual serial partition selection, not only the requested CLI flag."""
+    prefix = b"kswiftk-native-partition-plan\t"
+    observed = None
+    with path.open("rb") as stream:
+        for line in stream:
+            if line.startswith(prefix):
+                if observed is not None:
+                    raise ValueError("expected exactly one Native partition plan")
+                if len(line) > 4096:
+                    raise ValueError("oversized Native partition plan")
+                observed = line.removesuffix(b"\n")
+    if observed is None:
+        raise ValueError("expected exactly one Native partition plan")
+    try:
+        pairs = [field.split("=", 1) for field in observed.decode("ascii").split("\t")[1:]]
+        facts = dict(pairs)
+    except (UnicodeError, ValueError) as error:
+        raise ValueError("malformed Native partition plan") from error
+    expected = {"mode", "target", "opt", "schedule", "bodyWorkers", "functions",
+                "primaryObjects", "bodyPartitions", "startupPartitions", "optimizedPartitions",
+                "instructionBudget", "totalCost", "maxFunctionCost", "minBucketCost",
+                "maxBucketCost", "overBudgetBuckets"}
+    if len(pairs) != len(facts) or facts.keys() != expected:
+        raise ValueError("incomplete or duplicate Native partition plan fields")
+    if (facts["mode"] != "partitioned" or facts["schedule"] != "serial"
+            or facts["bodyWorkers"] != "1" or facts["opt"] != opt[1:]
+            or facts["primaryObjects"] != "1"
+            or not re.fullmatch(r"[A-Za-z0-9.%_+\-]+", facts["target"])):
+        raise ValueError("Native serial partition configuration not observed")
+    numeric = ("functions", "bodyPartitions", "startupPartitions", "optimizedPartitions",
+               "instructionBudget", "maxFunctionCost", "overBudgetBuckets")
+    costs = ("totalCost", "minBucketCost", "maxBucketCost")
+    if (any(not re.fullmatch(r"[0-9]{1,20}", facts[key]) for key in numeric)
+            or any(facts[key] != "overflow" and not re.fullmatch(r"[0-9]{1,20}", facts[key])
+                   for key in costs)):
+        raise ValueError("invalid Native partition plan counts")
+    counts = {key: int(facts[key]) for key in numeric}
+    if (counts["functions"] < 1 or counts["bodyPartitions"] < 1
+            or counts["instructionBudget"] < 1 or counts["maxFunctionCost"] < 1
+            or counts["startupPartitions"] + counts["optimizedPartitions"] != counts["bodyPartitions"]
+            or counts["overBudgetBuckets"] > counts["bodyPartitions"]):
+        raise ValueError("inconsistent Native partition plan counts")
+    return facts
+
+
 def parse_args():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compiler", type=existing_file, required=True)
@@ -332,6 +416,8 @@ def parse_args():
                           help="use the packaged Native producer's default CLI flags")
     parser.add_argument("--opt", choices=("O0", "O1", "O2", "O3"), default="O0")
     parser.add_argument("--codegen-parallel", action="store_true")
+    parser.add_argument("--codegen-serial-partitions", action="store_true",
+                        help="request sequential Native library partitions and record the actual partition plan")
     parser.add_argument("--codegen-jobs", type=positive,
                         help="cap Native function-body workers (requires --jobs and --codegen-parallel)")
     parser.add_argument("--sema-serial", action="store_true")
@@ -358,6 +444,11 @@ def run(args):
         raise ValueError("compiler is not executable")
     if args.target and any(name in args.target.lower() for name in ("wasm", "jvm")):
         raise ValueError("this recorder measures the Native backend")
+    if args.codegen_serial_partitions and (args.cli_default or args.fixture
+                                           or args.codegen_parallel or args.codegen_jobs is not None):
+        raise ValueError("--codegen-serial-partitions requires explicit Native library production without parallel Codegen")
+    if args.codegen_serial_partitions:
+        explicit_native_partition_targets(args.target)
     if args.codegen_jobs is not None and (args.cli_default or not args.codegen_parallel):
         raise ValueError("--codegen-jobs requires --jobs and --codegen-parallel")
     if args.cli_default and (args.profile != "full" or args.target or args.opt != "O0"
@@ -414,6 +505,9 @@ def run(args):
         command += ["-Xfrontend", "sema-serial"]
     if args.codegen_parallel:
         command += ["-Xfrontend", "codegen-parallel"]
+    if args.codegen_serial_partitions:
+        command += ["-Xfrontend", "codegen-serial-partitions",
+                    "-Xfrontend", "report-native-partition-plan"]
     if args.codegen_jobs is not None:
         command += ["-Xfrontend", f"codegen-jobs={args.codegen_jobs}"]
     if args.target:
@@ -462,6 +556,7 @@ def run(args):
         "opt": args.opt,
         "sema_serial": args.sema_serial,
         "codegen_parallel": args.codegen_parallel,
+        "codegen_serial_partitions": args.codegen_serial_partitions,
         # Configured cap, not an observation of actual workers. The independent
         # primary-globals task and KIR-only fixture execution are unchanged.
         "codegen_jobs_requested": args.codegen_jobs,
@@ -570,9 +665,22 @@ def run(args):
                     }
             except (OSError, ValueError) as error:
                 receipt["artifact_identity_error"] = str(error)
+        if args.codegen_serial_partitions and returncode == 0:
+            try:
+                facts = read_serial_partition_plan(stderr_path, args.opt)
+                snapshot = receipt.get("artifact_tree_identity")
+                if snapshot is None:
+                    raise ValueError("missing artifact snapshot for Native partition target")
+                receipt["native_partition_target_validation"] = validate_partition_target(
+                    facts, args.target, output_file, snapshot["manifest_sha256"]
+                )
+                receipt["native_partition_plan"] = facts
+            except (ValueError, OSError) as error:
+                receipt["native_partition_plan_error"] = str(error)
         receipt["success"] = (
             returncode == 0 and receipt["artifact_nonempty"]
             and "artifact_identity_error" not in receipt
+            and (not args.codegen_serial_partitions or "native_partition_plan" in receipt)
             and (args.fixture is not None or "artifact_tree_identity" in receipt)
             and (args.no_phase_timing or receipt["phase_summary_present"])
             and (args.fixture is not None or args.no_phase_timing or receipt["timing_valid"] is True)

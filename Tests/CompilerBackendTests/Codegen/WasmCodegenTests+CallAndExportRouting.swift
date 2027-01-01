@@ -186,6 +186,93 @@ extension WasmCodegenTests {
     }
 
     @Test
+    func importedArrayListAddExternRequiresExactOwnerAndSignature() {
+        let symbols = SymbolTable(), types = TypeSystem()
+        let context = WasmModuleContext(
+            kir: KIRModule(files: [], arena: KIRArena()),
+            interner: interner, symbols: symbols, types: types, isWASI: true
+        )
+        func add(_ owner: [String], _ link: String, count: Int, result: TypeID,
+                 flags: SymbolFlags = [.importedLibrary]) {
+            let name = (owner + ["add"]).map(interner.intern)
+            let symbol = symbols.define(kind: .function, name: name.last!, fqName: name,
+                                        declSite: nil, visibility: .public, flags: flags)
+            symbols.setExternalLinkName(link, for: symbol)
+            symbols.setFunctionSignature(FunctionSignature(
+                parameterTypes: Array(repeating: types.anyType, count: count), returnType: result
+            ), for: symbol)
+        }
+        let owner = ["kotlin", "collections", "ArrayList"]
+        let valid = "kk_fn_add_41__stdlib"
+        add(owner, valid, count: 1, result: types.booleanType)
+        #expect(context.externLinkNameHelper(forLinkName: valid)?.name == "__kk_mutable_list_add")
+        #expect(context.externLinkNameHelper(forLinkName: valid)?.arity == 2)
+        for (path, link, count, result, flags) in [
+            (owner, "kk_fn_add_42__stdlib", 2, types.unitType, SymbolFlags.importedLibrary),
+            (owner, "kk_fn_add_43__stdlib", 1, types.intType, SymbolFlags.importedLibrary),
+            (["kotlin", "collections", "HashSet"], "kk_fn_add_44__stdlib", 1, types.booleanType, SymbolFlags.importedLibrary),
+            (["sample", "ArrayList"], "kk_fn_add_45__sample", 1, types.booleanType, SymbolFlags.importedLibrary),
+            (owner, "kk_fn_add_46__source", 1, types.booleanType, SymbolFlags(rawValue: 0))
+        ] {
+            add(path, link, count: count, result: result, flags: flags)
+            #expect(context.externLinkNameHelper(forLinkName: link) == nil)
+        }
+        #expect(context.externLinkNameHelper(forLinkName: "kk_fn_add_99__stdlib") == nil)
+        add(owner, valid, count: 1, result: types.booleanType)
+        #expect(context.externLinkNameHelper(forLinkName: valid) == nil)
+    }
+
+    @Test(arguments: [TargetTriple.wasmJS, .wasmWASI])
+    func importedArrayListAddExternRegistersCallableSlot(target: TargetTriple) throws {
+        guard nodePath() != nil else { return }
+        let arena = KIRArena(), symbols = SymbolTable(), types = TypeSystem()
+        let main = defineThunkSymbol(["main"], in: symbols)
+        let path = ["kotlin", "collections", "ArrayList", "add"].map(interner.intern)
+        let add = symbols.define(kind: .function, name: path.last!, fqName: path,
+                                 declSite: nil, visibility: .public, flags: [.importedLibrary])
+        let link = "kk_fn_add_41__stdlib"
+        symbols.setExternalLinkName(link, for: add)
+        symbols.setFunctionSignature(FunctionSignature(parameterTypes: [types.anyType],
+                                                       returnType: types.booleanType), for: add)
+        let capacity = arena.appendExpr(.unit), list = arena.appendExpr(.unit)
+        let slot = arena.appendExpr(.unit), address = arena.appendExpr(.unit)
+        let element = arena.appendExpr(.unit), added = arena.appendExpr(.unit)
+        let size = arena.appendExpr(.unit), value = arena.appendExpr(.unit)
+        let total = arena.appendExpr(.unit), final = arena.appendExpr(.unit)
+        let body: [KIRInstruction] = [
+            .constValue(result: capacity, value: .intLiteral(1)),
+            .call(callee: interner.intern("__kk_array_list_new_checked"), arguments: [capacity], result: list, canThrow: false),
+            .constValue(result: slot, value: .intLiteral(0)),
+            .constValue(result: address, value: .externSymbolAddress(interner.intern(link))),
+            .call(callee: interner.intern("kk_object_register_vtable_method"), arguments: [list, slot, address], result: nil, canThrow: false),
+            .constValue(result: element, value: .intLiteral(42)),
+            .virtualCall(symbol: add, callee: interner.intern("add"), receiver: list,
+                         arguments: [element], result: added, canThrow: false, thrownResult: nil, dispatch: .vtable(slot: 0)),
+            .call(callee: interner.intern("__kk_collection_size"), arguments: [list], result: size, canThrow: false),
+            .call(callee: interner.intern("__kk_list_get"), arguments: [list, slot], result: value, canThrow: false),
+            .call(callee: interner.intern("kk_op_add"), arguments: [size, value], result: total, canThrow: false),
+            .call(callee: interner.intern("kk_op_add"), arguments: [total, added], result: final, canThrow: false),
+            .returnValue(final),
+        ]
+        let function = arena.appendDecl(.function(makeFunction(symbol: main, name: "main", params: [], body: body)))
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [function])], arena: arena)
+        let emission = try WasmEmitter().emitModule(module: module, interner: interner, symbols: symbols,
+            types: types, entrySymbol: nil, target: target, diagnostics: nil)
+        #expect(emission.stubbedCallees.isEmpty)
+        let run = try #require(try runUnderNode(emission.bytes, script: """
+            import fs from 'node:fs';
+            import { WASI } from 'node:wasi';
+            const wasi = \(target.isWASI) ? new WASI({version:'preview1',args:[],env:{}}) : null;
+            const {instance} = await WebAssembly.instantiate(fs.readFileSync(process.argv[2]),
+                wasi ? {wasi_snapshot_preview1:wasi.wasiImport} : {});
+            if (wasi) wasi.initialize(instance);
+            console.log(instance.exports.main().toString());
+            """))
+        #expect(run.status == 0, Comment(rawValue: run.stderr))
+        #expect(run.stdout == "44\n")
+    }
+
+    @Test
     func memberThunkEmitsCallableVtableSlotUnderNodeWASI() throws {
         guard nodePath() != nil else { return }
         let arena = KIRArena()
@@ -210,7 +297,7 @@ extension WasmCodegenTests {
             .constValue(result: slot, value: .intLiteral(0)),
             .constValue(result: reference, value: .symbolRef(equals)),
             .call(
-                callee: interner.intern("kk_object_register_vtable_method"),
+                callee: interner.intern("__kk_object_register_vtable_method"),
                 arguments: [object, slot, reference], result: nil, canThrow: false
             ),
             .virtualCall(

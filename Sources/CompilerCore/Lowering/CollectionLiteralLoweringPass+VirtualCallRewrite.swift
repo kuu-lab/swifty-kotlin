@@ -104,14 +104,6 @@ extension CollectionVirtualCallRewriteLoweringPass {
             state: &state
         )
 
-        if rewriteListForEachVirtualCall(
-            callee: callee, receiver: receiver, arguments: arguments,
-            result: result, origCanThrow: origCanThrow,
-            origThrownResult: origThrownResult, module: module, lookup: lookup,
-            state: &state,
-            loweredBody: &loweredBody
-        ) { return true }
-
         if rewriteCollectionPropertyVirtualCall(
             callee: callee, receiver: receiver, arguments: arguments,
             result: result, lookup: lookup,
@@ -166,33 +158,6 @@ extension CollectionVirtualCallRewriteLoweringPass {
             loweredBody.append(.copy(from: hofResult, to: result))
         }
         return hofResult
-    }
-
-    private func rewriteListForEachVirtualCall(
-        callee: InternedString,
-        receiver: KIRExprID,
-        arguments: [KIRExprID],
-        result: KIRExprID?,
-        origCanThrow: Bool,
-        origThrownResult: KIRExprID?,
-        module: KIRModule,
-        lookup: CollectionLiteralLookupTables,
-        state: inout CollectionRewriteState,
-        loweredBody: inout KIRLoweringEmitContext
-    ) -> Bool {
-        guard callee == lookup.forEachName, arguments.count == 1,
-              state.listExprIDs.contains(receiver.rawValue),
-              let kkName = lookup.collectionHOFRuntimeName(ownerKind: .list, callee: callee, arity: 1)
-        else { return false }
-        let zeroExpr = module.arena.appendExpr(.intLiteral(0), type: nil)
-        loweredBody.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
-        emitHOFCall(
-            kkName: kkName, receiver: receiver, arguments: arguments + [zeroExpr],
-            result: result, origCanThrow: origCanThrow,
-            origThrownResult: origThrownResult, module: module,
-            loweredBody: &loweredBody
-        )
-        return true
     }
 
     private func classifyReceiverByStaticType(

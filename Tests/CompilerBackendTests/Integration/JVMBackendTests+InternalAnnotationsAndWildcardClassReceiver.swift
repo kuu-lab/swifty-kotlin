@@ -7,25 +7,22 @@ extension JVMBackendTests {
     @Test
     func kuu4314KotlinInternalAnnotationsCompileAndRun() throws {
         let source = """
+        @file:Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
         import kotlin.internal.InlineOnly
         import kotlin.internal.KsNoInline
         import kotlin.internal.KsSymbolName
         import kotlin.internal.NonStableParameterNames
         import kotlin.internal.OnlyInputTypes
 
-        @Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
         @InlineOnly
         inline fun inlineOnlyDoubled(x: Int): Int = x + x
 
-        @Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
         @KsNoInline
         fun noInlineSum(a: Int, b: Int): Int = a + b
 
-        @Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
         @NonStableParameterNames
         fun unstableParams(a: Int, b: Int): Int = a * b
 
-        @Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
         fun <@OnlyInputTypes T> firstOf(x: T, y: T): T = x
 
         fun main() {
