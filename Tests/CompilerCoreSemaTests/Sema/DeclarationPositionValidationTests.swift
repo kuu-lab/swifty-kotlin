@@ -728,7 +728,7 @@ struct DeclarationPositionValidationTests {
     @Test func expectLocalFunctionWithoutBodyIsAccepted() throws {
         let ctx = try semaContextWithoutStdlib(from: """
             fun f() { expect fun g() }
-            """)
+            """, expecting: [.error("KSWIFTK-SEMA-0400", containing: "'expect' is not applicable to 'local function'")])
         let diags = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0426")
         #expect(diags.isEmpty)
     }
@@ -1023,7 +1023,7 @@ struct DeclarationPositionValidationTests {
     @Test func publicLocalObjectReportsNoModifierDiagnostic() throws {
         let ctx = try semaContext(from: """
             fun f() { public object P1 }
-            """, includeStdlib: true)
+            """, expecting: [.error("KSWIFTK-SEMA-0429", containing: "cannot be local")], includeStdlib: true)
         assertNoDiagnostic("KSWIFTK-SEMA-0400", in: ctx)
         assertNoDiagnostic("KSWIFTK-SEMA-0401", in: ctx)
     }
@@ -1264,7 +1264,7 @@ struct DeclarationPositionValidationTests {
         "class C { operator fun component01() = 1 }",
         "class C { operator fun component15() = 1 }",
         "class C { operator fun inv() = 1 }",
-        "class C { operator fun equals(other: Any?): Boolean = true }",
+        "class C { override operator fun equals(other: Any?): Boolean = true }",
         "operator fun Int.plus(a: Int) = a",
         "operator fun Int.invoke() = 1",
         "interface I { operator fun unaryPlus(): Int }",
@@ -1666,7 +1666,10 @@ struct DeclarationPositionValidationTests {
         "private", "internal", "protected", "lateinit", "const", "vararg",
     ])
     func propertyLevelModifierOnConstructorPropertyIsAccepted(_ modifier: String) throws {
-        let ctx = try semaContextWithoutStdlib(from: "class C(\(modifier) val x: Int)")
+        let expected: [ExpectedDiagnostic] = modifier == "override"
+            ? [.error("KSWIFTK-SEMA-OVERRIDE-NOTHING", containing: "'x' overrides nothing")]
+            : []
+        let ctx = try semaContextWithoutStdlib(from: "class C(\(modifier) val x: Int)", expecting: expected)
 
         assertNoDiagnostic("KSWIFTK-SEMA-0400", in: ctx)
     }
@@ -1776,7 +1779,7 @@ struct DeclarationPositionValidationTests {
         // `vararg` before the real name is a modifier, not the parameter name.
         let ctx = try semaContextWithoutStdlib(from: """
             class C { var c: Int = 0; set(vararg v) { field = v } }
-            """)
+            """, expecting: [.error("KSWIFTK-SEMA-0401", containing: "'vararg' is not applicable inside 'setter'")])
         let diagnostics = ctx.diagnosticsWithCode("KSWIFTK-PARSE-0002")
         #expect(diagnostics.isEmpty)
     }
@@ -2206,7 +2209,10 @@ struct DeclarationPositionValidationTests {
                     abstract fun a()
                 }
             }
-            """, includeStdlib: true)
+            """, expecting: [
+                .error("KSWIFTK-SEMA-0400", containing: "'abstract' is not applicable to 'local function'"),
+                .error("KSWIFTK-SEMA-MODIFIER-CONFLICT", containing: "abstract function 'a' in non-abstract class 'C'"),
+            ], includeStdlib: true)
         assertNoDiagnostic("KSWIFTK-SEMA-0009", in: ctx)
         assertNoDiagnostic("KSWIFTK-SEMA-0426", in: ctx)
     }
@@ -2266,7 +2272,9 @@ struct DeclarationPositionValidationTests {
             interface I { fun m() { abstract fun i() } }
             enum class E { X; fun m() { abstract fun e() } }
             fun tf() { abstract fun t() }
-            """, includeStdlib: true)
+            """, expecting: [
+                .error("KSWIFTK-SEMA-0400", containing: "'abstract' is not applicable to 'local function'", count: 4),
+            ], includeStdlib: true)
         assertNoDiagnostic("KSWIFTK-SEMA-MODIFIER-CONFLICT", in: ctx)
     }
 
