@@ -72,6 +72,12 @@ extension DataFlowSemaPhase {
         kotlinPkg: [InternedString]
     ) {
         let owner = ensureClassSymbol(named: "Char", in: kotlinPkg, symbols: symbols, interner: interner)
+        types.charClassSymbol = owner
+        if let kotlinSymbol = symbols.lookup(fqName: kotlinPkg) {
+            symbols.setParentSymbol(kotlinSymbol, for: owner)
+        }
+        _ = ensureStringCompanionSymbol(ownerSymbol: owner, symbols: symbols, interner: interner)
+
         for (name, operand, result, link) in [
             ("plus", types.intType, types.charType, "kk_op_add"),
             ("minus", types.intType, types.charType, "kk_op_sub"),

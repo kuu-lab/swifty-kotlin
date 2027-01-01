@@ -597,7 +597,6 @@ package struct KnownCompilerNames {
     package let kotlinLengthGetFQName: [InternedString]
     let kotlinTextRegexCompanionFQName: [InternedString]
     let kotlinTextRegexOptionFQName: [InternedString]
-    let kotlinTextCharDirectionalityFQName: [InternedString]
     let kotlinTextMatchResultFQName: [InternedString]
     let kotlinCollectionsListIteratorFQName: [InternedString]
     package let kotlinCoroutinesContinuationInterceptorFQName: [InternedString]
@@ -1243,7 +1242,6 @@ package struct KnownCompilerNames {
         appendText = interner.intern("appendText")
         kotlinTextRegexCompanionFQName = [kotlin, kotlinText, regex, interner.intern("Companion")]
         kotlinTextRegexOptionFQName = [kotlin, kotlinText, interner.intern("RegexOption")]
-        kotlinTextCharDirectionalityFQName = [kotlin, kotlinText, interner.intern("CharDirectionality")]
         kotlinTextMatchResultFQName = [kotlin, kotlinText, interner.intern("MatchResult")]
         kotlinCollectionsListIteratorFQName = [kotlin, kotlinCollections, interner.intern("ListIterator")]
         kotlinCoroutinesContinuationInterceptorFQName = ["kotlin", "coroutines", "ContinuationInterceptor"].map(interner.intern)
