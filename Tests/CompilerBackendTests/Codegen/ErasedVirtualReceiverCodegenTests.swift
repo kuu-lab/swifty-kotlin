@@ -40,18 +40,18 @@ struct ErasedVirtualReceiverCodegenTests {
 
             let uncovered = try body("uncoveredReceiver")
             let cast = try #require(uncovered.firstIndex { $0.contains("@kk_op_cast(") && $0.contains("%vcast_receiver_") })
-            let lookup = try #require(uncovered.firstIndex { $0.contains("@kk_vtable_lookup") })
+            let lookup = try #require(uncovered.firstIndex { $0.contains("@__kk_vtable_lookup") })
             #expect(cast < lookup)
             #expect(uncovered[lookup].contains("%vcast_receiver_"))
 
             for name in ["compatibleReceiver", "concreteReceiver"] {
                 let covered = try body(name)
-                #expect(covered.contains { $0.contains("@kk_vtable_lookup") })
+                #expect(covered.contains { $0.contains("@__kk_vtable_lookup") })
                 #expect(!covered.contains { $0.contains("@kk_op_cast(") })
             }
 
             let interface = try body("interfaceReceiver")
-            let interfaceLookup = try #require(interface.firstIndex { $0.contains("@kk_itable_lookup_dynamic") })
+            let interfaceLookup = try #require(interface.firstIndex { $0.contains("@__kk_itable_lookup_dynamic") })
             let missCast = try #require(interface.firstIndex { $0.contains("@kk_op_cast(") && $0.contains("%imiss_cast_") })
             #expect(interfaceLookup < missCast)
             #expect(!interface.contains { $0.contains("%vcast_receiver_") })

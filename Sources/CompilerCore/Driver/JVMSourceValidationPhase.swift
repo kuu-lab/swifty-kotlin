@@ -649,6 +649,15 @@ private struct JVMSourceGrammar {
             && tokens[index + 1].kind == .symbol(.at)
             && tokens[index + 2].kind == .symbol(.lBrace)
     }
+    mutating func takeNullableReferenceSuffix() -> Bool {
+        guard kind.isNullableReferenceMarker, !newlineBeforeCurrent(),
+              let end = TypeRefParserCore.nullableReferenceSeparator(in: tokens[index...]),
+              end + 1 < tokens.count, tokens[end + 1].kind.isLabelName
+        else { return false }
+        index = end
+        return true
+    }
+
     func isDottedNameReceiver(from start: Int, to end: Int) -> Bool {
         guard end > start, (end - start) % 2 == 1 else { return false }
         for position in start..<end {
@@ -748,12 +757,6 @@ private struct JVMSourceGrammar {
         case .keyword(.this): index += 1; if !newlineBeforeCurrent(), take(.symbol(.at)) { try name() }
         case .identifier, .backtickedIdentifier, .softKeyword, .keyword(.value):
             try name()
-            if kind == .symbol(.question), !newlineBeforeCurrent(), tokens.indices.contains(index + 2),
-               tokens[index + 1].kind == .symbol(.doubleColon),
-               tokens[index + 2].kind.isLabelName {
-                index += 1
-                guard !newlineBeforeCurrent() else { throw Unsupported() }
-            }
         case .stringQuote, .rawStringQuote, .multiDollarStringQuote, .multiDollarRawStringQuote:
             let quote = kind
             index += 1
@@ -783,6 +786,10 @@ private struct JVMSourceGrammar {
             if !allowNewlines, newlineBeforeCurrent(),
                kind == .symbol(.lParen) || kind == .symbol(.lBracket)
                || kind == .symbol(.plusPlus) || kind == .symbol(.minusMinus) { break }
+            if kind.isNullableReferenceMarker, isDottedNameReceiver(from: receiverStart, to: index),
+               takeNullableReferenceSuffix() {
+                continue
+            }
             if kind == .symbol(.lessThan) {
                 let saved = index
                 do {
@@ -794,13 +801,7 @@ private struct JVMSourceGrammar {
                         guard kind == .symbol(.lParen) || startsTrailingLambda() else { throw Unsupported() }
                         continue
                     }
-                    if isDottedNameReceiver(from: receiverStart, to: saved),
-                       kind == .symbol(.question), !newlineBeforeCurrent(),
-                       tokens.indices.contains(index + 2),
-                       tokens[index + 1].kind == .symbol(.doubleColon),
-                       tokens[index + 2].kind.isLabelName {
-                        index += 1
-                        guard !newlineBeforeCurrent() else { throw Unsupported() }
+                    if isDottedNameReceiver(from: receiverStart, to: saved), takeNullableReferenceSuffix() {
                         continue
                     }
                     guard kind == .symbol(.lParen) || startsTrailingLambda()

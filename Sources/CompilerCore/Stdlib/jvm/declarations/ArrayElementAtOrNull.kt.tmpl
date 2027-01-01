@@ -1,0 +1,16 @@
+//@ file ArrayElementAtOrNull Byte Short Int Long Float Double Boolean Char
+//@ header
+@file:kotlin.jvm.JvmName("ArraysKt")
+package kotlin.collections
+
+// The official InlineOnly alias has the same bounds contract as getOrNull.
+// Keep the check inline so every primitive type works without a new JVM member.
+
+@kotlin.internal.InlineOnly
+inline fun <T> Array<out T>.elementAtOrNull(index: Int): T? =
+    if (index >= 0 && index < size) this[index] else null
+
+//@ body
+@kotlin.internal.InlineOnly
+inline fun {{T}}Array.elementAtOrNull(index: Int): {{T}}? =
+    if (index >= 0 && index < size) this[index] else null

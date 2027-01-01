@@ -232,7 +232,6 @@ final class StdlibSemaSnapshot: @unchecked Sendable {
 
     private let sourceManager: SourceManager
     private let interner: StringInterner
-    private let allTokens: [Token]
     private let tokensByFile: [(FileID, [Token])]
     private let syntaxTrees: [(FileID, SyntaxArena, NodeID)]
     let frontendState: IncrementalFrontendState
@@ -254,7 +253,6 @@ final class StdlibSemaSnapshot: @unchecked Sendable {
     ) {
         sourceManager = context.sourceManager
         interner = context.interner
-        allTokens = context.tokens
         tokensByFile = context.tokensByFile
         syntaxTrees = context.syntaxTrees
         self.frontendState = frontendState
@@ -385,7 +383,7 @@ final class StdlibSemaSnapshot: @unchecked Sendable {
     }
 
     func restoreSyntax(in ctx: CompilationContext) {
-        ctx.storeLexResults(allTokens: ctx.tokens + allTokens, tokensByFile: ctx.tokensByFile + tokensByFile)
+        ctx.storeLexResults(tokensByFile: ctx.tokensByFile + tokensByFile)
         ctx.storeSyntaxTrees(ctx.syntaxTrees + syntaxTrees.map { ($0.0, $0.1.makeSnapshotCopy(), $0.2) })
         for diagnostic in syntaxDiagnostics {
             ctx.diagnostics.emit(diagnostic)

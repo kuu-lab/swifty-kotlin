@@ -90,3 +90,15 @@ public operator fun <T> Set<T>.minus(elements: kotlin.sequences.Sequence<T>): Se
     if (!removed.isEmpty()) __jvmRemoveAllCollection(result, removed)
     return result
 }
+
+public fun <T> sortedSetOf(vararg elements: T): java.util.TreeSet<T> {
+    val result = java.util.TreeSet<T>()
+    for (element in elements) result.add(element)
+    return result
+}
+
+public fun <T> sortedSetOf(comparator: Comparator<in T>, vararg elements: T): java.util.TreeSet<T> {
+    val result = java.util.TreeSet<T>(comparator)
+    for (element in elements) result.add(element)
+    return result
+}

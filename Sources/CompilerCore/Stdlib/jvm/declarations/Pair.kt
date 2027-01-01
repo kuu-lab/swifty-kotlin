@@ -20,6 +20,7 @@ class Triple<out A, out B, out C> {
     operator fun component2(): B = null!!
     operator fun component3(): C = null!!
     fun copy(first: @UnsafeVariance A = this.first, second: @UnsafeVariance B = this.second, third: @UnsafeVariance C = this.third): Triple<A, B, C> = null!!
+    @Deprecated("Retained for binary compatibility with earlier Triple callers", level = DeprecationLevel.HIDDEN)
     fun toList(): List<Any?> = null!!
     override fun toString(): String = null!!
     override fun hashCode(): Int = 0

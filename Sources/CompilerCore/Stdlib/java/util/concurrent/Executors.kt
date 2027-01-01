@@ -3,9 +3,11 @@
 package java.util.concurrent
 
 import java.lang.Runnable
+import java.lang.threadReportUncaught
 import kotlinx.atomicfu.locks.ParkingHandle
 import kotlinx.atomicfu.locks.ParkingSupport
 import kotlinx.atomicfu.locks.SynchronizedObject
+import kotlinx.atomicfu.locks.synchronized
 import platform.Foundation.NSThread
 
 public object Executors {
@@ -32,7 +34,60 @@ public object Executors {
         executor
 }
 
-private class PooledExecutorService(private val workerCount: Int) : ExecutorService {
+private fun runExecutorTask(task: Runnable) {
+    try {
+        task.run()
+    } catch (exception: Throwable) {
+        threadReportUncaught(exception)
+    }
+}
+
+private abstract class BaseExecutorService : ExecutorService {
+    override fun <T> submit(task: Callable<T>): Future<T> {
+        val future = FutureTask(task)
+        execute(future)
+        return future
+    }
+
+    override fun submit(task: Runnable): Future<*> {
+        val future = FutureTask<Unit>(Callable {
+            task.run()
+        })
+        execute(future)
+        return future
+    }
+
+    override fun <T> submit(task: Runnable, result: T): Future<T> {
+        val future = FutureTask(Callable {
+            task.run()
+            result
+        })
+        execute(future)
+        return future
+    }
+
+    override fun <T> invokeAll(tasks: Collection<Callable<T>>): List<Future<T>> {
+        val futures = tasks.map { submit(it) }
+        for (future in futures) future.get()
+        return futures
+    }
+
+    override fun <T> invokeAny(tasks: Collection<Callable<T>>): T {
+        if (tasks.isEmpty()) throw IllegalArgumentException("tasks is empty")
+        val futures = tasks.map { submit(it) }
+        var failure: Throwable? = null
+        for (future in futures) {
+            try {
+                return future.get()
+            } catch (thrown: ExecutionException) {
+                failure = thrown
+            }
+        }
+        throw ExecutionException(null as String?, failure)
+    }
+}
+
+private class PooledExecutorService(private val workerCount: Int) : BaseExecutorService() {
     private val guard = SynchronizedObject()
     private val queue = ArrayDeque<Runnable>()
     private val idleWorkers = ArrayList<ParkingHandle>()
@@ -43,15 +98,11 @@ private class PooledExecutorService(private val workerCount: Int) : ExecutorServ
     private var exitedWorkers = 0
 
     override fun execute(command: Runnable) {
-        val wake: ParkingHandle?
-        guard.lock()
-        try {
+        val wake = synchronized(guard) {
             if (shutdown) throw RejectedExecutionException("Executor is shutdown")
             queue.addLast(command)
             ensureStartedLocked()
-            wake = idleWorkers.removeLastOrNull()
-        } finally {
-            guard.unlock()
+            idleWorkers.removeLastOrNull()
         }
         if (wake != null) ParkingSupport.unpark(wake)
     }
@@ -84,16 +135,11 @@ private class PooledExecutorService(private val workerCount: Int) : ExecutorServ
                     guard.unlock()
                 }
                 if (task != null) {
-                    task.run()
+                    runExecutorTask(task)
                     continue
                 }
                 jucPark(-1L)
-                guard.lock()
-                try {
-                    idleWorkers.remove(handle)
-                } finally {
-                    guard.unlock()
-                }
+                synchronized(guard) { idleWorkers.remove(handle) }
             }
         } finally {
             workerExited()
@@ -101,38 +147,26 @@ private class PooledExecutorService(private val workerCount: Int) : ExecutorServ
     }
 
     private fun workerExited() {
-        val release: List<ParkingHandle>
-        guard.lock()
-        try {
+        val release = synchronized(guard) {
             exitedWorkers += 1
             if (!shutdown || exitedWorkers < workerCount) return
             terminated = true
-            release = ArrayList(terminationWaiters)
-            terminationWaiters.clear()
-        } finally {
-            guard.unlock()
+            jucDrainWaiters(terminationWaiters)
         }
         jucUnparkAll(release)
     }
 
     override fun shutdown() {
-        val wake: List<ParkingHandle>
-        val termRelease: List<ParkingHandle>
-        guard.lock()
-        try {
+        var termRelease: List<ParkingHandle> = emptyList()
+        val wake = synchronized(guard) {
             if (shutdown) return
             shutdown = true
-            wake = ArrayList(idleWorkers)
-            idleWorkers.clear()
+            val idle = jucDrainWaiters(idleWorkers)
             if (!started) {
                 terminated = true
-                termRelease = ArrayList(terminationWaiters)
-                terminationWaiters.clear()
-            } else {
-                termRelease = emptyList()
+                termRelease = jucDrainWaiters(terminationWaiters)
             }
-        } finally {
-            guard.unlock()
+            idle
         }
         jucUnparkAll(wake)
         jucUnparkAll(termRelease)
@@ -140,128 +174,39 @@ private class PooledExecutorService(private val workerCount: Int) : ExecutorServ
 
     override fun shutdownNow(): List<Runnable> {
         val pending = ArrayList<Runnable>()
-        val wake: List<ParkingHandle>
-        guard.lock()
-        try {
+        val wake = synchronized(guard) {
             shutdown = true
             while (queue.isNotEmpty()) pending.add(queue.removeFirst())
-            wake = ArrayList(idleWorkers)
-            idleWorkers.clear()
-        } finally {
-            guard.unlock()
+            jucDrainWaiters(idleWorkers)
         }
         jucUnparkAll(wake)
         return pending
     }
 
     override val isShutdown: Boolean
-        get() {
-            guard.lock()
-            try {
-                return shutdown
-            } finally {
-                guard.unlock()
-            }
-        }
+        get() = synchronized(guard) { shutdown }
 
     override val isTerminated: Boolean
-        get() {
-            guard.lock()
-            try {
-                return terminated
-            } finally {
-                guard.unlock()
-            }
-        }
+        get() = synchronized(guard) { terminated }
 
-    override fun awaitTermination(timeout: Long, unit: TimeUnit): Boolean {
-        val deadline = jucDeadlineNanos(unit.toNanos(timeout))
-        val handle = ParkingSupport.currentThreadHandle()
-        guard.lock()
-        try {
-            if (terminated) return true
-            terminationWaiters.add(handle)
-        } finally {
-            guard.unlock()
-        }
-        try {
-            while (true) {
-                if (terminated) return true
-                val left = jucNanosLeft(deadline)
-                if (left <= 0L) return false
-                jucPark(if (deadline < 0L) -1L else left)
-            }
-        } finally {
-            guard.lock()
-            try {
-                terminationWaiters.remove(handle)
-            } finally {
-                guard.unlock()
-            }
-        }
-    }
-
-    override fun <T> submit(task: Callable<T>): Future<T> {
-        val future = FutureTask(task)
-        execute(future)
-        return future
-    }
-
-    override fun submit(task: Runnable): Future<*> {
-        val future = FutureTask<Unit>(Callable {
-            task.run()
-        })
-        execute(future)
-        return future
-    }
-
-    override fun <T> submit(task: Runnable, result: T): Future<T> {
-        val future = FutureTask(Callable {
-            task.run()
-            result
-        })
-        execute(future)
-        return future
-    }
-
-    override fun <T> invokeAll(tasks: Collection<Callable<T>>): List<Future<T>> {
-        val futures = tasks.map { submit(it) }
-        for (future in futures) future.get()
-        return futures
-    }
-
-    override fun <T> invokeAny(tasks: Collection<Callable<T>>): T {
-        if (tasks.isEmpty()) throw IllegalArgumentException("tasks is empty")
-        val futures = tasks.map { submit(it) }
-        var failure: Throwable? = null
-        for (future in futures) {
-            try {
-                return future.get()
-            } catch (thrown: ExecutionException) {
-                failure = thrown
-            }
-        }
-        throw ExecutionException(null as String?, failure)
-    }
+    override fun awaitTermination(timeout: Long, unit: TimeUnit): Boolean =
+        jucAwait(guard, terminationWaiters, unit.toNanos(timeout), includeRegistrationTime = true) { terminated }
 }
 
-private class CachedThreadExecutorService : ExecutorService {
+private class CachedThreadExecutorService : BaseExecutorService() {
     private val guard = SynchronizedObject()
     private val terminationWaiters = ArrayList<ParkingHandle>()
     private var shutdown = false
     private var running = 0
 
     override fun execute(command: Runnable) {
-        guard.lock()
-        try {
+        synchronized(guard) {
             if (shutdown) throw RejectedExecutionException("Executor is shutdown")
             running += 1
-        } finally {
-            guard.unlock()
         }
         NSThread {
             try {
-                command.run()
+                runExecutorTask(command)
             } finally {
                 taskFinished()
             }
@@ -269,30 +214,20 @@ private class CachedThreadExecutorService : ExecutorService {
     }
 
     private fun taskFinished() {
-        val release: List<ParkingHandle>
-        guard.lock()
-        try {
+        val release = synchronized(guard) {
             running -= 1
             if (!shutdown || running > 0) return
-            release = ArrayList(terminationWaiters)
-            terminationWaiters.clear()
-        } finally {
-            guard.unlock()
+            jucDrainWaiters(terminationWaiters)
         }
         jucUnparkAll(release)
     }
 
     override fun shutdown() {
-        val release: List<ParkingHandle>
-        guard.lock()
-        try {
+        val release = synchronized(guard) {
             if (shutdown) return
             shutdown = true
             if (running > 0) return
-            release = ArrayList(terminationWaiters)
-            terminationWaiters.clear()
-        } finally {
-            guard.unlock()
+            jucDrainWaiters(terminationWaiters)
         }
         jucUnparkAll(release)
     }
@@ -303,99 +238,11 @@ private class CachedThreadExecutorService : ExecutorService {
     }
 
     override val isShutdown: Boolean
-        get() {
-            guard.lock()
-            try {
-                return shutdown
-            } finally {
-                guard.unlock()
-            }
-        }
+        get() = synchronized(guard) { shutdown }
 
     override val isTerminated: Boolean
-        get() {
-            guard.lock()
-            try {
-                return shutdown && running == 0
-            } finally {
-                guard.unlock()
-            }
-        }
+        get() = synchronized(guard) { shutdown && running == 0 }
 
-    override fun awaitTermination(timeout: Long, unit: TimeUnit): Boolean {
-        val deadline = jucDeadlineNanos(unit.toNanos(timeout))
-        val handle = ParkingSupport.currentThreadHandle()
-        guard.lock()
-        try {
-            if (isTerminatedUnlocked()) return true
-            terminationWaiters.add(handle)
-        } finally {
-            guard.unlock()
-        }
-        try {
-            while (true) {
-                guard.lock()
-                try {
-                    if (isTerminatedUnlocked()) return true
-                } finally {
-                    guard.unlock()
-                }
-                val left = jucNanosLeft(deadline)
-                if (left <= 0L) return false
-                jucPark(if (deadline < 0L) -1L else left)
-            }
-        } finally {
-            guard.lock()
-            try {
-                terminationWaiters.remove(handle)
-            } finally {
-                guard.unlock()
-            }
-        }
-    }
-
-    private fun isTerminatedUnlocked(): Boolean = shutdown && running == 0
-
-    override fun <T> submit(task: Callable<T>): Future<T> {
-        val future = FutureTask(task)
-        execute(future)
-        return future
-    }
-
-    override fun submit(task: Runnable): Future<*> {
-        val future = FutureTask<Unit>(Callable {
-            task.run()
-        })
-        execute(future)
-        return future
-    }
-
-    override fun <T> submit(task: Runnable, result: T): Future<T> {
-        val future = FutureTask(Callable {
-            task.run()
-            result
-        })
-        execute(future)
-        return future
-    }
-
-    override fun <T> invokeAll(tasks: Collection<Callable<T>>): List<Future<T>> {
-        val futures = tasks.map { submit(it) }
-        for (future in futures) future.get()
-        return futures
-    }
-
-    override fun <T> invokeAny(tasks: Collection<Callable<T>>): T {
-        if (tasks.isEmpty()) throw IllegalArgumentException("tasks is empty")
-        val futures = tasks.map { submit(it) }
-        var failure: Throwable? = null
-        for (future in futures) {
-            try {
-                return future.get()
-            } catch (thrown: ExecutionException) {
-                failure = thrown
-            }
-        }
-        throw ExecutionException(null as String?, failure)
-    }
+    override fun awaitTermination(timeout: Long, unit: TimeUnit): Boolean =
+        jucAwait(guard, terminationWaiters, unit.toNanos(timeout), includeRegistrationTime = true) { isTerminated }
 }

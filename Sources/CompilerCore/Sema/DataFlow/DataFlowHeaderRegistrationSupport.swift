@@ -25,6 +25,21 @@ extension BundledDeclarationIndex {
 }
 
 extension DataFlowSemaPhase {
+    @discardableResult
+    func attachReceiverForMemberLookup(
+        _ receiver: SymbolID, to function: SymbolID, symbols: SymbolTable, interner: StringInterner
+    ) -> Bool {
+        guard let declaration = symbols.symbol(function) else { return false }
+        if declaration.flags.contains(.operatorFunction),
+           declaration.name == interner.intern("get"),
+           let owner = symbols.symbol(receiver),
+           !declaration.fqName.dropLast().elementsEqual(owner.fqName) {
+            return false
+        }
+        symbols.setParentSymbol(receiver, for: function)
+        return true
+    }
+
     func validateConstPropertyDeclaration(
         _ propertyDecl: PropertyDecl,
         propertySymbol: SymbolID,
@@ -526,33 +541,6 @@ extension DataFlowSemaPhase {
         return try! SemaPerFileExecutor.collect(count: files.count, jobs: jobs) { index in
             work.prepare(index)
         }
-    }
-}
-
-func registerSyntheticAnnotationClass(
-    named name: String,
-    packageFQName: [InternedString],
-    packageSymbol: SymbolID,
-    symbols: SymbolTable,
-    interner: StringInterner
-) {
-    let className = interner.intern(name)
-    let classFQName = packageFQName + [className]
-    let classSymbol: SymbolID
-    if let existing = symbols.lookup(fqName: classFQName) {
-        classSymbol = existing
-    } else {
-        classSymbol = symbols.define(
-            kind: .annotationClass,
-            name: className,
-            fqName: classFQName,
-            declSite: nil,
-            visibility: .public,
-            flags: [.synthetic]
-        )
-    }
-    if packageSymbol != .invalid {
-        symbols.setParentSymbol(packageSymbol, for: classSymbol)
     }
 }
 

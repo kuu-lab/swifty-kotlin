@@ -19,12 +19,13 @@ extension WasmCodegenTests {
             ("epoch", "kk_instant_epoch_seconds", 1, false),
             ("nano", "kk_instant_nano_of_second", 1, false),
             ("compare", "kk_instant_compare", 2, false),
+            ("until", "kk_instant_until", 2, false),
             ("past", "kk_instant_is_distant_past", 1, false),
             ("future", "kk_instant_is_distant_future", 1, false),
             ("typeID", "kk_object_type_id", 1, false),
             ("newObj", "kk_object_new", 2, false),
         ]
-        for wrapper in wrappers.prefix(7) {
+        for wrapper in wrappers.prefix(8) {
             #expect(WasmRuntimeHelpers.isEmittedHelperName(wrapper.callee, argumentCount: wrapper.arity))
             #expect(!WasmRuntimeHelpers.isEmittedHelperName(wrapper.callee, argumentCount: wrapper.arity - 1))
             #expect(!WasmRuntimeHelpers.isEmittedHelperName(wrapper.callee, argumentCount: wrapper.arity + 1))
@@ -82,8 +83,10 @@ extension WasmCodegenTests {
          console.log([e.epoch(x),e.nano(x),e.past(x)===1n,e.future(x)===1n].join(','));
         }
         for(const a of instants)for(const b of instants) console.log(String(e.compare(a,b)));
-        for(const x of [0n,lmin,1n,e.hello(),e.newObj(4n,999n)]){
-         for(const f of [()=>e.epoch(x),()=>e.nano(x),()=>e.past(x),()=>e.future(x),()=>e.compare(x,instants[0]),()=>e.compare(instants[0],x)]){
+        \(stockInstantDifferenceScript)
+        for(const x of [0n,lmin,1n,e.hello(),e.newObj(2n,e.instantType()),e.newObj(4n,999n)]){
+         for(const f of [()=>e.epoch(x),()=>e.nano(x),()=>e.past(x),()=>e.future(x),()=>e.compare(x,instants[0]),()=>e.compare(instants[0],x),
+                         ()=>e.until(x,instants[0]),()=>e.until(instants[0],x)]){
           let trapped=false;try{f()}catch(err){trapped=err instanceof WebAssembly.RuntimeError}
           if(!trapped)throw Error('invalid scalar/other nominal type did not trap');
          }
@@ -157,6 +160,52 @@ extension WasmCodegenTests {
             let output = try #require(run)
             #expect(output.status == 0, Comment(rawValue: output.stderr))
             #expect(output.stdout == expected.joined(separator: "\n") + "\n")
+        }
+    }
+
+    private var stockInstantDifferenceScript: String {
+        """
+        const differences = [
+            [0n, 0n, 0n, 0n, 0n, 0n],
+            [3n, 999999999n, 4n, 1n, 4n, -4n],
+            [-2n, 750000000n, 1n, 250000000n, 5000000000n, -5000000000n],
+            [0n, 0n, 4611686018n, 426999999n, 9223372036853999998n, -9223372036853999998n],
+            [0n, 0n, 4611686018n, 427000000n, 9223372036855n, -9223372036853n],
+            [0n, 574000001n, 4611686019n, 0n, 9223372036851999998n, -9223372036851999998n],
+            [0n, 573000001n, 4611686019n, 0n, 9223372036855n, -9223372036853n],
+            [0n, 572999999n, 4611686019n, 0n, 9223372036857n, -9223372036855n],
+            [0n, 0n, 4611686018427387n, 902000000n, 9223372036854775805n, -9223372036854775803n],
+            [0n, 0n, 4611686018427387n, 903000000n, 9223372036854775807n, -9223372036854775805n],
+            [0n, 0n, 4611686018427387n, 999999999n, 9223372036854775807n, -9223372036854775805n],
+            [0n, 999999999n, 4611686018427388n, 0n, 9223372036854775807n, -9223372036854775805n],
+            [-31557014167219200n, 0n, 31556889864403199n, 999999999n, 9223372036854775807n, -9223372036854775805n],
+        ];
+        for (const [fromSec, fromNano, toSec, toNano, forward, reverse] of differences) {
+            const from = e.seconds(fromSec, fromNano);
+            const to = e.seconds(toSec, toNano);
+            if (e.until(from, to) !== forward || e.until(to, from) !== reverse)
+                throw Error("wrong tagged Duration for " + [fromSec, fromNano, toSec, toNano]);
+            if (e.epoch(from) !== fromSec || e.nano(from) !== fromNano ||
+                e.epoch(to) !== toSec || e.nano(to) !== toNano)
+                throw Error("subtraction changed an Instant");
+        }
+        """
+    }
+
+    @Test
+    func instantDifferenceRejectsInvalidArity() {
+        let name = "kk_instant_until"
+        for target in [TargetTriple.wasmJS, .wasmWASI] {
+            let context = WasmModuleContext(
+                kir: KIRModule(files: [], arena: KIRArena()), interner: interner,
+                symbols: nil, types: nil, isWASI: target.isWASI, target: target
+            )
+            for arity in [0, 1, 3] {
+                _ = context.emittedHelperIndex(for: name, argumentCount: arity)
+            }
+            #expect(context.unresolvedCallees == [0, 1, 3].map {
+                WasmStubRecord(callee: name, argumentCount: $0, target: target, reason: .invalidArity)
+            })
         }
     }
 }

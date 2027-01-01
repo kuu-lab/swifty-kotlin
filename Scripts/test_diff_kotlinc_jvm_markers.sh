@@ -68,7 +68,7 @@ reject 'expected one nonempty DIFF_JVM_RUNTIME_PARITY marker'
 
 # Existing mode dispatch is unchanged, but all profiles reject duplicates,
 # misplaced markers, and forbidden XFAIL even when the reason is blank/late.
-for mode in class jar own-class-with-official-reference m22-own-class m22-own-stock-only \
+for mode in class jar own-class-with-official-reference m22-own-class \
     m22-blank-class-dual-runtime standalone-class official-class official-jar \
     official-class-with-classpath official-jar-with-classpath official-class-with-stdlib \
     official-class-stdlib-runtime official-class-with-embedded-reference; do
@@ -90,6 +90,8 @@ done
 
 write_case ''
 reject 'expected one nonempty DIFF_JVM_RUNTIME_PARITY marker'
+write_case m22-own-stock-only
+reject 'invalid JVM runtime parity emit mode'
 write_case invalid-profile
 reject 'invalid JVM runtime parity emit mode'
 write_case official-class

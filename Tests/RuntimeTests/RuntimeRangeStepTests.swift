@@ -5,33 +5,36 @@ import Testing
 /// and non-trapping behavior on extreme Int ranges.
 @Suite(.serialized, .runtimeIsolation(.gcOnly))
 struct RuntimeRangeStepTests {
+    private func expectRangeShape(
+        _ range: Int, first: Int, last: Int, count: Int,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) {
+        #expect(kk_range_first(range) == first, sourceLocation: sourceLocation)
+        #expect(kk_range_last(range) == last, sourceLocation: sourceLocation)
+        #expect(kk_range_count(range) == count, sourceLocation: sourceLocation)
+    }
+
     // MARK: - Step alignment (positive step)
 
     @Test func testStepAlignmentPositiveStep() {
         // (1..10) step 3 -> elements: 1, 4, 7, 10; last aligned to 10
         let range = kk_op_rangeTo(1, 10)
         let stepped = __kk_op_step(range, 3, nil)
-        #expect(kk_range_first(stepped) == 1)
-        #expect(kk_range_last(stepped) == 10)
-        #expect(kk_range_count(stepped) == 4)
+        expectRangeShape(stepped, first: 1, last: 10, count: 4)
     }
 
     @Test func testStepAlignmentPositiveStepUneven() {
         // (1..9) step 2 -> elements: 1, 3, 5, 7, 9; last aligned to 9
         let range = kk_op_rangeTo(1, 9)
         let stepped = __kk_op_step(range, 2, nil)
-        #expect(kk_range_first(stepped) == 1)
-        #expect(kk_range_last(stepped) == 9)
-        #expect(kk_range_count(stepped) == 5)
+        expectRangeShape(stepped, first: 1, last: 9, count: 5)
     }
 
     @Test func testStepAlignmentPositiveStepAlignedDown() {
         // (1..10) step 4 -> elements: 1, 5, 9; last aligned to 9
         let range = kk_op_rangeTo(1, 10)
         let stepped = __kk_op_step(range, 4, nil)
-        #expect(kk_range_first(stepped) == 1)
-        #expect(kk_range_last(stepped) == 9)
-        #expect(kk_range_count(stepped) == 3)
+        expectRangeShape(stepped, first: 1, last: 9, count: 3)
     }
 
     // MARK: - Step alignment (negative step / downTo)
@@ -40,18 +43,14 @@ struct RuntimeRangeStepTests {
         // (10 downTo 1) step 3 -> elements: 10, 7, 4, 1; last aligned to 1
         let range = __kk_op_downTo(10, 1)
         let stepped = __kk_op_step(range, 3, nil)
-        #expect(kk_range_first(stepped) == 10)
-        #expect(kk_range_last(stepped) == 1)
-        #expect(kk_range_count(stepped) == 4)
+        expectRangeShape(stepped, first: 10, last: 1, count: 4)
     }
 
     @Test func testStepAlignmentNegativeStepAlignedUp() {
         // (10 downTo 1) step 4 -> elements: 10, 6, 2; last aligned to 2
         let range = __kk_op_downTo(10, 1)
         let stepped = __kk_op_step(range, 4, nil)
-        #expect(kk_range_first(stepped) == 10)
-        #expect(kk_range_last(stepped) == 2)
-        #expect(kk_range_count(stepped) == 3)
+        expectRangeShape(stepped, first: 10, last: 2, count: 3)
     }
 
     // MARK: - Empty progressions preserve last
@@ -60,9 +59,7 @@ struct RuntimeRangeStepTests {
         // (10 until 10) step 2 -> empty; first=10, last=9 (from rangeUntil)
         let range = __kk_op_rangeUntil(10, 10)
         let stepped = __kk_op_step(range, 2, nil)
-        #expect(kk_range_first(stepped) == 10)
-        #expect(kk_range_last(stepped) == 9)
-        #expect(kk_range_count(stepped) == 0)
+        expectRangeShape(stepped, first: 10, last: 9, count: 0)
     }
 
     @Test func testEmptyProgressionPositiveStepReversed() {
@@ -149,9 +146,7 @@ struct RuntimeRangeStepTests {
         // (5..5) step 1 -> [5]
         let range = kk_op_rangeTo(5, 5)
         let stepped = __kk_op_step(range, 1, nil)
-        #expect(kk_range_first(stepped) == 5)
-        #expect(kk_range_last(stepped) == 5)
-        #expect(kk_range_count(stepped) == 1)
+        expectRangeShape(stepped, first: 5, last: 5, count: 1)
     }
 
     @Test func testRangeToListWithStep() {
@@ -196,9 +191,7 @@ struct RuntimeRangeStepTests {
     @Test func testRangeReversedToList() {
         let range = kk_op_rangeTo(1, 5)
         let reversed = kk_range_reversed(range)
-        #expect(kk_range_first(reversed) == 5)
-        #expect(kk_range_last(reversed) == 1)
-        #expect(kk_range_count(reversed) == 5)
+        expectRangeShape(reversed, first: 5, last: 1, count: 5)
 
         let list = kk_range_toList(reversed)
         #expect(kk_list_size(list) == 5)
@@ -210,23 +203,17 @@ struct RuntimeRangeStepTests {
 
     @Test func testIntProgressionFromClosedRange() {
         let progression = __kk_int_progression_fromClosedRange(0, 1, 10, 2, nil)
-        #expect(kk_range_first(progression) == 1)
-        #expect(kk_range_last(progression) == 9)
-        #expect(kk_range_count(progression) == 5) // 1,3,5,7,9
+        expectRangeShape(progression, first: 1, last: 9, count: 5) // 1,3,5,7,9
     }
 
     @Test func testLongProgressionFromClosedRange() {
         let progression = __kk_long_progression_fromClosedRange(0, 1, 10, 3, nil)
-        #expect(kk_range_first(progression) == 1)
-        #expect(kk_range_last(progression) == 10)
-        #expect(kk_range_count(progression) == 4) // 1,4,7,10
+        expectRangeShape(progression, first: 1, last: 10, count: 4) // 1,4,7,10
     }
 
     @Test func testUIntProgressionFromClosedRange() {
         let progression = __kk_uint_progression_fromClosedRange(0, 1, 10, 2, nil)
-        #expect(kk_range_first(progression) == 1)
-        #expect(kk_range_last(progression) == 9)
-        #expect(kk_range_count(progression) == 5)
+        expectRangeShape(progression, first: 1, last: 9, count: 5)
     }
 
     @Test func testULongProgressionFromClosedRange() {
@@ -241,24 +228,18 @@ struct RuntimeRangeStepTests {
 
     @Test func testUIntRangeTo() {
         let range = __kk_uint_rangeTo(1, 10)
-        #expect(kk_range_first(range) == 1)
-        #expect(kk_range_last(range) == 10)
-        #expect(kk_range_count(range) == 10)
+        expectRangeShape(range, first: 1, last: 10, count: 10)
     }
 
     @Test func testUIntDownTo() {
         let range = __kk_uint_downTo(10, 1)
-        #expect(kk_range_first(range) == 10)
-        #expect(kk_range_last(range) == 1)
-        #expect(kk_range_count(range) == 10)
+        expectRangeShape(range, first: 10, last: 1, count: 10)
     }
 
     @Test func testUIntStep() {
         let range = __kk_uint_rangeTo(1, 10)
         let stepped = __kk_uint_step(range, 3)
-        #expect(kk_range_first(stepped) == 1)
-        #expect(kk_range_last(stepped) == 10)
-        #expect(kk_range_count(stepped) == 4) // 1,4,7,10
+        expectRangeShape(stepped, first: 1, last: 10, count: 4) // 1,4,7,10
     }
 
     // KSP-1523: reversed()/contains()/isEmpty()/the first-last property
@@ -285,9 +266,7 @@ struct RuntimeRangeStepTests {
 
     @Test func testUIntUntilStep() {
         let range = __kk_uint_step(__kk_op_rangeUntil(1, 5), 1)
-        #expect(kk_range_first(range) == 1)
-        #expect(kk_range_last(range) == 4)
-        #expect(kk_range_count(range) == 4)
+        expectRangeShape(range, first: 1, last: 4, count: 4)
     }
 
     // MARK: - ULongProgression tests (STDLIB-RANGE-039)
@@ -302,9 +281,7 @@ struct RuntimeRangeStepTests {
 
     @Test func testULongDownTo() {
         let range = __kk_ulong_downTo(10, 1)
-        #expect(kk_range_first(range) == 10)
-        #expect(kk_range_last(range) == 1)
-        #expect(kk_range_count(range) == 10)
+        expectRangeShape(range, first: 10, last: 1, count: 10)
     }
 
     @Test func testULongStepGetterReturnsStoredSignedStep() {
@@ -401,9 +378,7 @@ struct RuntimeRangeStepTests {
     @Test func testRangeReversedWithStep() {
         let range = __kk_op_step(kk_op_rangeTo(1, 10), 3, nil)
         let reversed = kk_range_reversed(range)
-        #expect(kk_range_first(reversed) == 10)
-        #expect(kk_range_last(reversed) == 1)
-        #expect(kk_range_count(reversed) == 4)
+        expectRangeShape(reversed, first: 10, last: 1, count: 4)
 
         let list = kk_range_toList(reversed)
         #expect(kk_list_size(list) == 4)
@@ -416,9 +391,7 @@ struct RuntimeRangeStepTests {
     @Test func testRangeReversedWithNegativeStep() {
         let range = __kk_op_step(__kk_op_downTo(10, 1), 3, nil)
         let reversed = kk_range_reversed(range)
-        #expect(kk_range_first(reversed) == 1)
-        #expect(kk_range_last(reversed) == 10)
-        #expect(kk_range_count(reversed) == 4)
+        expectRangeShape(reversed, first: 1, last: 10, count: 4)
 
         let list = kk_range_toList(reversed)
         #expect(kk_list_size(list) == 4)

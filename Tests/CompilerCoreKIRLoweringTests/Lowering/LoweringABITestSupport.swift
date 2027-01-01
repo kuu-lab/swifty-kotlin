@@ -3,6 +3,11 @@
 import RuntimeABI
 import Testing
 
+/// Register the callable behind a hand-built KIR call, just as Sema would.
+func defineLoweringFunction(_ name: InternedString, in symbols: SymbolTable) -> SymbolID {
+    symbols.define(kind: .function, name: name, fqName: [name], declSite: nil, visibility: .public)
+}
+
 /// Select a semantic operation from the canonical ABI, retaining its exported
 /// name, parameter types, and throwing contract. Missing or ambiguous entries
 /// fail the test instead of falling back to a reconstructed runtime name.

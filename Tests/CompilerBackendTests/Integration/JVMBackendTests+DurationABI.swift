@@ -83,6 +83,10 @@ extension JVMBackendTests {
                 val boxed: Any = negative
                 println(zero)
                 println(negative.toString())
+                println(negative.toString(DurationUnit.SECONDS))
+                println(negative.toString(decimals = 1, unit = DurationUnit.SECONDS))
+                println(whole.toString(DurationUnit.MINUTES, 2))
+                println(huge.toString(DurationUnit.DAYS, 2))
                 println(negative.isNegative())
                 println(negative.inWholeMilliseconds)
                 println(negative.inWholeSeconds)
