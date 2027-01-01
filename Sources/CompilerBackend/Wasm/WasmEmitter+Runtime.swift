@@ -703,6 +703,7 @@ enum WasmRuntimeHelpers {
         "kk_char_code": 1,
         "__kk_char_numeric_value": 1,
         "__kk_ktypeprojection_get_variance": 1,
+        "__kk_ktype_is_runtime": 1,
         "__kk_bytearrayinputstream_new": 1,
         "__kk_bytearray_inputStream": 1,
         "__kk_bytearray_inputStream_range": 3,
@@ -2435,6 +2436,12 @@ enum WasmRuntimeHelpers {
         case "__kk_ktype_with_nullability":
             extraLocals = 2
             emitKTypeWithNullabilityBody(&code, ctx: ctx)
+        case "__kk_ktype_is_runtime":
+            extraLocals = 0
+            // Distinguish the internal descriptor from ordinary source
+            // implementations of KType, which retain virtual dispatch.
+            emitBoxReceiverGuard(&code, ctx: ctx, typeID: L.ktypeTypeID, minimumWords: 5, missing: 0)
+            code.i64Const(1)
         case "__kk_ktypeprojection_get_variance":
             extraLocals = 1
             emitKTypeProjectionVarianceBody(&code, ctx: ctx)
