@@ -8,6 +8,7 @@ import kotlin.internal.KsSymbolName
 @KsSymbolName("kk_int_to_float")
 public external fun Int.toFloat(): Float
 
+@kotlin.internal.KsPrimitiveMember
 @KsSymbolName("kk_long_to_float")
 public external fun Long.toFloat(): Float
 
