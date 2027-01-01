@@ -720,7 +720,6 @@ package struct KnownCompilerNames {
     let atomicMigrationReceiverFQNames: Set<[InternedString]>
     let mutableMapLikeFQNames: Set<[InternedString]>
     let mutableSetLikeFQNames: Set<[InternedString]>
-    let reusableSyntheticSourceBackedFQNames: Set<[InternedString]>
     private let coroutineContextLikeFQNames: Set<[InternedString]>
 
     package init(interner: StringInterner) {
@@ -1294,48 +1293,6 @@ package struct KnownCompilerNames {
         javaLangSystemCompanionArraycopyFQName = ["java", "lang", "System", "Companion", "arraycopy"].map(interner.intern)
         kotlinReflectKClassFQName = [kotlin, interner.intern("reflect"), interner.intern("KClass")]
         kotlinReflectKDeclarationContainerFQName = [kotlin, interner.intern("reflect"), interner.intern("KDeclarationContainer")]
-        reusableSyntheticSourceBackedFQNames = Set([
-            ["java", "io", "Reader"],
-            ["java", "io", "OutputStream"],
-            ["java", "io", "BufferedReader"],
-            ["java", "io", "InputStream"],
-            ["kotlin", "collections", "Iterator"],
-            ["kotlin", "collections", "Map", "Entry"],
-            ["kotlin", "collections", "MutableMap", "MutableEntry"],
-            ["kotlin", "native", "runtime", "RootSetStatistics"],
-            ["kotlin", "native", "runtime", "Debugging"],
-            ["kotlin", "ranges", "IntProgression"],
-            ["kotlin", "ranges", "LongProgression"],
-            ["kotlin", "ranges", "UIntProgression"],
-            ["kotlin", "ranges", "CharProgression"],
-            ["kotlin", "time", "Duration"],
-            ["kotlin", "time", "DurationUnit"],
-            ["kotlin", "time", "AbstractDoubleTimeSource"],
-            ["kotlin", "time", "AbstractLongTimeSource"],
-            ["kotlin", "time", "Clock"],
-            ["kotlin", "time", "ComparableTimeMark"],
-            ["kotlin", "time", "ExperimentalTime"],
-            ["kotlin", "time", "Instant"],
-            ["kotlin", "time", "TestTimeSource"],
-            ["kotlin", "time", "TimeMark"],
-            ["kotlin", "time", "TimeSource"],
-            ["kotlin", "time", "TimedValue"],
-            ["kotlin", "native", "concurrent", "Future"],
-            ["kotlin", "native", "concurrent", "Worker"],
-            ["kotlin", "text", "CharCategory"],
-            ["kotlin", "text", "CharDirectionality"],
-            ["kotlinx", "coroutines", "CoroutineStart"],
-            ["kotlin", "native", "concurrent", "TransferMode"],
-            ["kotlin", "sequences", "SequenceScope"],
-            ["kotlin", "concurrent", "atomics", "AtomicNativePtr"],
-            ["kotlin", "concurrent", "AtomicArray"],
-            ["kotlin", "concurrent", "AtomicInt"],
-            ["kotlin", "concurrent", "AtomicIntArray"],
-            ["kotlin", "concurrent", "AtomicLong"],
-            ["kotlin", "concurrent", "AtomicLongArray"],
-            ["kotlin", "concurrent", "AtomicNativePtr"],
-            ["kotlin", "concurrent", "AtomicReference"],
-        ].map { $0.map(interner.intern) })
 
         collectionMembers = Set([
             "contains",

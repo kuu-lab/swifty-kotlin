@@ -4,7 +4,6 @@ import kotlin.contracts.ExperimentalContracts
 import kotlin.contracts.InvocationKind
 import kotlin.contracts.contract
 import kotlin.math.roundToInt
-import kotlin.math.roundToLong
 
 // The value class payload is the signed count shifted left by one, with a
 // low-bit tag (0 = ns, 1 = ms).
@@ -28,6 +27,9 @@ public value class Duration internal constructor(internal val rawValue: Long) : 
     public override fun hashCode(): Int = rawValue.hashCode()
 
     public override fun toString(): String = durationToString(rawValue)
+
+    public fun toString(unit: DurationUnit, decimals: Int = 0): String =
+        durationToStringInUnit(rawValue, unit, decimals)
 
     public companion object {
         public val ZERO: Duration get() = Duration(0L)
@@ -67,44 +69,6 @@ private fun durationOfNanos(value: Long): Duration = Duration(durationRawOfNanos
 private fun durationOfMillis(value: Long): Duration = Duration(durationRawOfMillis(value))
 
 private fun durationFromDouble(value: Double, scale: Long): Duration = Duration(durationRawFromDouble(value, scale))
-
-private fun durationUnitShortName(unit: DurationUnit): String = when (unit) {
-    DurationUnit.NANOSECONDS -> "ns"
-    DurationUnit.MICROSECONDS -> "us"
-    DurationUnit.MILLISECONDS -> "ms"
-    DurationUnit.SECONDS -> "s"
-    DurationUnit.MINUTES -> "m"
-    DurationUnit.HOURS -> "h"
-    DurationUnit.DAYS -> "d"
-}
-
-private fun durationFormatToDecimals(value: Double, decimals: Int): String {
-    if (decimals == 0) return value.roundToLong().toString()
-
-    var factor = 1L
-    var factorAsDouble = 1.0
-    var index = 0
-    while (index < decimals) {
-        factor *= 10L
-        factorAsDouble *= 10.0
-        index += 1
-    }
-
-    // Fixed-point formatting is only exact while the scaled value fits in Long.
-    // Very large finite values are still represented meaningfully by Double.toString.
-    if (value > Long.MAX_VALUE.toDouble() / factorAsDouble ||
-        value < Long.MIN_VALUE.toDouble() / factorAsDouble
-    ) {
-        return value.toString()
-    }
-
-    val rounded = (value * factorAsDouble).roundToLong()
-    val negative = rounded < 0L
-    val absolute = if (negative) -rounded else rounded
-    val whole = absolute / factor
-    val fraction = (absolute % factor).toString().padStart(decimals, '0')
-    return (if (negative) "-" else "") + whole + "." + fraction
-}
 
 public operator fun Duration.plus(other: Duration): Duration =
     Duration(addDurationRaw(rawValue, other.rawValue))
@@ -204,13 +168,6 @@ public fun Duration.toLong(unit: DurationUnit): Long = durationRawToLong(rawValu
 public fun Duration.toInt(unit: DurationUnit): Int {
     val wholeValue = toLong(unit)
     return wholeValue.coerceIn(Int.MIN_VALUE.toLong(), Int.MAX_VALUE.toLong()).toInt()
-}
-
-public fun Duration.toString(unit: DurationUnit, decimals: Int = 0): String {
-    require(decimals >= 0) { "decimals must be not negative, but was $decimals" }
-    val number = toDouble(unit)
-    if (number.isInfinite()) return number.toString()
-    return durationFormatToDecimals(number, decimals.coerceAtMost(12)) + durationUnitShortName(unit)
 }
 
 fun Duration.toIsoString(): String {

@@ -85,6 +85,18 @@ struct JVMMetadataIndexedTypesTests {
     }
 
     @Test
+    func functionParameterNamesResolveToIDsWithoutCapturingClassifiers() throws {
+        let names = ["produce", "Element"]
+        let parameter = message(4, integer(1, 17) + integer(2, 1))
+        let byName = try result(names: names, resultFields: parameter + message(3, integer(9, 1) + integer(3, 1)))
+        let byID = try result(names: names, resultFields: parameter + message(3, integer(7, 17) + integer(3, 1)))
+        let nominal = try result(names: names, resultFields: parameter + message(3, named(1)))
+        #expect(TypeShape(byName) == .parameter(17, true, false))
+        #expect(TypeShape(byName) == TypeShape(byID))
+        #expect(TypeShape(nominal) == .named("Element", [], false))
+    }
+
+    @Test
     func functionLocalTypeTableHasItsOwnIndicesAndNullability() throws {
         let names = ["produce", "fixture/Global", "fixture/Local"]
         let localTable = message(1, named(2)) + integer(2, 0)

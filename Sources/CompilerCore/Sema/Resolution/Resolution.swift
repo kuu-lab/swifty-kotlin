@@ -1941,6 +1941,7 @@ extension OverloadResolver {
             substitution: substitution,
             typeVarBySymbol: typeVarBySymbol,
             starProjectedReceiverParameters: starProjectedReceiverParameters,
+            reifiedKClassArgument: reifiedKClassReceiverArgument(classReceiverType, owner: receiverOwner, ctx: ctx),
             range: call.range,
             ctx: ctx
         ) {
@@ -2350,7 +2351,7 @@ extension OverloadResolver {
                   let variable = typeVarBySymbol[declared.symbol],
                   let inferred = substitution[variable],
                   case let .typeParam(projected) = types.kind(of: inferred),
-                  let capture = projected.capture, projected.nullability == .nullable,
+                  let capture = projected.capture, projected.nullability == .nullable, !projected.isMarkedNullableCapture,
                   types.nullability(of: capture.lower) != .nullable,
                   types.typeContainsTypeParam(receiver, symbol: declared.symbol)
             else { continue }
@@ -3496,6 +3497,7 @@ extension OverloadResolver {
                 && isExtension(rhs, typeSystem: typeSystem)
             if comparesExtensionReceivers
                 || (lhs.instantiatedParameterTypes == rhs.instantiatedParameterTypes
+                    && lhs.usesVararg == rhs.usesVararg
                     && omittedDefaultCount(lhs) == omittedDefaultCount(rhs))
             {
                 let lhsReceiverSubRhs = typeSystem.isSubtype(lhsReceiver, rhsReceiver)

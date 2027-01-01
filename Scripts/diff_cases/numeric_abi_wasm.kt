@@ -1282,6 +1282,25 @@ private fun runExistingNumericABIDomain() {
             println(e.message)
         }
     }
+    println("[wasm_arraylist_mutation_bounds]")
+    val mutable: MutableList<Int> = list
+    for (index in listOf(Int.MIN_VALUE, -1, mutable.size, Int.MAX_VALUE)) {
+        try {
+            println(mutable.set(index, 42))
+        } catch (e: IndexOutOfBoundsException) {
+            println(e.message)
+        }
+        try {
+            println(mutable.removeAt(index))
+        } catch (e: IndexOutOfBoundsException) {
+            println(e.message)
+        }
+    }
+    println(list)
+    println(mutable.set(1, 42))
+    println(mutable.removeAt(0))
+    println(mutable.size)
+    println(list)
     caseBooleanNotABI()
     caseNextTowards()
     caseFloatFma()
@@ -1487,6 +1506,10 @@ private fun runPublicTextUTF16Domain() {
     println(endPair.length)
     println(secondHalf.padStart(3, firstHalf[0]) == firstHalf + "😀")
     println(firstHalf.padEnd(3, secondHalf[0]) == "😀" + secondHalf)
+    val repeatInput = secondHalf + firstHalf
+    println(repeatInput.repeat(2) == secondHalf + "😀" + firstHalf)
+    println(repeatInput.repeat(3) == secondHalf + "😀😀" + firstHalf)
+    println(repeatInput.repeat(4).length)
     println("β\uDC00\uD800γ".reversed())
     println(original.startsWith("\uDE00", 3))
     println("é".replace("", "*"))

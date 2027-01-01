@@ -51,6 +51,39 @@ struct BundledStdlibTemplateTests {
         try body(root.path)
     }
 
+    @Test(arguments: [false, true])
+    func targetTemplatesStampOneSharedBodyAndTheSelectedDeclarations(wasm: Bool) throws {
+        let template = """
+        //@ file Sample @wasm @native
+        //@ header
+        package example
+        //@ body
+        class Common
+        //@ only @native
+        class NativeMember
+        //@ else
+        class WasmMember
+        //@ end
+        """
+        try withStdlibResources(["example/Sample.kt.tmpl": template]) { path in
+            let sources = try BundledStdlib.collectBundledStdlibSources(resourcePath: path, forWasmTarget: wasm)
+            #expect(sources.map(\.path) == ["__bundled_example/Sample.kt"])
+            let bytes = try #require(sources.first?.contents)
+            let platform = wasm ? "WasmMember" : "NativeMember"
+            #expect(String(decoding: bytes, as: UTF8.self) == "package example\nclass Common\nclass \(platform)\n")
+        }
+    }
+
+    @Test(arguments: ["@native", "@wasm @wasm", "Int @native", "@native @other", "@native @wasm Int"])
+    func targetTemplatesRejectIncompleteOrMixedSelectors(selectors: String) throws {
+        let template = "//@ file Sample \(selectors)\n//@ header\npackage example\n//@ body\nclass Common\n"
+        try withStdlibResources(["example/Sample.kt.tmpl": template]) { path in
+            #expect(throws: BundledStdlib.LoadError.self) {
+                try BundledStdlib.collectBundledStdlibSources(resourcePath: path)
+            }
+        }
+    }
+
     @Test
     func testExpandStampsBodyPerTypeAndAppliesConditionals() throws {
         let outputs = try expand(Self.layoutTemplate)

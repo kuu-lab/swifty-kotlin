@@ -77,14 +77,16 @@ struct NativeClassLoaderSourceOwnershipTests {
         #expect(ctx.jvmJDKPlatformDeclarationFiles.contains(file))
     }
 
-    @Test
-    func userClassLoaderAndFactoryOwnTheirNames() throws {
-        let ctx = makeContextFromSource("""
+    @Test(arguments: [false, true])
+    func userClassLoaderAndFactoryOwnTheirNames(wasm: Bool) throws {
+        let path = "UserClassLoader.kt"
+        let ctx = makeCompilationContext(inputs: [path], target: wasm ? .wasmWASI : .hostDefault())
+        _ = ctx.sourceManager.addFile(path: path, contents: Data("""
         package java.lang
         class ClassLoader { fun getResource(name: String): Int = name.length }
         fun getSystemClassLoader(): ClassLoader = ClassLoader()
         fun read(): Int = getSystemClassLoader().getResource("abc")
-        """, includeStdlib: false)
+        """.utf8))
         try runToKIR(ctx)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
@@ -107,6 +109,27 @@ struct NativeClassLoaderSourceOwnershipTests {
         }
         #expect(calls.contains(factory))
         #expect(calls.contains(member))
+    }
+
+    @Test(arguments: StdlibProfile.allCases)
+    func classLoaderDependentsKeepNativeBytesAndOmitUnavailableWasmDeclarations(profile: StdlibProfile) throws {
+        let native = try BundledStdlib.collectBundledStdlibSources(profile: profile)
+        let wasm = try BundledStdlib.collectBundledStdlibSources(profile: profile, forWasmTarget: true)
+        for (path, nativeHash, commonMember) in [
+            ("__bundled_java/lang/Class.kt", "bfd459451a13959b", "public val canonicalName: String?"),
+            ("__bundled_java/lang/Thread.kt", "9e673b315092719d", "priority = parent.priority"),
+            ("__bundled_kotlin/concurrent/Thread.kt", "7f480beca69f173d", "if (start) result.start()"),
+        ] {
+            let nativeFile = try #require(native.first { $0.path == path })
+            var hash = StableFNV1a64.Hasher()
+            hash.update(bytes: nativeFile.contents)
+            #expect(hash.hexString() == nativeHash)
+            let wasmFile = try #require(wasm.first { $0.path == path })
+            let source = String(decoding: wasmFile.contents, as: UTF8.self)
+            #expect(source.contains(commonMember))
+            #expect(!source.contains("ClassLoader"))
+            #expect(!source.contains("classLoader"))
+        }
     }
 
     @Test(arguments: StdlibProfile.allCases)
@@ -143,9 +166,14 @@ struct NativeClassLoaderSourceOwnershipTests {
                 outputPath: "unused.kir", emit: .kirDump, target: target, includeStdlib: false,
                 allowDefaultStdlibLibrary: false, stdlibProfile: profile
             ), sourceManager: manager, diagnostics: DiagnosticEngine(), interner: StringInterner())
-            if !bundled && !target.isWasm {
+            if !bundled {
                 try runSema(ctx)
-                #expect(ctx.diagnostics.hasError)
+                #expect(ctx.errorDiagnostics.contains {
+                    $0.code == "KSWIFTK-SEMA-0025" && $0.message.contains("'ClassLoader'")
+                })
+                #expect(ctx.errorDiagnostics.contains {
+                    $0.code == "KSWIFTK-SEMA-0023" && $0.message.contains("'getSystemClassLoader'")
+                })
                 let sema = try #require(ctx.sema)
                 let owner = ["java", "lang", "ClassLoader"].map(ctx.interner.intern)
                 #expect(sema.symbols.lookupNominal(fqName: owner) == nil)

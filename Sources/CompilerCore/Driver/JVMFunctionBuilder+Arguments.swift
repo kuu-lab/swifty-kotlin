@@ -184,7 +184,7 @@ extension JVMFunctionBuilder {
                 continue
             }
             guard !arg.isSpread else { throw fail("JVM vararg spreading is unsupported.", id) }
-            supplied[index] = try convert(source, to: parameters[index])
+            supplied[index] = try convert(source, from: arg.expr, to: parameters[index])
         }
         var values: [JVMValue] = [], masks = Array(repeating: UInt32(0), count: (parameters.count + maskBitWidth - 1) / maskBitWidth)
         for (i, type) in parameters.enumerated() {

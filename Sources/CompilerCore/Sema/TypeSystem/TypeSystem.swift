@@ -92,9 +92,18 @@ public final class TypeSystem {
     func capturedTypeForStarProjection(
         parameter: SymbolID,
         ownerTypeParameters: [SymbolID],
+        owner: SymbolID,
+        argumentIndex: Int,
+        includeEnclosingParameters: Bool = true,
         origin: CapturedTypeOrigin? = nil
     ) -> TypeID {
-        let upperBounds = declaredUpperBounds(for: parameter)
+        guard ownerTypeParameters.indices.contains(argumentIndex),
+              ownerTypeParameters[argumentIndex] == parameter
+        else { return nullableAnyType }
+        let upperBounds = declaredUpperBounds(
+            forNominal: owner, parameter: parameter, parameterIndex: argumentIndex,
+            includeEnclosingParameters: includeEnclosingParameters
+        )
         let hasDependentUpperBound = upperBounds.contains { bound in
             ownerTypeParameters.contains { typeContainsTypeParam(bound, symbol: $0) }
         }
@@ -462,7 +471,11 @@ public final class TypeSystem {
             return make(.typeParam(TypeParamType(symbol: tp.symbol, nullability: nullability, capture: tp.capture)))
         case let .functionType(ft):
             if ft.nullability == nullability { return type }
-            return make(.functionType(FunctionType(contextReceivers: ft.contextReceivers, receiver: ft.receiver, params: ft.params, returnType: ft.returnType, isSuspend: ft.isSuspend, isCallableReference: ft.isCallableReference, nullability: nullability)))
+            return make(.functionType(FunctionType(
+                contextReceivers: ft.contextReceivers, receiver: ft.receiver, params: ft.params, returnType: ft.returnType,
+                isSuspend: ft.isSuspend, isCallableReference: ft.isCallableReference, nullability: nullability,
+                receiverDslMarkers: ft.receiverDslMarkers
+            )))
         case let .kClassType(kc):
             if kc.nullability == nullability { return type }
             return make(.kClassType(KClassType(argument: kc.argument, nullability: nullability)))
@@ -719,6 +732,45 @@ public final class TypeSystem {
             return symbolBounds
         }
         return nominalBounds[owner.index]
+    }
+
+    /// Read the declaration's actual parameter slot, including an enclosing
+    /// inner-class owner when the arguments include those slots. Imported
+    /// parameter IDs can collide across artifacts, so a known nominal must
+    /// never recover its bounds through the symbol-to-owner cache.
+    private func declaredUpperBounds(
+        forNominal owner: SymbolID,
+        parameter: SymbolID,
+        parameterIndex: Int,
+        includeEnclosingParameters: Bool
+    ) -> [TypeID] {
+        guard parameterIndex >= 0 else { return [] }
+        let owners = includeEnclosingParameters
+            ? Array(enclosingInnerClassOwners(for: owner).reversed()) + [owner]
+            : [owner]
+        var index = parameterIndex
+        for nominal in owners {
+            let parameters = nominalTypeParameterSymbols(for: nominal)
+            guard parameters.indices.contains(index) else {
+                index -= parameters.count
+                continue
+            }
+            guard parameters[index] == parameter else { return [] }
+            let nominalBounds = nominalTypeParameterUpperBounds(for: nominal) ?? []
+            if symbolTable?.symbol(nominal)?.flags.contains(.importedLibrary) == true {
+                if nominalBounds.indices.contains(index) { return nominalBounds[index] }
+                // Metadata may omit an unbounded slot. Only a real parameter
+                // declaration owned by this nominal can supply a symbol bound;
+                // a shared producer-local synthetic ID cannot.
+                guard symbolTable?.symbol(parameter)?.kind == .typeParameter,
+                      symbolTable?.parentSymbol(for: parameter) == nominal
+                else { return [] }
+            }
+            let symbolBounds = symbolTable?.typeParameterUpperBounds(for: parameter) ?? []
+            if !symbolBounds.isEmpty { return symbolBounds }
+            return nominalBounds.indices.contains(index) ? nominalBounds[index] : []
+        }
+        return []
     }
 
     /// Enclosing owners in nearest-to-farthest order, stopping at the first non-inner owner.
@@ -1098,7 +1150,9 @@ public final class TypeSystem {
             case .star:
                 substitution[variable] = capturedTypeForStarProjection(
                     parameter: symbol,
-                    ownerTypeParameters: typeParamSymbols
+                    ownerTypeParameters: typeParamSymbols,
+                    owner: owner, argumentIndex: index,
+                    includeEnclosingParameters: includeEnclosingParameters
                 )
             }
         }

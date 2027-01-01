@@ -41,6 +41,37 @@ struct CompilationContextTests {
     }
 
     @Test
+    func jvmProgramAttachmentIsIsolatedByKeyAndCompilation() {
+        enum OtherProgram: CompilationAttachmentKey {
+            typealias Value = JVMProgram
+        }
+        let first = makeCompilationContext(inputs: ["/a.kt"], includeStdlib: false)
+        let second = makeCompilationContext(inputs: ["/b.kt"], includeStdlib: false)
+        let program = JVMProgram(
+            internalClassName: "AKt", sourceFileName: "a.kt",
+            functions: [], hasMain: false, moduleName: "A"
+        )
+        #expect(first.jvmProgram == nil)
+        first.jvmProgram = program
+        #expect(second.jvmProgram == nil)
+        #expect(first[attachment: OtherProgram.self] == nil)
+
+        first[attachment: OtherProgram.self] = program
+        second.jvmProgram = program
+        first.jvmProgram?.stdlibRequirements.append(.init(
+            owner: "AKt", name: "call", descriptor: "()V", source: "a.kt"
+        ))
+        #expect(first.jvmProgram?.stdlibRequirements.count == 1)
+        #expect(first[attachment: OtherProgram.self]?.stdlibRequirements.isEmpty == true)
+        #expect(second.jvmProgram?.stdlibRequirements.isEmpty == true)
+
+        first.jvmProgram = nil
+        #expect(first.jvmProgram == nil)
+        #expect(first[attachment: OtherProgram.self]?.moduleName == "A")
+        #expect(second.jvmProgram?.moduleName == "A")
+    }
+
+    @Test
     func firstOutputsFollowReplacementAndClearing() {
         let ctx = makeCompilationContext(inputs: [], includeStdlib: false)
         let first = SyntaxArena()

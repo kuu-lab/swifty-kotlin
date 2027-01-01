@@ -39,7 +39,12 @@ extension DataFlowSemaPhase {
         types: TypeSystem,
         interner: StringInterner
     ) {
-        let kotlinTextPkg = ensureKotlinTextPackageForCharStubs(symbols: symbols, interner: interner)
+        let kotlinTextPkg = ensurePackage(path: ["kotlin", "text"], symbols: symbols, interner: interner)
+        if let text = symbols.lookup(fqName: kotlinTextPkg), symbols.parentSymbol(for: text) == nil,
+           let kotlin = symbols.lookup(fqName: [interner.intern("kotlin")])
+        {
+            symbols.setParentSymbol(kotlin, for: text)
+        }
         let charCategoryFQName = kotlinTextPkg + [interner.intern("CharCategory")]
         let bundledIndex = BundledSyntheticStubRegistration.bundledIndex
         let hasBundledCharCategory = bundledIndex.containsNominal(fqName: charCategoryFQName)
@@ -69,13 +74,12 @@ extension DataFlowSemaPhase {
                 interner: interner
             )
         }
-        let charDirectionalityType = ensureSyntheticCharDirectionalityEnum(
+        ensureSyntheticCharDirectionalityEnum(
             in: kotlinTextPkg,
             symbols: symbols,
             types: types,
             interner: interner
         )
-        _ = (charCategoryType, charDirectionalityType)
         let kotlinTextParent = symbols.lookup(fqName: kotlinTextPkg)
         func registerCharMember(
             _ name: String, _ externalLinkName: String, returnType: TypeID,
@@ -141,72 +145,19 @@ extension DataFlowSemaPhase {
         registerNativeCharCompanionHelpers(symbols: symbols, types: types, interner: interner)
     }
 
-    private func ensureKotlinTextPackageForCharStubs(
-        symbols: SymbolTable,
-        interner: StringInterner
-    ) -> [InternedString] {
-        let kotlinPkg: [InternedString] = [interner.intern("kotlin")]
-        let kotlinPackageSymbol: SymbolID = if let existing = symbols.lookup(fqName: kotlinPkg) {
-            existing
-        } else {
-            symbols.define(
-                kind: .package,
-                name: interner.intern("kotlin"),
-                fqName: kotlinPkg,
-                declSite: nil,
-                visibility: .public,
-                flags: [.synthetic]
-            )
-        }
-
-        let kotlinTextPkg = kotlinPkg + [interner.intern("text")]
-        if let existing = symbols.lookup(fqName: kotlinTextPkg) {
-            if symbols.parentSymbol(for: existing) == nil {
-                symbols.setParentSymbol(kotlinPackageSymbol, for: existing)
-            }
-        } else {
-            let kotlinTextSymbol = symbols.define(
-                kind: .package,
-                name: interner.intern("text"),
-                fqName: kotlinTextPkg,
-                declSite: nil,
-                visibility: .public,
-                flags: [.synthetic]
-            )
-            symbols.setParentSymbol(kotlinPackageSymbol, for: kotlinTextSymbol)
-        }
-        return kotlinTextPkg
-    }
-
     private func ensureSyntheticCharCategoryEnumClass(
         in packageFQName: [InternedString],
         symbols: SymbolTable,
         interner: StringInterner,
         includeEntries: Bool
     ) -> SymbolID {
-        let enumName = interner.intern("CharCategory")
-        let enumFQName = packageFQName + [enumName]
-        let enumSymbol: SymbolID
-        if let existing = symbols.lookup(fqName: enumFQName) {
-            enumSymbol = existing
-            if let packageSymbol = symbols.lookup(fqName: packageFQName), packageSymbol != .invalid {
-                symbols.setParentSymbol(packageSymbol, for: existing)
-            }
-        } else {
-            let symbol = symbols.define(
-                kind: .enumClass,
-                name: enumName,
-                fqName: enumFQName,
-                declSite: nil,
-                visibility: .public,
-                flags: [.synthetic]
-            )
-            if let packageSymbol = symbols.lookup(fqName: packageFQName), packageSymbol != .invalid {
-                symbols.setParentSymbol(packageSymbol, for: symbol)
-            }
-            enumSymbol = symbol
+        let enumFQName = packageFQName + [interner.intern("CharCategory")]
+        let enumSymbol = symbols.lookup(fqName: enumFQName) ?? ensureEnumClassSymbol(
+            named: "CharCategory", in: packageFQName, symbols: symbols, interner: interner
+        )
+        if let packageSymbol = symbols.lookup(fqName: packageFQName), packageSymbol != .invalid {
+            symbols.setParentSymbol(packageSymbol, for: enumSymbol)
         }
-
         guard includeEntries else {
             return enumSymbol
         }
@@ -244,20 +195,7 @@ extension DataFlowSemaPhase {
         for (ordinal, entry) in syntheticCharCategoryEntries.enumerated() {
             let entryName = interner.intern(entry)
             let entryFQName = enumFQName + [entryName]
-            let entrySymbol: SymbolID
-            if let existing = symbols.lookup(fqName: entryFQName) {
-                entrySymbol = existing
-            } else {
-                entrySymbol = symbols.define(
-                    kind: .field,
-                    name: entryName,
-                    fqName: entryFQName,
-                    declSite: nil,
-                    visibility: .public,
-                    flags: [.synthetic]
-                )
-                symbols.setParentSymbol(enumSymbol, for: entrySymbol)
-            }
+            guard let entrySymbol = symbols.lookup(fqName: entryFQName) else { continue }
             // KUU-2673: unconditional patches keep master's write-before-apply
             // ordering (pre-materialization); the guarded property-type write
             // must see the decoded record (post-materialization). Each defer
@@ -285,22 +223,11 @@ extension DataFlowSemaPhase {
         symbols: SymbolTable,
         types: TypeSystem,
         interner: StringInterner
-    ) -> TypeID {
-        let enumName = interner.intern("CharDirectionality")
-        let enumFQName = packageFQName + [enumName]
-        let enumSymbol: SymbolID
-        if let existing = symbols.lookup(fqName: enumFQName) {
-            enumSymbol = existing
-        } else {
-            enumSymbol = symbols.define(
-                kind: .enumClass,
-                name: enumName,
-                fqName: enumFQName,
-                declSite: nil,
-                visibility: .public,
-                flags: [.synthetic]
-            )
-        }
+    ) {
+        let enumFQName = packageFQName + [interner.intern("CharDirectionality")]
+        let enumSymbol = symbols.lookup(fqName: enumFQName) ?? ensureEnumClassSymbol(
+            named: "CharDirectionality", in: packageFQName, symbols: symbols, interner: interner
+        )
         if let packageSymbol = symbols.lookup(fqName: packageFQName) {
             symbols.setParentSymbol(packageSymbol, for: enumSymbol)
         }
@@ -312,7 +239,7 @@ extension DataFlowSemaPhase {
         )))
 
         if BundledSyntheticStubRegistration.bundledIndex.containsNominal(fqName: enumFQName) {
-            return enumType
+            return
         }
 
         let entries = [
@@ -358,7 +285,6 @@ extension DataFlowSemaPhase {
             symbols.insertFlags([.constValue], for: entrySymbol)
             symbols.setConstValueExprKind(.intLiteral(Int64(ordinal)), for: entrySymbol)
         }
-        return enumType
     }
 
     private func registerNativeCharCompanionHelpers(

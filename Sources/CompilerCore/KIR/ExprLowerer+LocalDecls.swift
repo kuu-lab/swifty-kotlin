@@ -14,6 +14,9 @@ extension ExprLowerer {
         instructions: inout [KIRInstruction]
     ) -> KIRExprID {
         if let symbol = sema.bindings.identifierSymbols[exprID] {
+            if let link = sema.symbols.externalLinkNameIfKnown(for: symbol), !link.isEmpty {
+                return emitConstant(.unit, type: sema.types.unitType, arena: arena, into: &instructions)
+            }
             let sig = sema.symbols.functionSignature(for: symbol)
             let funType: TypeID = if let sig {
                 sema.types.make(.functionType(FunctionType(

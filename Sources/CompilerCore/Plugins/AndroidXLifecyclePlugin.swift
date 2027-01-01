@@ -1,21 +1,5 @@
 import Foundation
 
-enum JVMAndroidXActivityViewModel {
-    static let facade = "androidx/activity/ActivityViewModelLazyKt"
-    static let activity = "androidx/activity/ComponentActivity"
-    static let storeProducer = facade + "$viewModels$1"
-    static let defaultFactoryProducer = facade + "$viewModels$factoryPromise$1"
-    static let lazyModel = "androidx/lifecycle/ViewModelLazy"
-    static let function = "kotlin/jvm/functions/Function0"
-    static let kClass = "kotlin/reflect/KClass"
-
-    static func isEntry(owner: String, name: String, descriptor: String) -> Bool {
-        LeanAndroidXActivityViewModelPlanner.entryIdentity(
-            owner: owner, name: name, descriptor: descriptor, isStatic: false
-        ).entryShape
-    }
-}
-
 struct AndroidXLifecyclePlugin: CompilerPlugin {
     static let syntheticFileKey = JVMPluginFileStateKey(pluginID: "androidx.activity-viewmodel", declaration: "viewModels")
     var id: String { Self.syntheticFileKey.pluginID }

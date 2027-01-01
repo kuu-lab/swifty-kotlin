@@ -201,7 +201,6 @@ extension CallLowerer {
     }
 
     func makeClosureThunkExpandedArguments(
-        prefixArguments: [KIRExprID] = [],
         loweredArgID: KIRExprID,
         argExprID: ExprID,
         returnsErasedValue: Bool = false,
@@ -210,7 +209,6 @@ extension CallLowerer {
         interner: StringInterner,
         instructions: inout [KIRInstruction]
     ) -> [KIRExprID] {
-        var finalArgs = prefixArguments
         var lambdaID = loweredArgID
         var resolvedCallableInfo = driver.ctx.callableValueInfo(for: lambdaID)
         if returnsErasedValue || resolvedCallableInfo.map({ !$0.hasClosureParam }) == true,
@@ -254,21 +252,18 @@ extension CallLowerer {
                 result: closureRawResult,
                 canThrow: false
             ))
-            finalArgs.append(fnPtrResult)
-            finalArgs.append(closureRawResult)
-            return finalArgs
+            return [fnPtrResult, closureRawResult]
         }
         let fnPtrExpr = arena.appendExpr(.symbolRef(callableInfo.symbol), type: sema.types.intType)
         instructions.append(.constValue(result: fnPtrExpr, value: .symbolRef(callableInfo.symbol)))
-        finalArgs.append(fnPtrExpr)
-        finalArgs.append(makeClosureRawOrBoxedArgument(
+        let closureRaw = makeClosureRawOrBoxedArgument(
             callableInfo: callableInfo,
             sema: sema,
             arena: arena,
             interner: interner,
             instructions: &instructions
-        ))
-        return finalArgs
+        )
+        return [fnPtrExpr, closureRaw]
     }
 
     func makeCollectionHOFExpandedArguments(
@@ -855,11 +850,8 @@ extension CallLowerer {
                       let variable = typeVariables[paramSymbol],
                       substitution[variable] == nil
                 else { continue }
-                switch ownerArgs[index] {
-                case let .invariant(type), let .in(type), let .out(type):
+                if let type = ownerArgs[index].projectionComponents.type {
                     substitution[variable] = type
-                case .star:
-                    break
                 }
             }
         }
@@ -1264,7 +1256,8 @@ extension CallLowerer {
             ) + [loweredArguments[1]]
         }
 
-        if externalLinkName == "__kk_job_invoke_on_completion", loweredArguments.count == 4 {
+        if externalLinkName == "__kk_job_invoke_on_completion" || externalLinkName == "__kk_job_invoke_on_completion_checked",
+           loweredArguments.count == 4 {
             return Array(loweredArguments.prefix(3)) + makeCollectionHOFExpandedArguments(
                 loweredArgID: loweredArguments[3],
                 argExprID: originalArgs[3].expr,
@@ -1332,26 +1325,6 @@ extension CallLowerer {
             let env = arena.appendExpr(.intLiteral(0), type: sema.types.intType)
             instructions.append(.constValue(result: env, value: .intLiteral(0)))
             return [loweredArguments[0], loweredArguments[1], env]
-        }
-
-        // KSP-1583: `runTest` forwards `testBody` — a suspend
-        // `TestScope.() -> Unit` value, usually a variable-held lambda
-        // rather than a literal — to the blocking-run bridge. Expand it to
-        // the (fnPtr, envRaw) pair suspend launcher thunks use at the ABI
-        // boundary; the runtime unpacks env into positional captures and
-        // binds the minted scope handle as `this` itself (the same
-        // convention `__kk_produce_launch` drives).
-        // Literal blocks never reach this path — CoroutineLoweringPass
-        // routes them through `kk_test_run_blocking_with_cont` instead.
-        if externalLinkName == "kk_test_run_blocking", loweredArguments.count == 3 {
-            let (fnPtrExpr, envPtrExpr) = splitCallableLambdaArgument(
-                loweredArguments[2],
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                instructions: &instructions
-            )
-            return [loweredArguments[0], loweredArguments[1], fnPtrExpr, envPtrExpr]
         }
 
         if externalLinkName == "__kk_sequence_generate", loweredArguments.count == 2 {
@@ -1427,8 +1400,7 @@ extension CallLowerer {
         }
 
         if externalLinkName == "__kk_synchronized", loweredArguments.count == 2 {
-            return makeClosureThunkExpandedArguments(
-                prefixArguments: [loweredArguments[0]],
+            return [loweredArguments[0]] + makeClosureThunkExpandedArguments(
                 loweredArgID: loweredArguments[1],
                 argExprID: originalArgs[1].expr,
                 sema: sema,

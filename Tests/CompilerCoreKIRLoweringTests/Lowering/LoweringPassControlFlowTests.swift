@@ -312,8 +312,17 @@ extension LoweringPassRegressionTests {
 }
 
 extension LoweringPassRegressionTests {
-    @Test(arguments: [0, 1, 2], [false, true])
-    func coroutineBuilderSelectsOnlyOneDistinctInnerProducer(mode: Int, iterator: Bool) throws {
+    @Test(arguments: [0, 1, 2, 3], [false, true])
+    func coroutineBuilderPreservesAdapterCalls(mode: Int, iterator: Bool) throws {
+        // A suspend caller can see an already-rewritten adapter in the first pass.
+        for suspendCaller in [false, true] {
+            for callerFirst in [false, true] {
+                try checkBuilderAdapter(mode: mode, iterator: iterator, suspendCaller: suspendCaller, callerFirst: callerFirst)
+            }
+        }
+    }
+
+    private func checkBuilderAdapter(mode: Int, iterator: Bool, suspendCaller: Bool, callerFirst: Bool) throws {
         let fixture = makeKIRDirectLoweringFixture()
         let arena = fixture.kirArena
         let type = fixture.types.intType
@@ -328,7 +337,7 @@ extension LoweringPassRegressionTests {
         }
         let adapterParam = parameter("adapter")
         let scope = arena.appendExpr(.symbolRef(adapterParam.symbol), type: type)
-        let targets = mode == 0 ? [] : mode == 1 ? [first, first] : [first, first, second]
+        let targets = [[], [first, first], [first, first, second], [first]][mode]
         let body = targets.map { target in
             KIRInstruction.call(symbol: target,
                                 callee: fixture.interner.intern(target == first ? "firstProducer" : "secondProducer"),
@@ -347,32 +356,68 @@ extension LoweringPassRegressionTests {
         let callerFn = KIRFunction(
             symbol: caller, name: fixture.interner.intern("caller"), params: [], returnType: fixture.types.nullableAnyType,
             body: [.call(callee: runtime(builder), arguments: [block, environment], result: result, canThrow: false),
-                   .returnValue(result)], isSuspend: false, isInline: false
+                   .returnValue(result)], isSuspend: suspendCaller, isInline: false
         )
         let producerFns = [(first, "firstProducer"), (second, "secondProducer")].map { producer, name in
             KIRFunction(symbol: producer, name: fixture.interner.intern(name), params: [parameter(name)],
                         returnType: fixture.types.unitType, body: [.returnUnit], isSuspend: true, isInline: false)
         }
-        let ids = ([callerFn, adapterFn] + producerFns).map { arena.appendDecl(.function($0)) }
+        let functions = callerFirst ? [callerFn, adapterFn] + producerFns : producerFns + [adapterFn, callerFn]
+        let ids = functions.map { arena.appendDecl(.function($0)) }
         let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: ids)], arena: arena)
-        let ctx = makeKIRContext(moduleName: "BuilderDistinctProducer", interner: fixture.interner, sema: fixture.sema)
+        let ctx = makeKIRContext(moduleName: "BuilderAdapter", interner: fixture.interner, sema: fixture.sema)
         try CoroutineLoweringPass().run(module: module, ctx: ctx)
         #expect(!ctx.diagnostics.hasError)
-        let rewritten = try #require(arena.function(for: caller))
-        let launch = try #require(kirCalls(in: rewritten.body).first { $0.callee == runtime(builder + "_coro") })
+        func loweredSymbol(_ original: SymbolID) throws -> SymbolID {
+            let wrapper = try #require(arena.function(for: original))
+            let factory = try #require(kirCalls(in: wrapper.body).first {
+                $0.callee == runtime("coroutine_continuation_new")
+            })
+            let id = try #require(factory.arguments.first)
+            let value: Int64? = if case let .intLiteral(raw)? = arena.expr(id) { raw } else { nil }
+            let raw = try #require(value)
+            return SymbolID(rawValue: Int32(raw))
+        }
+        func referencedFunction(_ expression: KIRExprID) throws -> KIRFunction {
+            let symbol: SymbolID? = if case let .symbolRef(id)? = arena.expr(expression) { id } else { nil }
+            let id = try #require(symbol)
+            return try #require(arena.function(for: id))
+        }
+        let callerSymbol = suspendCaller ? try loweredSymbol(caller) : caller
+        let rewritten = try #require(arena.function(for: callerSymbol))
+        let launches = kirCalls(in: rewritten.body).filter { $0.callee == runtime(builder + "_coro") }
+        try #require(launches.count == 1)
+        let launch = launches[0]
         try #require(launch.arguments.count == 3)
         #expect(launch.arguments[2] == environment && launch.result == result && !launch.canThrow)
-        let expectedProducer = !iterator && mode == 1 ? first : adapter
-        let wrapper = try #require(arena.function(for: expectedProducer))
-        let factory = try #require(kirCalls(in: wrapper.body).first { $0.callee == runtime("coroutine_continuation_new") })
-        let functionID = try #require(factory.arguments.first)
-        #expect(arena.expr(launch.arguments[1]) == arena.expr(functionID))
-        guard case let .symbolRef(entry)? = arena.expr(launch.arguments[0]) else {
-            Issue.record("expected builder entry point")
-            return
+
+        let loweredAdapter = try loweredSymbol(adapter)
+        let entry = try referencedFunction(launch.arguments[0])
+        #expect(entry.params.count == 1)
+        #expect(kirCalls(to: loweredAdapter, in: entry.body).count == 1)
+        #expect(arena.expr(launch.arguments[1]) == .intLiteral(Int64(loweredAdapter.rawValue)))
+
+        let function = try #require(arena.function(for: loweredAdapter))
+        let calls = kirCalls(in: function.body)
+        let children = calls.filter { $0.callee == runtime("coroutine_call_direct_suspend") }
+        try #require(children.count == targets.count)
+        var continuations = Set<KIRExprID>()
+        for (child, target) in zip(children, targets) {
+            try #require(child.arguments.count == 3)
+            let thunk = try referencedFunction(child.arguments[0])
+            let loweredChild = try loweredSymbol(target)
+            #expect(kirCalls(to: loweredChild, in: thunk.body).count == 1)
+            let continuation = child.arguments[1]
+            continuations.insert(continuation)
+            let slots = calls.filter {
+                $0.callee == runtime("coroutine_launcher_arg_set") && $0.arguments.first == continuation
+            }
+            try #require(slots.count == 1 && slots[0].arguments.count == 3)
+            #expect(slots[0].index < child.index)
+            #expect(arena.expr(slots[0].arguments[1]) == .intLiteral(0))
+            #expect(slots[0].arguments[2] == scope)
         }
-        let entryFn = try #require(arena.function(for: entry))
-        #expect(entryFn.params.count == 1)
+        #expect(continuations.count == targets.count)
     }
 }
 

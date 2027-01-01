@@ -133,10 +133,10 @@ struct VarianceCheckTests {
         #expect(extra.writeForbiddenSymbols == full.writeForbiddenSymbols)
 
         let before = types.captureAllocationCount
-        #expect(types.capturedTypeForStarProjection(parameter: parameters[0], ownerTypeParameters: parameters) == types.nullableAnyType)
+        #expect(types.capturedTypeForStarProjection(parameter: parameters[0], ownerTypeParameters: parameters, owner: owner, argumentIndex: 0) == types.nullableAnyType)
         #expect(types.captureAllocationCount == before)
-        let single = types.capturedTypeForStarProjection(parameter: parameters[2], ownerTypeParameters: parameters)
-        let multiple = types.capturedTypeForStarProjection(parameter: parameters[3], ownerTypeParameters: parameters)
+        let single = types.capturedTypeForStarProjection(parameter: parameters[2], ownerTypeParameters: parameters, owner: owner, argumentIndex: 2)
+        let multiple = types.capturedTypeForStarProjection(parameter: parameters[3], ownerTypeParameters: parameters, owner: owner, argumentIndex: 3)
         guard case let .typeParam(singleParameter) = types.kind(of: single),
               case let .typeParam(multipleParameter) = types.kind(of: multiple)
         else {

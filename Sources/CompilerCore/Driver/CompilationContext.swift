@@ -1,5 +1,11 @@
 import Foundation
 
+/// A phase owns its key and value type. Distinct keys can store the same
+/// value type without sharing a slot on the compilation context.
+package protocol CompilationAttachmentKey {
+    associatedtype Value
+}
+
 /// Concurrency model:
 /// mutable context fields are written on the main pipeline thread between phases,
 /// while parallel phase workers operate on per-phase local data.
@@ -26,7 +32,7 @@ public final class CompilationContext: @unchecked Sendable {
     public internal(set) var ast: ASTModule?
     public internal(set) var sema: SemaModule?
     public internal(set) var kir: KIRModule?
-    public internal(set) var jvmProgram: JVMProgram?
+    private var attachments: [ObjectIdentifier: Any] = [:]
     var stdlibSemaSnapshot: StdlibSemaSnapshot?
     var jvmImports: (any JVMClasspathAttachment)?
     /// Injected JVM declarations eligible for the legacy text operation planner.
@@ -150,6 +156,11 @@ public final class CompilationContext: @unchecked Sendable {
 
     public var frontendJobs: Int {
         options.frontendJobs
+    }
+
+    package subscript<Key: CompilationAttachmentKey>(attachment key: Key.Type) -> Key.Value? {
+        get { attachments[ObjectIdentifier(key)] as? Key.Value }
+        set { attachments[ObjectIdentifier(key)] = newValue }
     }
 
     public func storeLexResults(allTokens: [Token], tokensByFile: [(FileID, [Token])]) {

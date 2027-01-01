@@ -506,6 +506,8 @@ public final class BuildASTPhase: CompilerPhase {
         var pendingContextReceivers: [ContextReceiverDecl] = []
         var deferredJVMInlineBodies: [DeclID: JVMInlineBodySyntax] = [:]
         tokenCache.removeAll()
+        arena.parsedLoops = cst.loops
+        defer { arena.parsedLoops = ParsedLoopBoundaries() }
         let rootNode = cst.node(root)
         let fileAnnotations = declarationAnnotations(from: root, in: cst, interner: interner)
             .filter { $0.useSiteTarget == "file" }
