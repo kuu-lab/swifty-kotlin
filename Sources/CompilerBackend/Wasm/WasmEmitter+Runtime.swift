@@ -614,6 +614,7 @@ enum WasmRuntimeHelpers {
         "__kk_ktypeprojection_create_checked": 2,
         "__kk_kcallable_set_visibility": 2,
         "__kk_kcallable_is_runtime": 1,
+        "__kk_kcallable_get_name": 1,
         "__kk_string_codePointCount": 1,
         "__kk_system_exitProcess": 1,
         "__kk_wasm_prim_array_sum_uint": 1,
@@ -2543,6 +2544,9 @@ enum WasmRuntimeHelpers {
                 &code, ctx: ctx, typeID: L.kpropertyStubTypeID, slots: 4,
                 fields: [16: 0, 24: 1], boxLocal: argumentCount
             )
+        case "__kk_kcallable_get_name":
+            extraLocals = 1
+            emitKCallableNameBody(&code, ctx: ctx)
         case "__kk_kcallable_is_runtime":
             extraLocals = 1
             emitKCallableRuntimePredicateBody(&code, ctx: ctx)
