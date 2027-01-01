@@ -1282,6 +1282,25 @@ private fun runExistingNumericABIDomain() {
             println(e.message)
         }
     }
+    println("[wasm_arraylist_mutation_bounds]")
+    val mutable: MutableList<Int> = list
+    for (index in listOf(Int.MIN_VALUE, -1, mutable.size, Int.MAX_VALUE)) {
+        try {
+            println(mutable.set(index, 42))
+        } catch (e: IndexOutOfBoundsException) {
+            println(e.message)
+        }
+        try {
+            println(mutable.removeAt(index))
+        } catch (e: IndexOutOfBoundsException) {
+            println(e.message)
+        }
+    }
+    println(list)
+    println(mutable.set(1, 42))
+    println(mutable.removeAt(0))
+    println(mutable.size)
+    println(list)
     caseBooleanNotABI()
     caseNextTowards()
     caseFloatFma()

@@ -7005,6 +7005,20 @@ private fun caseEdgeKotlinTextLinesEdgeCases() {
             return value.substring(startIndex, endIndex)
         }
     }
+    val shared = LineScanText("a\r\nb\n", null, 0, false, false)
+    val lines = shared.lineSequence()
+    val first = lines.iterator()
+    val second = lines.iterator()
+    println(shared.events)
+    println(first.hasNext())
+    println(first.next())
+    println(first.next())
+    println(second.next())
+    println(first.next())
+    println(first.hasNext())
+    println(second.next())
+    println(shared.events)
+
     val scenarios = listOf(
         LineScanText("ab", "ab\nc", 0, false, false),
         LineScanText("abc", "a", 0, false, false),

@@ -235,7 +235,7 @@ extension DataFlowSemaPhase {
             parameterTypes: [],
             returnType: types.booleanType,
             flags: [.synthetic],
-            externalLinkName: "__kk_collection_isEmpty"
+            externalLinkName: "__kk_collection_isEmpty_checked"
         )
 
         // Variance note: Collection declares `out E`, but contains() uses E in

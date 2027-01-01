@@ -34,7 +34,7 @@ final class JVMClasspathIndex {
     func setPluginFile(_ file: FileID?, for key: JVMPluginFileStateKey) {
         pluginFileState[key] = file
     }
-    var composeContentSymbols: Set<SymbolID> = []
+    var composeContentSymbols: Set<SymbolID> { pluginBindings.contentSymbols }
 
     private(set) var fallbackClassFiles: [(String, Data)] = []
     /// Classes kept indexed for signature mapping and d8 input while
@@ -4029,7 +4029,12 @@ final class JVMClasspathIndex {
             if ctx.jvmRuntimeClassAliases[runtimeClassAliasKey] == nil, name.hasPrefix("kotlin/"), let p = [PrimitiveType.uint, .ulong, .ubyte, .ushort].first(where: { name == "kotlin/" + $0.kotlinName + "Array" }) { return .unsignedArray(p, nullable: type.nullability != .nonNull) }
             if let element = primitiveArrays[String(name.dropFirst(7))], name.hasPrefix("kotlin/") { return .reference("[" + element.descriptor, nullable: type.nullability != .nonNull) }
             // Result's non-null logical value may carry a successful null.
-            if name == "kotlin/Result" { return ctx.options.stdlibOnly ? .reference(name, nullable: type.nullability != .nonNull) : .reference("java/lang/Object", nullable: true) }
+            if name == "kotlin/Result" {
+                if ctx.options.stdlibOnly || type.nullability != .nonNull {
+                    return .reference(name, nullable: type.nullability != .nonNull)
+                }
+                return .reference("java/lang/Object", nullable: true)
+            }
             if let mapped = builtinName(name) { return .reference(mapped, nullable: type.nullability != .nonNull) }
             // `.user` and `.residualStdlib` files both carry real JVM class
             // contracts (declarations injected for consumer compiles describe

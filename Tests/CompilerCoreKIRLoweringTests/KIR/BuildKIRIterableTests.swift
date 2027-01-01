@@ -5,6 +5,26 @@ import Testing
 
 extension BuildKIRRegressionTests {
     @Test
+    func collectionIsEmptyCallsCarryCheckedRuntimeEffect() throws {
+        let source = """
+        fun explicit(values: Collection<Int>): Boolean = values.isEmpty()
+        fun safe(values: Collection<Int>?): Boolean? = values?.isEmpty()
+        fun Collection<Int>.implicit(): Boolean = isEmpty()
+        fun caught(destination: MutableCollection<*>): Boolean =
+            try { !destination.isEmpty() } catch (e: Throwable) { false }
+        fun concrete(values: List<Int>): Boolean = values.isEmpty()
+        class Other { fun isEmpty(): Boolean = true }
+        fun custom(values: Other): Boolean = values.isEmpty()
+        """
+        let ctx = try loweringContext(from: source, includeStdlib: false)
+        try expectCheckedCollectionReads(
+            in: ctx, member: "isEmpty",
+            calls: ["explicit", "safe", "implicit"], caught: "caught",
+            unrelated: ["concrete", "custom"]
+        )
+    }
+
+    @Test
     func declaredCollectionSizeReadsCarryCheckedRuntimeEffect() throws {
         let source = """
         fun explicitSize(values: Collection<Int>): Int = values.size
@@ -18,12 +38,27 @@ extension BuildKIRRegressionTests {
         fun concreteListSize(values: List<Int>): Int = values.size
         """
         let ctx = try loweringContext(from: source, includeStdlib: true)
-        #expect(!ctx.diagnostics.hasError, "Expected Collection.size KIR: \(ctx.diagnostics.diagnostics.map(\.message))")
-        let module = try #require(ctx.kir)
-        let checked = ctx.interner.intern("__kk_collection_size_checked")
-        let legacy = ctx.interner.intern("__kk_collection_size")
+        try expectCheckedCollectionReads(
+            in: ctx, member: "size",
+            calls: ["explicitSize", "safeSize", "implicitSize"], caught: "caughtSize",
+            unrelated: ["lexicalSize", "concreteListSize"]
+        )
+    }
 
-        for name in ["explicitSize", "safeSize", "implicitSize", "caughtSize"] {
+    private func expectCheckedCollectionReads(
+        in ctx: CompilationContext,
+        member: String,
+        calls functions: [String],
+        caught: String,
+        unrelated: [String]
+    ) throws {
+        #expect(!ctx.diagnostics.hasError, "Expected Collection.\(member) KIR: \(ctx.diagnostics.diagnostics.map(\.message))")
+        let module = try #require(ctx.kir)
+        let legacyName = "__kk_collection_\(member)"
+        let checkedName = "\(legacyName)_checked"
+        let checked = ctx.interner.intern(checkedName)
+
+        for name in functions + [caught] {
             let body = try findKIRFunctionBody(named: name, in: module, interner: ctx.interner)
             let calls = body.compactMap { instruction -> (Int, Bool, KIRExprID?)? in
                 guard case let .call(_, callee, arguments, _, canThrow, thrownResult, _, _) = instruction,
@@ -31,22 +66,21 @@ extension BuildKIRRegressionTests {
                 else { return nil }
                 return (arguments.count, canThrow, thrownResult)
             }
-            let call = try #require(calls.first, "\(name) should call the checked Collection.size bridge")
+            let call = try #require(calls.first, "\(name) should call the checked Collection.\(member) bridge")
             #expect(calls.count == 1)
             #expect(call.0 == 1)
             #expect(call.1)
-            if name == "caughtSize" {
+            if name == caught {
                 #expect(call.2 != nil, "The catch block must receive the original exception handle")
             }
-            #expect(!body.contains { instruction in
-                guard case let .call(_, callee, _, _, _, _, _, _) = instruction else { return false }
-                return callee == legacy
-            })
+            #expect(!extractCallees(from: body, interner: ctx.interner).contains(legacyName))
         }
 
-        for name in ["lexicalSize", "concreteListSize"] {
+        for name in unrelated {
             let body = try findKIRFunctionBody(named: name, in: module, interner: ctx.interner)
-            #expect(!extractCallees(from: body, interner: ctx.interner).contains("__kk_collection_size_checked"))
+            let callees = extractCallees(from: body, interner: ctx.interner)
+            #expect(!callees.contains(checkedName))
+            #expect(!callees.contains(legacyName))
         }
     }
 

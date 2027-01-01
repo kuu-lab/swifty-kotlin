@@ -26,9 +26,11 @@ extension WasmCodegenTests {
             ))))
         }
         func int(_ n: Int64) -> KIRExprID { arena.appendExpr(.intLiteral(n)) }
+        #expect(!WasmRuntimeHelpers.isEmittedHelperName("__kk_collection_isEmpty_checked", argumentCount: 2))
         let wrappers: [(name: String, callee: String, arity: Int, canThrow: Bool)] = [
             ("newBuilder", "__kk_builder_list_new", 1, false),
             ("size", "__kk_list_size", 1, false),
+            ("isEmpty", "__kk_collection_isEmpty_checked", 1, true),
             ("get", "__kk_list_get", 2, true),
             ("readOnly", "__kk_array_list_is_read_only", 1, false),
             ("add", "__kk_mutable_list_add", 2, true),
@@ -109,6 +111,8 @@ extension WasmCodegenTests {
          const controlStorage=e.array(3n);
          [9n,8n,3n].forEach((v,i)=>e.arraySet(controlStorage,BigInt(i),v));
          const control=e.listOf(controlStorage,3n), arrayList=e.arrayListOf(controlStorage,3n);
+         assert.equal(e.isEmpty(e.listOf(controlStorage,0n)),1n);assert.equal(e.lastError(),0n);
+         assert.equal(e.isEmpty(arrayList),0n);assert.equal(e.lastError(),0n);
          const calls=[()=>e.add(a,99n),()=>e.set(a,0n,99n),()=>e.addAt(a,0n,99n),()=>e.removeAt(a,0n),()=>e.clear(a)];
          const rejected=calls.map(f=>{f();const err=e.lastError();return err!==0n && e.typeID(err)===e.unsupportedType()});
          const iterator=e.iterator(output), values=[];
