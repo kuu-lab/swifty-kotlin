@@ -55,38 +55,9 @@ extension CallTypeChecker {
             // concrete callback. Compatibility inference must not select
             // a builder singleton before the ordinary resolver sees that shape.
             if explicitTypeArgs.isEmpty, args.count == 1,
-               !candidates.contains(where: {
-                   hasOverloadResolutionByLambdaReturnTypeAnnotation(symbol: $0, sema: ctx.sema)
-               })
+               hasOrdinaryBuilderCallback(at: lambdaIndex, args: args, range: range, candidates: candidates, ctx: ctx)
             {
-                let ordinary = candidates.compactMap { symbol -> TypeID? in
-                    let sema = ctx.sema
-                    guard let signature = sema.symbols.functionSignature(for: symbol),
-                          signature.receiverType == nil, signature.typeParameterSymbols.isEmpty,
-                          !signature.isSuspend, !signature.canThrow, signature.contextReceiverTypes.isEmpty,
-                          signature.contextParameterTypes.isEmpty,
-                          let parameter = lambdaParameterTypeForArgument(
-                              at: lambdaIndex, args: args, callRange: range, in: signature, ctx: ctx
-                          ),
-                          case let .functionType(callback) = sema.types.kind(of: parameter),
-                          !typeMentionsTypeParameter(parameter, sema: sema),
-                          callback.params.isEmpty, callback.contextReceivers.isEmpty,
-                          !callback.isSuspend, callback.throws.isEmpty, callback.nullability == .nonNull,
-                          callback.returnType == sema.types.unitType
-                    else { return nil }
-                    return parameter
-                }
-                if !ordinary.isEmpty {
-                    let expectation = lambdaLiteralExpectedType(
-                        at: lambdaIndex, args: args, callRange: range, candidates: candidates,
-                        resolver: ctx.resolver, sema: ctx.sema, ctx: ctx
-                    )
-                    if let type = expectation.type, ordinary.contains(type),
-                       !expectation.isInputOnly, !expectation.blocksRefinement
-                    {
-                        return nil
-                    }
-                }
+                return nil
             }
 
             let typeVarBySymbol = ctx.sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
@@ -248,6 +219,44 @@ extension CallTypeChecker {
         let keyTypes = argumentPairs.map(\.key)
         let valueTypes = argumentPairs.map(\.value)
         return (sema.types.lub(keyTypes), sema.types.lub(valueTypes))
+    }
+
+    private func hasOrdinaryBuilderCallback(
+        at index: Int, args: [CallArgument], range: SourceRange, candidates: [SymbolID], ctx: TypeInferenceContext
+    ) -> Bool {
+        let sema = ctx.sema
+        let annotated = candidates.contains {
+            hasOverloadResolutionByLambdaReturnTypeAnnotation(symbol: $0, sema: sema)
+        }
+        var concrete: [TypeID] = []
+        for symbol in candidates {
+            guard let signature = sema.symbols.functionSignature(for: symbol),
+                  signature.receiverType == nil, !signature.isSuspend, !signature.canThrow,
+                  signature.contextReceiverTypes.isEmpty, signature.contextParameterTypes.isEmpty,
+                  let parameter = lambdaParameterTypeForArgument(
+                      at: index, args: args, callRange: range, in: signature, ctx: ctx
+                  ),
+                  case let .functionType(callback) = sema.types.kind(of: parameter),
+                  callback.params.isEmpty, callback.contextReceivers.isEmpty,
+                  !callback.isSuspend, callback.throws.isEmpty, callback.nullability == .nonNull,
+                  callback.returnType == sema.types.unitType, !annotated || callback.receiver != nil
+            else {
+                if annotated { return false }
+                continue
+            }
+            if signature.typeParameterSymbols.isEmpty, !typeMentionsTypeParameter(parameter, sema: sema) {
+                concrete.append(parameter)
+            }
+        }
+        guard !concrete.isEmpty else { return false }
+        let expectation = lambdaLiteralExpectedType(
+            at: index, args: args, callRange: range, candidates: candidates,
+            resolver: ctx.resolver, sema: sema, ctx: ctx
+        )
+        guard let type = expectation.type, !expectation.isInputOnly, !expectation.blocksRefinement else {
+            return false
+        }
+        return concrete.contains(type)
     }
 
     private func hasExperimentalTypeInferenceAnnotation(_ symbol: SymbolID, sema: SemaModule) -> Bool {

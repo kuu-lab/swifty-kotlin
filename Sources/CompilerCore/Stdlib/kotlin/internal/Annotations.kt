@@ -2,6 +2,12 @@ package kotlin.internal
 
 internal annotation class KsSymbolName(val name: String)
 
+// Marks a linked, zero-argument primitive conversion whose Kotlin language
+// owner is the primitive member tier, not its source package extension tier.
+@Target(AnnotationTarget.FUNCTION)
+@Retention(AnnotationRetention.BINARY)
+internal annotation class KsPrimitiveMember
+
 internal annotation class KsNoInline
 
 internal annotation class KsCharSequenceGet

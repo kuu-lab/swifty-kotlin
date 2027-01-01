@@ -537,6 +537,14 @@ extension TypeCheckHelpers {
                 // actual primitive member. Never elevate unrelated extensions.
                 let sourceFQName = Array(ownerFQName.dropLast()) + [calleeName]
                 for candidate in sema.symbols.lookupAll(fqName: sourceFQName) {
+                    // Compact-index shells omit annotation bodies. Demand only
+                    // the exact imported stdlib zero-arity receiver-owner row;
+                    // import materialization validates the marker and signature.
+                    if sema.symbols.isImportedStdlibSymbol(candidate),
+                       let shape = sema.symbols.importedMemberIndexShape(for: candidate),
+                       shape.arity == 0, shape.receiverOwnerFQName == ownerFQName {
+                        _ = sema.symbols.functionSignature(for: candidate)
+                    }
                     guard let symbol = sema.symbols.symbol(candidate),
                           symbol.flags.contains(.compilerDefinedMember),
                           sema.symbols.isSourceBackedSymbol(candidate),
@@ -833,8 +841,10 @@ extension TypeCheckHelpers {
         }
         var ownerQueue: [SymbolID] = [receiverNominal]
         var visited: Set<SymbolID> = []
-        while !ownerQueue.isEmpty {
-            let owner = ownerQueue.removeFirst()
+        var nextOwner = 0
+        while nextOwner < ownerQueue.count {
+            let owner = ownerQueue[nextOwner]
+            nextOwner += 1
             guard visited.insert(owner).inserted,
                   let ownerSymbol = sema.symbols.symbol(owner)
             else {
@@ -1009,8 +1019,10 @@ extension TypeCheckHelpers {
         var ownerQueue: [SymbolID] = nominalRoots
         var visited: Set<SymbolID> = []
         var inheritedInterface: (owner: SymbolID, symbol: SymbolID, type: TypeID)?
-        while !ownerQueue.isEmpty {
-            let owner = ownerQueue.removeFirst()
+        var nextOwner = 0
+        while nextOwner < ownerQueue.count {
+            let owner = ownerQueue[nextOwner]
+            nextOwner += 1
             guard visited.insert(owner).inserted else { continue }
             guard let ownerSymbol = sema.symbols.symbol(owner) else { continue }
             let memberFQName = ownerSymbol.fqName + [calleeName]
@@ -1148,8 +1160,10 @@ extension TypeCheckHelpers {
     ) -> SemanticSymbol? {
         var ownerQueue = allNominalSymbols(of: receiverType, types: sema.types, symbols: sema.symbols)
         var visited: Set<SymbolID> = []
-        while !ownerQueue.isEmpty {
-            let owner = ownerQueue.removeFirst()
+        var nextOwner = 0
+        while nextOwner < ownerQueue.count {
+            let owner = ownerQueue[nextOwner]
+            nextOwner += 1
             guard visited.insert(owner).inserted,
                   let ownerSymbol = sema.symbols.symbol(owner)
             else {
@@ -1287,8 +1301,10 @@ extension TypeCheckHelpers {
         var ownerQueue = nominalRoots
         var visited: Set<SymbolID> = []
         var candidates: [InheritedMemberPropertyCandidate] = []
-        while !ownerQueue.isEmpty {
-            let owner = ownerQueue.removeFirst()
+        var nextOwner = 0
+        while nextOwner < ownerQueue.count {
+            let owner = ownerQueue[nextOwner]
+            nextOwner += 1
             guard visited.insert(owner).inserted,
                   let ownerSymbol = sema.symbols.symbol(owner)
             else {

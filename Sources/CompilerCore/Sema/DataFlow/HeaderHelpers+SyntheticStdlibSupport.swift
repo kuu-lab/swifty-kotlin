@@ -146,6 +146,56 @@ extension DataFlowSemaPhase {
         symbols.insertFlags(.compilerDefinedMember, for: symbol)
     }
 
+    enum MarkedPrimitiveMemberOrigin {
+        case authoredBundledSource
+        case validatedOwnStdlibImport
+    }
+
+    /// Adopt the explicit source/metadata declaration contract, preserving its
+    /// actual package FQName and link. Callers must establish authored bundled
+    /// or validated imported stdlib origin before entering this function.
+    func adoptMarkedPrimitiveMemberAuthority(
+        _ symbol: SymbolID, signature: FunctionSignature,
+        origin: MarkedPrimitiveMemberOrigin,
+        annotations: [MetadataAnnotationRecord], externalLinkName: String?,
+        symbols: SymbolTable, types: TypeSystem, interner: StringInterner
+    ) {
+        let markers = annotations.filter {
+            $0.annotationFQName == KnownCompilerAnnotation.ksPrimitiveMember.qualifiedName
+        }
+        let links = annotations.filter {
+            $0.annotationFQName == KnownCompilerAnnotation.ksSymbolName.qualifiedName
+        }
+        guard markers.count == 1, let marker = markers.first,
+              links.count == 1, let link = links.first,
+              link.arguments.count == 1, link.useSiteTarget == nil,
+              let argument = link.arguments.first,
+              marker.arguments.isEmpty, marker.useSiteTarget == nil,
+              let info = symbols.symbol(symbol), info.kind == .function, info.visibility == .public,
+              info.fqName.count == 2, info.fqName.first == interner.intern("kotlin"),
+              info.flags.intersection([.memberExtension, .localFunction]).isEmpty,
+              let receiver = signature.receiverType, case .primitive(_, .nonNull) = types.kind(of: receiver),
+              case .primitive(_, .nonNull) = types.kind(of: signature.returnType),
+              signature.parameterTypes.isEmpty, signature.typeParameterSymbols.isEmpty,
+              signature.classTypeParameterCount == 0, signature.contextReceiverTypes.isEmpty,
+              signature.contextParameterTypes.isEmpty, !signature.isSuspend, !signature.canThrow,
+              let externalLinkName, !externalLinkName.isEmpty,
+              Self.annotationStringArgumentValue(argument) == externalLinkName
+        else { return }
+        switch origin {
+        case .authoredBundledSource:
+            // Preserve the producer's original authored-source condition.
+            guard !info.flags.contains(.synthetic) else { return }
+        case .validatedOwnStdlibImport:
+            // Every compiled metadata shell is represented as synthetic by the
+            // importer. Distinguish that representation from a synthetic
+            // source stub only after the caller established artifact authority.
+            guard info.declSite == nil, info.flags.contains(.importedLibrary)
+            else { return }
+        }
+        markAuthoredPrimitiveMemberAuthority(symbol, symbols: symbols)
+    }
+
     // The source header already contains the genuine body and metadata. Match
     // that exact declaration to the same primitive contract used for bootstrap,
     // without creating a second member or claiming arbitrary primitive extensions.

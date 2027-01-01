@@ -344,6 +344,19 @@ extension WasmRuntimeHelpers {
         "__kk_kclass_is_fun": 1 << 12,
     ]
 
+    /// Leaves the record kind and payload-arity conjunction on the stack.
+    static func emitKClassRegistrationKindAndArityMatch(
+        _ code: inout WasmCode, entry: Int, kind: Int64, arity: Int64
+    ) {
+        emitLoadAt(&code, baseLocal: entry, byteOffset: 16)
+        code.i64Const(kind)
+        code.op(WasmOpcode.i64Eq)
+        emitLoadAt(&code, baseLocal: entry, byteOffset: 24)
+        code.i64Const(arity)
+        code.op(WasmOpcode.i64Eq)
+        code.op(WasmOpcode.i32And)
+    }
+
     static func emitKClassRegistrationHead(
         _ code: inout WasmCode, ctx: WasmModuleContext, entry: Int, minimumBytes: Int64, missing: Int64
     ) {
@@ -380,13 +393,7 @@ extension WasmRuntimeHelpers {
         emitBeginReglistLoop(&code, entryLocal: entry)
         // reglist_add prepends records, so the first complete metadata row
         // wins (matching register_metadata's last-write-wins registry).
-        emitLoadAt(&code, baseLocal: entry, byteOffset: 16)
-        code.i64Const(1)
-        code.op(WasmOpcode.i64Eq)
-        emitLoadAt(&code, baseLocal: entry, byteOffset: 24)
-        code.i64Const(7)
-        code.op(WasmOpcode.i64Eq)
-        code.op(WasmOpcode.i32And)
+        emitKClassRegistrationKindAndArityMatch(&code, entry: entry, kind: 1, arity: 7)
         code.openIf()
         // Payload a3 at 56 is the flags argument. Other row kinds and
         // incomplete records have no flag payload.

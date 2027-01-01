@@ -25,7 +25,6 @@ typedef uint64_t (*parse_file_item_fn)(void *, uint8_t);
 typedef size_t (*emit_file_item_fn)(void *, uint8_t, size_t);
 typedef uint8_t (*constraint_bound_subtype_fn)(void *, uint32_t, uint32_t);
 typedef void (*constraint_bound_output_fn)(void *, uint8_t, size_t, uint32_t, uint64_t);
-typedef void (*liveness_write_word_fn)(void *, size_t, size_t, uint64_t, uint8_t);
 
 typedef struct {
     void *state;
@@ -53,6 +52,12 @@ static inline lean_object *kswiftk_lean_bridge_copy_bytes(const uint8_t *bytes, 
 
 // Attaches the calling thread to the Lean runtime. Call it before every Lean computation.
 KSWIFTK_LEAN_INTERNAL bool kswiftk_lean_bridge_prepare_thread(void);
+
+static inline bool kswiftk_lean_bridge_succeeded(lean_object *result) {
+    bool ok = lean_io_result_is_ok(result);
+    lean_dec(result);
+    return ok;
+}
 
 // Consumes an `IO UInt64` result. Returns UINT64_MAX when the computation failed.
 KSWIFTK_LEAN_INTERNAL uint64_t kswiftk_lean_bridge_unpack_uint64(lean_object *result);

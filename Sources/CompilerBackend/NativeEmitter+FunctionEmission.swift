@@ -151,10 +151,11 @@ extension NativeEmitter.FunctionEmissionContext {
         // anywhere in the original body, including dead tails.
         for instruction in function.body {
             if iteratorResults.isEmpty, pairs.isEmpty { break }
-            let uses = useExpressions(for: instruction)
-            iteratorResults.subtract(uses)
-            if !pairs.isEmpty {
-                for use in uses { reads[use]? += 1 }
+            forEachUseExpression(for: instruction) { use in
+                iteratorResults.remove(use)
+                if !pairs.isEmpty {
+                    reads[use]? += 1
+                }
             }
         }
 

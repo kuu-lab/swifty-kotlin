@@ -74,7 +74,33 @@ struct BundledStdlibTemplateTests {
         }
     }
 
-    @Test(arguments: ["@native", "@wasm @wasm", "Int @native", "@native @other", "@native @wasm Int"])
+    @Test
+    func sharedTemplatesSelectTheJvmBodyOnlyForJvm() throws {
+        let template = Data("""
+        //@ file Sample @jvm @bundled
+        //@ header
+        package example
+        //@ body
+        class Common
+        //@ only @jvm
+        class JvmMember
+        //@ else
+        class SharedMember
+        //@ end
+        """.utf8)
+        let path = "example/Sample.kt.tmpl"
+        let jvm = try BundledStdlibTemplate.expand(template, at: path, platform: .jvm)
+        #expect(jvm.map(\.contents) == [Data("package example\nclass Common\nclass JvmMember\n".utf8)])
+        for wasm in [false, true] {
+            let shared = try BundledStdlibTemplate.expand(template, at: path, forWasmTarget: wasm)
+            #expect(shared.map(\.contents) == [Data("package example\nclass Common\nclass SharedMember\n".utf8)])
+        }
+    }
+
+    @Test(arguments: [
+        "@native", "@wasm @wasm", "Int @native", "@native @other", "@native @wasm Int",
+        "@bundled", "@jvm @jvm", "@jvm @native", "@bundled @wasm", "@jvm @bundled Int",
+    ])
     func targetTemplatesRejectIncompleteOrMixedSelectors(selectors: String) throws {
         let template = "//@ file Sample \(selectors)\n//@ header\npackage example\n//@ body\nclass Common\n"
         try withStdlibResources(["example/Sample.kt.tmpl": template]) { path in
@@ -105,6 +131,20 @@ struct BundledStdlibTemplateTests {
 
         """)
         #expect(outputs[1].text == "package p\n\nfun ByteArray.a() = 1\n\nfun ByteElse() = 2\n")
+    }
+
+    @Test
+    func testUuidTemplateRetainsNativeAndWasmSourceBytes() throws {
+        let path = "__bundled_kotlin/uuid/Uuid.kt"
+        let native = try Self.bundledNativeSources.get().filter { $0.path == path }
+        try #require(native.count == 1)
+        let bytes = try #require(native.first?.contents)
+        #expect(bytes.count == 19000)
+        var hash = StableFNV1a64.Hasher()
+        hash.update(bytes: bytes)
+        #expect(hash.hexString() == "5579a4289b984d04")
+        let wasm = try BundledStdlib.collectBundledStdlibSources(forWasmTarget: true)
+        #expect(wasm.filter { $0.path == path }.map(\.contents) == [bytes])
     }
 
     @Test
@@ -441,6 +481,40 @@ struct BundledStdlibTemplateTests {
     }
 
     @Test
+    func testSequenceSignedSumsShareTheirBodiesAndKeepJVMNamesOnTheFacade() throws {
+        let manifest = try JVMStdlibCatalog.manifest()
+        let bundled = try Self.bundledNativeSources.get()
+        let owners = [
+            ("SequenceAggregateHOF", ["Int"]),
+            ("SequenceConversionsAndSetOps", ["Byte", "Short", "Double", "Float", "Long"]),
+        ]
+        for (owner, types) in owners {
+            let path = "kotlin/sequences/" + owner + ".kt.tmpl"
+            let declaration = try #require(manifest.declarations.first { $0.path == path })
+            #expect(declaration.commonSource == true)
+            #expect(declaration.excludeFromStdlibBuild)
+            #expect(declaration.runtimeFacade == "kotlin/sequences/SequencesKt")
+            #expect(manifest.commonSources.filter { $0 == path }.count == 1)
+            let source = try #require(bundled.first { $0.path == "__bundled_kotlin/sequences/" + owner + ".kt" })
+            let native = String(decoding: source.contents, as: UTF8.self)
+            let jvm = try String(decoding: JVMStdlibCatalog.readDeclaration(declaration), as: UTF8.self)
+            #expect(!native.contains("@file:kotlin.jvm.JvmName"))
+            #expect(!native.contains("@kotlin.jvm.JvmName(\"sumOf"))
+            #expect(jvm.hasPrefix("@file:kotlin.jvm.JvmName(\"SequencesKt\")"))
+            let methods = jvm.components(separatedBy: "\n\n").filter { $0.contains(">.sum():") }
+            try #require(methods.count == types.count)
+            var remainder = native[...]
+            for (type, method) in zip(types, methods) {
+                let result = type == "Byte" || type == "Short" ? "Int" : type
+                #expect(method.hasPrefix("@kotlin.jvm.JvmName(\"sumOf\(type)\")\npublic fun Sequence<\(type)>.sum(): \(result)"))
+                let body = method.split(separator: "\n").dropFirst().joined(separator: "\n")
+                let range = try #require(remainder.range(of: body))
+                remainder = remainder[range.upperBound...]
+            }
+        }
+    }
+
+    @Test
     func testCollectionScalarCountSharesNativeAndConsumerDeclarationsOnly() throws {
         let path = "kotlin/collections/CollectionCount.kt"
         let manifest = try JVMStdlibCatalog.manifest()
@@ -567,6 +641,118 @@ struct BundledStdlibTemplateTests {
         let starts = types.compactMap { text.range(of: "@ExperimentalUnsignedTypes\npublic operator fun \($0)Array.contains(element: \($0))")?.lowerBound }
         #expect(starts.count == types.count && starts == starts.sorted())
         #expect(text.contains("public inline fun <T> Array<out T>.find("))
+    }
+
+    @Test
+    func testIterableAveragesShareTheSixNamedOverloads() throws {
+        let path = "kotlin/collections/Iterables.kt.tmpl"
+        let manifest = try JVMStdlibCatalog.manifest()
+        let declaration = try #require(manifest.declarations.first { $0.path == path })
+        #expect(declaration.commonSource == true)
+        #expect(declaration.excludeFromStdlibBuild)
+        #expect(declaration.runtimeFacade == "kotlin/collections/CollectionsKt")
+        #expect(manifest.commonSources.filter { $0 == path }.count == 1)
+        let bundled = try Self.bundledNativeSources.get()
+        let source = try #require(bundled.first { $0.path == "__bundled_kotlin/collections/Iterables.kt" })
+        let native = String(decoding: source.contents, as: UTF8.self)
+        let jvm = try String(decoding: JVMStdlibCatalog.readDeclaration(declaration), as: UTF8.self)
+        #expect(!native.contains("@file:kotlin.jvm.JvmName"))
+        #expect(jvm.hasPrefix("@file:kotlin.jvm.JvmName(\"CollectionsKt\")"))
+        #expect(native.contains("private fun checkAverageCountOverflow(count: Int) {"))
+        #expect(jvm.contains("private fun checkAverageCountOverflow(count: Int): Int {"))
+        let averages = jvm.components(separatedBy: "\n\n").filter { $0.contains(">.average(): Double") }
+        try #require(averages.count == 6)
+        #expect(native.contains(averages.joined(separator: "\n\n")))
+        #expect(!jvm.contains("Iterable<T>.firstOrNull("))
+        #expect(!jvm.contains("Iterable<T>.last("))
+        #expect(native.components(separatedBy: ".average(): Double").count == 7)
+        for type in ["Byte", "Short", "Int", "Long", "Float", "Double"] {
+            #expect(native.contains("@kotlin.jvm.JvmName(\"averageOf\(type)\")\npublic fun Iterable<\(type)>.average(): Double"))
+        }
+    }
+
+    @Test
+    func floatingExtremaShareTraversalAndKeepPlatformComparisons() throws {
+        let manifest = try JVMStdlibCatalog.manifest()
+        let bundled = try Self.bundledNativeSources.get()
+        let owners = [
+            ("Iterable", "collections/Iterables", "collections/IterableExtrema", "collections/CollectionsKt"),
+            ("Sequence", "sequences/SequenceAggregateHOF", "sequences/SequenceScalarExtrema", "sequences/SequencesKt"),
+        ]
+        for (receiver, owner, residual, facade) in owners {
+            let path = "kotlin/\(owner).kt.tmpl"
+            let common = try #require(manifest.declarations.first { $0.path == path })
+            let platform = try #require(manifest.declarations.first { $0.path == "kotlin/\(residual).kt" })
+            #expect(common.commonSource == true)
+            #expect(common.runtimeFacade == "kotlin/\(facade)")
+            let source = try #require(bundled.first { $0.path == "__bundled_kotlin/\(owner).kt" })
+            let native = String(decoding: source.contents, as: UTF8.self)
+            let jvm = try String(decoding: JVMStdlibCatalog.readDeclaration(common), as: UTF8.self)
+            let remaining = try String(decoding: JVMStdlibCatalog.readDeclaration(platform), as: UTF8.self)
+            for type in ["Float", "Double"] {
+                for operation in ["min", "max"] {
+                    let prefix = "public fun \(receiver)<\(type)>.\(operation)OrNull(): \(type)? {"
+                    #expect(!remaining.contains(prefix))
+                    let start = try #require(native.range(of: prefix)?.lowerBound)
+                    let end = try #require(native[start...].range(of: "\n}")?.upperBound)
+                    let body = String(native[start ..< end])
+                    let helper = operation == "min" ? "comparisonMinOf" : "kk_max_\(type.lowercased())"
+                    #expect(body.contains(helper + "("))
+                    #expect(jvm.contains(body.replacingOccurrences(of: helper, with: "kotlin.math.\(operation)")))
+                }
+            }
+        }
+    }
+
+    @Test
+    func testIterableSignedSumsApplyTheAliasesOnlyToTheJVMFacade() throws {
+        try verifyIterableSums(
+            "ListCollectionOps", facade: "CollectionsKt",
+            types: ["Byte", "Double", "Float", "Int", "Long", "Short"],
+            results: ["Int", "Double", "Float", "Int", "Long", "Int"]
+        )
+    }
+
+    @Test
+    func testIterableUnsignedSumsPreserveBundledOrderAndJVMNames() throws {
+        try verifyIterableSums(
+            "ListCollectionOpsUnsigned", facade: "UCollectionsKt",
+            types: ["UByte", "UInt", "ULong", "UShort"], results: ["UInt", "UInt", "ULong", "UInt"]
+        )
+    }
+
+    private func verifyIterableSums(
+        _ file: String, facade: String, types: [String], results: [String]
+    ) throws {
+        let path = "kotlin/collections/\(file).kt.tmpl"
+        let manifest = try JVMStdlibCatalog.manifest()
+        let declaration = try #require(manifest.declarations.first { $0.path == path })
+        #expect(declaration.commonSource == true)
+        #expect(declaration.excludeFromStdlibBuild)
+        #expect(declaration.runtimeFacade == "kotlin/collections/\(facade)")
+        #expect(manifest.commonSources.filter { $0 == path }.count == 1)
+        let bundled = try Self.bundledNativeSources.get()
+        let source = try #require(bundled.first { $0.path == "__bundled_kotlin/collections/\(file).kt" })
+        let native = String(decoding: source.contents, as: UTF8.self)
+        let jvm = try String(decoding: JVMStdlibCatalog.readDeclaration(declaration), as: UTF8.self)
+        #expect(!native.contains("kotlin.jvm.JvmName("))
+        #expect(jvm.hasPrefix("@file:kotlin.jvm.JvmName(\"\(facade)\")"))
+        let shared = jvm.components(separatedBy: "\n\n").filter { $0.hasPrefix("@kotlin.jvm.JvmName") }
+        #expect(shared.count == types.count)
+        for block in shared {
+            let body = block.split(separator: "\n").dropFirst().joined(separator: "\n")
+            #expect(native.contains(body))
+        }
+        let declarations = zip(types, results).map { type, result in
+            return "public fun Iterable<\(type)>.sum(): \(result) {"
+        }
+        let functions = native.components(separatedBy: "\n").filter {
+            $0.hasPrefix("public fun Iterable<") && $0.contains(">.sum():")
+        }
+        #expect(functions == declarations)
+        for (type, function) in zip(types, declarations) {
+            #expect(jvm.contains("@kotlin.jvm.JvmName(\"sumOf\(type)\")\n\(function)"))
+        }
     }
 
     @Test

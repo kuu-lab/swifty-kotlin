@@ -185,10 +185,11 @@ internal class RuntimeMetadata(val owner: Any) {
     fun functions(): List<Proto> = root.children(if (isClass) 9 else 3)
     fun properties(): List<Proto> = root.children(if (isClass) 10 else 4)
     fun constructors(): List<Proto> = root.children(8)
-    fun callable(signature: String): Proto {
+    fun callable(signature: String): Proto = callableOrNull(signature) ?: Proto(emptyList())
+    fun callableOrNull(signature: String): Proto? {
         for (node in functions()) if (signature(node) == signature) return node
         for (node in constructors()) if (signature(node, true) == signature) return node
-        return Proto(emptyList())
+        return null
     }
     fun property(name: String): Proto {
         for (node in properties()) if (string(node.number(2)) == name) return node
@@ -229,12 +230,17 @@ internal fun executableDescriptor(method: Any, constructor: Boolean = false): St
     for (parameter in (method as java.lang.reflect.Executable).getParameterTypes()) descriptor += classDescriptor(parameter)
     return descriptor + ")" + if (constructor) "V" else classDescriptor((method as java.lang.reflect.Method).getReturnType())
 }
+internal fun declaredMethodOrNull(owner: Any, signature: String): Any? {
+    for (method in (owner as java.lang.Class<*>).getDeclaredMethods()) {
+        if ((method as java.lang.reflect.Method).getName() + executableDescriptor(method) == signature) return method
+    }
+    return null
+}
 private fun findMethodOrNull(owner: Any, signature: String): Any? {
     var current: Any? = owner
     while (current != null) {
-        for (method in (current!! as java.lang.Class<*>).getDeclaredMethods()) {
-            if ((method as java.lang.reflect.Method).getName() + executableDescriptor(method) == signature) return method
-        }
+        val method = declaredMethodOrNull(current!!, signature)
+        if (method != null) return method
         current = (current!! as java.lang.Class<*>).getSuperclass()
     }
     return null

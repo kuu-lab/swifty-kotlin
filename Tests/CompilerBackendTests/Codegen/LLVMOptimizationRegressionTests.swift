@@ -7,14 +7,18 @@ import Testing
 
 @Suite
 struct LLVMOptimizationRegressionTests {
+    // Both matrices use the same new full host artifact; the source routes
+    // and every independently compiled consumer remain unchanged.
+    private static let freshStdlib: Result<(path: String, target: TargetTriple), Error> = Result {
+        let target = TargetTriple.hostDefault()
+        let path = try TestProcessArtifacts.shared.buildFreshStdlibArtifact(target: target)
+        return (path, target)
+    }
+
     @Test
     func localeRuntimeTypeIdentitySurvivesErasure() throws {
         let source = try diffCaseSource("locale_runtime_type_identity.kt")
-        let target = TargetTriple.hostDefault()
-        let artifactBase = FileManager.default.temporaryDirectory
-            .appendingPathComponent("locale-type-stdlib-\(UUID().uuidString)").path
-        defer { try? FileManager.default.removeItem(atPath: artifactBase + ".kklib") }
-        let artifactPath = try StdlibArtifactBuilder.build(outputBase: artifactBase, target: target)
+        let (artifactPath, target) = try Self.freshStdlib.get()
         for optimization in [OptimizationLevel.O0, .O2] {
             for stdlibFromSource in [false, true] {
                 try assertOutput(
@@ -58,11 +62,7 @@ struct LLVMOptimizationRegressionTests {
     @Test
     func measureTimeDurationKeepsValidBlocksAndPropagatesExceptions() throws {
         let source = try diffCaseSource("measure_time_duration.kt")
-        let target = TargetTriple.hostDefault()
-        let artifactBase = FileManager.default.temporaryDirectory
-            .appendingPathComponent("measure-time-stdlib-\(UUID().uuidString)").path
-        defer { try? FileManager.default.removeItem(atPath: artifactBase + ".kklib") }
-        let artifactPath = try StdlibArtifactBuilder.build(outputBase: artifactBase, target: target)
+        let (artifactPath, target) = try Self.freshStdlib.get()
         for optimization in [OptimizationLevel.O0, .O2] {
             for stdlibFromSource in [false, true] {
                 try assertOutput(

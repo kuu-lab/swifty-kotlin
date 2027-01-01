@@ -376,7 +376,7 @@ struct LocalVariableCallableReferenceTests {
 
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let callableRefExprID = try #require(firstExprID(in: ast) { _, expr in
+        let callableRefExprID = try #require(firstUserExprID(in: ctx) { _, expr in
             if case .callableRef = expr { return true }
             return false
         })
@@ -406,7 +406,7 @@ struct LocalVariableCallableReferenceTests {
 
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let callableRefExprID = try #require(firstExprID(in: ast) { _, expr in
+        let callableRefExprID = try #require(firstUserExprID(in: ctx) { _, expr in
             if case .callableRef = expr { return true }
             return false
         })
@@ -434,7 +434,7 @@ struct LocalVariableCallableReferenceTests {
 
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let callableRefExprID = try #require(firstExprID(in: ast) { _, expr in
+        let callableRefExprID = try #require(firstUserExprID(in: ctx) { _, expr in
             if case .callableRef = expr { return true }
             return false
         })

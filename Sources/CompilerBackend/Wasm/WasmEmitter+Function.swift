@@ -718,6 +718,9 @@ final class WasmFunctionEmission {
 
         case let .copy(from, to):
             resolveValue(from)
+            if let target = arena.exprType(to), ctx.types?.kind(of: target) == .stringStruct(.nonNull) {
+                emitNominalPayload(of: from) { $0 == .stringStruct(.nonNull) }
+            }
             storeOrDrop(to)
 
         case let .storeGlobal(value, symbol):
@@ -992,6 +995,20 @@ final class WasmFunctionEmission {
         code.end()
     }
 
+    private func emitNominalPayload(of value: KIRExprID, matching matches: (TypeKind) -> Bool) {
+        guard let types = ctx.types, let symbols = ctx.symbols, let type = arena.exprType(value),
+              case let .classType(owner) = types.kind(of: type), owner.nullability == .nonNull,
+              let declaration = symbols.symbol(owner.classSymbol), declaration.flags.contains(.valueType),
+              !declaration.fqName.isEmpty,
+              let declared = symbols.effectiveValueClassUnderlyingType(for: owner.classSymbol)
+        else { return }
+        let payload = types.substituteNominalTypeParameters(in: declared, owner: owner.classSymbol, ownerArgs: owner.args)
+        guard matches(types.kind(of: payload)) else { return }
+        let name = declaration.fqName.map(ctx.interner.resolve).joined(separator: ".")
+        code.i64Const(WasmRuntimeHelpers.stableNominalTypeID(name))
+        code.call(ctx.emittedHelperIndex(for: "kk_value_class_unbox", argumentCount: 2))
+    }
+
     private func emitCall(
         symbol: SymbolID?,
         callee: InternedString,
@@ -1057,6 +1074,17 @@ final class WasmFunctionEmission {
         if WasmRuntimeHelpers.isInlineCallee(name, boxUnboxClassification: boxUnboxClassification),
            ctx.selectedOrdinarySourceFunctionIndex(symbol: symbol, callee: callee) == nil {
             for argument in arguments { resolveValue(argument) }
+            if boxUnboxClassification?.family == .unbox, arguments.count == 1, let result,
+               let source = arena.exprType(arguments[0]), let types = ctx.types {
+                switch types.kind(of: source) {
+                case .any, .typeParam, .intersection:
+                    emitNominalPayload(of: result) {
+                        if case .primitive(_, .nonNull) = $0 { return true }
+                        return false
+                    }
+                default: break
+                }
+            }
             WasmRuntimeHelpers.emitInlineCallee(
                 name: name,
                 code: &code,

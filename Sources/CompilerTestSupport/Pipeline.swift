@@ -41,6 +41,7 @@ func makeCompilationContext(
     jvmTarget: JVMTarget? = nil,
     target: TargetTriple = defaultTargetTriple(),
     reuseBundledStdlib: Bool = false,
+    skipsDeclaredBundledBodies: Bool = false,
     timing: PhaseTimer? = nil,
     allowDynamicJVMPlugins: Bool = false
 ) -> CompilationContext {
@@ -66,7 +67,9 @@ func makeCompilationContext(
         options.jvmTarget = jvmTarget
     }
     if reuseBundledStdlib, interner == nil, diagnostics == nil {
-        if let context = StdlibSemaSnapshot.makeContext(options: options, timing: timing) {
+        var snapshotOptions = options
+        snapshotOptions.skipsDeclaredBundledBodies = skipsDeclaredBundledBodies
+        if let context = StdlibSemaSnapshot.makeContext(options: snapshotOptions, timing: timing) {
             if let timing { context.installPhaseTimer(timing) }
             return context
         }

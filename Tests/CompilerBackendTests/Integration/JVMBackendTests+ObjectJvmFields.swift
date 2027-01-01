@@ -175,6 +175,26 @@ extension JVMBackendTests {
             _ = try jvmTool("javac", ["Probe.java"], root: root)
 
             let referenceClasspath = root.path + ":" + root.appendingPathComponent("reference.jar").path + ":" + runtime
+            try """
+            fun main() {
+                val holder = Holder()
+                holder.mutableInstance += 3
+                Obj.mutable += 2
+                CompanionHolder.mutable += 2
+                check(holder.mutableInstance == 7 && Obj.mutable == 9 && CompanionHolder.mutable == 17)
+                check(holder.exposed == 11 && Obj.value == 42 && CompanionHolder.exposed == 13)
+                check(holder.ordinary == 5 && holder.custom == 6)
+                println("OK")
+            }
+            """.write(to: root.appendingPathComponent("FieldConsumer.kt"), atomically: true, encoding: .utf8)
+            let consumer = root.appendingPathComponent("consumer.jar").path
+            let build = try jvmTool("kotlinc", ["FieldConsumer.kt", "-cp", artifact + ":" + runtime, "-d", consumer], root: root)
+            try #require(build.exitCode == 0, "\(build.stderr)")
+            for provider in [referenceClasspath, artifact + ":" + runtime] {
+                let result = try java(["-cp", consumer + ":" + provider, "FieldConsumerKt"])
+                #expect(result.exitCode == 0, "\(result.stderr)")
+                #expect(result.stdout == "OK\n")
+            }
             let reference = try java(["-cp", referenceClasspath, "Probe"])
             let candidate = try java(["-cp", root.path + ":" + artifact + ":" + runtime, "Probe"])
             #expect(candidate.stdout == reference.stdout)
@@ -445,6 +465,29 @@ extension JVMBackendTests {
 
 
     @Test
+    func authoredTopLevelJvmFieldRemainsImportableFromTheGeneratedFacade() throws {
+        try withWorkspace { root in
+            let library = """
+            package fields
+            @JvmField val exposed: Int = 7
+            val ordinary: Int = 2
+            """
+            let result = try compile(library, root: root, mode: .jvmJar, inputName: "Fields.kt")
+            try #require(result.0 == 0, "\(result.1.map(\.message))")
+            let consumer = """
+            import fields.exposed
+            import fields.ordinary
+            fun main() { println(exposed + ordinary) }
+            """
+            try assertJVMOutputInWorkspace(
+                consumer, root: root, expected: "9\n",
+                classpath: [root.appendingPathComponent("hello.jar").path],
+                runtimeClasspath: m11Runtime().components(separatedBy: ":")
+            )
+        }
+    }
+
+    @Test
     func importedAccessorlessJvmFieldsBindToPhysicalFields() throws {
         let library = """
         class C {
@@ -493,6 +536,76 @@ extension JVMBackendTests {
             #expect(try protectedFieldReader.read().kotlinMemberProperties["exposedValue"]?.getter.isAccessorlessField == true)
             let runtime = try m11Runtime()
             try assertJVMOutputInWorkspace(consumer, root: root, expected: "4\n3\n", classpath: [libraryArtifact], runtimeClasspath: runtime.components(separatedBy: ":"), useJarLauncher: false)
+        }
+    }
+
+    @Test
+    func importedMutableJvmFieldsWriteToTheirPhysicalOwners() throws {
+        let library = """
+        package fields
+        class Holder {
+            @JvmField var actual: Int = 3
+            @JvmField val fixed: Int = 4
+        }
+        object Factory { fun make(): Holder = Holder() }
+        object Obj {
+            @JvmField var mutable: Int = 7
+            @JvmField val value: Int = 42
+        }
+        class Outer {
+            companion object {
+                @JvmField var exposed: Int = 8
+                @JvmField val fixed: Int = 11
+            }
+        }
+        """
+        let consumer = """
+        import fields.Factory
+        import fields.Obj
+        import fields.Outer
+        fun main() {
+            val h = Factory.make()
+            h.actual += 11
+            Obj.mutable += 12
+            Outer.exposed += 13
+            println(h.actual)
+            println(h.fixed)
+            println(Obj.mutable)
+            println(Obj.value)
+            println(Outer.exposed)
+            println(Outer.fixed)
+        }
+        """
+        let invalid = """
+        import fields.Factory
+        import fields.Obj
+        import fields.Outer
+        fun invalid() {
+            Factory.make().fixed = 42
+            Obj.value = 42
+            Outer.fixed = 42
+        }
+        """
+
+        try withWorkspace { root in
+            try library.write(to: root.appendingPathComponent("Provider.kt"), atomically: true, encoding: .utf8)
+            let build = try jvmTool("kotlinc", ["Provider.kt", "-d", "fields.jar"], root: root)
+            try #require(build.exitCode == 0, "\(build.stderr)")
+            let artifact = root.appendingPathComponent("fields.jar").path
+            let runtime = try m11Runtime().components(separatedBy: ":")
+            try assertJVMOutputInWorkspace(
+                consumer, root: root, expected: "14\n4\n19\n42\n21\n11\n",
+                classpath: [artifact], runtimeClasspath: runtime
+            )
+            let bytecode = try javap(["-c", "-classpath", root.appendingPathComponent("classes").path, "HelloKt"])
+            try #require(bytecode.exitCode == 0, "\(bytecode.stderr)")
+            let instructions = bytecode.stdout.split(separator: "\n")
+            #expect(instructions.contains { $0.contains("putfield") && $0.contains("Field fields/Holder.actual:I") })
+            #expect(instructions.contains { $0.contains("putstatic") && $0.contains("Field fields/Obj.mutable:I") })
+            #expect(instructions.contains { $0.contains("putstatic") && $0.contains("Field fields/Outer.exposed:I") })
+            let rejected = try compile(invalid, root: root, inputName: "Reject.kt", classpath: [artifact])
+            #expect(rejected.0 != 0)
+            #expect(rejected.1.filter { $0.code == "KSWIFTK-SEMA-0014" }.count == 3)
         }
     }
 
