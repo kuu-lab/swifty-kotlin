@@ -16,12 +16,17 @@ public fun <T : Comparable<T>> T.coerceIn(minimumValue: T?, maximumValue: T?): T
     return this
 }
 
-// KSP-641: concrete Double/Float calls are lowered to the runtime range bridge,
-// which applies ClosedFloatingPointRange's empty-range and NaN semantics. The
-// range interface members remain compiler residuals until KSP-451, so this
-// source declaration is an intrinsic fallback for erased generic bodies.
 public fun <T : Comparable<T>> T.coerceIn(range: ClosedFloatingPointRange<T>): T {
-    return this
+    if (range.isEmpty()) {
+        throw IllegalArgumentException("Cannot coerce value to an empty range: $range.")
+    }
+    return if (range.lessThanOrEquals(this, range.start) && !range.lessThanOrEquals(range.start, this)) {
+        range.start
+    } else if (range.lessThanOrEquals(range.endInclusive, this) && !range.lessThanOrEquals(this, range.endInclusive)) {
+        range.endInclusive
+    } else {
+        this
+    }
 }
 
 //@ body
