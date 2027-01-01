@@ -193,6 +193,19 @@ open class RuntimeProperty(owner: Any, name: String, signature: String, receiver
         write(boundReceiver, value, false)
     }
     fun writeOne(receiver: Any?, value: Any?) { write(receiver, value, true) }
+    fun writeTwo(receiver1: Any?, receiver2: Any?, value: Any?) {
+        val declaring = metadata
+        val property = selectedProperty(declaring) ?: throw IllegalStateException("Missing reflected property: $signatureString")
+        if ((property.number(11, 518) and 256) == 0) throw IllegalStateException("Property is immutable")
+        if (bound || !declaring.isClass || !(property.has(5) || property.has(10)) || property.children(17).isNotEmpty())
+            throw IllegalArgumentException("Expected an unbound member extension property.")
+        val setter = findMethod(ownerClass, declaring.propertySignature(property, 4))
+        val types = (setter as java.lang.reflect.Executable).getParameterTypes()
+        if (((setter as java.lang.reflect.Executable).getModifiers() and 8) != 0 || types.size != 2 ||
+            !(ownerClass as java.lang.Class<*>).isInstance(receiver1))
+            throw IllegalArgumentException("Invalid member extension setter receiver.")
+        invokeMethod(setter, receiver1, arrayOf(adaptArgument(receiver2, types[0]), adaptArgument(value, types[1])))
+    }
     fun delegateZero(): Any? = delegateFor(boundReceiver)
 
     fun delegateFor(receiver: Any?): Any? {
@@ -210,4 +223,12 @@ open class RuntimeProperty(owner: Any, name: String, signature: String, receiver
     }
 }
 
-internal fun propertyReference(owner: Any, name: String, signature: String, mutable: Boolean): KProperty1<Any?, Any?> = if (mutable) MutablePropertyReference1Impl(owner as java.lang.Class<*>, name, signature, 0) else PropertyReference1Impl(owner as java.lang.Class<*>, name, signature, 0)
+internal fun propertyReference(
+    owner: Any, name: String, signature: String, mutable: Boolean, hasExtension: Boolean
+): KProperty<Any?> {
+    val declaring = owner as java.lang.Class<*>
+    if (hasExtension) return if (mutable) MutablePropertyReference2Impl(declaring, name, signature, 0)
+        else PropertyReference2Impl(declaring, name, signature, 0)
+    return if (mutable) MutablePropertyReference1Impl(declaring, name, signature, 0)
+        else PropertyReference1Impl(declaring, name, signature, 0)
+}

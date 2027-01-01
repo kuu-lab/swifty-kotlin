@@ -49,6 +49,11 @@ interface KMutableProperty1<T, V>: KProperty1<T, V>, KMutableProperty<V> {
     override val setter: Setter<T, V>
     interface Setter<T, V>: KMutableProperty.Setter<V>, (T, V) -> Unit
 }
+interface KMutableProperty2<D, E, V>: KProperty2<D, E, V>, KMutableProperty<V> {
+    fun set(receiver1: D, receiver2: E, value: V)
+    override val setter: Setter<D, E, V>
+    interface Setter<D, E, V>: KMutableProperty.Setter<V>, (D, E, V) -> Unit
+}
 interface KClassifier
 interface KDeclarationContainer {
     val members: Collection<KCallable<*>>

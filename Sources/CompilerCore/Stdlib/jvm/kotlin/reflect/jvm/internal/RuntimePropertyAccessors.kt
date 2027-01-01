@@ -113,3 +113,36 @@ internal class RuntimeProperty1Setter(private val owner: RuntimeProperty): KMuta
         owner.writeOne(args[parameters[0]], args[parameters[1]])
     }
 }
+
+internal class RuntimeProperty2Setter(private val owner: MutablePropertyReference2) : KMutableProperty2.Setter<Any?, Any?, Any?> {
+    override val property: KProperty<Any?> get() = owner
+    override val name: String get() = "<set-" + owner.name + ">"
+    override val parameters: List<KParameter> get() {
+        val result = owner.parameters.toMutableList()
+        result.add(RuntimeParameter(owner, result.size, null, false, false, emptyList(), KParameter.Kind.VALUE, owner.returnType))
+        return result
+    }
+    override val returnType: KType get() = RuntimeClassType(__jvmClassOf(Unit))
+    override val annotations: List<Annotation> get() = emptyList()
+    override val typeParameters: List<KTypeParameter> get() = emptyList()
+    override val isSuspend: Boolean get() = false
+    override val isInline: Boolean get() = false
+    override val isOperator: Boolean get() = false
+    override val isInfix: Boolean get() = false
+    override val isExternal: Boolean get() = false
+    override fun invoke(receiver1: Any?, receiver2: Any?, value: Any?) {
+        owner.set(receiver1, receiver2, value)
+    }
+    override fun call(vararg args: Any?) {
+        if (args.size != 3) throw IllegalArgumentException("Setter expects three arguments.")
+        owner.set(args[0], args[1], args[2])
+    }
+    override fun callBy(args: Map<KParameter, Any?>) {
+        val parameters = parameters
+        if (parameters.size != 3 || !args.containsKey(parameters[0]) ||
+            !args.containsKey(parameters[1]) || !args.containsKey(parameters[2])) {
+            throw IllegalArgumentException("Missing setter arguments.")
+        }
+        owner.set(args[parameters[0]], args[parameters[1]], args[parameters[2]])
+    }
+}

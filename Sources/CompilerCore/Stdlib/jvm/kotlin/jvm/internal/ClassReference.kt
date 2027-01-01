@@ -182,7 +182,8 @@ private fun collectMembers(owner: Any, inherited: Boolean, result: MutableList<K
         val flags = node.number(11, node.number(1))
         val signature = metadata.propertySignature(node, 3)
         if ((!inherited || isInheritedMember(flags)) && signatures.add(memberKey(signature))) {
-            result.add(propertyReference(owner, metadata.string(node.number(2)), signature, (flags and 256) != 0))
+            val hasExtension = metadata.isClass && (node.has(5) || node.has(10)) && node.children(17).isEmpty()
+            result.add(propertyReference(owner, metadata.string(node.number(2)), signature, (flags and 256) != 0, hasExtension))
         }
     }
     // Bridges are not separate Kotlin members, but suppress overridden ancestors.
