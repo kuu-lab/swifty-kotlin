@@ -152,6 +152,72 @@ struct DurationBindingTests {
 }
 
 @Suite
+struct DurationDeclarationOwnershipTests {
+    @Test func noStdlibDoesNotInventDurationOrItsCompanion() throws {
+        let ctx = makeContextFromSource("""
+        import kotlin.time.Duration
+        fun identity(value: Duration): Duration = value
+        fun companion(): Duration.Companion = Duration.Companion
+        """, includeStdlib: false, allowDefaultStdlibLibrary: false)
+        try runSema(ctx)
+        #expect(ctx.errorDiagnostics.contains { $0.code == "KSWIFTK-SEMA-UNRESOLVED-IMPORT" })
+        let sema = try #require(ctx.sema)
+        let owner = ["kotlin", "time", "Duration"].map(ctx.interner.intern)
+        #expect(sema.symbols.lookupAll(fqName: owner).isEmpty)
+        #expect(sema.symbols.lookupAll(fqName: owner + [ctx.interner.intern("Companion")]).isEmpty)
+    }
+
+    @Test func sourceDurationOwnsItsCompanionAndLongRepresentation() throws {
+        try checkActualDurationOwnership(mode: .source)
+    }
+
+    @Test func artifactDurationOwnsItsCompanionAndLongRepresentation() throws {
+        try checkActualDurationOwnership(mode: .artifact)
+    }
+
+    private func checkActualDurationOwnership(mode: NativeStdlibOwnershipMode) throws {
+        let ctx = try mode.context(for: """
+        import kotlin.time.Duration
+        import kotlin.time.Duration.Companion.ZERO as zeroDuration
+        import kotlin.time.Duration.Companion.seconds
+        fun companion(): Duration.Companion = Duration.Companion
+        fun zero(): Duration = Duration.ZERO
+        fun aliased(): Duration = zeroDuration
+        fun seconds(value: Long): Duration = value.seconds
+        fun box(value: Duration): Any = value
+        """)
+        let sema = try #require(ctx.sema)
+        let symbols = sema.symbols
+        let owner = ["kotlin", "time", "Duration"].map(ctx.interner.intern)
+        let companionPath = owner + [ctx.interner.intern("Companion")]
+        let durations = symbols.lookupAll(fqName: owner)
+        let companions = symbols.lookupAll(fqName: companionPath)
+        try #require(durations.count == 1 && companions.count == 1)
+        let duration = try #require(durations.first)
+        let companion = try #require(companions.first)
+        for declaration in [duration, companion] {
+            #expect(mode.matchesOrigin(of: declaration, in: ctx))
+            #expect(!symbols.isSyntheticStubSymbol(declaration))
+        }
+        #expect(symbols.symbol(duration)?.kind == .class)
+        #expect(symbols.symbol(duration)?.flags.contains(.valueType) == true)
+        #expect(symbols.valueClassUnderlyingType(for: duration) == sema.types.longType)
+        #expect(symbols.symbol(companion)?.kind == .object)
+        #expect(symbols.companionObjectSymbol(for: duration) == companion)
+        #expect(symbols.parentSymbol(for: companion) == duration)
+        let durationType = sema.types.make(.classType(ClassType(classSymbol: duration)))
+        let companionType = sema.types.make(.classType(ClassType(classSymbol: companion)))
+        for (name, expected) in [("companion", companionType), ("zero", durationType),
+                                 ("aliased", durationType), ("seconds", durationType)] {
+            let function = try #require(ctx.symbol(name))
+            #expect(symbols.functionSignature(for: function)?.returnType == expected)
+        }
+        let box = try #require(ctx.symbol("box"))
+        #expect(symbols.functionSignature(for: box)?.parameterTypes == [durationType])
+    }
+}
+
+@Suite
 struct InstantClockBindingTests {
     @Test
     func clockDispatchAndInstantFactories() throws {

@@ -87,9 +87,6 @@ private func delegateStubRegistryEntries() -> [SyntheticDelegateStubRegistryEntr
                 nativeSourceIndex: context.nativeSourceIndex
             )
         },
-        SyntheticDelegateStubRegistryEntry(name: "Duration") { phase, symbols, types, interner, _ in
-            phase.registerSyntheticDurationStubs(symbols: symbols, interner: interner)
-        },
         SyntheticDelegateStubRegistryEntry(name: "FunctionTypes") { phase, symbols, types, interner, _ in
             phase.registerSyntheticFunctionTypes(symbols: symbols, types: types, interner: interner)
         },

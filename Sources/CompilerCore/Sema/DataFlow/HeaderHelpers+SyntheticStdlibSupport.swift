@@ -579,30 +579,6 @@ extension DataFlowSemaPhase {
 }
 
 extension DataFlowSemaPhase {
-    func registerSyntheticDurationStubs(
-        symbols: SymbolTable,
-        interner: StringInterner
-    ) {
-        // Intern both names before the first indexed lookup, as before.
-        let kotlinTimePkg = ensureSyntheticPackageHierarchy(
-            fqName: ["kotlin", "time"].map(interner.intern), symbols: symbols
-        )
-
-        let durationSymbol = ensureClassSymbol(
-            named: "Duration",
-            in: kotlinTimePkg,
-            symbols: symbols,
-            interner: interner
-        )
-        _ = ensureSyntheticCompanionSymbol(
-            ownerSymbol: durationSymbol,
-            symbols: symbols,
-            interner: interner
-        )
-    }
-}
-
-extension DataFlowSemaPhase {
     func registerSyntheticExceptionStubs(
         symbols: SymbolTable,
         types: TypeSystem,
