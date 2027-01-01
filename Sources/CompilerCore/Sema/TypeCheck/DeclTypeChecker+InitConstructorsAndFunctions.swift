@@ -1008,12 +1008,9 @@ extension DeclTypeChecker {
         }
         let effectiveReceiverType = signature.receiverType ?? ctx.implicitReceiverType
         if let receiverType = effectiveReceiverType {
-            let thisName = ctx.interner.intern("this")
-            let syntheticThisSymbol = SyntheticSymbolScheme.receiverParameterSymbol(for: symbol)
-            locals[thisName] = (receiverType, syntheticThisSymbol, false, true)
-            if driver.helpers.isOpenEndRangeType(receiverType, sema: sema, interner: ctx.interner) {
-                sema.bindings.markRangeSymbol(syntheticThisSymbol)
-            }
+            let syntheticThisSymbol = bindReceiver(
+                receiverType, ownedBy: symbol, sema: sema, interner: ctx.interner, locals: &locals
+            )
             if ctx.enclosingClassSymbol == nil,
                signature.receiverType != nil,
                function.contextReceivers.first?.isContextParameter != true,
