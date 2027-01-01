@@ -256,14 +256,22 @@ extension JVMBackendTests {
             var hiddenRejected = false
             do {
                 _ = try javac([
-                    "-cp", classes.path,
+                    "-XDrawDiagnostics", "-cp", classes.path,
                     "-d", root.appendingPathComponent("hidden-out").path,
                     hiddenCaller.path,
                 ])
             } catch CommandRunnerError.nonZeroExit(let rejection) {
                 hiddenRejected = true
-                #expect(rejection.stderr.contains("cannot find symbol")
-                    || rejection.stdout.contains("cannot find symbol"))
+                let expectedMethods = ["hidden", "namedSynthetic", "compHidden", "topHidden"]
+                let diagnostics = (rejection.stderr + "\n" + rejection.stdout)
+                    .split(whereSeparator: \.isNewline)
+                    .filter { $0.contains("compiler.err.") }
+                #expect(diagnostics.count == expectedMethods.count)
+                for name in expectedMethods {
+                    #expect(diagnostics.filter {
+                        $0.contains("compiler.err.cant.resolve.location.args: kindname.method, \(name),")
+                    }.count == 1)
+                }
             }
             #expect(hiddenRejected, "javac resolved @JvmSynthetic functions")
 

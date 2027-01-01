@@ -84,7 +84,7 @@ struct JVMCharSequenceInteropPlanTests {
             isInterface: true,
             methods: [method(), method()],
             properties: [("length", getter())],
-            existing: [charAt, lengthOverload, charAt, differentReturn]
+            existing: [charAt, lengthOverload, charAt, differentReturn].map { ($0.name, $0.descriptor) }
         )
         #expect(found == [.init(bridge: .length, targetIndex: 0)])
 
@@ -93,7 +93,7 @@ struct JVMCharSequenceInteropPlanTests {
             isInterface: true,
             methods: [method()],
             properties: [("length", getter())],
-            existing: [charAt, JVMFunctionReference(name: "length", parameters: [], result: .int)]
+            existing: [charAt, JVMFunctionReference(name: "length", parameters: [], result: .int)].map { ($0.name, $0.descriptor) }
         )
         #expect(bothOccupied.isEmpty)
     }

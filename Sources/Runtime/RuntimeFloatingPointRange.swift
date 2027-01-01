@@ -1,3 +1,5 @@
+import RuntimeABI
+
 final class RuntimeDoubleRangeBox {
     let first: Double
     let last: Double
@@ -46,13 +48,11 @@ private func runtimeCoerceInError(minimum: String, maximum: String) -> Int {
 }
 
 private func doubleValue(from bits: Int) -> Double {
-    if let pointer = UnsafeMutableRawPointer(bitPattern: bits),
-       runtimeIsObjectPointer(pointer)
-    {
-        if let box = tryCast(pointer, to: RuntimeDoubleBox.self) {
+    if let object = resolveRuntimeObjectHandle(bits) {
+        if let box = object as? RuntimeDoubleBox {
             return box.value
         }
-        if let box = tryCast(pointer, to: RuntimeFloatBox.self) {
+        if let box = object as? RuntimeFloatBox {
             return Double(box.value)
         }
     }
@@ -60,13 +60,11 @@ private func doubleValue(from bits: Int) -> Double {
 }
 
 private func floatValue(from bits: Int) -> Float {
-    if let pointer = UnsafeMutableRawPointer(bitPattern: bits),
-       runtimeIsObjectPointer(pointer)
-    {
-        if let box = tryCast(pointer, to: RuntimeFloatBox.self) {
+    if let object = resolveRuntimeObjectHandle(bits) {
+        if let box = object as? RuntimeFloatBox {
             return box.value
         }
-        if let box = tryCast(pointer, to: RuntimeDoubleBox.self) {
+        if let box = object as? RuntimeDoubleBox {
             return Float(box.value)
         }
     }
@@ -79,11 +77,15 @@ private func floatBits(_ value: Float) -> Int {
 
 @_cdecl("__kk_floating_range_endpoint_or_null")
 public func __kk_floating_range_endpoint_or_null(_ rangeRaw: Int, _ endpoint: Int) -> Int {
-    if let range = runtimeDoubleRangeBox(from: rangeRaw), !range.endExclusive {
-        return kk_box_double_nonnull(kk_double_to_bits(endpoint == 0 ? range.first : range.last))
+    if let range = runtimeDoubleRangeBox(from: rangeRaw),
+       let start = RuntimeFloatingRangeEndpointSelector.selectsStart(endpoint, endExclusive: range.endExclusive)
+    {
+        return kk_box_double_nonnull(kk_double_to_bits(start ? range.first : range.last))
     }
-    if let range = runtimeFloatRangeBox(from: rangeRaw), !range.endExclusive {
-        return kk_box_float(floatBits(endpoint == 0 ? range.first : range.last))
+    if let range = runtimeFloatRangeBox(from: rangeRaw),
+       let start = RuntimeFloatingRangeEndpointSelector.selectsStart(endpoint, endExclusive: range.endExclusive)
+    {
+        return kk_box_float(floatBits(start ? range.first : range.last))
     }
     return runtimeNullSentinelInt
 }

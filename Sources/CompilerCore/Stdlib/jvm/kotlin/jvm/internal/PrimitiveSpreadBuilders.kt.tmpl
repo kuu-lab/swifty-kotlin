@@ -1,0 +1,17 @@
+//@ file BooleanSpreadBuilder Boolean
+//@ file ByteSpreadBuilder Byte
+//@ file CharSpreadBuilder Char
+//@ file DoubleSpreadBuilder Double
+//@ file FloatSpreadBuilder Float
+//@ file IntSpreadBuilder Int
+//@ file LongSpreadBuilder Long
+//@ file ShortSpreadBuilder Short
+//@ header
+package kotlin.jvm.internal
+//@ body
+class {{T}}SpreadBuilder(initialSize: Int): PrimitiveSpreadBuilder<{{T}}Array>(initialSize) {
+    private val values = {{T}}Array(initialSize)
+    protected override fun getSize(value: {{T}}Array): Int = value.size
+    fun add(value: {{T}}) { values[position++] = value }
+    fun toArray(): {{T}}Array = toArray(values, {{T}}Array(size()))
+}

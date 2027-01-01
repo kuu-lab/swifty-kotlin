@@ -139,8 +139,7 @@ extension CallLowerer {
                 case .primitive(.uint, .nonNull): mask = 0xFFFF_FFFF
                 default: return raw
                 }
-                let maskID = arena.appendExpr(.intLiteral(mask), type: primitive)
-                instructions.append(.constValue(result: maskID, value: .intLiteral(mask)))
+                let maskID = emitConstant(.intLiteral(mask), type: primitive, arena: arena, into: &instructions)
                 let normalized = arena.appendTemporary(type: primitive)
                 instructions.append(.call(
                     callee: interner.intern("kk_bitwise_and"),
@@ -152,8 +151,7 @@ extension CallLowerer {
             rhsID = unsignedWord(rhsID, type: argType)
         }
         let kindLiteral = Int64(kind.rawValue)
-        let kindExpr = arena.appendExpr(.intLiteral(kindLiteral), type: sema.types.intType)
-        instructions.append(.constValue(result: kindExpr, value: .intLiteral(kindLiteral)))
+        let kindExpr = emitConstant(.intLiteral(kindLiteral), type: sema.types.intType, arena: arena, into: &instructions)
 
         let resultType = sema.types.makeNonNullable(sema.bindings.exprTypes[exprID] ?? sema.types.intType)
         let result = arena.appendTemporary(type: resultType)

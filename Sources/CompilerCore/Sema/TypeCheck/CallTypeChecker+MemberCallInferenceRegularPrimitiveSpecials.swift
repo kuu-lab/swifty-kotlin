@@ -185,9 +185,7 @@ extension CallTypeChecker {
                     request.explicitTypeArgs.isEmpty,
                     retainedOtherArgumentMaps(request, argumentType: rawRhsType) else { return nil }
                     let resultType = request.sema.types.stringType
-                    let finalType = request.safeCall ? request.sema.types.makeNullable(resultType) : resultType
-                    request.sema.bindings.bindExprType(request.id, type: finalType)
-                    return finalType
+                    return bindMemberCallType(resultType, for: request)
                 }
             case request.knownNames.floorDiv:
                 if hasDeclaredKotlinFlooringExtension(request, receiverType: receiverForCheck) {
@@ -228,9 +226,7 @@ extension CallTypeChecker {
                     nil
                 }
                 if let resultType {
-                    let finalType = request.safeCall ? request.sema.types.makeNullable(resultType) : resultType
-                    request.sema.bindings.bindExprType(request.id, type: finalType)
-                    return finalType
+                    return bindMemberCallType(resultType, for: request)
                 }
             case request.knownNames.mod:
                 if hasDeclaredKotlinFlooringExtension(request, receiverType: receiverForCheck) {
@@ -259,9 +255,7 @@ extension CallTypeChecker {
                     nil
                 }
                 if let resultType {
-                    let finalType = request.safeCall ? request.sema.types.makeNullable(resultType) : resultType
-                    request.sema.bindings.bindExprType(request.id, type: finalType)
-                    return finalType
+                    return bindMemberCallType(resultType, for: request)
                 }
             default:
                 break
@@ -298,9 +292,7 @@ extension CallTypeChecker {
             default: (request.sema.types.errorType, false)
             }
             if matches {
-                let finalType = request.safeCall ? request.sema.types.makeNullable(targetType) : targetType
-                request.sema.bindings.bindExprType(request.id, type: finalType)
-                return finalType
+                return bindMemberCallType(targetType, for: request)
             }
         }
         return nil

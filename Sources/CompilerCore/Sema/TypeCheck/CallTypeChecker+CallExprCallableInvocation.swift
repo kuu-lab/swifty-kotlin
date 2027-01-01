@@ -147,7 +147,7 @@ extension CallTypeChecker {
             // diagnostics still surface.
             let preferImplicitProperty = implicitProperty.map {
                 implicitReceiverCallablePropertyCanAcceptArguments(
-                    (symbol: $0.symbol, type: $0.type),
+                    $0.type,
                     argCount: args.count,
                     arityPolicy: ast.arena.isReceiverExpressionArgsCall(id)
                         ? .receiverMustBePresent : .receiverOptionallyExplicit,
@@ -156,32 +156,6 @@ extension CallTypeChecker {
                 )
             } ?? false
             if preferImplicitProperty, let property = implicitProperty {
-                if sema.types.nullability(of: property.receiver.type) == .nullable {
-                    ctx.sema.diagnostics.error(
-                        "KSWIFTK-SEMA-0026",
-                        "Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver.",
-                        range: range
-                    )
-                    sema.bindings.bindExprType(id, type: sema.types.errorType)
-                    return sema.types.errorType
-                }
-                guard let propertySymbol = sema.symbols.symbol(property.symbol) else {
-                    return nil
-                }
-                guard ctx.visibilityChecker.isAccessible(
-                    propertySymbol,
-                    fromFile: ctx.currentFileID,
-                    enclosingClass: ctx.enclosingClassSymbol
-                ) else {
-                    driver.helpers.emitVisibilityError(
-                        for: propertySymbol,
-                        name: interner.resolve(calleeName),
-                        range: range,
-                        diagnostics: sema.diagnostics
-                    )
-                    sema.bindings.bindExprType(id, type: sema.types.errorType)
-                    return sema.types.errorType
-                }
                 // `inferExpr` would bind the scope function that shadowed the
                 // property during candidate collection, so bind the callee
                 // to the property the way the implicit-member identifier
@@ -210,75 +184,51 @@ extension CallTypeChecker {
                 sema.bindings.bindExprType(calleeID, type: property.type)
                 callableCalleeType = property.type
                 callableTarget = driver.helpers.callableTargetForCalleeExpr(calleeID, sema: sema)
-            } else if !scopeCandidates.isEmpty, !scopeContainsOnlyLocalFunctionsOrImplicitProperty {
-                // Named function declarations have already had their call
-                // candidates considered. They are not callable values;
-                // leave the remaining implicit member lookup reachable.
-                guard scopeCandidates.contains(where: {
-                    ctx.cachedSymbol($0)?.kind != .function
-                }) else { return nil }
-                callableCalleeType = driver.inferExpr(
-                    calleeID,
-                    ctx: ctx,
-                    locals: &calleeLocals,
-                    expectedType: nil
-                )
-                callableTarget = driver.helpers.callableTargetForCalleeExpr(calleeID, sema: sema)
-            } else if let property = implicitProperty {
-                guard let propertySymbol = sema.symbols.symbol(property.symbol) else {
-                    return nil
-                }
-                guard ctx.visibilityChecker.isAccessible(
-                    propertySymbol,
-                    fromFile: ctx.currentFileID,
-                    enclosingClass: ctx.enclosingClassSymbol
-                ) else {
-                    driver.helpers.emitVisibilityError(
-                        for: propertySymbol,
-                        name: interner.resolve(calleeName),
-                        range: range,
-                        diagnostics: sema.diagnostics
-                    )
-                    sema.bindings.bindExprType(id, type: sema.types.errorType)
-                    return sema.types.errorType
-                }
-                callableCalleeType = driver.inferExpr(
-                    calleeID,
-                    ctx: ctx,
-                    locals: &calleeLocals,
-                    expectedType: nil
-                )
-                callableTarget = driver.helpers.callableTargetForCalleeExpr(calleeID, sema: sema)
-            }
-        } else if calleeName == nil {
-            let contextualCalleeType: TypeID?
-            if let calleeExpr {
-                switch calleeExpr {
-                case .lambdaLiteral:
-                    // A directly-invoked lambda literal gets no parameter types
-                    // from the call's argument list — kotlinc requires an
-                    // explicit annotation there (`{ x -> ... }(4)` is rejected,
-                    // `{ x: Int -> ... }(4)` is accepted) — so only the optional
-                    // caller expected *return* type is propagated here.
-                    sema.bindings.markDirectlyInvokedLambdaExpr(calleeID)
-                    contextualCalleeType = sema.types.make(.functionType(FunctionType(
-                        params: [],
-                        returnType: expectedType ?? sema.types.anyType,
-                        isSuspend: false,
-                        nullability: .nonNull
-                    )))
-                case .callableRef:
-                    let contextualReturnType = expectedType ?? sema.types.anyType
-                    contextualCalleeType = sema.types.make(.functionType(FunctionType(
-                        params: argTypes,
-                        returnType: contextualReturnType,
-                        isSuspend: false,
-                        nullability: .nonNull
-                    )))
-                default:
-                    contextualCalleeType = nil
-                }
             } else {
+                let hasOtherScopeCandidates = !scopeCandidates.isEmpty && !scopeContainsOnlyLocalFunctionsOrImplicitProperty
+                if hasOtherScopeCandidates {
+                    // Named function declarations have already had their call
+                    // candidates considered. They are not callable values;
+                    // leave the remaining implicit member lookup reachable.
+                    guard scopeCandidates.contains(where: {
+                        ctx.cachedSymbol($0)?.kind != .function
+                    }) else { return nil }
+                }
+                if hasOtherScopeCandidates || implicitProperty != nil {
+                    callableCalleeType = driver.inferExpr(
+                        calleeID,
+                        ctx: ctx,
+                        locals: &calleeLocals,
+                        expectedType: nil
+                    )
+                    callableTarget = driver.helpers.callableTargetForCalleeExpr(calleeID, sema: sema)
+                }
+            }
+        } else {
+            let contextualCalleeType: TypeID?
+            switch calleeExpr {
+            case .lambdaLiteral?:
+                // A directly-invoked lambda literal gets no parameter types
+                // from the call's argument list — kotlinc requires an
+                // explicit annotation there (`{ x -> ... }(4)` is rejected,
+                // `{ x: Int -> ... }(4)` is accepted) — so only the optional
+                // caller expected *return* type is propagated here.
+                sema.bindings.markDirectlyInvokedLambdaExpr(calleeID)
+                contextualCalleeType = sema.types.make(.functionType(FunctionType(
+                    params: [],
+                    returnType: expectedType ?? sema.types.anyType,
+                    isSuspend: false,
+                    nullability: .nonNull
+                )))
+            case .callableRef?:
+                let contextualReturnType = expectedType ?? sema.types.anyType
+                contextualCalleeType = sema.types.make(.functionType(FunctionType(
+                    params: argTypes,
+                    returnType: contextualReturnType,
+                    isSuspend: false,
+                    nullability: .nonNull
+                )))
+            default:
                 contextualCalleeType = nil
             }
             if let preInferredCalleeType {
@@ -494,12 +444,7 @@ extension CallTypeChecker {
             else {
                 continue
             }
-            let isFunctionType: Bool = {
-                guard let function = sema.types.uniqueStructuralFunctionType(for: property.type) else {
-                    return false
-                }
-                return function.nullability == .nonNull
-            }()
+            let isFunctionType = sema.types.uniqueStructuralFunctionType(for: property.type)?.nullability == .nonNull
             let isNonNullableCallableObject = sema.types.nullability(of: property.type) == .nonNull
                 && !implicitInvokeOperatorCandidates(
                     for: sema.types.makeNonNullable(property.type),
@@ -519,14 +464,14 @@ extension CallTypeChecker {
     /// diagnosing: an inapplicable property must not steal the scope
     /// candidates' resolution or its error (KUU-4347).
     func implicitReceiverCallablePropertyCanAcceptArguments(
-        _ property: (symbol: SymbolID, type: TypeID),
+        _ propertyType: TypeID,
         argCount: Int,
         arityPolicy: CallableValueArityPolicy,
         locals: LocalBindings,
         ctx: TypeInferenceContext
     ) -> Bool {
         let sema = ctx.sema
-        let nonNullType = sema.types.makeNonNullable(property.type)
+        let nonNullType = sema.types.makeNonNullable(propertyType)
         guard let function = sema.types.uniqueStructuralFunctionType(for: nonNullType),
               function.nullability == .nonNull,
               function.contextReceivers.isEmpty
@@ -567,6 +512,29 @@ extension CallTypeChecker {
         }
     }
 
+    func prefersImplicitReceiverCallableProperty(
+        named name: InternedString,
+        candidates: [SymbolID],
+        args: [CallArgument],
+        argTypes: [TypeID],
+        locals: LocalBindings,
+        ctx: TypeInferenceContext
+    ) -> Bool {
+        guard ctx.implicitReceiverType != nil, locals[name] == nil,
+              !candidates.isEmpty,
+              candidates.allSatisfy({ isTopLevelNonExtensionFunction($0, ctx: ctx) }),
+              let property = implicitReceiverFunctionProperty(named: name, ctx: ctx),
+              case let .functionType(function) = ctx.sema.types.kind(of: property.type),
+              function.contextReceivers.isEmpty, function.receiver == nil,
+              !ctx.dslHiddenImplicitReceiverTypes().contains(property.receiver.type)
+        else { return false }
+
+        return callableValueAcceptsArgumentShape(
+            function, site: .memberProperty, args: args, hasTypeArguments: false,
+            argTypes: argTypes, locals: locals, ctx: ctx
+        )
+    }
+
     func applicableImplicitReceiverCallablePropertyEntryIndex(
         named calleeName: InternedString,
         argCount: Int,
@@ -576,7 +544,7 @@ extension CallTypeChecker {
     ) -> Int? {
         guard let property = implicitReceiverFunctionProperty(named: calleeName, ctx: ctx),
               implicitReceiverCallablePropertyCanAcceptArguments(
-                  (symbol: property.symbol, type: property.type),
+                  property.type,
                   argCount: argCount,
                   arityPolicy: arityPolicy,
                   locals: locals,

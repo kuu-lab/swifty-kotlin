@@ -187,10 +187,17 @@ struct CollectionComparatorExtremaResolutionTests {
             if case let .nameRef(receiverName, _) = ast.arena.expr(receiver),
                ctx.interner.resolve(receiverName) == "badValues" {
                 invalidRanges.append(range)
-                #expect(ctx.errorDiagnostics.contains { error in
-                    ["KSWIFTK-SEMA-0002", "KSWIFTK-SEMA-0024", "KSWIFTK-SEMA-0480", "KSWIFTK-TYPE-0001"].contains(error.code)
-                        && error.primaryRange.map { range.contains(SourceRange(start: $0.start, end: $0.start)) } == true
-                })
+                let expectedCode: String
+                switch arguments.count {
+                case 0: expectedCode = "KSWIFTK-SEMA-0480" // Missing required parameter.
+                case 1: expectedCode = "KSWIFTK-SEMA-0473" // Incompatible Comparator.
+                case 3: expectedCode = "KSWIFTK-SEMA-0002" // Extra arguments.
+                default:
+                    Issue.record("Unexpected invalid-call shape at \(range)")
+                    continue
+                }
+                #expect(ctx.errorDiagnostics.filter { $0.primaryRange == range }.map(\.code) == [expectedCode])
+                #expect(sema.bindings.callBinding(for: id) == nil)
                 continue
             }
             let binding = try #require(sema.bindings.callBinding(for: id))
@@ -216,6 +223,7 @@ struct CollectionComparatorExtremaResolutionTests {
             "probe.minWith", "probe.minWith", "probe.minWithOrNull", "probe.minWithOrNull",
         ])
         #expect(invalidRanges.count == 8)
+        #expect(ctx.errorDiagnostics.count == invalidRanges.count)
         #expect(ctx.errorDiagnostics.allSatisfy { error in
             guard let range = error.primaryRange else { return false }
             return invalidRanges.contains { $0.contains(SourceRange(start: range.start, end: range.start)) }

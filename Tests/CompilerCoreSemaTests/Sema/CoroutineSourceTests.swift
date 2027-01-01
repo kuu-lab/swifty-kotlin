@@ -386,10 +386,10 @@ struct CoroutineScopeSourceMigrationTests {
     @Test
     func ambientEnsureActiveSourceBridgePreservesThrowChannel() throws {
         let ctx = makeContextFromSource("""
+        @file:Suppress("INVISIBLE_REFERENCE", "INVISIBLE_MEMBER")
         package kotlinx.coroutines.flow
         import kotlinx.coroutines.__kkEnsureActive
 
-        @Suppress("KSWIFTK-SEMA-0044")
         suspend fun probe(): Int = try {
             __kkEnsureActive()
             1

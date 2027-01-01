@@ -493,6 +493,41 @@ struct SafeCoroutineOrdinaryFallbackTests {
 @Suite
 struct CoroutineSymbolPropagationOrderTests {
     @Test
+    func ordinaryBuilderNamesKeepCallsWithoutLocalSuspendTargets() throws {
+        let interner = StringInterner()
+        let arena = KIRArena()
+        let target = SymbolID(rawValue: 101)
+        let source = arena.appendExpr(.symbolRef(target))
+        let alias = arena.appendTemporary()
+        let result = arena.appendTemporary()
+        let builderNames = [
+            "__kk_sequence_builder_build",
+            "__kk_iterator_builder_build",
+            "__kk_deep_recursive_function_new",
+        ]
+        let calls = builderNames.map { name in
+            KIRInstruction.call(callee: interner.intern(name), arguments: [alias], result: result, canThrow: false)
+        }
+        let body: [KIRInstruction] = [
+            .constValue(result: source, value: .symbolRef(target)),
+            .copy(from: source, to: alias),
+        ] + calls + [.returnUnit]
+        let owner = SymbolID(rawValue: 100)
+        _ = arena.appendDecl(.function(KIRFunction(
+            symbol: owner, name: interner.intern("probe"), params: [],
+            returnType: .invalid, body: body, isSuspend: false, isInline: false
+        )))
+        let module = KIRModule(files: [], arena: arena)
+        let pass = CoroutineLoweringPass()
+        try pass.run(module: module, ctx: makeKIRContext(interner: interner))
+        let function = try #require(arena.function(for: owner))
+        #expect(function.body == body)
+        #expect(function.instructionLocations.count == body.count)
+        #expect(interner.snapshotValues().contains("kk_callable_ref_tag_kfunction"))
+        #expect(module.arena.declarations.compactMap(\.function).count == 1)
+    }
+
+    @Test
     func reverseOrderEdgesAndAmbiguityReachTheSameFixedPoint() {
         let interner = StringInterner()
         let marker = interner.intern("callableRefTag")

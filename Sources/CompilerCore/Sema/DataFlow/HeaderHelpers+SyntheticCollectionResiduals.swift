@@ -8,29 +8,9 @@ extension DataFlowSemaPhase {
         bundledIndex: BundledDeclarationIndex = .empty,
         isJVMTarget: Bool = false
     ) {
-        let kotlinPkg: [InternedString] = [interner.intern("kotlin")]
-        if symbols.lookup(fqName: kotlinPkg) == nil {
-            _ = symbols.define(
-                kind: .package,
-                name: interner.intern("kotlin"),
-                fqName: kotlinPkg,
-                declSite: nil,
-                visibility: .public,
-                flags: [.synthetic]
-            )
-        }
-
-        let kotlinCollectionsPkg: [InternedString] = [interner.intern("kotlin"), interner.intern("collections")]
-        if symbols.lookup(fqName: kotlinCollectionsPkg) == nil {
-            _ = symbols.define(
-                kind: .package,
-                name: interner.intern("collections"),
-                fqName: kotlinCollectionsPkg,
-                declSite: nil,
-                visibility: .public,
-                flags: [.synthetic]
-            )
-        }
+        let kotlinCollectionsPkg = ensurePackage(
+            path: ["kotlin", "collections"], symbols: symbols, interner: interner
+        )
 
         let iterableInterfaceSymbol = registerSyntheticIterableStub(
             symbols: symbols, types: types, interner: interner,
@@ -93,7 +73,8 @@ extension DataFlowSemaPhase {
                 symbols: symbols, types: types, interner: interner,
                 kotlinCollectionsPkg: kotlinCollectionsPkg,
                 abstractCollectionSymbol: abstractCollectionSymbol,
-                listInterfaceSymbol: listInterfaceSymbol
+                listInterfaceSymbol: listInterfaceSymbol,
+                producerIndex: isJVMTarget ? bundledIndex : .empty
             )
         }
 
@@ -113,7 +94,7 @@ extension DataFlowSemaPhase {
             )
         }
 
-        registerSyntheticMapEntryResiduals(
+        let importedMapParameters = registerSyntheticMapEntryResiduals(
             symbols: symbols,
             types: types,
             interner: interner,
@@ -125,7 +106,8 @@ extension DataFlowSemaPhase {
             types: types,
             interner: interner,
             kotlinCollectionsPkg: kotlinCollectionsPkg,
-            bundledIndex: bundledIndex
+            bundledIndex: bundledIndex,
+            importedMapParameters: importedMapParameters
         )
 
 

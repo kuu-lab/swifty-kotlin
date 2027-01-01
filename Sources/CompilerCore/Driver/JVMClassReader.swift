@@ -1,98 +1,5 @@
 import Foundation
 
-struct JVMClassInfo {
-    let name: String
-    let flags: UInt16
-    var superclass: String?
-    let interfaces: [String]
-    var methods: [JVMForeignMethod]
-    var fields: [JVMForeignField] = []
-    var bridgeMethods: [JVMForeignMethod] = []
-    var defaultArgumentMethods: [JVMForeignMethod] = []
-    var metroAccessors: [JVMForeignMethod] = []
-    var classTypeParameterNames: [String] = []
-    var javaClassTypeParameterBounds: [String: [String]] = [:]
-    var kotlinTypeParameterVariance: [String: String] = [:]
-    var genericSignature: String?
-    var genericSupertypeSignatures: [String: String] = [:]
-    var innerClasses: [JVMInnerClassInfo] = []
-    var hasInnerClassesAttribute = false
-    var hasEnclosingMethod = false
-    var isKotlinFileFacade: Bool?
-    var kotlinSealedSubclasses: [String] = []
-    var isKotlinObject = false
-    var kotlinReadOnlyCollectionSupertypes: [String: String] = [:]
-    var kotlinComparableSupertype: String?
-    var kotlinParameterizedSupertypes: [String: [String]] = [:]
-    var kotlinSupertypes: [String: String] = [:]
-    var kotlinLoweredConstructors: [(source: JVMKotlinValueConstructor, entry: JVMForeignMethod, defaults: JVMForeignMethod?)] = []
-    var kotlinValueClassConstructors: [(source: JVMKotlinValueConstructor, adapter: JVMForeignMethod)] = []
-    var annotations: [JVMAnnotation] = []
-    var hasKotlinMetadata = false
-    var kotlinAnnotationVarargElementNames: Set<String> = []
-    var kotlinStaticProperties: [String: (getter: JVMForeignMethod, isNullable: Bool)] = [:]
-    var kotlinMemberProperties: [String: (getter: JVMForeignMethod, setter: JVMForeignMethod?, hiddenSetter: JVMForeignMethod?, isVar: Bool, sourceType: String)] = [:]
-    var kotlinHiddenProperties: Set<String> = []
-    var kotlinMovedInterfaceCompanionProperties: Set<String> = []
-    var kotlinFieldProperties: [String: JVMKotlinFieldProperty] = [:]
-    var kotlinTopLevelConstants: [String: String] = [:]
-    var kotlinTopLevelProperties: [(source: JVMKotlinTopLevelProperty, getter: JVMForeignMethod)] = []
-    var kotlinMultifileParts: [String] = []
-    var isKotlinMultifilePart = false
-    var isInterface: Bool { flags & 0x0200 != 0 }
-    var isAnnotation: Bool { flags & 0x2000 != 0 }
-    var repeatableAnnotationContainer: String? {
-        guard isAnnotation,
-              let repeatable = annotations.first(where: { $0.descriptor == "Ljava/lang/annotation/Repeatable;" }),
-              case let .classType(container)? = repeatable.values.first(where: { $0.0 == "value" })?.1,
-              container.hasPrefix("L"), container.hasSuffix(";") else { return nil }
-        return String(container.dropFirst().dropLast())
-    }
-
-    func isRuntimeStaticField(_ field: JVMForeignField) -> Bool {
-        isKotlinFileFacade == nil && field.isPublic && field.isStatic
-            && (!field.isFinal || field.constantValue == nil) && field.access & 0x5000 == 0
-    }
-
-    func isRuntimeInstanceField(_ field: JVMForeignField) -> Bool {
-        isKotlinFileFacade != true && !field.isStatic && field.access & 0x1000 == 0
-            && (field.isPublic || field.isPackagePrivate || field.isProtected)
-            && kotlinMemberProperties[field.name] == nil
-            && !kotlinHiddenProperties.contains(field.name)
-    }
-}
-
-struct JVMInnerClassInfo {
-    let name: String
-    let outerName: String?
-    let innerName: String?
-    let access: UInt16
-}
-
-struct JVMForeignField {
-    let name: String
-    let descriptor: String
-    let access: UInt16
-    /// `ConstantValue` attribute payload for `static final` fields, when the
-    /// classfile carries one. Used to emit Kotlin `const`-style literals.
-    var constantValue: JVMFieldConstant?
-    var genericSignature: String?
-    var annotations: [JVMAnnotation] = []
-    /// Collected from a supertype rather than declared on this classfile.
-    var inherited = false
-    var isStatic: Bool { access & 8 != 0 }
-    var isPublic: Bool { access & 1 != 0 }
-    var isProtected: Bool { access & 0x0007 == 0x0004 }
-    var isPackagePrivate: Bool { access & 0x0007 == 0 }
-    var isFinal: Bool { access & 16 != 0 }
-    var isEnumEntry: Bool { access & 0x4009 == 0x4009 }
-}
-
-/// A `ConstantValue` field attribute resolved through the constant pool.
-enum JVMFieldConstant {
-    case int(Int32), long(Int64), float(Float), double(Double), string(String)
-}
-
 /// Reads declarations only. Dependency code and class initializers are never run.
 struct JVMClassReader {
     var bytes: [UInt8]
@@ -344,8 +251,8 @@ struct JVMClassReader {
     }
 
     private mutating func skipAnnotationValue(at start: Int) throws {
-        guard let scan = LeanParser.scanJVMAnnotationValue(bytes[start...], skip: true) else { throw Invalid() }
-        offset = start + scan.consumed
+        guard let consumed = LeanJVMRawAnnotation.skip(bytes[start...]) else { throw Invalid() }
+        offset = start + consumed
     }
 
     mutating func readAnnotations(visible: Bool = true, limit: Int? = nil) throws -> [JVMAnnotation] {
@@ -364,103 +271,17 @@ struct JVMClassReader {
     private mutating func readAnnotationValue(limit: Int) throws -> JVMAnnotationValue {
         let end = min(limit, bytes.count)
         guard offset < end,
-              let scan = LeanParser.scanJVMAnnotationValue(bytes[offset..<end], skip: false) else { throw Invalid() }
-        var entries = scan.entries.makeIterator()
-        let value = try resolveAnnotationValue(requireLeanResult(entries.next()), entries: &entries)
-        offset += scan.consumed
-        return value
-    }
-
-    private func resolveAnnotationValue(
-        _ entry: LeanParser.JVMAnnotationEntry, entries: inout IndexingIterator<[LeanParser.JVMAnnotationEntry]>
-    ) throws -> JVMAnnotationValue {
-        switch entry.kind {
-        case .constant:
-            guard let value = constants[entry.first] else { throw Invalid() }
-            switch value {
-            case let .int(number): return .constant(.int(number))
-            case let .long(number): return .constant(.long(number))
-            case let .float(number): return .constant(.float(number))
-            case let .double(number): return .constant(.double(number))
-            case let .string(string): return .constant(.string(string))
-            }
-        case .byte, .char, .short:
-            guard case let .int(value)? = constants[entry.first] else { throw Invalid() }
-            return .integral(value, entry.kind.rawValue)
-        case .boolean:
-            guard case let .int(value)? = constants[entry.first] else { throw Invalid() }
-            return .constant(.boolean(value != 0))
-        case .string:
-            if let string = strings[entry.first] { return .constant(.string(string)) }
-            guard case let .string(string)? = constants[entry.first] else { throw Invalid() }
-            return .constant(.string(string))
-        case .enumEntry:
-            return .enumEntry(try text(entry.first), try text(entry.second))
-        case .classType:
-            return .classType(try text(entry.first))
-        case .annotation:
-            let descriptor = try text(entry.first)
-            let values = try (0..<entry.second).map { _ in
-                let member = requireLeanResult(entries.next())
-                return (try text(member.name), try resolveAnnotationValue(member, entries: &entries))
-            }
-            return .annotation(JVMAnnotation(descriptor: descriptor, values: values))
-        case .array:
-            return .array(try (0..<entry.first).map { _ in
-                try resolveAnnotationValue(requireLeanResult(entries.next()), entries: &entries)
-            })
-        }
+              let decoded = try LeanJVMRawAnnotation.decode(
+                bytes[offset..<end], strings: strings, constants: constants
+              ) else { throw Invalid() }
+        offset += decoded.consumed
+        return decoded.value
     }
 
     private mutating func readNumericConstant(wide: Bool) throws -> UInt64 {
         let start = offset
         try skip(wide ? 8 : 4)
-        return LeanParser.readJVMAnnotationConstant(bytes[start..<offset], wide: wide)
-    }
-
-    static func classSignature(_ signature: String?) throws -> (parameters: [String], bounds: [String: [String]], supertypes: [String: String]) {
-        guard let signature else { return ([], [:], [:]) }
-        let bytes = Array(signature.utf8)
-        // Each four-word span accounts for at least two signature bytes.
-        let scan = requireLeanResult(LeanParser.runScan(
-            JVMClassSignatureScanInput(bytes: bytes),
-            capacityBoost: 2 * bytes.count
-        ))
-        let spans = scan.spans
-        guard scan.valid == 1, spans.count.isMultiple(of: 4) else { throw Invalid() }
-
-        var names: [String] = []
-        var bounds: [String: [String]] = [:]
-        var supertypes: [String: String] = [:]
-        for index in stride(from: 0, to: spans.count, by: 4) {
-            guard let start = Int(exactly: spans[index + 1]),
-                  let end = Int(exactly: spans[index + 2]),
-                  start < end, end <= bytes.count
-            else { throw Invalid() }
-
-            switch spans[index] {
-            case 0:
-                names.append(String(decoding: bytes[start ..< end], as: UTF8.self))
-            case 1:
-                guard let name = names.last else { throw Invalid() }
-                let bound = String(decoding: bytes[start ..< end], as: UTF8.self)
-                // The first bound decides the erased type of the parameter, so a
-                // leading `Ljava/lang/Object;` must be kept — dropping it would
-                // shift the erasure onto a later interface bound (e.g. Runnable).
-                if bound != "Ljava/lang/Object;" || bounds[name]?.isEmpty != false {
-                    bounds[name, default: []].append(bound)
-                }
-            case 2:
-                guard let keyEnd = Int(exactly: spans[index + 3]) else { throw Invalid() }
-                if keyEnd == 0 { continue }
-                guard start + 1 < keyEnd, keyEnd < end else { throw Invalid() }
-                let name = String(decoding: bytes[start + 1 ..< keyEnd], as: UTF8.self)
-                supertypes[name] = String(decoding: bytes[start ..< end], as: UTF8.self)
-            default:
-                throw Invalid()
-            }
-        }
-        return (names, bounds, supertypes)
+        return LeanJVMRawAnnotation.readJVMAnnotationConstant(bytes[start..<offset], wide: wide)
     }
 
     private mutating func readModifiedUTF8(length: Int) throws -> String {
@@ -694,22 +515,25 @@ struct JVMClassReader {
                                   && method.parameters.count == parameters.count + 1
                                   && method.parameters.first?.descriptor == valueCarrier?.descriptor
                           }
-                          return candidate.isSuspend == isSuspend
-                              && (metadata.isFileFacade == true && method.isStatic || Self.hasFunctionTypeDescriptor(method)
-                                  || method.composeABI(for: candidate) != nil
-                                  || typedFlowMemberNames.contains(method.name) && candidate.descriptor == method.descriptor
-                                  || !method.isStatic && candidate.contextParameters.isEmpty
-                                      && (candidate.receiver != nil || (defaultMethodNames.contains(method.name)
-                                          && candidate.parameters.contains(where: \.hasDefaultValue)
-                                          || candidate.isInfix || candidate.isOperator || hasReadOnlyListSupertype
-                                          && candidate.name == "subList" || method.isFinal && candidate.isGenericFinalGetter
-                                          || (method.isFinal || isMetroFactory || flags & 0x0200 != 0) && candidate.hasStableFinalParameters
-                                          || candidate.mangledMemberParameterDescriptors != nil)
-                                          && candidate.descriptor != nil))
-                              && (candidate.descriptor == nil || candidate.descriptor == method.descriptor)
-                              && (candidate.parameters.count + candidate.leadingParameterCount
-                                  + (candidate.isSuspend ? 1 : 0) == method.parameters.count
-                                  || method.composeABI(for: candidate) != nil)
+                          guard candidate.isSuspend == isSuspend,
+                                candidate.descriptor == nil || candidate.descriptor == method.descriptor
+                          else { return false }
+                          // A successful Compose ABI always has hidden physical
+                          // inputs beyond the ordinary logical parameter count.
+                          if candidate.parameters.count + candidate.leadingParameterCount
+                              + (candidate.isSuspend ? 1 : 0) != method.parameters.count {
+                              return method.composeABI(for: candidate) != nil
+                          }
+                          return metadata.isFileFacade == true && method.isStatic || Self.hasFunctionTypeDescriptor(method)
+                              || typedFlowMemberNames.contains(method.name) && candidate.descriptor == method.descriptor
+                              || !method.isStatic && candidate.contextParameters.isEmpty
+                                  && (candidate.receiver != nil || (defaultMethodNames.contains(method.name)
+                                      && candidate.parameters.contains(where: \.hasDefaultValue)
+                                      || candidate.isInfix || candidate.isOperator || hasReadOnlyListSupertype
+                                      && candidate.name == "subList" || method.isFinal && candidate.isGenericFinalGetter
+                                      || (method.isFinal || isMetroFactory || flags & 0x0200 != 0) && candidate.hasStableFinalParameters
+                                      || candidate.mangledMemberParameterDescriptors != nil)
+                                      && candidate.descriptor != nil)
                       })
                 else { continue }
                 methods[index].kotlinFunction = functions[functionIndex]
@@ -764,7 +588,7 @@ struct JVMClassReader {
                 }
             }
         }
-        let classSignature = try Self.classSignature(classAttributes.signature)
+        let classSignature = try LeanJVMRawClassfile.classSignature(classAttributes.signature)
         var info = JVMClassInfo(
             name: name,
             flags: flags,
@@ -868,8 +692,7 @@ struct JVMClassReader {
                    $0.isProtected && $0.parameters.isEmpty && $0.result != .unit
                })
                || methods.contains(where: {
-               $0.name.hasPrefix("get") && ($0.name.contains("-")
-                   || flags & 0x0200 != 0 && $0.isAbstract && $0.result.referenceName == "kotlinx/coroutines/flow/StateFlow")
+               $0.name.hasPrefix("get") && $0.name.contains("-")
                    || !$0.isStatic && $0.composePropertyABI(hasReceiver: false)
                    || $0.isFinal && !$0.isStatic && $0.parameters.isEmpty
                        && ($0.name.hasPrefix("get") || $0.name.hasPrefix("is"))

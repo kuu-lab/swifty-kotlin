@@ -96,18 +96,6 @@ enum RuntimeIoStreamVTableSlot {
     // InputStreamReader / StringReader / user subclasses).
     static let readerReadChars = 0
 
-    static let inputRead = 1
-    static let inputAvailable = 2
-    static let inputSkip = 3
-    static let inputReadList = 4
-    static let inputReadByteArray = 5
-    static let inputReadRange = 6
-    static let inputReadAllBytes = 7
-    static let inputMark = 8
-    static let inputReset = 9
-    static let inputMarkSupported = 10
-    static let inputClose = 11
-
     // Writer declares only write/flush/close (in that order) — unlike the
     // stream classes it has no synthetic toString member, so its slots start
     // at 0. BufferedWriter inherits these same slots via the override mapping.
@@ -202,19 +190,21 @@ func runtimeRegisterIoStream(_ object: AnyObject, fqName: String, input: Bool) -
         byteOutputDescription ? ioByteOutputDescriptionEntry : ioDescriptionEntry, to: Int.self
     )
     let vtableEntries: [(slot: Int, entry: Int)] = if input {
-        [
-            (RuntimeIoStreamVTableSlot.inputRead, unsafeBitCast(ioInputReadEntry, to: Int.self)),
-            (RuntimeIoStreamVTableSlot.inputAvailable, unsafeBitCast(ioInputAvailableEntry, to: Int.self)),
-            (RuntimeIoStreamVTableSlot.inputSkip, unsafeBitCast(ioInputSkipEntry, to: Int.self)),
-            (RuntimeIoStreamVTableSlot.inputReadList, unsafeBitCast(ioInputReadBytesEntry, to: Int.self)),
-            (RuntimeIoStreamVTableSlot.inputReadByteArray, unsafeBitCast(ioInputReadBytesEntry, to: Int.self)),
-            (RuntimeIoStreamVTableSlot.inputReadRange, unsafeBitCast(ioInputReadRangeEntry, to: Int.self)),
-            (RuntimeIoStreamVTableSlot.inputReadAllBytes, unsafeBitCast(ioInputReadAllBytesEntry, to: Int.self)),
-            (RuntimeIoStreamVTableSlot.inputMark, unsafeBitCast(ioInputMarkEntry, to: Int.self)),
-            (RuntimeIoStreamVTableSlot.inputReset, unsafeBitCast(ioInputResetEntry, to: Int.self)),
-            (RuntimeIoStreamVTableSlot.inputMarkSupported, unsafeBitCast(ioInputMarkSupportedEntry, to: Int.self)),
-            (RuntimeIoStreamVTableSlot.inputClose, unsafeBitCast(ioInputCloseEntry, to: Int.self)),
-        ]
+        RuntimeInputStreamVTableSlot.allCases.map { slot in
+            let entry: Int = switch slot {
+            case .read: unsafeBitCast(ioInputReadEntry, to: Int.self)
+            case .available: unsafeBitCast(ioInputAvailableEntry, to: Int.self)
+            case .skip: unsafeBitCast(ioInputSkipEntry, to: Int.self)
+            case .readList, .readByteArray: unsafeBitCast(ioInputReadBytesEntry, to: Int.self)
+            case .readRange: unsafeBitCast(ioInputReadRangeEntry, to: Int.self)
+            case .readAllBytes: unsafeBitCast(ioInputReadAllBytesEntry, to: Int.self)
+            case .mark: unsafeBitCast(ioInputMarkEntry, to: Int.self)
+            case .reset: unsafeBitCast(ioInputResetEntry, to: Int.self)
+            case .markSupported: unsafeBitCast(ioInputMarkSupportedEntry, to: Int.self)
+            case .close: unsafeBitCast(ioInputCloseEntry, to: Int.self)
+            }
+            return (slot.rawValue, entry)
+        }
     } else {
         RuntimeOutputStreamVTableSlot.allCases.map { slot in
             let entry: Int = switch slot {

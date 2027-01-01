@@ -134,7 +134,7 @@ struct ForwardObjectPropertyInferenceTests {
 struct ForwardObjectComputedPropertyInferenceTests {
     @Test
     func issueReproducerResolvesComputedPropertyBeforeConsumer() throws {
-        let ctx = makeContext(["""
+        let ctx = makeContextFromSources(["""
         class Consumer { fun read(): Int = Chain.value }
         object Chain { val value = Later.value + 1 }
         object Later { val value = 41 }
@@ -195,7 +195,7 @@ struct ForwardObjectComputedPropertyInferenceTests {
             val text = "forward"
         }
         """
-        let ctx = makeContext(consumerFirst ? [use, chain, later] : [later, chain, use])
+        let ctx = makeContextFromSources(consumerFirst ? [use, chain, later] : [later, chain, use])
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
@@ -211,7 +211,7 @@ struct ForwardObjectComputedPropertyInferenceTests {
 
     @Test
     func constructorParameterShadowsObjectName() throws {
-        let ctx = makeContext(["""
+        let ctx = makeContextFromSources(["""
         class Payload(val value: String)
         class Holder(Later: Payload) { val value = Later.value + "!" }
         object Later { val value = 41 }
@@ -226,7 +226,7 @@ struct ForwardObjectComputedPropertyInferenceTests {
 
     @Test
     func wrongConsumerTypeKeepsTypeDiagnostic() throws {
-        let ctx = makeContext(["""
+        let ctx = makeContextFromSources(["""
         fun read(): String = Chain.value
         object Chain { val value = Later.value + 1 }
         object Later { val value = 41 }
@@ -237,7 +237,7 @@ struct ForwardObjectComputedPropertyInferenceTests {
 
     @Test
     func cyclicObjectPropertiesDoNotFabricateIntegerType() throws {
-        let ctx = makeContext(["""
+        let ctx = makeContextFromSources(["""
         fun read(): Int = Chain.value
         object Chain { val value = Later.value }
         object Later { val value = Chain.value }
@@ -251,16 +251,6 @@ struct ForwardObjectComputedPropertyInferenceTests {
             ))
             #expect(sema.symbols.propertyType(for: property) != sema.types.intType)
         }
-    }
-
-    private func makeContext(_ sources: [String]) -> CompilationContext {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        let paths = sources.indices.map { directory.appendingPathComponent("input\($0).kt").path }
-        let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-        for (path, source) in zip(paths, sources) {
-            _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
-        }
-        return ctx
     }
 }
 

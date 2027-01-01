@@ -27,3 +27,19 @@ public inline fun <K, V> Map<out K, V>.filterNot(
     }
     return result
 }
+
+public inline fun <K, V> Map<out K, V>.filterKeys(predicate: (K) -> @kotlin.jvm.JvmSuppressWildcards Boolean): Map<K, V> {
+    val result = java.util.LinkedHashMap<K, V>()
+    for (entry in this.entries) {
+        if (predicate(entry.key)) result.put(entry.key, entry.value)
+    }
+    return result
+}
+
+public inline fun <K, V> Map<out K, V>.filterValues(predicate: (V) -> @kotlin.jvm.JvmSuppressWildcards Boolean): Map<K, V> {
+    val result = java.util.LinkedHashMap<K, V>()
+    for (entry in this.entries) {
+        if (predicate(entry.value)) result.put(entry.key, entry.value)
+    }
+    return result
+}

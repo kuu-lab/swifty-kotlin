@@ -305,6 +305,31 @@ func runtimeResolveClosureInvocation(
     return (fnPtr, closureRaw, object?.fnPtr == fnPtr)
 }
 
+/// Own the raw ABI operands for a deferred unary callback. Function-value
+/// handles and direct captures may be managed source objects, not Swift ARC
+/// objects. Keep them live through the callback itself, including collection.
+struct RuntimeRootedUnaryCallback: @unchecked Sendable {
+    private let fnPtr: Int
+    private let closureRaw: Int
+    private let functionRoot: RuntimeGCRootedValue
+    private let captureRoot: RuntimeGCRootedValue
+
+    init(fnPtr: Int, closureRaw: Int) {
+        self.fnPtr = fnPtr
+        self.closureRaw = closureRaw
+        functionRoot = RuntimeGCRootedValue(fnPtr)
+        captureRoot = RuntimeGCRootedValue(closureRaw)
+    }
+
+    func invoke(_ value: Int, outThrown: UnsafeMutablePointer<Int>?) -> Int {
+        withExtendedLifetime(self) {
+            runtimeInvokeCollectionLambda1MaybeWrapped(
+                fnPtr: fnPtr, closureRaw: closureRaw, value: value, outThrown: outThrown
+            )
+        }
+    }
+}
+
 /// Resolves `fnPtr`/`closureRaw` regardless of whether the caller arrived as
 /// a raw (fnPtr, closureRaw) pair or as a `kk_function_create_N`-wrapped
 /// function-value handle in `fnPtr` (with `closureRaw` then unused/0). Native
@@ -376,6 +401,17 @@ func runtimeInvokeSuspendFunction(
             outThrown?.pointee = runtimeAllocateNullPointerException(message: "")
             return 0
         }
+        func drive(_ entryRaw: Int, receiver: Int) -> Int {
+            let child = kk_coroutine_continuation_new(entryRaw)
+            for (index, argument) in ([receiver] + arguments).enumerated() {
+                _ = kk_coroutine_launcher_arg_set(child, Int64(index), Int64(argument))
+            }
+            if runtimeContinuationState(from: continuation) != nil {
+                return kk_coroutine_call_direct_suspend(entryRaw, child, continuation)
+            }
+            return kk_kxmini_run_blocking_with_cont(entryRaw, child, outThrown)
+        }
+
         if let box = runtimeFunctionValueBox(from: functionRaw), box.suspendEntryPoint != 0 {
             var valueArguments = arguments
             var explicitCompletion = 0
@@ -409,14 +445,7 @@ func runtimeInvokeSuspendFunction(
                 }
                 return kk_start_coroutine_unintercepted_or_return(box.suspendEntryPoint, child, outThrown)
             }
-            let child = kk_coroutine_continuation_new(box.suspendEntryPoint)
-            for (index, argument) in ([box.closureRaw] + arguments).enumerated() {
-                _ = kk_coroutine_launcher_arg_set(child, Int64(index), Int64(argument))
-            }
-            if runtimeContinuationState(from: continuation) != nil {
-                return kk_coroutine_call_direct_suspend(box.suspendEntryPoint, child, continuation)
-            }
-            return kk_kxmini_run_blocking_with_cont(box.suspendEntryPoint, child, outThrown)
+            return drive(box.suspendEntryPoint, receiver: box.closureRaw)
         }
 
         let objectEntryRaw = runtimeSuspendInvokeEntryPoint(
@@ -424,26 +453,12 @@ func runtimeInvokeSuspendFunction(
             arity: arguments.count
         )
         if objectEntryRaw != 0 {
-            let child = kk_coroutine_continuation_new(objectEntryRaw)
-            for (index, argument) in ([functionRaw] + arguments).enumerated() {
-                _ = kk_coroutine_launcher_arg_set(child, Int64(index), Int64(argument))
-            }
-            if runtimeContinuationState(from: continuation) != nil {
-                return kk_coroutine_call_direct_suspend(objectEntryRaw, child, continuation)
-            }
-            return kk_kxmini_run_blocking_with_cont(objectEntryRaw, child, outThrown)
+            return drive(objectEntryRaw, receiver: functionRaw)
         }
 
         if runtimeErasedSuspendShape(functionRaw: functionRaw, arity: arguments.count) {
             let entryRaw = runtimeErasedSuspendFunctionEntryPointRaw
-            let child = kk_coroutine_continuation_new(entryRaw)
-            for (index, argument) in ([functionRaw] + arguments).enumerated() {
-                _ = kk_coroutine_launcher_arg_set(child, Int64(index), Int64(argument))
-            }
-            if runtimeContinuationState(from: continuation) != nil {
-                return kk_coroutine_call_direct_suspend(entryRaw, child, continuation)
-            }
-            return kk_kxmini_run_blocking_with_cont(entryRaw, child, outThrown)
+            return drive(entryRaw, receiver: functionRaw)
         }
 
         let callerState = runtimeContinuationState(from: continuation)

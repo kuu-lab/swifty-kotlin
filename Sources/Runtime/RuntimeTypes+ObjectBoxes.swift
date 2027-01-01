@@ -162,13 +162,15 @@ class RuntimeArrayBox {
         return roots.fields.values.map { Int(bitPattern: $0) }
     }
 
+    private func snapshotValues() -> [RuntimeValue] {
+        storage.viewLock.lock()
+        defer { storage.viewLock.unlock() }
+        storage.pullBytes()
+        return storage.values
+    }
+
     var values: [RuntimeValue] {
-        get {
-            storage.viewLock.lock()
-            defer { storage.viewLock.unlock() }
-            storage.pullBytes()
-            return storage.values
-        }
+        get { snapshotValues() }
         set {
             mutateObjectFields {
                 storage.replaceValues(newValue)
@@ -178,13 +180,7 @@ class RuntimeArrayBox {
     }
 
     var elements: [Int] {
-        get {
-            storage.viewLock.lock()
-            storage.pullBytes()
-            let snapshot = storage.values
-            storage.viewLock.unlock()
-            return snapshot.map(\.legacyRawValue)
-        }
+        get { snapshotValues().map(\.legacyRawValue) }
         set {
             mutateObjectFields {
                 storage.replaceValues(newValue.map { RuntimeValue(raw: $0) })
@@ -241,14 +237,11 @@ class RuntimeArrayBox {
     }
 
     func legacyRawValueIfInBounds(_ index: Int) -> Int? {
-        storage.viewLock.lock()
-        guard index >= 0, index < (storage.nativeBytes?.count ?? storage.values.count) else {
-            storage.viewLock.unlock()
-            return nil
+        let value = storage.viewLock.withLock { () -> RuntimeValue? in
+            guard index >= 0, index < (storage.nativeBytes?.count ?? storage.values.count) else { return nil }
+            return loadValueUnlocked(at: index)
         }
-        let value = loadValueUnlocked(at: index)
-        storage.viewLock.unlock()
-        return value.legacyRawValue
+        return value?.legacyRawValue
     }
 
     func value(at index: Int) -> RuntimeValue {
@@ -330,9 +323,7 @@ class RuntimeArrayBox {
     }
 
     var count: Int {
-        storage.viewLock.lock()
-        defer { storage.viewLock.unlock() }
-        return storage.values.count
+        storage.viewLock.withLock { storage.values.count }
     }
 
     init(length: Int) {

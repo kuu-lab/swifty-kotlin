@@ -5,10 +5,44 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-}
+    @Test
+    func threadLocalPlatformReturnsAllowNullableAndNonNullOverrides() throws {
+        try assertJVMOutput(
+            """
+            import java.lang.ThreadLocal
 
+            class Nullable : ThreadLocal<String>() {
+                override fun initialValue(): String? = null
+            }
+            class NonNull : ThreadLocal<String>() {
+                override fun initialValue(): String = "init"
+            }
+            class OptionalGet : ThreadLocal<String>() {
+                override fun get(): String? = null
+            }
+            class RequiredGet : ThreadLocal<String>() {
+                override fun get(): String = "override"
+            }
+            fun take(value: ThreadLocal<String>): String = value.get()
+            fun observe(value: ThreadLocal<String>): String? = value.get()
 
-extension JVMBackendTests {
+            fun main() {
+                val local = NonNull()
+                println(take(local))
+                local.set("later")
+                println(take(local))
+                local.remove()
+                println(take(local))
+                println(observe(Nullable()))
+                println(observe(OptionalGet()))
+                println(take(RequiredGet()))
+                println(observe(ThreadLocal<String>()))
+            }
+            """,
+            expected: "init\nlater\ninit\nnull\nnull\noverride\nnull\n"
+        )
+    }
+
     @Test
     func javaLongConstantsPreserveMinimumValueAndType() throws {
         try withWorkspace { root in

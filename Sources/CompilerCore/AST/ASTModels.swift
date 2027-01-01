@@ -116,6 +116,33 @@ public extension Decl {
 }
 
 extension Decl {
+    /// Visits nominal members in declaration-group order, without building a combined array.
+    func forEachNominalMember(_ visit: (DeclID) -> Void) {
+        func visitMembers(
+            _ functions: [DeclID], _ properties: [DeclID],
+            _ classes: [DeclID], _ objects: [DeclID], companion: DeclID? = nil
+        ) {
+            functions.forEach(visit)
+            properties.forEach(visit)
+            classes.forEach(visit)
+            objects.forEach(visit)
+            if let companion { visit(companion) }
+        }
+
+        switch self {
+        case let .classDecl(decl):
+            visitMembers(decl.memberFunctions, decl.memberProperties, decl.nestedClasses, decl.nestedObjects,
+                         companion: decl.companionObject)
+        case let .interfaceDecl(decl):
+            visitMembers(decl.memberFunctions, decl.memberProperties, decl.nestedClasses, decl.nestedObjects,
+                         companion: decl.companionObject)
+        case let .objectDecl(decl):
+            visitMembers(decl.memberFunctions, decl.memberProperties, decl.nestedClasses, decl.nestedObjects)
+        default:
+            break
+        }
+    }
+
     var nestedNominalDecls: [DeclID] {
         switch self {
         case let .classDecl(classDecl):

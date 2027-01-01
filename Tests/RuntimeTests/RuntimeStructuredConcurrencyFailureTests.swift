@@ -72,6 +72,60 @@ struct RuntimeStructuredConcurrencyFailureTests {
         #expect(root.cancellationCauseSnapshot() == exception)
     }
 
+    @Test(arguments: [false, true], [false, true])
+    func scopeCancellationPreservesFirstMessageCauseAndLateChildren(explicit: Bool, hasJob: Bool) {
+        let scope = RuntimeCoroutineScope()
+        let job = hasJob ? scope.installJob() : nil
+        let original = runtimeAllocateCancellationException(message: "first")
+        let ignored = runtimeAllocateCancellationException(message: "second")
+        let firstChild = RuntimeJobHandle()
+        firstChild.markScheduled()
+        scope.registerChild(Int(bitPattern: Unmanaged.passRetained(firstChild).toOpaque()))
+
+        if explicit {
+            scope.cancel(message: "first", cause: original)
+        } else {
+            scope.cancel()
+        }
+        let expectedMessage = explicit ? "first" : "CancellationException"
+        let expectedCause = explicit ? original : 0
+        #expect(scope.isCancelled)
+        #expect(scope.cancellationMessage == expectedMessage)
+        #expect(scope.cancellationCause == expectedCause)
+        #expect(firstChild.cancellationSnapshot())
+        let firstCause = firstChild.cancellationCauseSnapshot()
+        if let job {
+            #expect(job.cancellationSnapshot())
+            #expect(job.cancellationMessageSnapshot() == expectedMessage)
+            if explicit { #expect(job.cancellationCauseSnapshot() == original) }
+        }
+
+        scope.cancel(message: "second", cause: ignored)
+        scope.cancel()
+        #expect(scope.cancellationMessage == expectedMessage)
+        #expect(scope.cancellationCause == expectedCause)
+        let lateChild = RuntimeJobHandle()
+        lateChild.markScheduled()
+        scope.registerChild(Int(bitPattern: Unmanaged.passRetained(lateChild).toOpaque()))
+        #expect(lateChild.cancellationSnapshot())
+        let lateCause = lateChild.cancellationCauseSnapshot()
+        #expect(firstChild.cancellationCauseSnapshot() == firstCause)
+        if explicit && !hasJob {
+            #expect(firstCause == original)
+            #expect(lateCause == original)
+        } else {
+            // A parent Job cancels its children with their own default
+            // causes before the scope's second cancellation pass. Late
+            // registration on that Job follows the same ordering.
+            #expect(firstCause != original && firstCause != ignored)
+            #expect(lateCause != original && lateCause != ignored)
+            #expect(firstCause != lateCause)
+            #expect(kk_is_cancellation_exception(firstCause) == 1)
+            #expect(kk_is_cancellation_exception(lateCause) == 1)
+        }
+        #expect(scope.waitForChildren() == 0)
+    }
+
     @Test
     func regularScopeFailureCancelsSiblingAndPropagatesException() {
         let scope = RuntimeCoroutineScope(isSupervisor: false)

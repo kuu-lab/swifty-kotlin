@@ -246,6 +246,9 @@ public final class ASTArena: @unchecked Sendable {
         return storage.expressions
     }
 
+    // Valid only while building one file. Snapshots must not retain CST state.
+    var parsedLoops = ParsedLoopBoundaries()
+
     public init() {
         storage = ASTArenaSnapshot(
             declarations: [], expressions: [], typeRefs: [],

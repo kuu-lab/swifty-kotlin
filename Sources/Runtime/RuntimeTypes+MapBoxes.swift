@@ -1,11 +1,11 @@
 import Foundation
 
-final class RuntimeMapBox {
+final class RuntimeMapBox: RuntimeSortedBox {
     private var keyStorage: [RuntimeValue]
     private var valueStorage: [RuntimeValue]
     private let backingMap: RuntimeMapBox?
     private let rangeView: RuntimeSortedRange?
-    private let rangeBounds: RuntimeSortedBounds?
+    let rangeBounds: RuntimeSortedBounds?
     private let isDescendingView: Bool
     private enum Key: Hashable {
         case structural(RuntimeElementKey)
@@ -72,34 +72,8 @@ final class RuntimeMapBox {
         return reversed
     }
 
-    func sortedCompare(_ lhs: Int, _ rhs: Int) -> Int {
-        let (first, second) = invertCompare ? (rhs, lhs) : (lhs, rhs)
-        return runtimeInvokeComparator(comparatorRaw, first, second)
-    }
-
-    func sortedCompareChecked(_ lhs: Int, _ rhs: Int) throws -> Int {
-        var thrown = 0
-        let (first, second) = invertCompare ? (rhs, lhs) : (lhs, rhs)
-        let result = runtimeInvokeComparator(comparatorRaw, first, second, outThrown: &thrown)
-        if thrown != 0 { throw RuntimeThrownHandle(thrown) }
-        return result
-    }
-
     private func sortedKeySearch(for rawKey: Int) -> (found: Bool, index: Int) {
-        var low = 0
-        var high = keyStorage.count - 1
-        while low <= high {
-            let mid = low + (high - low) / 2
-            let comparison = sortedCompare(keyStorage[mid].legacyRawValue, rawKey)
-            if comparison < 0 {
-                low = mid + 1
-            } else if comparison > 0 {
-                high = mid - 1
-            } else {
-                return (true, mid)
-            }
-        }
-        return (false, low)
+        sortedSearch(count: keyStorage.count, for: rawKey) { keyStorage[$0].legacyRawValue }
     }
 
     var isEffectivelyReadOnly: Bool {
@@ -658,14 +632,6 @@ final class RuntimeMapBox {
             range, within: rangeBounds, using: sortedCompareChecked
         ) else { return nil }
         return RuntimeMapBox(rangeViewOf: self, range: range, validatedBounds: bounds)
-    }
-
-    func acceptsRangeView(_ range: RuntimeSortedRange) -> Bool {
-        if let lower = range.lowerBoundRaw, let upper = range.upperBoundRaw,
-           sortedCompare(lower, upper) > 0 {
-            return false
-        }
-        return rangeBounds?.acceptsRange(range, using: sortedCompare) ?? true
     }
 
     private func rebuildKeyIndex() {

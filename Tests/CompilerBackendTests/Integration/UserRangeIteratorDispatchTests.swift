@@ -65,7 +65,8 @@ struct UserRangeIteratorDispatchTests {
         try withTemporaryFile(contents: Self.declarations) { input in
             let options = CompilerOptions(
                 moduleName: "RangeIteratorProject", inputs: [input],
-                outputPath: library.path, emit: .library, target: defaultTargetTriple(),
+                outputPath: library.path, emit: .library,
+                target: CompilerTestSupport.defaultTargetTriple(),
                 includeStdlib: false, allowDefaultStdlibLibrary: false
             )
             let result = CompilerDriver(backendPhases: makeBackendPhases).runForTesting(options: options)

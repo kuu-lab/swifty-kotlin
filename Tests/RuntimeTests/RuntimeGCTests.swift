@@ -115,39 +115,6 @@ private struct ObjHeaderProbe {
     let size: UInt32
 }
 
-private func withTestTypeInfo(
-    fieldOffsets: [UInt32],
-    body: (UnsafePointer<KTypeInfo>) -> Void
-) {
-    let typeName = Array("Test.Type\0".utf8).map(CChar.init)
-    let offsetStorage = fieldOffsets.isEmpty ? [UInt32(0)] : fieldOffsets
-    var emptyVtableEntry = UnsafeRawPointer(bitPattern: 0x1)!
-
-    typeName.withUnsafeBufferPointer { nameBuffer in
-        offsetStorage.withUnsafeBufferPointer { offsetBuffer in
-            withUnsafePointer(to: &emptyVtableEntry) { vtablePointer in
-                var typeInfo = KTypeInfo(
-                    fqName: nameBuffer.baseAddress!,
-                    instanceSize: 0,
-                    fieldCount: UInt32(fieldOffsets.count),
-                    fieldOffsets: offsetBuffer.baseAddress!,
-                    vtableSize: 0,
-                    vtable: vtablePointer,
-                    itable: nil,
-                    gcDescriptor: nil
-                )
-                withUnsafePointer(to: &typeInfo, body)
-            }
-        }
-    }
-}
-
-private func withDummyTypeInfo(_ body: (UnsafeRawPointer) -> Void) {
-    withTestTypeInfo(fieldOffsets: []) { typeInfoPtr in
-        body(UnsafeRawPointer(typeInfoPtr))
-    }
-}
-
 private func waitForGCRequest(timeout: TimeInterval = 5) -> Bool {
     let deadline = Date().addingTimeInterval(timeout)
     while !runtimeGCSafepoints.collectionRequested {
@@ -3234,6 +3201,7 @@ struct RuntimeGCTests {
         state.enumValuesByTypeToken = [7: [RuntimeEnumValueDescriptor(ordinal: 0, name: "EnumEntry", classID: 9)]]
         state.enumClassifierIDs = [7]
         state.objectTypeByPointer = [1: 10]
+        state.emptyCoroutineContextRaw = 23
         state.valueClassTypeIDs = [11]
         state.arrayTypeIDsByPointer = [1: [12]]
         state.typeParents = [1: [13]]
@@ -3261,7 +3229,7 @@ struct RuntimeGCTests {
         let classifiedFields: Set<String> = [
             "kClassBoxCache", "javaClassCache", "primitiveJavaClassCache", "delegatedPropertyStubCache",
             "kTypeProjectionStarRaw", "kTypeParameterCache", "enumEntriesCache", "enumValuesByTypeToken",
-            "enumClassifierIDs", "objectTypeByPointer", "valueClassTypeIDs", "arrayTypeIDsByPointer",
+            "enumClassifierIDs", "objectTypeByPointer", "emptyCoroutineContextRaw", "valueClassTypeIDs", "arrayTypeIDsByPointer",
             "typeParents", "reflectionTypeEdgesRegistered", "primitiveTypeEdgesRegistered",
             "bigDecimalTypeEdgesRegistered", "rangeTypeEdgesRegistered", "jobFamilyTypeEdgesRegistered",
             "channelFamilyTypeEdgesRegistered", "coroutineDispatcherTypeEdgesRegistered",
@@ -3288,6 +3256,7 @@ struct RuntimeGCTests {
             #expect(state.enumValuesByTypeToken[7]?.first?.classID == 9)
             #expect(state.enumClassifierIDs == [7])
             #expect(state.objectTypeByPointer.isEmpty)
+            #expect(state.emptyCoroutineContextRaw == nil)
             #expect(state.valueClassTypeIDs == [11])
             #expect(state.arrayTypeIDsByPointer.isEmpty)
             #expect(state.typeParents.isEmpty)

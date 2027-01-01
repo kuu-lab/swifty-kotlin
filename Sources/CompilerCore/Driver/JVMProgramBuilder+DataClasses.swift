@@ -110,7 +110,7 @@ extension JVMProgramBuilder {
                 try append(b.constant(.string(")"), .string))
                 b.instructions.append(.returnValue(try b.jdkCall("java/lang/StringBuilder", "toString", [], .string, receiver: text)))
             } else { continue }
-            var f = b.finish(); f.access = access(plan.declaration!.modifiers, final: true)
+            var f = b.finish()
             let visibility = sema.symbols.symbol(symbol)!.visibility
             f.isPrivate = visibility == .private; f.isInternal = visibility == .internal
             f.access = (visibility == .private ? 2 : (visibility == .protected ? 4 : 1)) | 16

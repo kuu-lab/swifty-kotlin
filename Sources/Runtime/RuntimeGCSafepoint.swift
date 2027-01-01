@@ -29,11 +29,7 @@ struct RuntimeGCMutatorState {
     var isActiveUnparkedMutator: Bool { depth > 0 && !parked }
 }
 
-private let runtimeGCMutatorDepthKey: pthread_key_t = {
-    var key = pthread_key_t()
-    pthread_key_create(&key, nil)
-    return key
-}()
+private let runtimeGCMutatorDepthKey: pthread_key_t = makePthreadKeyWithoutDestructor()
 
 @inline(__always)
 func runtimeGCMutatorTLSState() -> RuntimeGCMutatorState {
@@ -50,11 +46,7 @@ func runtimeGCSetMutatorTLSState(depth: Int, parked: Bool) {
 }
 
 
-private let runtimeGCBlockingDepthKey: pthread_key_t = {
-    var key = pthread_key_t()
-    pthread_key_create(&key, nil)
-    return key
-}()
+private let runtimeGCBlockingDepthKey: pthread_key_t = makePthreadKeyWithoutDestructor()
 
 @inline(__always)
 private func runtimeGCTLSBlockingDepth() -> Int {
@@ -67,11 +59,7 @@ private func runtimeGCSetTLSBlockingDepth(_ depth: Int) {
     pthread_setspecific(runtimeGCBlockingDepthKey, UnsafeRawPointer(bitPattern: depth))
 }
 
-private let runtimeGCFrameCountKey: pthread_key_t = {
-    var key = pthread_key_t()
-    pthread_key_create(&key, nil)
-    return key
-}()
+private let runtimeGCFrameCountKey: pthread_key_t = makePthreadKeyWithoutDestructor()
 
 @inline(__always)
 private func runtimeGCTLSFrameCount() -> Int {

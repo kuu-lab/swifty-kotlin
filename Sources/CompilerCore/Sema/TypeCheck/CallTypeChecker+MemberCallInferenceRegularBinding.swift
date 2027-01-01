@@ -124,13 +124,30 @@ extension CallTypeChecker {
                symbols: request.sema.symbols
            )
         {
+            // The initial argument list still contains placeholders for
+            // deferred lambda literals. Use their inferred function types
+            // when proving that the selected callback returns its capture.
+            var suppliedTypes = argTypes
+            for (index, argument) in request.args.enumerated() {
+                guard case .lambdaLiteral = request.ast.arena.expr(argument.expr),
+                      let slot = resolved.parameterMapping[index],
+                      signature.parameterTypes.indices.contains(slot),
+                      let parameter = request.types.projectedCallbackParameter(in: signature.parameterTypes[slot]),
+                      varianceResult.writeForbiddenSymbols.contains(parameter),
+                      let type = request.bindings.exprType(for: argument.expr),
+                      case .functionType = request.types.kind(of: type),
+                      suppliedTypes.indices.contains(index)
+                else { continue }
+                suppliedTypes[index] = type
+            }
             if !allowsProjectedReceiverUnsafeVariance(chosen, sema: request.sema, interner: request.interner),
                let violatingParamIndex = request.sema.types.checkVarianceViolationInParameters(
                    signature: signature,
                    writeForbiddenSymbols: varianceResult.writeForbiddenSymbols,
                    nullableWriteSymbols: varianceResult.nullableWriteSymbols,
-                   argumentTypes: argTypes,
-                   parameterMapping: resolved.parameterMapping
+                   argumentTypes: suppliedTypes,
+                   parameterMapping: resolved.parameterMapping,
+                   substitution: resolved.substitutedTypeArguments
                )
             {
                 // Projection made the selected nominal member inapplicable.
@@ -210,9 +227,7 @@ extension CallTypeChecker {
                 typeVarBySymbol: typeVarBySymbol
             )
             if isSuperCall { request.sema.bindings.markSuperCall(request.id) }
-            let finalType = request.safeCall ? request.sema.types.makeNullable(projectedReturnType) : projectedReturnType
-            request.sema.bindings.bindExprType(request.id, type: finalType)
-            return finalType
+            return bindMemberCallType(projectedReturnType, for: request)
         }
 
         contextualizeResolvedIntegerArguments(args: request.args, resolved: resolved, ctx: request.ctx, locals: &locals)
@@ -247,9 +262,7 @@ extension CallTypeChecker {
             returnType
         }
         if isSuperCall { request.sema.bindings.markSuperCall(request.id) }
-        let finalType = request.safeCall ? request.sema.types.makeNullable(adjustedReturnType) : adjustedReturnType
-        request.sema.bindings.bindExprType(request.id, type: finalType)
-        return finalType
+        return bindMemberCallType(adjustedReturnType, for: request)
     }
     /// Result's inline observers return the unchanged receiver and take one
     /// inline Unit callback. The selected declaration, rather than the source

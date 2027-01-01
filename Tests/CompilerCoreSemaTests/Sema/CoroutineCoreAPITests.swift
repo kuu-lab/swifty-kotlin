@@ -36,7 +36,7 @@ struct CoroutineAPIShapeTests {
                 returnType: types.unitType, parameters: parameters,
                 symbols: symbols, interner: interner
             )
-            phase.registerSyntheticCoroutineExtensionFunction(
+            phase.registerSyntheticPackageExtensionFunctionIfAbsent(
                 named: "extensionMember", packageFQName: [packageName], receiverType: ownerType,
                 externalLinkName: "testExtension", returnType: types.unitType,
                 parameters: parameters, symbols: symbols, interner: interner
@@ -379,7 +379,7 @@ struct CoroutineAPIShapeTests {
     }
 
     @Test
-    func localInvisibleSuppressionAllowsExplicitInternalCoroutineImport() throws {
+    func localInvisibleSuppressionOnlyCoversTheCoroutineCall() throws {
         let ctx = try semaContext(from: """
         import kotlin.coroutines.*
         import kotlinx.coroutines.internal.recoverStackTrace
@@ -390,8 +390,9 @@ struct CoroutineAPIShapeTests {
         } catch (_: Throwable) {
             exception
         }
-        """, includeStdlib: true, allowDefaultStdlibLibrary: false)
-        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        """, expecting: [.error("KSWIFTK-SEMA-0044")], includeStdlib: true, allowDefaultStdlibLibrary: false)
+        let range = try #require(ctx.errorDiagnostics.first?.primaryRange)
+        #expect(ctx.sourceManager.lineColumn(of: range.start).line == 2)
     }
 
     @Test

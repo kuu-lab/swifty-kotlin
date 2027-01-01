@@ -32,12 +32,7 @@ struct GCStatisticsSourceOwnershipTests {
             info.rootSet.threadLocalReferences + info.markedCount +
                 info.sweepStatistics["heap"]!!.sweptCount +
                 info.memoryUsageAfter["heap"]!!.totalObjectsSizeBytes
-        """)
-        let sources = try BundledStdlib.collectBundledStdlibSources()
-        for path in ["native/runtime/NativeRuntimeApi.kt", "native/runtime/GCInfo.kt"] {
-            let source = try #require(sources.first { $0.path == "__bundled_kotlin/\(path)" })
-            _ = ctx.sourceManager.addFile(path: source.path, contents: source.contents, origin: .bundledStdlib)
-        }
+        """, includeStdlib: true)
         try runSema(ctx)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)

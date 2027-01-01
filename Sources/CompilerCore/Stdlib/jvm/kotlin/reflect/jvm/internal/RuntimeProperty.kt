@@ -5,11 +5,12 @@ import kotlin.reflect.full.IllegalPropertyDelegateAccessException
 import java.lang.IllegalAccessException
 open class RuntimeProperty(owner: Any, name: String, signature: String, receiver: Any?, bound: Boolean): RuntimeCallable(owner, name, signature, receiver, bound), KProperty<Any?> {
     override open val getter: KProperty.Getter<Any?> get() = RuntimePropertyGetter(this)
-    private val propertyNode: Proto get() = metadata.property(name)
-    // The JVM property signature extension can explicitly describe a field
-    // without physical accessors. The synthesized reference signature is
-    // still used for identity, not as evidence that a getter method exists.
-    private fun accessorlessProperty(metadata: RuntimeMetadata): Proto? {
+    private val propertyNode: Proto get() {
+        val metadata = metadata
+        return selectedProperty(metadata) ?: metadata.property(name)
+    }
+
+    private fun selectedProperty(metadata: RuntimeMetadata): Proto? {
         var selected: Proto? = null
         for (declaration in metadata.properties()) {
             if (metadata.string(declaration.number(2)) != name ||
@@ -17,6 +18,13 @@ open class RuntimeProperty(owner: Any, name: String, signature: String, receiver
             if (selected != null) return null
             selected = declaration
         }
+        return selected
+    }
+
+    // The JVM property signature extension can explicitly describe a field
+    // without physical accessors. The synthesized reference signature is
+    // still used for identity, not as evidence that a getter method exists.
+    private fun accessorlessProperty(selected: Proto?): Proto? {
         val property = selected ?: return null
         val flags = property.number(11, 518)
         val visibility = flags and 14
@@ -53,48 +61,47 @@ open class RuntimeProperty(owner: Any, name: String, signature: String, receiver
     override val isLateinit: Boolean get() = (propertyNode.number(11) and 4096) != 0
     override val isConst: Boolean get() = (propertyNode.number(11) and 2048) != 0
     protected override fun resultType(): Proto = metadata.type(propertyNode, 3, 9)
-    override val returnType: KType get() = RuntimeType(metadata, metadata.type(propertyNode, 3, 9), propertyNode.children(4))
+    override val returnType: KType get() {
+        val metadata = metadata
+        val declaration = selectedProperty(metadata) ?: metadata.property(name)
+        return RuntimeType(metadata, metadata.type(declaration, 3, 9), declaration.children(4), declaration)
+    }
     @OptIn(ExperimentalContextParameters::class)
     override val parameters: List<KParameter> get() {
-        val fieldMetadata = metadata
-        if (accessorlessProperty(fieldMetadata) != null) {
-            return if (bound || !fieldMetadata.isClass) emptyList()
-            else listOf(RuntimeParameter(this, 0, null, false, false, emptyList(), KParameter.Kind.INSTANCE))
+        val metadata = metadata
+        val selected = selectedProperty(metadata)
+        if (accessorlessProperty(selected) != null || ((selected ?: metadata.property(name)).number(11) and 2048) != 0) {
+            if (bound || !metadata.isClass) return emptyList()
+            return listOf(RuntimeParameter(this, 0, null, false, false, emptyList(), KParameter.Kind.INSTANCE, RuntimeClassType(ownerClass, metadata)))
         }
-        if (!isConst) {
-            // Property metadata has its own receiver and context fields. Resolve
-            // the getter by its actual JVM signature, not just the property name:
-            // overloads can have distinct extension/context receiver shapes.
-            val metadata = metadata
-            for (declaration in metadata.properties()) {
-                if (metadata.string(declaration.number(2)) != name ||
-                    metadata.propertySignature(declaration, 3) != signatureString) continue
-                val contexts = declaration.children(17)
-                val hasExtension = declaration.has(5) || declaration.has(10)
-                if (contexts.isEmpty() && !hasExtension) return super.parameters
-                val getter = method as java.lang.reflect.Executable
-                val instance = (getter.getModifiers() and 8) == 0
-                val receiverCount = contexts.size + (if (hasExtension) 1 else 0)
-                if (getter.getParameterTypes().size != receiverCount) return super.parameters
-                val annotations = getter.getParameterAnnotations()
-                val result = mutableListOf<KParameter>()
-                if (instance && !bound) result.add(RuntimeParameter(this, 0, null, false, false, emptyList(), KParameter.Kind.INSTANCE))
-                var index = 0
-                for (parameter in contexts) {
-                    result.add(RuntimeParameter(this, result.size, metadata.string(parameter.number(2)), false, false,
-                        if (index < annotations.size) expandAnnotations(annotations[index]) else emptyList(), KParameter.Kind.CONTEXT))
-                    index++
-                }
-                if (hasExtension && (!bound || instance)) {
-                    result.add(RuntimeParameter(this, result.size, null, false, false,
-                        if (index < annotations.size) expandAnnotations(annotations[index]) else emptyList(), KParameter.Kind.EXTENSION_RECEIVER))
-                }
-                return result
-            }
-            return super.parameters
+        // Property metadata has its own receiver and context fields. Resolve
+        // the getter by its actual JVM signature, not just the property name:
+        // overloads can have distinct extension/context receiver shapes.
+        val declaration = selected ?: return super.parameters
+        val contexts = declaration.children(17)
+        val hasExtension = declaration.has(5) || declaration.has(10)
+        if (contexts.isEmpty() && !hasExtension) return super.parameters
+        val getter = method as java.lang.reflect.Executable
+        val instance = (getter.getModifiers() and 8) == 0
+        val receiverCount = contexts.size + (if (hasExtension) 1 else 0)
+        if (getter.getParameterTypes().size != receiverCount) return super.parameters
+        val annotations = getter.getParameterAnnotations()
+        val result = mutableListOf<KParameter>()
+        val typeParameters = declaration.children(4)
+        if (instance && !bound) result.add(RuntimeParameter(this, 0, null, false, false, emptyList(), KParameter.Kind.INSTANCE, RuntimeClassType(ownerClass, metadata)))
+        var index = 0
+        for (parameter in contexts) {
+            result.add(RuntimeParameter(this, result.size, metadata.string(parameter.number(2)), false, false,
+                if (index < annotations.size) expandAnnotations(annotations[index]) else emptyList(), KParameter.Kind.CONTEXT,
+                RuntimeType(metadata, metadata.type(parameter, 3, 5, declaration), typeParameters, declaration)))
+            index++
         }
-        if (bound || !metadata.isClass) return emptyList()
-        return listOf(RuntimeParameter(this, 0, null, false, false, emptyList(), KParameter.Kind.INSTANCE))
+        if (hasExtension && (!bound || instance)) {
+            result.add(RuntimeParameter(this, result.size, null, false, false,
+                if (index < annotations.size) expandAnnotations(annotations[index]) else emptyList(), KParameter.Kind.EXTENSION_RECEIVER,
+                RuntimeType(metadata, metadata.type(declaration, 5, 10), typeParameters, declaration)))
+        }
+        return result
     }
     override val annotations: List<Annotation> get() {
         val signature = metadata.propertySignature(propertyNode, 2)
@@ -112,7 +119,7 @@ open class RuntimeProperty(owner: Any, name: String, signature: String, receiver
     override fun callArray(args: Array<out Any?>, unwrapException: Boolean): Any? {
         if (signatureString == "<local>") throw UnsupportedOperationException("call/callBy are not supported for this declaration.")
         val fieldMetadata = metadata
-        val fieldProperty = accessorlessProperty(fieldMetadata)
+        val fieldProperty = accessorlessProperty(selectedProperty(fieldMetadata))
         if (fieldProperty != null) {
             val field = accessorlessField(fieldMetadata, fieldProperty)
             val arity = accessorlessArity(fieldMetadata, field)
@@ -155,7 +162,7 @@ open class RuntimeProperty(owner: Any, name: String, signature: String, receiver
     }
     private fun write(receiver: Any?, value: Any?, hasReceiverArgument: Boolean) {
         val fieldMetadata = metadata
-        val fieldProperty = accessorlessProperty(fieldMetadata)
+        val fieldProperty = accessorlessProperty(selectedProperty(fieldMetadata))
         if (fieldProperty != null) {
             val field = accessorlessField(fieldMetadata, fieldProperty)
             if ((fieldProperty.number(11, 518) and 256) == 0 || (field.getModifiers() and 16) != 0)

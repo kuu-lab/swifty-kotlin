@@ -1,4 +1,20 @@
 extension CallTypeChecker {
+    func isTopLevelNonExtensionFunction(_ candidate: SymbolID, ctx: TypeInferenceContext) -> Bool {
+        guard let symbol = ctx.sema.symbols.symbol(candidate),
+              symbol.kind == .function,
+              !symbol.flags.contains(.localFunction),
+              let signature = ctx.sema.symbols.functionSignature(for: candidate)
+        else {
+            return false
+        }
+        if let parent = ctx.sema.symbols.parentSymbol(for: candidate),
+           ctx.sema.symbols.symbol(parent)?.kind != .package
+        {
+            return false
+        }
+        return signature.receiverType == nil
+    }
+
     func preferApplicableExplicitTopLevelImportTier(
         candidates: [SymbolID],
         args: [CallArgument],
@@ -27,22 +43,6 @@ extension CallTypeChecker {
                 words.append(word)
             }
             return words
-        }
-
-        func isTopLevelNonExtensionFunction(_ candidate: SymbolID) -> Bool {
-            guard let symbol = ctx.sema.symbols.symbol(candidate),
-                  symbol.kind == .function,
-                  !symbol.flags.contains(.localFunction),
-                  let signature = ctx.sema.symbols.functionSignature(for: candidate)
-            else {
-                return false
-            }
-            if let parent = ctx.sema.symbols.parentSymbol(for: candidate),
-               ctx.sema.symbols.symbol(parent)?.kind != .package
-            {
-                return false
-            }
-            return signature.receiverType == nil
         }
 
         guard let packagePath = internedPath(file.packageFQName) else { return candidates }
@@ -75,7 +75,7 @@ extension CallTypeChecker {
         var candidateFacts: [LeanExplicitImportTierCandidateFact] = []
         candidateFacts.reserveCapacity(candidates.count)
         for candidate in candidates {
-            let isTopLevel = isTopLevelNonExtensionFunction(candidate)
+            let isTopLevel = isTopLevelNonExtensionFunction(candidate, ctx: ctx)
             let fqName = ctx.sema.symbols.symbol(candidate)?.fqName ?? []
             guard let fqNameWords = internedPath(fqName) else { return candidates }
             candidateFacts.append(LeanExplicitImportTierCandidateFact(
