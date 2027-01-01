@@ -171,14 +171,12 @@ func runtimeArrayComponentIsAssignable(_ source: Int, to target: Int) -> Bool {
             14: "Char", 15: "Unit", 16: "Byte", 17: "Short",
         ]
         guard let name = names[sourceBase] else { return false }
-        sourceID = runtimeStableNominalTypeID(fqName: "kotlin.\(name)")
-        if sourceBase == 2 {
-            runtimeRegisterTypeEdge(childTypeID: sourceID, parentTypeID: runtimeStableNominalTypeID(fqName: "kotlin.CharSequence"))
-        }
+        sourceID = sourceBase == Int(RuntimeTypeTokenEncoding.stringBase)
+            ? runtimeStringNominalTypeID : runtimeStableNominalTypeID(fqName: "kotlin.\(name)")
         if [3, 11, 12, 13, 16, 17].contains(sourceBase) {
             runtimeRegisterTypeEdge(childTypeID: sourceID, parentTypeID: runtimeStableNominalTypeID(fqName: "kotlin.Number"))
         }
-        if [2, 3, 4, 7, 8, 9, 10, 11, 12, 13, 14, 16, 17].contains(sourceBase) {
+        if [3, 4, 7, 8, 9, 10, 11, 12, 13, 14, 16, 17].contains(sourceBase) {
             runtimeRegisterTypeEdge(childTypeID: sourceID, parentTypeID: runtimeStableNominalTypeID(fqName: "kotlin.Comparable"))
         }
     }

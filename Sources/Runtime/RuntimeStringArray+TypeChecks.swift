@@ -1,17 +1,22 @@
 import Foundation
 
-let runtimeStringNominalTypeID: Int64 = {
-    let stringTypeID = runtimeStableNominalTypeID(fqName: "kotlin.String")
-    runtimeRegisterTypeEdge(
-        childTypeID: stringTypeID,
-        parentTypeID: runtimeStableNominalTypeID(fqName: "kotlin.CharSequence")
-    )
-    runtimeRegisterTypeEdge(
-        childTypeID: stringTypeID,
-        parentTypeID: runtimeStableNominalTypeID(fqName: "kotlin.Comparable")
-    )
-    return stringTypeID
-}()
+private let runtimeStringTypeID = runtimeStableNominalTypeID(fqName: "kotlin.String")
+private let runtimeStringParentTypeIDs: Set<Int64> = [
+    runtimeStableNominalTypeID(fqName: "kotlin.CharSequence"),
+    runtimeStableNominalTypeID(fqName: "kotlin.Comparable"),
+    runtimeStableNominalTypeID(fqName: "java.io.Serializable"),
+]
+
+var runtimeStringNominalTypeID: Int64 {
+    // The nominal ID is immutable, but metadata isolation can clear its edges.
+    runtimeStorage.withMetadataLock { state in
+        let existing = state.typeParents[runtimeStringTypeID] ?? []
+        if !runtimeStringParentTypeIDs.isSubset(of: existing) {
+            state.typeParents[runtimeStringTypeID] = existing.union(runtimeStringParentTypeIDs)
+        }
+    }
+    return runtimeStringTypeID
+}
 
 private struct RuntimePrimitiveNominalTypeIDs {
     let byte, short, int, long, float, double: Int64
