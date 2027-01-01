@@ -454,6 +454,20 @@ final class WasmModuleContext {
         let hasLinkPrefix = name.hasPrefix("kk_fn_")
         let isImportedLibrary = hasLinkPrefix && symbols?.symbol(symbol)?.flags.contains(.importedLibrary) == true
         let inner = isImportedLibrary ? Self.demangleKkFnName(name) : nil
+        // Materialized fixed String.split bodies own overload forwarding and
+        // limit validation; the raw split shim cannot reproduce either from
+        // arity alone. Keep the selected body rather than overriding it.
+        if inner == "split", let symbols, let types,
+           symbols.symbol(symbol)?.fqName.map(interner.resolve) == ["kotlin", "text", "split"],
+           let signature = symbols.functionSignature(for: symbol),
+           signature.receiverType == types.stringType,
+           !signature.valueParameterIsVararg.contains(true),
+           [[types.stringType], [types.stringType, types.booleanType],
+            [types.stringType, types.intType],
+            [types.stringType, types.booleanType, types.intType]].contains(signature.parameterTypes)
+        {
+            return nil
+        }
         let probes = LeanWasmMaterializedShim.probes(
             hasLinkPrefix: hasLinkPrefix,
             isImportedLibrary: isImportedLibrary,

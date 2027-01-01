@@ -1590,6 +1590,18 @@ private fun runPublicTextUTF16Domain() {
     println("a,b,c".split(",", limit = 1))
     println("a,b,c".split(",", limit = 0))
     println("".split(",", limit = 2))
+    println("aXbxc".split("x", ignoreCase = true))
+    println("aXbxc".split("x", ignoreCase = false))
+    println("aXbxc".split("x", ignoreCase = true, limit = 2))
+    println("aXbxc".split("x", ignoreCase = true, limit = 1))
+    try {
+        "aXbxc".split("x", ignoreCase = true, limit = -1)
+        println("missing limit validation")
+    } catch (e: IllegalArgumentException) { println(e.message) }
+    try {
+        "aXbxc".split("x", limit = -2)
+        println("missing limit validation")
+    } catch (e: IllegalArgumentException) { println(e.message) }
 
     println("[wasm_utf16_public_chararray]")
     val words = charArrayOf('p', '\u0000', 'β', '\uD83D', '\uDE00', 's')
