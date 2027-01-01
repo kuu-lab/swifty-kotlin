@@ -2615,7 +2615,6 @@ extension WasmRuntimeHelpers {
     static func emitStringReplaceFirstSurrogatePath(
         _ code: inout WasmCode, ctx: WasmModuleContext, argumentCount: Int
     ) {
-        let index = argumentCount
         for local in [1, 2] {
             code.localGet(local)
             code.i64Const(0xD800)
@@ -2625,11 +2624,20 @@ extension WasmRuntimeHelpers {
             if local == 2 { code.op(WasmOpcode.i32Or) }
         }
         code.openIf()
+        emitStringReplaceFirstLogicalBody(&code, ctx: ctx, argumentCount: argumentCount, charNeedles: true)
+        code.end()
+    }
+
+    private static func emitStringReplaceFirstLogicalBody(
+        _ code: inout WasmCode, ctx: WasmModuleContext, argumentCount: Int, charNeedles: Bool
+    ) {
+        let index = argumentCount
         code.localGet(0)
         code.localGet(1)
         code.i64Const(0)
         code.localGet(3)
-        emitHelperCall(&code, ctx: ctx, "__kk_wasm_string_index_of_char", 4)
+        emitHelperCall(&code, ctx: ctx,
+                       charNeedles ? "__kk_wasm_string_index_of_char" : "__kk_wasm_string_index_of", 4)
         code.localTee(index)
         code.i64Const(0)
         code.op(WasmOpcode.i64LtS)
@@ -2643,16 +2651,21 @@ extension WasmRuntimeHelpers {
         code.localGet(index)
         emitHelperCall(&code, ctx: ctx, "__kk_wasm_string_substring_to", 3)
         code.localGet(2)
-        emitHelperCall(&code, ctx: ctx, "__kk_wasm_char_to_string", 1)
+        if charNeedles {
+            emitHelperCall(&code, ctx: ctx, "__kk_wasm_char_to_string", 1)
+        }
         emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
         code.localGet(0)
         code.localGet(index)
-        code.i64Const(1)
+        if charNeedles {
+            code.i64Const(1)
+        } else {
+            emitStringLogicalLength(&code, ctx: ctx, stringLocal: 1)
+        }
         code.op(WasmOpcode.i64Add)
         emitHelperCall(&code, ctx: ctx, "__kk_wasm_string_substring", 2)
         emitHelperCall(&code, ctx: ctx, "__kk_string_concat_flat", 2)
         code.op(WasmOpcode.return)
-        code.end()
     }
 
     static func emitStringReplaceFirstBody(
@@ -2665,6 +2678,15 @@ extension WasmRuntimeHelpers {
         let sd = b, sl = b + 1, od = b + 2, ol = b + 3, nd = b + 4, nl = b + 5
         let idx = b + 6, buf = b + 7, i = b + 8, j = b + 9, w = b + 10
         let resLen = b + 11, cl = b + 12, a = b + 13
+        // Case-insensitive String matching uses logical UTF-16 indices and
+        // Unicode folding; the byte-copy path only folds ASCII bytes.
+        if !charNeedles {
+            code.localGet(3)
+            code.i64Truthy()
+            code.openIf()
+            emitStringReplaceFirstLogicalBody(&code, ctx: ctx, argumentCount: argumentCount, charNeedles: false)
+            code.end()
+        }
         emitLoadStringBytes(&code, string: 0, data: sd, length: sl)
         if charNeedles {
             code.i64Const(4)
