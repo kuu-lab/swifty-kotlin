@@ -34,7 +34,7 @@ final class JVMClasspathIndex {
     func setPluginFile(_ file: FileID?, for key: JVMPluginFileStateKey) {
         pluginFileState[key] = file
     }
-    var composeContentSymbols: Set<SymbolID> = []
+    var composeContentSymbols: Set<SymbolID> { pluginBindings.contentSymbols }
 
     private(set) var fallbackClassFiles: [(String, Data)] = []
     /// Classes kept indexed for signature mapping and d8 input while
