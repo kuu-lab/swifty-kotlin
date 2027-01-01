@@ -298,7 +298,7 @@ struct ReifiedEnumValuesLoweringTests {
                 == !source.isParameterToken)
     }
 
-    private func defineEnumValuesIntrinsic(
+    func defineEnumValuesIntrinsic(
         symbols: SymbolTable,
         sema: SemaModule,
         interner: StringInterner
