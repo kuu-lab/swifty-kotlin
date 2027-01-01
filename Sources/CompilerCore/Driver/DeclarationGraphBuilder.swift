@@ -47,16 +47,8 @@ public enum DeclarationGraphBuilder {
             var entries: [(name: String, range: SourceRange, fun: FunDecl?)] = []
             for declID in file.topLevelDecls {
                 guard let decl = ast.arena.decl(declID) else { continue }
-                let payload: (InternedString, FunDecl?) = switch decl {
-                case let .funDecl(d): (d.name, d)
-                case let .classDecl(d): (d.name, nil)
-                case let .interfaceDecl(d): (d.name, nil)
-                case let .objectDecl(d): (d.name, nil)
-                case let .propertyDecl(d): (d.name, nil)
-                case let .typeAliasDecl(d): (d.name, nil)
-                case let .enumEntryDecl(d): (d.name, nil)
-                }
-                entries.append((name: interner.resolve(payload.0), range: decl.range, fun: payload.1))
+                let function: FunDecl? = if case let .funDecl(d) = decl { d } else { nil }
+                entries.append((name: interner.resolve(decl.name), range: decl.range, fun: function))
             }
             entries.sort { $0.range.start.offset < $1.range.start.offset }
 
