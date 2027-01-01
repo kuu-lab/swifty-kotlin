@@ -486,6 +486,27 @@ extension WasmRuntimeHelpers {
         code.localGet(0)
         code.op(WasmOpcode.return)
         code.end()
+        // Only dynamic receivers can contain a narrow integer box. Pass
+        // the raw payload to the same formatter as a concrete receiver.
+        code.localGet(1)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Eq)
+        code.openIf()
+        code.localGet(0)
+        emitHelperCall(&code, ctx: ctx, "__kk_wasm_narrow_kind", 1)
+        code.localSet(8)
+        for kind in narrowBoxes {
+            code.localGet(8)
+            code.i64Const(kind.base)
+            code.op(WasmOpcode.i64Eq)
+            code.openIf()
+            emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
+            code.localSet(0)
+            code.i64Const(kind.tag)
+            code.localSet(1)
+            code.end()
+        }
+        code.end()
         emitIsHeapObject(&code, ctx: ctx, valueLocal: 0)
         // Tag 14 is always a raw signed Int on wasm (integer boxing is the
         // identity there), so an address-valued bit pattern is a collision,

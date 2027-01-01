@@ -435,8 +435,10 @@ enum WasmRuntimeHelpers {
         "kk_iterable_iterator", "__kk_collection_size", "__kk_collection_size_checked",
         "kk_string_from_flat", "kk_string_to_flat",
         "kk_op_notnull", "kk_op_notnull_msg", "kk_op_elvis",
-        // Floating-point boxes and sentinel-colliding Long/ULong boxes carry
-        // nominal type IDs; other primitive boxes keep the raw i64 ABI.
+        // Numeric carriers and their shared erased operations.
+        "__kk_wasm_box_byte", "__kk_wasm_box_short", "__kk_wasm_box_uint",
+        "__kk_wasm_box_ubyte", "__kk_wasm_box_ushort",
+        "__kk_wasm_unbox_int", "__kk_wasm_narrow_kind",
         "__kk_wasm_box_double", "__kk_wasm_box_double_nullable",
         "__kk_wasm_box_long_sentinel", "__kk_wasm_box_ulong_sentinel",
         "__kk_wasm_box_float",
@@ -3144,6 +3146,16 @@ enum WasmRuntimeHelpers {
     ) -> WasmFunctionBody? {
         let extraLocals: Int
         switch name {
+        case "__kk_wasm_box_uint", "__kk_wasm_box_ubyte", "__kk_wasm_box_ushort",
+             "__kk_wasm_box_byte", "__kk_wasm_box_short":
+            extraLocals = 1
+            emitNarrowBoxBody(&code, ctx: ctx, helper: name)
+        case "__kk_wasm_unbox_int":
+            extraLocals = 0
+            emitNarrowUnboxBody(&code, ctx: ctx)
+        case "__kk_wasm_narrow_kind":
+            extraLocals = 0
+            emitNarrowKindBody(&code, ctx: ctx)
         case "__kk_wasm_box_double", "__kk_wasm_box_double_nullable",
              "__kk_wasm_box_float":
             extraLocals = 1
