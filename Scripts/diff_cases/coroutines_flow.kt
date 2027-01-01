@@ -1551,6 +1551,48 @@ private fun caseJobCompletionHandlersPreserveCapturedCells() = runBlocking {
     println(total)
 }
 
+private fun caseJobHandlerExceptions() = runBlocking {
+    println("[job_handler_exceptions]")
+    val first = IllegalStateException("first handler")
+    val second = IllegalArgumentException("second handler")
+    val original = CancellationException("cancelled")
+    val job = Job()
+    var order = ""
+    job.invokeOnCompletion { order += "1"; throw first }
+    job.invokeOnCompletion { order += "2"; throw second }
+    job.invokeOnCompletion { order += if (it === original) "3" else "bad" }
+    try {
+        job.cancel(original)
+        println("missing cancellation failure")
+    } catch (failure: Throwable) {
+        println(failure::class.simpleName)
+        println(failure.cause === first)
+        println(failure.suppressedExceptions.single() === second)
+    }
+    println(order)
+    println(job.isCancelled && job.isCompleted)
+    try {
+        job.invokeOnCompletion { throw second }
+        println("missing immediate failure")
+    } catch (failure: Throwable) {
+        println(failure === second)
+    }
+
+    var reported: Throwable? = null
+    var count = 0
+    val handler = CoroutineExceptionHandler { _, failure ->
+        reported = failure
+        count++
+    }
+    val child = async(Dispatchers.Unconfined + handler, start = CoroutineStart.LAZY) { 23 }
+    child.invokeOnCompletion { throw first }
+    child.invokeOnCompletion { throw second }
+    println(child.await())
+    println(count)
+    println(reported?.cause === first)
+    println(reported?.suppressedExceptions?.single() === second)
+}
+
 private fun caseCompletionHandler() = runBlocking {
     println("[completion_handler]")
     // Stored handler fires once with a null cause on normal completion.
@@ -2737,6 +2779,7 @@ fun main() {
     caseCompletionHandler()
     println("[job_completion_captured_cells]")
     caseJobCompletionHandlersPreserveCapturedCells()
+    caseJobHandlerExceptions()
     println("[suspend_lambda_defaulted_suspend_functions]")
     caseSuspendLambdaCallsDefaultedSuspendFunctions()
     println("[inline_suspend_context_identity]")

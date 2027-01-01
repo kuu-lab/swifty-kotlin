@@ -288,6 +288,14 @@ public extension RuntimeABISpec {
         coroutineABI.nt("kk_job_is_cancelled", "jobHandle"),
         coroutineABI.nt("kk_job_get_cancellation_exception", "jobHandle"),
         coroutineABI.nt("__kk_job_invoke_on_completion", "jobHandle onCancelling invokeImmediately handlerFnPtr handlerClosureRaw"),
+        // Checked callers have a separate exception slot. The original exports
+        // above retain their physical signatures for previously compiled code.
+        coroutineABI.th("__kk_job_cancel_checked", "jobHandle outThrown"),
+        coroutineABI.th("__kk_job_cancel_with_cause_checked", "jobHandle cause outThrown"),
+        coroutineABI.th("__kk_job_complete_checked", "jobHandle value outThrown"),
+        coroutineABI.th("__kk_job_complete_unit_checked", "jobHandle outThrown"),
+        coroutineABI.th("__kk_job_complete_exceptionally_checked", "jobHandle exception outThrown"),
+        coroutineABI.th("__kk_job_invoke_on_completion_checked", "jobHandle onCancelling invokeImmediately handlerFnPtr handlerClosureRaw outThrown"),
         coroutineABI.nt("__kk_job_children", "jobHandle"),
         coroutineABI.nt("__kk_job_parent", "jobHandle"),
         coroutineABI.nt("kk_job_key"),

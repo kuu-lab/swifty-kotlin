@@ -1264,7 +1264,8 @@ extension CallLowerer {
             ) + [loweredArguments[1]]
         }
 
-        if externalLinkName == "__kk_job_invoke_on_completion", loweredArguments.count == 4 {
+        if externalLinkName == "__kk_job_invoke_on_completion" || externalLinkName == "__kk_job_invoke_on_completion_checked",
+           loweredArguments.count == 4 {
             return Array(loweredArguments.prefix(3)) + makeCollectionHOFExpandedArguments(
                 loweredArgID: loweredArguments[3],
                 argExprID: originalArgs[3].expr,
