@@ -57,7 +57,7 @@ public inline fun <T, K, V> Sequence<T>.groupBy(
 ): Map<K, List<V>> =
     this.sequenceGroupByTo(mutableMapOf<K, MutableList<V>>(), keySelector, valueTransform) as Map<K, List<V>>
 
-public fun <T> Sequence<T>.sumOf(selector: (T) -> Int): Int {
+public inline fun <T> Sequence<T>.sumOf(selector: (T) -> Int): Int {
     var sum = 0
     for (element in this) {
         sum += selector(element)
@@ -264,7 +264,7 @@ public inline fun <T> Sequence<T>.maxOfOrNull(selector: (T) -> Float): Float? {
     return result
 }
 
-public fun <T, R> Sequence<T>.maxOfWith(comparator: Comparator<in R>, selector: (T) -> R): R {
+public inline fun <T, R> Sequence<T>.maxOfWith(comparator: Comparator<in R>, selector: (T) -> R): R {
     val iterator = iterator()
     if (!iterator.hasNext()) throw NoSuchElementException()
     var result = selector(iterator.next())
@@ -275,7 +275,7 @@ public fun <T, R> Sequence<T>.maxOfWith(comparator: Comparator<in R>, selector: 
     return result
 }
 
-public fun <T, R> Sequence<T>.maxOfWithOrNull(comparator: Comparator<in R>, selector: (T) -> R): R? {
+public inline fun <T, R> Sequence<T>.maxOfWithOrNull(comparator: Comparator<in R>, selector: (T) -> R): R? {
     val iterator = iterator()
     if (!iterator.hasNext()) return null
     var result = selector(iterator.next())
@@ -342,7 +342,7 @@ public inline fun <T> Sequence<T>.minOfOrNull(selector: (T) -> Float): Float? {
     return result
 }
 
-public fun <T, R> Sequence<T>.minOfWith(comparator: Comparator<in R>, selector: (T) -> R): R {
+public inline fun <T, R> Sequence<T>.minOfWith(comparator: Comparator<in R>, selector: (T) -> R): R {
     val iterator = iterator()
     if (!iterator.hasNext()) throw NoSuchElementException()
     var result = selector(iterator.next())
@@ -353,7 +353,7 @@ public fun <T, R> Sequence<T>.minOfWith(comparator: Comparator<in R>, selector: 
     return result
 }
 
-public fun <T, R> Sequence<T>.minOfWithOrNull(comparator: Comparator<in R>, selector: (T) -> R): R? {
+public inline fun <T, R> Sequence<T>.minOfWithOrNull(comparator: Comparator<in R>, selector: (T) -> R): R? {
     val iterator = iterator()
     if (!iterator.hasNext()) return null
     var result = selector(iterator.next())
@@ -365,12 +365,12 @@ public fun <T, R> Sequence<T>.minOfWithOrNull(comparator: Comparator<in R>, sele
 }
 
 @Deprecated("Use sumOf instead.", ReplaceWith("sumOf(selector)"))
-public fun <T> Sequence<T>.sumBy(selector: (T) -> Int): Int = sumOf(selector)
+public inline fun <T> Sequence<T>.sumBy(selector: (T) -> Int): Int = sumOf(selector)
 
 @Deprecated("Use sumOf instead.", ReplaceWith("sumOf(selector)"))
-public fun <T> Sequence<T>.sumByDouble(selector: (T) -> Double): Double = sumOf(selector)
+public inline fun <T> Sequence<T>.sumByDouble(selector: (T) -> Double): Double = sumOf(selector)
 
-public fun <T> Sequence<T>.sumOf(selector: (T) -> Double): Double {
+public inline fun <T> Sequence<T>.sumOf(selector: (T) -> Double): Double {
     var sum = 0.0
     for (element in this) {
         sum += selector(element)
@@ -378,7 +378,7 @@ public fun <T> Sequence<T>.sumOf(selector: (T) -> Double): Double {
     return sum
 }
 
-public fun <T> Sequence<T>.partition(predicate: (T) -> Boolean): Pair<List<T>, List<T>> {
+public inline fun <T> Sequence<T>.partition(predicate: (T) -> Boolean): Pair<List<T>, List<T>> {
     val matched = mutableListOf<T>()
     val unmatched = mutableListOf<T>()
     for (element in this) {
@@ -416,7 +416,7 @@ public fun <T> Sequence<T>.joinToString(
 // KSP-442: Sequence terminal operations migrated to Kotlin source.
 // Migration source: Sources/Runtime/RuntimeSequence.swift
 
-public fun <T> Sequence<T>.indexOfFirst(predicate: (T) -> Boolean): Int {
+public inline fun <T> Sequence<T>.indexOfFirst(predicate: (T) -> Boolean): Int {
     val iterator = this.iterator()
     var index = 0
     while (iterator.hasNext()) {
@@ -428,7 +428,7 @@ public fun <T> Sequence<T>.indexOfFirst(predicate: (T) -> Boolean): Int {
     return -1
 }
 
-public fun <T> Sequence<T>.indexOfLast(predicate: (T) -> Boolean): Int {
+public inline fun <T> Sequence<T>.indexOfLast(predicate: (T) -> Boolean): Int {
     val iterator = this.iterator()
     var lastIndex = -1
     var index = 0

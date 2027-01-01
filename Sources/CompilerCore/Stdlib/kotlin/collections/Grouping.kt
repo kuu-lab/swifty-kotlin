@@ -13,7 +13,7 @@ public interface Grouping<T, out K> {
     public fun keyOf(element: T): K
 }
 
-public fun <T, K> Iterable<T>.groupingBy(keySelector: (T) -> K): Grouping<T, K> {
+public inline fun <T, K> Iterable<T>.groupingBy(crossinline keySelector: (T) -> K): Grouping<T, K> {
     val source = this
     return object : Grouping<T, K> {
         override fun sourceIterator(): Iterator<T> = source.iterator()
