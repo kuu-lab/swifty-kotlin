@@ -85,6 +85,47 @@ struct TestStdlibCacheContentAddressingTests {
     }
 
     @Test
+    func ciSourceSelectionKeepsSameCompilerKeyButNotChangedImageOrSemanticInputs() throws {
+        let firstSelection = #"{"CompilerBackendTests":["Strings.swift"]}"#
+        let secondSelection = #"{"CompilerBackendTests":["ResultAndThrowable.swift"]}"#
+        func context(selection: String, semantic: String = "1", lean: String = "lean-a") -> String {
+            let env = TestStdlibCompilerIdentity.environmentFingerprint([
+                "KSWIFTK_CI_TEST_SOURCES_JSON": selection,
+                "KSWIFTK_KIR_VERIFY": semantic,
+            ])
+            return "host|llvm|\(lean)|\(env)"
+        }
+        let first = context(selection: firstSelection)
+        let second = context(selection: secondSelection)
+        #expect(first == second)
+
+        try withTempBuildDirectory { root in
+            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+            let image = root.appendingPathComponent("CompilerBackendTests")
+            try Data("compiler-image-a".utf8).write(to: image)
+            func key(
+                _ context: String, sources: String = "stdlib-a",
+                recipe: TestStdlibCache.ProducerRecipe = .ordinaryFixture
+            ) throws -> String {
+                let compiler = try #require(TestStdlibCache.fullImageFingerprint(imageURL: image, context: context))
+                return try TestStdlibCache.contentKey(
+                    manifestHash: sources, compilerFingerprint: compiler, recipe: recipe
+                )
+            }
+            let ordinary = try key(first)
+            #expect(try key(second) == ordinary)
+            #expect(try key(first, recipe: .sharedDefault) != ordinary)
+            #expect(try key(first, sources: "stdlib-b") != ordinary)
+            #expect(try key(context(selection: secondSelection, semantic: "0")) != ordinary)
+            #expect(try key(context(selection: secondSelection, lean: "lean-b")) != ordinary)
+            // A changed selected test image must still invalidate the conservative
+            // fallback even though the selector's text is now ignored.
+            try Data("compiler-image-b".utf8).write(to: image)
+            #expect(try key(second) != ordinary)
+        }
+    }
+
+    @Test
     func ordinaryFixtureRecipeAndIdentityAreSeparateFromSharedDefault() throws {
         let original = CompilerTestSupport.makeCompilationContext(
             inputs: [], moduleName: "KSwiftKStdlib", emit: .library,
