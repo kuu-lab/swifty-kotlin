@@ -5,8 +5,7 @@ extension CallLowerer {
         _ info: KIRCallableValueInfo, type: TypeID,
         arena: KIRArena, instructions: inout [KIRInstruction]
     ) -> KIRExprID {
-        let ref = arena.appendExpr(.symbolRef(info.symbol), type: type)
-        instructions.append(.constValue(result: ref, value: .symbolRef(info.symbol)))
+        let ref = emitConstant(.symbolRef(info.symbol), type: type, arena: arena, into: &instructions)
         driver.ctx.registerCallableValue(
             ref, symbol: info.symbol, callee: info.callee,
             captureArguments: info.captureArguments, hasClosureParam: info.hasClosureParam
@@ -134,8 +133,7 @@ extension CallLowerer {
             params: [], returnType: functionType.returnType,
             isSuspend: true, nullability: .nonNull
         )))
-        let adapterRef = arena.appendExpr(.symbolRef(adapterSymbol), type: adapterType)
-        instructions.append(.constValue(result: adapterRef, value: .symbolRef(adapterSymbol)))
+        let adapterRef = emitConstant(.symbolRef(adapterSymbol), type: adapterType, arena: arena, into: &instructions)
         driver.ctx.registerCallableValue(adapterRef,
             symbol: adapterSymbol, callee: adapterName,
             captureArguments: captures, hasClosureParam: false
@@ -256,8 +254,7 @@ extension CallLowerer {
             ))
             return [fnPtrResult, closureRawResult]
         }
-        let fnPtrExpr = arena.appendExpr(.symbolRef(callableInfo.symbol), type: sema.types.intType)
-        instructions.append(.constValue(result: fnPtrExpr, value: .symbolRef(callableInfo.symbol)))
+        let fnPtrExpr = emitConstant(.symbolRef(callableInfo.symbol), type: sema.types.intType, arena: arena, into: &instructions)
         let closureRaw = makeClosureRawOrBoxedArgument(
             callableInfo: callableInfo,
             sema: sema,
@@ -518,11 +515,10 @@ extension CallLowerer {
             return loweredArgID
         }
 
-        let fnPtrExpr = arena.appendExpr(
-            .symbolRef(resolvedCallableInfo.symbol),
-            type: sema.types.intType
+        let fnPtrExpr = emitConstant(
+            .symbolRef(resolvedCallableInfo.symbol), type: sema.types.intType,
+            arena: arena, into: &instructions
         )
-        instructions.append(.constValue(result: fnPtrExpr, value: .symbolRef(resolvedCallableInfo.symbol)))
         let closureRaw = makeClosureRawOrBoxedArgument(
             callableInfo: resolvedCallableInfo,
             sema: sema,
@@ -1127,8 +1123,7 @@ extension CallLowerer {
             isInline: false
         )))
         driver.ctx.appendGeneratedCallableDecl(decl)
-        let fnPtr = arena.appendExpr(.symbolRef(adapterSymbol), type: sema.types.intType)
-        instructions.append(.constValue(result: fnPtr, value: .symbolRef(adapterSymbol)))
+        let fnPtr = emitConstant(.symbolRef(adapterSymbol), type: sema.types.intType, arena: arena, into: &instructions)
         return (fnPtr, functionValue)
     }
 
