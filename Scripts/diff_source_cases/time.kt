@@ -84,6 +84,32 @@ private fun caseDurationInvalidInput() {
     println("done")
 }
 
+private fun caseDurationToComponentsOverloads() {
+    val composite = 1.days + 2.hours + 3.minutes + 4.seconds + 5.nanoseconds
+    composite.toComponents { days, hours, minutes, seconds, nanoseconds ->
+        println(days)
+        println(hours)
+        println(minutes)
+        println(seconds)
+        println(nanoseconds)
+    }
+    composite.toComponents { hours, minutes, seconds, nanoseconds ->
+        println(hours)
+        println(minutes)
+        println(seconds)
+        println(nanoseconds)
+    }
+    composite.toComponents { minutes, seconds, nanoseconds ->
+        println(minutes)
+        println(seconds)
+        println(nanoseconds)
+    }
+    (-1500).milliseconds.toComponents { seconds, nanoseconds ->
+        println(seconds)
+        println(nanoseconds)
+    }
+}
+
 fun main() {
     caseDurationUnitExtensionsInt()
     caseDurationUnitExtensionsLong()
@@ -91,4 +117,5 @@ fun main() {
     caseDurationIsoStringAndParse()
     caseDurationParseIsoString()
     caseDurationInvalidInput()
+    caseDurationToComponentsOverloads()
 }
