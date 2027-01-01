@@ -37,7 +37,8 @@ struct KotlinxIOSinkRawSinkDeclarationTests {
         check(Sink::class.isSealed)
         check(!RawSink::class.isSealed)
 
-        val sink: Sink = Buffer().buffered()
+        val bufferAsRawSink: RawSink = Buffer()
+        val sink: Sink = bufferAsRawSink.buffered()
         val rawFromSink: RawSink = sink
         val erasedSink: Any = sink
         check(erasedSink is RawSink)
@@ -99,7 +100,8 @@ struct KotlinxIOSinkRawSinkDeclarationTests {
         check(Sink::class.isSealed)
         check(!RawSink::class.isSealed)
 
-        val sink: Sink = Buffer().buffered()
+        val bufferAsRawSink: RawSink = Buffer()
+        val sink: Sink = bufferAsRawSink.buffered()
         val rawFromProducer: RawSink = sinkAsRawSink(sink)
         val exportedRawSink: RawSink = makeRawSink()
         val erasedSink: Any = rawFromProducer
