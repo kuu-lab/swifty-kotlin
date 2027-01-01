@@ -24,7 +24,7 @@ extension WasmCodegenTests {
             module: module, interner: interner, symbols: nil, types: nil,
             entrySymbol: nil, target: .wasmJS, diagnostics: nil)
         #expect(emission.stubbedCallees.isEmpty)
-        let run = try #require(runUnderNode(emission.bytes, script: """
+        let raw = try runUnderNode(emission.bytes, script: """
             import fs from 'node:fs';
             const mod=await WebAssembly.compile(fs.readFileSync(process.argv[2]));
             const e=(await WebAssembly.instantiate(mod,{})).exports;
@@ -36,7 +36,8 @@ extension WasmCodegenTests {
             const f=(await WebAssembly.instantiate(mod,{})).exports, c=f.empty(), d=f.mutable(0n,0n);
             f.add(d,15n);
             console.log([c===f.empty(),c!==d,f.size(c),f.size(d),e.size(a),e.size(m)].join(':'));
-            """))
+            """)
+        let run = try #require(raw)
         #expect(run.status == 0, Comment(rawValue: run.stderr))
         #expect(run.stdout.trimmingCharacters(in: .whitespacesAndNewlines) == """
             true:true:true:true:true
