@@ -146,8 +146,11 @@ extension NativeEmitter.FunctionEmissionContext {
         // Collect uses/defs and CFG leaders in the same immutable body walk.
         // Only tracked roots are materialized into the Lean liveness rows.
         for (index, instruction) in body.enumerated() {
-            defBits[index] = assignmentTargetPlan.targetsByInstruction[index]
-                .compactMap { bitIndexByRawValue[$0.rawValue] }
+            assignmentTargetPlan.forEachTarget(at: index) { target in
+                if let bit = bitIndexByRawValue[target.rawValue] {
+                    defBits[index].append(bit)
+                }
+            }
             forEachUseExpression(for: instruction) { expression in
                 if let bit = bitIndexByRawValue[expression.rawValue] {
                     useBits[index].append(bit)

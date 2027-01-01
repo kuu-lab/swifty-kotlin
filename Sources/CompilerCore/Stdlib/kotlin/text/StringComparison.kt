@@ -160,11 +160,14 @@ private fun __kkRegionMatches(
     length: Int,
     ignoreCase: Boolean
 ): Boolean {
-    if ((otherOffset < 0) || (thisOffset < 0) ||
-        (thisOffset > self.length - length) ||
-        (otherOffset > other.length - length)
-    ) {
-        return false
+    if (otherOffset < 0 || thisOffset < 0) return false
+    val selfLength = self.length
+    if (thisOffset > selfLength - length || otherOffset > other.length - length) return false
+
+    // Only genuine String operands use the shared complete-pair matcher.
+    // Both spans passed the existing bounds checks; custom indexing is unchanged.
+    if (ignoreCase && length > 1 && self is String && other is String) {
+        return __kkStringMatchesAt(self, selfLength, thisOffset, other, otherOffset, length, true)
     }
 
     var index = 0

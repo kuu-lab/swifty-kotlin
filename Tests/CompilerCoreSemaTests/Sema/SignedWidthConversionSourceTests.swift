@@ -564,6 +564,33 @@ struct SignedWidthConversionSourceTests {
         )
     }
 
+    @Test(arguments: [false, true])
+    func obsoleteWideSignedUnsignedNominalStubsRequireRebuilding(precomputed: Bool) throws {
+        for (owner, receiver, stem) in [("Int", "I", "int"), ("Long", "J", "long")] {
+            for (name, result, suffix) in [
+                ("toUByte", "UB", "ubyte"), ("toUShort", "US", "ushort"),
+                ("toUInt", "UI", "uint"), ("toULong", "UJ", "ulong"),
+            ] {
+                let link = "kk_\(stem)_to_\(suffix)"
+                let record = MetadataRecord(
+                    kind: .function, callableBodyOrigin: .noSourceBody, mangledName: link,
+                    fqName: "kotlin.\(owner).\(name)", receiverOwnerFQName: "kotlin.\(owner)",
+                    typeSignature: "F0<R\(receiver),\(result)>", externalLinkName: link
+                )
+                let artifact = try makeConversionArtifact([record], precomputed: precomputed)
+                defer { try? FileManager.default.removeItem(at: artifact) }
+                _ = try semaContext(
+                    from: "fun probe() {}",
+                    expecting: precomputed ? [
+                        .error("KSWIFTK-LIB-0024", containing: "Rebuild the stdlib with --stdlib-only --emit library"),
+                        .error("KSWIFTK-LIB-0020"),
+                    ] : [],
+                    stdlibLibraryPath: artifact.path
+                )
+            }
+        }
+    }
+
     @Test
     func authoredAndSignedConversionsRemainLoadable() throws {
         let records = [
