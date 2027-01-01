@@ -549,7 +549,7 @@ final class RuntimeContinuationState: @unchecked Sendable {
 
     func scheduleDelay(milliseconds: Int) {
         if let scheduler = scope?.testSchedulerIfPresent() {
-            scheduler.schedule(after: Int64(max(0, milliseconds))) { [weak self] in
+            scheduler.schedule(after: Int64(max(0, milliseconds)), scope: scope) { [weak self] in
                 self?.signalResume()
             }
             return

@@ -23,16 +23,13 @@ extension JVMFunctionBuilder {
         let varargIndexInBounds = signature?.valueParameterIsVararg.indices.contains(index) == true
         let isVararg = varargIndexInBounds && signature?.valueParameterIsVararg[index] == true
         let parameterTypeInBounds = signature?.parameterTypes.indices.contains(index) == true
-        func input(substitutionState: LeanBindings.JVMVarargElement.SubstitutionState) -> JVMVarargElementSelectionInput {
-            JVMVarargElementSelectionInput(
-                hasBinding: binding != nil,
-                hasSignature: signature != nil,
-                varargIndexInBounds: varargIndexInBounds,
-                isVararg: isVararg,
-                parameterTypeInBounds: parameterTypeInBounds,
-                substitutionState: substitutionState
-            )
-        }
+        let facts = LeanJVMVarargElementPlanner.Facts(
+            hasBinding: binding != nil,
+            hasSignature: signature != nil,
+            varargIndexInBounds: varargIndexInBounds,
+            isVararg: isVararg,
+            parameterTypeInBounds: parameterTypeInBounds
+        )
         func substitutedTypes() -> (declared: TypeID, substituted: TypeID)? {
             guard let binding, let signature, parameterTypeInBounds else { return nil }
             let declared = signature.parameterTypes[index]
@@ -45,16 +42,16 @@ extension JVMFunctionBuilder {
             let substituted = program.sema.types.substituteTypeParameters(in: declared, substitution: substitution, typeVarBySymbol: typeVarBySymbol)
             return (declared, substituted)
         }
-        var action = requireLeanResult(LeanParser.jvmVarargElementAction(input(substitutionState: .unknown)))
+        var action = requireLeanResult(LeanJVMVarargElementPlanner.action(facts, substitutionState: .unknown))
         var substituted: TypeID?
         if action == .needsSubstitution {
             guard let types = substitutedTypes() else {
                 preconditionFailure("Lean requested a JVM vararg substitution with incomplete signature facts.")
             }
             substituted = types.substituted
-            let substitutionState: LeanBindings.JVMVarargElement.SubstitutionState =
+            let substitutionState: LeanJVMVarargElementPlanner.SubstitutionState =
                 types.substituted == types.declared ? .unchanged : .changed
-            action = requireLeanResult(LeanParser.jvmVarargElementAction(input(substitutionState: substitutionState)))
+            action = requireLeanResult(LeanJVMVarargElementPlanner.action(facts, substitutionState: substitutionState))
         }
         switch action {
         case .erased:

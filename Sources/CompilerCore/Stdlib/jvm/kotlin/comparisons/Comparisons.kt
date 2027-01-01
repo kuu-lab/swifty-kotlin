@@ -64,10 +64,8 @@ public fun <T> maxOf(a: T, b: T, c: T, comparator: Comparator<in T>): T =
 
 public fun <T> maxOf(a: T, vararg other: T, comparator: Comparator<in T>): T {
     var result = a
-    var i = 0
-    while (i < other.size) {
-        if (comparator.compare(result, other[i]) < 0) result = other[i]
-        i += 1
+    for (candidate in other) {
+        if (comparator.compare(result, candidate) < 0) result = candidate
     }
     return result
 }

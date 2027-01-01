@@ -2648,6 +2648,19 @@ private fun case_list_indexed_foreach_map_filter() {
     }
     println(values.mapIndexed { index, value -> index + value.length })
     println(listOf(10, 20, 30, 40).filterIndexed { index, value -> index + value > 21 })
+
+    var consumed = 0
+    val bounded = object : Iterable<Int> {
+        override fun iterator(): Iterator<Int> = object : Iterator<Int> {
+            override fun hasNext(): Boolean = consumed < 512
+            override fun next(): Int { consumed++; return 0 }
+        }
+    }
+    val empty = bounded.filterIndexedTo(mutableListOf<Int>()) { _, _ -> false }
+    println(empty.size)
+    println(consumed)
+    consumed = 0
+    println(bounded.filterIndexedTo(mutableListOf<Int>()) { index, _ -> index == 128 }.size)
 }
 
 private fun case_list_filter_is_instance() {
@@ -5264,6 +5277,12 @@ private fun caseSelectorSortResolutionAndNullableKeys() {
 
 private fun case_list_sorted_variants() {
     val list = listOf(3, 1, 4, 1, 5, 9, 2, 6)
+
+    val blocks = List(40) { 39 - it }
+    val key: (Int) -> Int? = { if (it % 5 == 0) null else it % 4 }
+    println(blocks.sortedBy(key))
+    println(blocks.sortedBy { key(it) })
+    println(blocks)
 
     // sortedDescending
     println(list.sortedDescending())
@@ -8230,6 +8249,8 @@ private fun case_set_hof_for_each() {
     println(sum)
 }
 
+private class HashSetIdentityKey(val value: Int)
+
 private fun case_set_factory_deduplication_and_mutation() {
     val set = setOf(1, 2, 2, 3)
     println(set)
@@ -8242,6 +8263,13 @@ private fun case_set_factory_deduplication_and_mutation() {
     println(mutable.add(3))
     println(mutable.remove(1))
     println(mutable)
+    val keys = HashSet<HashSetIdentityKey>()
+    val first = HashSetIdentityKey(7)
+    println(keys.add(first))
+    println(keys.add(first))
+    println(keys.add(HashSetIdentityKey(7)))
+    println(keys.size)
+
     println(emptySet<Int>().isEmpty())
 }
 
@@ -10879,6 +10907,51 @@ private fun caseExplicitIteratorArguments() {
     println(values.next())
 }
 
+private class MapValueLookupKey(val value: Int) {
+    var calls = 0
+    override fun hashCode(): Int = value
+    override fun equals(other: Any?): Boolean {
+        calls++
+        return other is MapValueLookupKey && value == other.value
+    }
+}
+
+private class MapValueLookupAbstract(private val backing: Map<Int, MapValueLookupKey>) :
+    AbstractMap<Int, MapValueLookupKey>() {
+    override val entries: Set<Map.Entry<Int, MapValueLookupKey>>
+        get() = backing.entries
+}
+
+private fun caseMapContainsValueEqualityReceiver() {
+    for (needleValue in listOf(2, 3)) {
+        for (kind in listOf("hash", "linked", "tree", "abstract", "identity")) {
+            val first = MapValueLookupKey(1)
+            val second = MapValueLookupKey(2)
+            val duplicate = MapValueLookupKey(2)
+            val needle = MapValueLookupKey(needleValue)
+            val seed = linkedMapOf(1 to first, 2 to second, 3 to duplicate)
+            fun resetCalls() {
+                first.calls = 0
+                second.calls = 0
+                duplicate.calls = 0
+                needle.calls = 0
+            }
+            // Use each concrete authored member, not a generic Map-only call.
+            val found = when (kind) {
+                "hash" -> HashMap(seed).also { resetCalls() }.containsValue(needle)
+                "linked" -> LinkedHashMap(seed).also { resetCalls() }.containsValue(needle)
+                "tree" -> java.util.TreeMap(seed).also { resetCalls() }.containsValue(needle)
+                "abstract" -> MapValueLookupAbstract(seed).also { resetCalls() }.containsValue(needle)
+                else -> java.util.IdentityHashMap(seed).also { resetCalls() }.containsValue(needle)
+            }
+            println("$kind|$needleValue|$found|${needle.calls},${first.calls},${second.calls},${duplicate.calls}")
+        }
+    }
+    val nullable = HashMap<Int, MapValueLookupKey?>()
+    nullable[1] = null
+    println(nullable.containsValue(null))
+}
+
 private fun caseMapContainsValueThroughDeclaration() {
     val seven: Number = 7
     val eight: Number = 8L
@@ -11976,6 +12049,8 @@ fun main() {
     case_stdlib_kotlin_collections_Map_get()
     println("[map_contains_value_declared_member]")
     caseMapContainsValueThroughDeclaration()
+    println("[map_contains_value_equality_receiver]")
+    caseMapContainsValueEqualityReceiver()
     println("[stdlib_kotlin_collections_Map_none]")
     case_stdlib_kotlin_collections_Map_none()
     caseBundledIterableFactoryLaziness()

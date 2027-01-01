@@ -26,6 +26,7 @@ class Regex private constructor(private val nativePattern: Any) {
     constructor(pattern: String, option: RegexOption): this(__jvmPattern(pattern, regexFlag(option)))
     constructor(pattern: String, options: Set<RegexOption>): this(__jvmPattern(pattern, regexFlags(options)))
     val pattern: String get() = __jvmPatternText(nativePattern)
+    fun toPattern(): java.util.regex.Pattern = nativePattern as java.util.regex.Pattern
     val options: Set<RegexOption> get() {
         val result = mutableSetOf<RegexOption>()
         val flags = __jvmPatternFlags(nativePattern)
@@ -153,7 +154,10 @@ interface MatchGroupCollection: Collection<MatchGroup?>, Iterable<MatchGroup?> {
     override fun iterator(): Iterator<MatchGroup?>
     operator fun get(index: Int): MatchGroup?
 }
-private class MatcherGroups(private val matcher: Any): MatchGroupCollection, kotlin.jvm.internal.markers.KMappedMarker {
+public interface MatchNamedGroupCollection : MatchGroupCollection {
+    public operator fun get(name: String): MatchGroup?
+}
+private class MatcherGroups(private val matcher: Any): MatchNamedGroupCollection, kotlin.jvm.internal.markers.KMappedMarker {
     override val size: Int get() = __jvmMatcherGroupCount(matcher) + 1
     override fun isEmpty(): Boolean = false
     override fun contains(element: MatchGroup?): Boolean {
@@ -200,7 +204,7 @@ private class MatcherGroups(private val matcher: Any): MatchGroupCollection, kot
         val start = __jvmMatcherStart(matcher, index)
         return if (start < 0) null else MatchGroup(__jvmMatcherGroup(matcher, index)!!, IntRange(start, __jvmMatcherEnd(matcher, index) - 1))
     }
-    fun named(name: String): MatchGroup? {
+    override operator fun get(name: String): MatchGroup? {
         val start = __jvmMatcherStartNamed(matcher, name)
         return if (start < 0) null else MatchGroup(__jvmMatcherGroupNamed(matcher, name)!!, IntRange(start, __jvmMatcherEndNamed(matcher, name) - 1))
     }
@@ -222,4 +226,8 @@ private class MatcherResult(private val regex: Regex, private val input: CharSeq
         return if (nextIndex > input.length) null else regex.find(input, nextIndex)
     }
 }
-fun namedGroup(groups: MatchGroupCollection, name: String): MatchGroup? = (groups as MatcherGroups).named(name)
+fun namedGroup(groups: MatchGroupCollection, name: String): MatchGroup? {
+    val named = groups as? MatchNamedGroupCollection
+        ?: throw UnsupportedOperationException("Retrieving groups by name is not supported on this platform.")
+    return named[name]
+}

@@ -37,15 +37,15 @@ extension JVMFunctionBuilder {
     }
 
     private func localFunctionCaptureValue(_ capture: JVMAnonymousCapture) throws -> JVMValue {
-        let plan = LeanJVMLocalFunctionCapturePlan(JVMLocalFunctionCaptureInput(
+        let plan = LeanJVMLocalFunctionCapturePlan(
             hasLocal: capture.name != nil && capture.local != nil,
             hasLocalSymbol: capture.local?.symbol != nil,
-            receiverCount: UInt64(capture.receiverSymbols.count),
+            receiverCount: capture.receiverSymbols.count,
             hasExtensionReceiver: capture.extensionReceiver,
             hasReifiedClass: capture.reifiedClass != nil,
             hasReifiedNullable: capture.reifiedNullable != nil,
             hasReifiedMutableKind: capture.reifiedMutableKind != nil
-        ))
+        )
         let local: Local?
         switch plan.localLookup {
         case .none:

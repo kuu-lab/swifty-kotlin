@@ -603,6 +603,9 @@ enum WasmRuntimeHelpers {
         "kk_array_op_cast": 3,
         "kk_array_op_safe_cast": 3,
         "$__kk_wasm_trunc_remainder": 2,
+        "__kk_uuid_fromLongs": 2,
+        "__kk_uuid_lexicalOrder": 0,
+        "__kk_wasm_uuid_compare": 2,
         "__kk_ktypeprojection_create_checked": 2,
         "__kk_kcallable_set_visibility": 2,
         "__kk_string_codePointCount": 1,
@@ -1012,6 +1015,15 @@ enum WasmRuntimeHelpers {
         case "__kk_hash_map_storage":
             extraLocals = 1
             emitHashMapStorageBody(&code, ctx: ctx)
+        case "__kk_uuid_fromLongs":
+            extraLocals = 2
+            emitUuidFromLongsBody(&code, ctx: ctx)
+        case "__kk_uuid_lexicalOrder":
+            extraLocals = 1
+            emitComparatorFactoryBody(&code, ctx: ctx, descending: false, argumentCount: argumentCount)
+        case "__kk_wasm_uuid_compare":
+            extraLocals = 0
+            emitUuidCompareBody(&code, ctx: ctx)
         case "kk_non_cancellable_instance":
             // Native returns a preallocated immortal handle; the wasm object
             // model allocates the singleton box lazily and caches it in a

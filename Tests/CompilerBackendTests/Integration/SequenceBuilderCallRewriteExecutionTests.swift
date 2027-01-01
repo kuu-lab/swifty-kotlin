@@ -7,6 +7,47 @@ import Testing
 
 @Suite(.serialized)
 struct SequenceBuilderCallRewriteExecutionTests {
+    @Test
+    func suspendCallerKeepsSequenceBuilderEffectsAndRepeatedInvocations() throws {
+        let source = """
+        import kotlin.sequences.*
+
+        suspend fun SequenceScope<Int>.emitOne() { yield(1) }
+
+        suspend fun collect(base: Int) {
+            val values = sequence<Int> {
+                println(base)
+                emitOne()
+                emitOne()
+                println(base + 1)
+            }
+            val single = sequence<Int> {
+                emitOne()
+                println(base + 2)
+            }
+            val direct = iterator<Int> {
+                println(base + 3)
+                emitOne()
+                emitOne()
+            }
+            println(base + 4)
+            val it = values.iterator()
+            while (it.hasNext()) println(it.next())
+            val next = single.iterator()
+            while (next.hasNext()) println(next.next())
+            while (direct.hasNext()) println(direct.next())
+        }
+
+        suspend fun main() {
+            collect(10)
+        }
+        """
+        try assertKotlinOutput(
+            source, moduleName: "SequenceAdapterEffects",
+            expected: "14\n10\n1\n1\n11\n1\n12\n13\n1\n1\n"
+        )
+    }
+
     @Test(arguments: [true])
     func testNativeSequenceFactoryReceiverConstraintsAndSuspendABI(useStdlibArtifact: Bool) throws {
         let source = """

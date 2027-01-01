@@ -90,6 +90,7 @@ data class KTypeProjection(val variance: KVariance?, val type: KType?) {
 
     companion object {
         @JvmField val STAR: KTypeProjection = KTypeProjection(null, null)
+        @JvmField @PublishedApi internal val star: KTypeProjection = STAR
         @JvmStatic fun invariant(type: KType): KTypeProjection = KTypeProjection(KVariance.INVARIANT, type)
         @JvmStatic fun contravariant(type: KType): KTypeProjection = KTypeProjection(KVariance.IN, type)
         @JvmStatic fun covariant(type: KType): KTypeProjection = KTypeProjection(KVariance.OUT, type)

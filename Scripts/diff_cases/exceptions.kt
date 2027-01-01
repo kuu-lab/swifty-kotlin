@@ -122,6 +122,46 @@ private fun case_kuu3869_queue_deque_platform_returns() {
     takeInt(LinkedList<Int>().apply { add(1) }.pollFirst())
 }
 
+private class ConcurrentMapValueLookupKey(val value: Int) {
+    var calls = 0
+    override fun hashCode(): Int = value
+    override fun equals(other: Any?): Boolean {
+        calls++
+        return other is ConcurrentMapValueLookupKey && value == other.value
+    }
+}
+
+private fun caseConcurrentMapContainsValueEqualityReceiver() {
+    for (needleValue in listOf(2, 3)) {
+        for (kind in listOf("concurrentHash", "concurrentSkip")) {
+            val first = ConcurrentMapValueLookupKey(1)
+            val second = ConcurrentMapValueLookupKey(2)
+            val duplicate = ConcurrentMapValueLookupKey(2)
+            val needle = ConcurrentMapValueLookupKey(needleValue)
+            val seed = linkedMapOf(1 to first, 2 to second, 3 to duplicate)
+            fun resetCalls() {
+                first.calls = 0
+                second.calls = 0
+                duplicate.calls = 0
+                needle.calls = 0
+            }
+            // Use each concrete authored member, not a generic Map-only call.
+            val found = when (kind) {
+                "concurrentHash" -> java.util.concurrent.ConcurrentHashMap(seed).also { resetCalls() }.containsValue(needle)
+                else -> java.util.concurrent.ConcurrentSkipListMap(seed).also { resetCalls() }.containsValue(needle)
+            }
+            println("$kind|$needleValue|$found|${needle.calls},${first.calls},${second.calls},${duplicate.calls}")
+        }
+    }
+    val skip = java.util.concurrent.ConcurrentSkipListMap<Int, ConcurrentMapValueLookupKey?>()
+    try {
+        skip.containsValue(null)
+        println("unexpected")
+    } catch (e: NullPointerException) {
+        println("null rejected")
+    }
+}
+
 private class ReadTextFailAfterRead : java.io.Reader() {
     var calls = 0
     var closed = false
@@ -1085,6 +1125,8 @@ fun main() {
     caseMigratedPollAndPeekLeaveDequeThrowingNoSuchElement()
     println("[kuu3869_queue_deque_platform_returns]")
     case_kuu3869_queue_deque_platform_returns()
+    println("[concurrent_map_contains_value_equality_receiver]")
+    caseConcurrentMapContainsValueEqualityReceiver()
     println("[migrated_stream_i_o_failure_is_caught_as_exception_and_i_o_exception]")
     caseMigratedStreamIOFailureIsCaughtAsExceptionAndIOException()
     println("[migrated_property_reads_preserve_null_from_java_platform_unit]")
