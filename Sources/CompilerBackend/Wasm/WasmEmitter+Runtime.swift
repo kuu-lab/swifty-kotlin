@@ -107,7 +107,6 @@ enum WasmRuntimeHelpers {
         "kk_array_of",
         "kk_empty_array",
         "kk_array_of_nulls",
-        "__kk_array_copyOf",
         "kk_vararg_spread_concat",
         "kk_array_get_inbounds",
         "kk_array_get",
@@ -202,7 +201,6 @@ enum WasmRuntimeHelpers {
         "__kk_uShortArray_asList", "__kk_uIntArray_asList",
         "__kk_uLongArray_asList",
         "__kk_wasm_prim_array_to_mutable_list",
-        "__kk_wasm_prim_array_copy",
         "__kk_chararray_copy_range",
         "kk_list_iterator",
         "__kk_set_iterator_checked",
@@ -286,7 +284,6 @@ enum WasmRuntimeHelpers {
         "__kk_ktypeparameter_create",
         "__kk_ktypeparameter_set_upper_bounds",
         "__kk_ktype_with_nullability",
-        "__kk_ktype_component_descriptor",
         "__kk_kparameter_create_typed",
         "__kk_kparameter_set_type",
         "__kk_kparameter_get_type",
@@ -418,9 +415,6 @@ enum WasmRuntimeHelpers {
         "__kk_list_last",
         "__kk_list_is_empty",
         "__kk_string_joinToString",
-        "__kk_array_component_type",
-        "__kk_array_component_element",
-        "__kk_array_tag_component",
         "kk_function_create_0", "kk_function_create_1", "kk_function_create_2",
         "kk_function_create_3", "kk_function_create_4", "kk_function_create_5",
         "kk_function_create_6",
@@ -597,11 +591,19 @@ enum WasmRuntimeHelpers {
     private static let fixedArityHelpers: [String: Int] = [
         "__kk_array_list_new_checked": 1,
         "__kk_throwable_captureStackTrace": 1,
+        "__kk_array_copyOf": 1,
+        "__kk_wasm_prim_array_copy": 1,
         "__kk_array_new_same_component": 2,
         "__kk_type_register_super": 2,
         "__kk_type_register_iface": 2,
         "kk_array_op_cast": 3,
         "kk_array_op_safe_cast": 3,
+        "__kk_array_component_type": 2,
+        "__kk_array_component_element": 1,
+        "__kk_array_tag_component": 2,
+        "__kk_ktype_component_descriptor": 1,
+        "$__kk_wasm_array_component_assignable": 2,
+        "$__kk_wasm_ktype_component": 2,
         "$__kk_wasm_trunc_remainder": 2,
         "__kk_uuid_fromLongs": 2,
         "__kk_uuid_lexicalOrder": 0,
@@ -1108,12 +1110,9 @@ enum WasmRuntimeHelpers {
         case "__kk_array_new_same_component":
             extraLocals = 2
             emitArrayNewSameComponentBody(&code, ctx: ctx)
-        case "kk_array_op_cast":
+        case "kk_array_op_cast", "kk_array_op_safe_cast":
             extraLocals = 0
-            emitArrayOpCastBody(&code, ctx: ctx, fallback: "kk_op_cast")
-        case "kk_array_op_safe_cast":
-            extraLocals = 0
-            emitArrayOpCastBody(&code, ctx: ctx, fallback: "kk_op_safe_cast")
+            emitArrayOpCastBody(&code, ctx: ctx, safe: name == "kk_array_op_safe_cast")
         case "kk_array_of":
             extraLocals = 0
             code.localGet(0)
@@ -1159,9 +1158,7 @@ enum WasmRuntimeHelpers {
             code.elseBranch()
             code.globalGet(ctx.heapGlobal)
             code.end()
-            code.localGet(0)
-            code.i64Const(8)
-            code.op(WasmOpcode.i64Mul)
+            emitArrayStorageBytes(&code)
             code.i64Const(16)
             code.op(WasmOpcode.i64Add)
             code.op(WasmOpcode.i64Add)
@@ -1227,7 +1224,7 @@ enum WasmRuntimeHelpers {
             code.end()
             code.end()
             code.localGet(1)
-        case "__kk_array_copyOf":
+        case "__kk_array_copyOf", "__kk_wasm_prim_array_copy":
             extraLocals = 2
             emitArrayCopyBody(&code, ctx: ctx)
         case "__kk_immutable_blob_of":
@@ -1753,9 +1750,6 @@ enum WasmRuntimeHelpers {
             emitPrimArrayToListBody(&code, ctx: ctx, conv: .byTypeTag,
                                     mutable: true, view: false,
                                     argumentCount: argumentCount)
-        case "__kk_wasm_prim_array_copy":
-            extraLocals = 4
-            emitPrimArrayCopyBody(&code, ctx: ctx, argumentCount: argumentCount)
         case "__kk_chararray_copy_range":
             extraLocals = 0
             // StringBuilder validates these spans before calling this
@@ -2342,6 +2336,11 @@ enum WasmRuntimeHelpers {
         case "__kk_ktype_component_descriptor":
             extraLocals = 0
             code.localGet(0)
+            code.i64Const(64)
+            emitHelperCall(&code, ctx: ctx, "$__kk_wasm_ktype_component", 2)
+        case "$__kk_wasm_ktype_component":
+            extraLocals = 4
+            emitKTypeComponentBody(&code, ctx: ctx)
         case "__kk_kparameter_create_typed":
             extraLocals = 1
             emitSmallBoxBody(
@@ -3023,12 +3022,18 @@ enum WasmRuntimeHelpers {
         case "__kk_string_joinToString":
             extraLocals = 6
             emitJoinToStringBody(&code, ctx: ctx, argumentCount: argumentCount)
-        case "__kk_array_component_type", "__kk_array_tag_component":
+        case "__kk_array_component_type":
+            extraLocals = 1
+            emitArrayComponentTypeBody(&code, ctx: ctx)
+        case "__kk_array_tag_component":
             extraLocals = 0
-            code.localGet(0)
+            emitArrayTagComponentBody(&code, ctx: ctx)
         case "__kk_array_component_element":
             extraLocals = 0
-            code.i64Const(0)
+            emitArrayComponentElementBody(&code, ctx: ctx)
+        case "$__kk_wasm_array_component_assignable":
+            extraLocals = 2
+            emitArrayComponentAssignableBody(&code, ctx: ctx)
         case let name where name.hasPrefix("kk_function_create_"):
             guard let arity = Int(name.dropFirst("kk_function_create_".count)),
                   (0...6).contains(arity)

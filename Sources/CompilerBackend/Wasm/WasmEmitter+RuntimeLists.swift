@@ -926,25 +926,6 @@ extension WasmRuntimeHelpers {
         code.localGet(obj)
     }
 
-    static func emitPrimArrayCopyBody(
-        _ code: inout WasmCode,
-        ctx: WasmModuleContext,
-        argumentCount: Int
-    ) {
-        let len = argumentCount, dst = argumentCount + 1
-        let i = argumentCount + 2, tid = argumentCount + 3
-        emitLoadMetaBody(&code)
-        code.localSet(len)
-        code.localGet(len)
-        emitHelperCall(&code, ctx: ctx, "kk_array_new", 1)
-        code.localSet(dst)
-        emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
-        code.localSet(tid)
-        emitStoreAt(&code, baseLocal: dst, byteOffset: L.typeIDOffset, valueLocal: tid)
-        code.copyElements(to: dst, from: 0, count: len, index: i)
-        code.localGet(dst)
-    }
-
     static func emitListIteratorNextBody(
         _ code: inout WasmCode,
         ctx: WasmModuleContext,
