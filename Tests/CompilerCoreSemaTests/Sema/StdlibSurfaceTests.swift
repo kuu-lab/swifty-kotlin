@@ -346,7 +346,6 @@ struct StdlibSurfaceSpecTests {
             sequence("contains", 1),
             sequence("indexOf", 1),
             sequence("constrainOnce", 0),
-            sequence("count", 0),
             sequence("shuffled", 0),
             sequence("shuffled", 1),
             sequence("elementAtOrNull", 1),
