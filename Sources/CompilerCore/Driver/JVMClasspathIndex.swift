@@ -1838,10 +1838,10 @@ final class JVMClasspathIndex {
                         source += "external " + functionDeclaration(method, asExtension: suspend.receiverIsNullable != nil) + "\n"
                         continue
                     }
-                    let composeABI = method.kotlinComposeABI
-                    let defaults = (composeABI?.defaults ?? 0) > 0
+                    let projection = JVMFrameworkClasspathExposureRules.functionSourceProjection(method, role: .fileFacade)
+                    let defaults = projection?.hasDefaultArguments == true
                         || info.isKotlinFileFacade == true && defaultArgumentMethod(for: method, in: info) != nil
-                    let annotation = ComposePlugin.jvmSourceAnnotationPrefix(composable: composeABI != nil)
+                    let annotation = projection?.annotationPrefix ?? ""
                     source += annotation + "external " + functionDeclaration(method, acceptsDefaults: defaults) + "\n"
 
                 }
@@ -2277,10 +2277,9 @@ final class JVMClasspathIndex {
             if charSequenceBridged, method.name == "subSequence" { overrides = true }
             if charSequenceBridged, isCharSequenceGet(method) { overrides = true }
             if appendableBridged, isAppendableMember(method) { overrides = true }
-            let composeABI = method.kotlinComposeABI
-            if composeABI != nil {
-                source += ComposePlugin.jvmSourceAnnotationPrefix(composable: true,
-                    readOnly: ComposePlugin.hasJVMReadOnlyComposableAnnotation(method.annotations))
+            let projection = JVMFrameworkClasspathExposureRules.functionSourceProjection(method, role: .nominalMember)
+            if let projection {
+                source += projection.annotationPrefix
             }
             if method.isProtected { source += "protected " }
             if !info.isInterface && method.isFinal { source += "final " }
@@ -2313,7 +2312,7 @@ final class JVMClasspathIndex {
             source += functionDeclaration(
                 method,
                 acceptsDefaults: !usesErasedOverride
-                    && ((composeABI?.defaults ?? 0) > 0 || defaultArgumentMethod(for: method, in: info) != nil),
+                    && (projection?.hasDefaultArguments == true || defaultArgumentMethod(for: method, in: info) != nil),
                 usesKotlinMetadata: usesKotlinMetadata,
                 forcedResult: (usesErasedOverride ? covariantKotlinSelfOverrideResult(method, owner: info) : nil)
                     ?? javaTypeParameterResult
