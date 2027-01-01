@@ -556,7 +556,7 @@ public final class IncrementalCompilationCache {
     /// Shared with the driver's writers: when the two spelled `--emit kir`
     /// paths differently, `-o out.kir` wrote `out.kir.kir` while the cache
     /// looked for `out.kir`, so the artifact was never cached or restored.
-    static func outputArtifactPath(for options: CompilerOptions) -> String {
+    package static func outputArtifactPath(for options: CompilerOptions) -> String {
         switch options.emit {
         case .kirDump:
             outputPath(base: options.outputPath, defaultExtension: "kir")
@@ -565,7 +565,9 @@ public final class IncrementalCompilationCache {
         case .object:
             outputPath(base: options.outputPath, defaultExtension: "o")
         case .executable:
-            options.outputPath
+            options.target.isWasm
+                ? outputPath(base: options.outputPath, defaultExtension: "wasm")
+                : options.outputPath
         case .jvmClass, .jvmJar, .dex, .apk:
             options.outputPath
         case .library:

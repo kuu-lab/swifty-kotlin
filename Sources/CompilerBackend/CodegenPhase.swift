@@ -47,7 +47,7 @@ public final class CodegenPhase: CompilerPhase {
         do {
             switch ctx.options.emit {
             case .llvmIR:
-                let path = outputPath(base: ctx.options.outputPath, defaultExtension: "ll")
+                let path = IncrementalCompilationCache.outputArtifactPath(for: ctx.options)
                 try backend().emitLLVMIR(
                     module: kir,
                     outputIRPath: path,
@@ -62,7 +62,7 @@ public final class CodegenPhase: CompilerPhase {
                 ctx.storeGeneratedLLVMIRPath(path)
 
             case .object:
-                let path = outputPath(base: ctx.options.outputPath, defaultExtension: "o")
+                let path = IncrementalCompilationCache.outputArtifactPath(for: ctx.options)
                 try backend().emitObject(
                     module: kir,
                     outputObjectPath: path,
@@ -78,7 +78,7 @@ public final class CodegenPhase: CompilerPhase {
 
             case .executable:
                 if ctx.options.target.isWasm {
-                    let path = outputPath(base: ctx.options.outputPath, defaultExtension: "wasm")
+                    let path = IncrementalCompilationCache.outputArtifactPath(for: ctx.options)
                     try emitWasmModule(module: kir, outputPath: path, ctx: ctx)
                     return
                 }
@@ -123,14 +123,6 @@ public final class CodegenPhase: CompilerPhase {
             }
             throw CompilerPipelineError.outputUnavailable
         }
-    }
-
-    private func outputPath(base: String, defaultExtension: String) -> String {
-        let fileURL = URL(fileURLWithPath: base)
-        if fileURL.pathExtension.isEmpty {
-            return fileURL.appendingPathExtension(defaultExtension).path
-        }
-        return base
     }
 
     private func emitWasmModule(module kir: KIRModule, outputPath: String, ctx: CompilationContext) throws {
@@ -192,7 +184,7 @@ public final class CodegenPhase: CompilerPhase {
         functionLinkInfo: FunctionLinkInfo = FunctionLinkInfo()
     ) throws {
         let fm = FileManager.default
-        let outputDir = libraryOutputPath(base: ctx.options.outputPath)
+        let outputDir = IncrementalCompilationCache.outputArtifactPath(for: ctx.options)
         let objectsDir = outputDir + "/objects"
         let inlineDir = outputDir + "/inline-kir"
 
@@ -964,13 +956,6 @@ public final class CodegenPhase: CompilerPhase {
 
     private static func base64Encode(_ value: String) -> String {
         Data(value.utf8).base64EncodedString()
-    }
-
-    private func libraryOutputPath(base: String) -> String {
-        if base.hasSuffix(".kklib") {
-            return base
-        }
-        return base + ".kklib"
     }
 
     private func makeMetadata(
