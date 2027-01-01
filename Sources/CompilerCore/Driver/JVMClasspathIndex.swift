@@ -3525,6 +3525,37 @@ final class JVMClasspathIndex {
         }
     }
 
+    private func catalogExtensionMethod(
+        named name: String, at site: SourceRange, signature: FunctionSignature,
+        in ctx: CompilationContext, sema: SemaModule
+    ) -> JVMForeignMethod? {
+        guard !ctx.options.stdlibOnly, !ctx.options.jvmClasspath.isEmpty,
+              ctx.jvmConsumerEmittedStdlibFiles.contains(site.start.file),
+              ctx.jvmTextLibraryBindings[site.start.file] == nil,
+              let receiver = signature.receiverType,
+              let declaration = topLevelFunction(at: site, in: ctx),
+              declaration.receiverType != nil, !declaration.isInline, !declaration.isSuspend,
+              let file = ctx.ast?.file(for: site.start.file),
+              signature.contextReceiverTypes.isEmpty, signature.contextParameterTypes.isEmpty,
+              signature.reifiedTypeParameterIndices.isEmpty,
+              !signature.valueParameterIsVararg.contains(true), !signature.valueParameterHasDefaultValues.contains(true),
+              let inputs = try? ([receiver] + signature.parameterTypes).map({ try Self.type($0, sema: sema, ctx: ctx) }),
+              let result = try? Self.type(signature.returnType, sema: sema, ctx: ctx) else { return nil }
+        let package = file.packageFQName.map(ctx.interner.resolve).joined(separator: "/")
+        let descriptor = "(" + inputs.map(\.descriptor).joined() + ")" + result.descriptor
+        var selected: JVMForeignMethod?
+        for info in classes.values where info.isKotlinFileFacade == true && !info.isKotlinMultifilePart
+            && Self.binaryPackage(info.name) == package {
+            for method in info.methods where method.isStatic && method.sourceName == name && method.descriptor == descriptor {
+                guard matchesCatalogExtension(method, in: info, receiver: receiver, signature: signature,
+                                              sema: sema, ctx: ctx) else { continue }
+                guard selected == nil else { return nil }
+                selected = method
+            }
+        }
+        return selected
+    }
+
     private func bindMethod(_ symbol: SemanticSymbol, in ctx: CompilationContext, sema: SemaModule) throws {
         let array = sema.symbols.lookup(fqName: ["kotlin", "Array"].map(ctx.interner.intern))
         guard let site = symbol.declSite, symbol.kind == .function || symbol.kind == .constructor,
@@ -3533,6 +3564,11 @@ final class JVMClasspathIndex {
         if symbol.kind == .function, let projection = pluginBindings.projectedCall(file: site.start.file, symbol: symbol.id) {
             methods[symbol.id] = projection.method
             if projection.hasExtensionReceiver { extensionSymbols.insert(symbol.id) }
+            return
+        }
+        if let method = catalogExtensionMethod(named: name, at: site, signature: signature, in: ctx, sema: sema) {
+            methods[symbol.id] = method
+            extensionSymbols.insert(symbol.id)
             return
         }
         if let sourceClass = sourceClasses[site.start.file],
