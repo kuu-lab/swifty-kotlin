@@ -590,6 +590,7 @@ enum WasmRuntimeHelpers {
     )
 
     private static let fixedArityHelpers: [String: Int] = [
+        "__kk_wasm_list_effective_read_only": 1,
         "__kk_array_list_new_checked": 1,
         "__kk_collection_isEmpty_checked": 1,
         "__kk_throwable_captureStackTrace": 1,
@@ -1692,6 +1693,9 @@ enum WasmRuntimeHelpers {
         case "__kk_list_check_modification", "__kk_wasm_view_check":
             extraLocals = 1
             emitViewCheckBody(&code, ctx: ctx, argumentCount: argumentCount)
+        case "__kk_wasm_list_effective_read_only":
+            extraLocals = 0
+            emitEffectiveListReadOnlyBody(&code)
         case "__kk_wasm_list_modcount":
             extraLocals = 0
             emitListModCountBody(&code, ctx: ctx)
