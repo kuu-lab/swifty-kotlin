@@ -15,17 +15,6 @@ struct UniqueGenericCallbackResultHintTests {
             try source.write(to: path, atomically: true, encoding: .utf8)
             return path.path
         }
-        func context(_ inputs: [String], emit: EmitMode = .kirDump,
-                     output: String = "/unused", search: [String] = []) throws -> CompilationContext {
-            let ctx = CompilationContext(options: CompilerOptions(moduleName: emit == .library ? "Provider" : "Consumer",
-                inputs: inputs, outputPath: output, emit: emit, searchPaths: search, target: .hostDefault(),
-                includeStdlib: false, allowDefaultStdlibLibrary: false),
-                sourceManager: SourceManager(), diagnostics: DiagnosticEngine(), interner: StringInterner())
-            for phase: CompilerPhase in [LoadSourcesPhase(), LexPhase(), ParsePhase(), BuildASTPhase(), SemaPhase()] {
-                try phase.run(ctx)
-            }
-            return ctx
-        }
         let provider = try write("Provider.kt", """
             package probe
             interface Keyer<in T> { fun compare(a: T, b: T): Int }
@@ -42,7 +31,7 @@ struct UniqueGenericCallbackResultHintTests {
             """)
         let artifact = directory.appendingPathComponent("Provider.kklib").path
         if fresh {
-            let producer = try context([provider], emit: .library, output: artifact)
+            let producer = try makeOrdinaryResolutionFixtureContext([provider], emit: .library, output: artifact)
             try #require(!producer.diagnostics.hasError)
             try BuildKIRPhase().run(producer)
             try LoweringPhase().run(producer)
@@ -75,7 +64,7 @@ struct UniqueGenericCallbackResultHintTests {
         ]
         for row in rows {
             let path = try write(row.name + ".kt", "package probe\n" + row.source)
-            let ctx = try context(fresh ? [path] : [provider, path], search: fresh ? [artifact] : [])
+            let ctx = try makeOrdinaryResolutionFixtureContext(fresh ? [path] : [provider, path], search: fresh ? [artifact] : [])
             let diagnostics = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
             let ast = try #require(ctx.ast)
             let sema = try #require(ctx.sema)

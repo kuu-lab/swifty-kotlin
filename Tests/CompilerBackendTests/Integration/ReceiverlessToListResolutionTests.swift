@@ -6,19 +6,6 @@ import Testing
 
 @Suite(.serialized)
 struct ReceiverlessToListResolutionTests {
-    private func context(_ inputs: [String], emit: EmitMode = .kirDump,
-                         output: String = "/unused", search: [String] = []) throws -> CompilationContext {
-        let ctx = CompilationContext(
-            options: CompilerOptions(moduleName: emit == .library ? "Provider" : "Consumer",
-                inputs: inputs, outputPath: output, emit: emit, searchPaths: search,
-                target: .hostDefault(), includeStdlib: false, allowDefaultStdlibLibrary: false),
-            sourceManager: SourceManager(), diagnostics: DiagnosticEngine(), interner: StringInterner()
-        )
-        for phase: CompilerPhase in [LoadSourcesPhase(), LexPhase(), ParsePhase(), BuildASTPhase(), SemaPhase()] {
-            try phase.run(ctx)
-        }
-        return ctx
-    }
 
     private func calls(_ ctx: CompilationContext, path: String) throws -> [ExprID] {
         let ast = try #require(ctx.ast)
@@ -43,7 +30,7 @@ struct ReceiverlessToListResolutionTests {
         fun missingZero() = toList()
         fun missingOne() = toList(7)
         """.write(to: input, atomically: true, encoding: .utf8)
-        let ctx = try context([input.path])
+        let ctx = try makeOrdinaryResolutionFixtureContext([input.path])
         let sema = try #require(ctx.sema)
         let badCalls = try calls(ctx, path: input.path)
         try #require(badCalls.count == 2)
@@ -85,7 +72,7 @@ struct ReceiverlessToListResolutionTests {
         var search: [String] = []
         if imported {
             let artifact = directory.appendingPathComponent("Provider.kklib").path
-            let producer = try context([provider.path], emit: .library, output: artifact)
+            let producer = try makeOrdinaryResolutionFixtureContext([provider.path], emit: .library, output: artifact)
             try #require(!producer.diagnostics.hasError)
             try BuildKIRPhase().run(producer)
             try LoweringPhase().run(producer)
@@ -94,7 +81,7 @@ struct ReceiverlessToListResolutionTests {
             try #require(FileManager.default.fileExists(atPath: artifact + "/manifest.json"))
             search = [artifact]
         }
-        let ctx = try context(imported ? [consumer.path] : [provider.path, consumer.path], search: search)
+        let ctx = try makeOrdinaryResolutionFixtureContext(imported ? [consumer.path] : [provider.path, consumer.path], search: search)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let types = sema.types
