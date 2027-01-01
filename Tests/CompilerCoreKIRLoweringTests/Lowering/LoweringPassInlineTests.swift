@@ -328,6 +328,35 @@ extension LoweringPassRegressionTests {
 
 extension LoweringPassRegressionTests {
     @Test
+    func markerFreeReturnResolutionPreservesInstructionsLocationsAndArena() {
+        let arena = KIRArena()
+        let types = TypeSystem()
+        let value = arena.appendExpr(.intLiteral(42), type: types.intType)
+        let count = arena.expressions.count
+        let position = SourceLocation(file: FileID(rawValue: 0), offset: 7)
+        let range = SourceRange(start: position, end: position)
+        // The old allocator could observe overflow, but this marker-free
+        // path never requests a label or changes the supplied instructions.
+        let body: [KIRInstruction] = [.label(Int32.max), .jump(Int32.max), .returnValue(value)]
+        let cases: [[SourceRange?]] = [[], [range], [range, nil, range], [range, nil, range, range]]
+        for locations in cases {
+            let lowered = InlineLoweringPass().resolveNonLocalReturnScopes(
+                body, locations: locations, arena: arena, unitType: types.unitType,
+                returnType: types.intType
+            )
+            #expect(lowered.body == body)
+            #expect(lowered.locations == body.indices.map { $0 < locations.count ? locations[$0] : nil })
+            #expect(arena.expressions.count == count)
+            #expect(arena.exprType(value) == types.intType)
+        }
+        let empty = InlineLoweringPass().resolveNonLocalReturnScopes(
+            [], locations: [range], arena: arena, unitType: types.unitType
+        )
+        #expect(empty.body.isEmpty && empty.locations.isEmpty)
+        #expect(arena.expressions.count == count)
+    }
+
+    @Test
     func ownedNonLocalReturnStopsBeforeCallerCleanup() {
         let arena = KIRArena()
         let types = TypeSystem()
