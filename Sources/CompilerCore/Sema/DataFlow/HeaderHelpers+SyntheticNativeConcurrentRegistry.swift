@@ -245,6 +245,10 @@ extension DataFlowSemaPhase {
     ) {
         let continuationName = interner.intern(name)
         let continuationFQName = packageFQName + [continuationName]
+        guard !BundledSyntheticStubRegistration.bundledIndex.containsNominal(fqName: continuationFQName),
+              !symbols.lookupAll(fqName: continuationFQName).contains(where: symbols.isSourceBackedSymbol) else {
+            return
+        }
         let continuationSymbol: SymbolID
         if let existing = symbols.lookup(fqName: continuationFQName), symbols.symbol(existing)?.kind == .class {
             continuationSymbol = existing
