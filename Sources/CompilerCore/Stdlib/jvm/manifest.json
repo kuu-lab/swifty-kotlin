@@ -1018,6 +1018,12 @@
       "legacyTextLibraryBinding": "nominalMembers"
     },
     {
+      "path": "declarations/TupleLists.kt",
+      "virtualPath": "<kswiftk-jvm>/tuple-lists.kt",
+      "excludeFromStdlibBuild": true,
+      "runtimeFacade": "kotlin/TuplesKt"
+    },
+    {
       "path": "kotlin/Pair/Pair.kt",
       "virtualPath": "<kswiftk-jvm>/pair-copy-extension.kt",
       "excludeFromStdlibBuild": true,

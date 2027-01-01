@@ -3578,7 +3578,8 @@ final class JVMClasspathIndex {
         }
         let parent = sema.symbols.parentSymbol(for: symbol.id).flatMap(sema.symbols.symbol)
         let sourceClass = sourceClasses[site.start.file]
-        let topLevel = sourceClass.flatMap { _ in topLevelFunction(at: site, in: ctx) }
+        let topLevel = sourceClass != nil || ctx.externalJVMFacadeFiles.contains(site.start.file)
+            ? topLevelFunction(at: site, in: ctx) : nil
         let isTopLevel = topLevel != nil || parent?.kind == .package
         // Nested stubs share the outer class's file, so sourceClasses
         // alone cannot identify the declaring classfile. Walk the
