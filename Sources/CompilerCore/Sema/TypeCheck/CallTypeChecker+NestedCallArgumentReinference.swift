@@ -177,6 +177,7 @@ extension CallTypeChecker {
         candidates: [SymbolID],
         args: [CallArgument],
         originalArgumentTypes: [TypeID],
+        fixedFunctionArguments: [Int: FixedFunctionArgument] = [:],
         originalExpectedTypeOverrides: [Int: TypeID],
         explicitTypeArgs: [TypeID],
         implicitReceiverType: TypeID?,
@@ -417,7 +418,8 @@ extension CallTypeChecker {
                                       inferredNonLambdaArgTypes: Dictionary(
                                           uniqueKeysWithValues: originalArgumentTypes.enumerated().map { ($0.offset, $0.element) }
                                       ),
-                                      locals: locals, callRange: callRange, ctx: ctx
+                                      fixedFunctionArguments: fixedFunctionArguments,
+                                      callRange: callRange, ctx: ctx
                                   )
                             else { return nil }
                             expected = fixed

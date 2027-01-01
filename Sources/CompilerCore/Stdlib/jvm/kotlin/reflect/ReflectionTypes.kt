@@ -1,6 +1,10 @@
 package kotlin.reflect
 interface KAnnotatedElement { val annotations: List<Annotation> }
 interface KCallable<out R>: KAnnotatedElement {
+    val visibility: KVisibility?
+    val isFinal: Boolean
+    val isOpen: Boolean
+    val isAbstract: Boolean
     val isSuspend: Boolean
     val typeParameters: List<KTypeParameter>
     fun callBy(args: Map<KParameter, Any?>): R
@@ -29,6 +33,7 @@ interface KProperty0<out V>: KProperty<V>, kotlin.jvm.functions.Function0<V> {
 }
 interface KProperty1<T, out V>: KProperty<V>, kotlin.jvm.functions.Function1<T, V> {
     fun get(receiver: T): V
+    fun getDelegate(receiver: T): Any?
     override val getter: Getter<T, V>
     interface Getter<T, out V>: KProperty.Getter<V>, kotlin.jvm.functions.Function1<T, V>
 }
@@ -48,6 +53,11 @@ interface KMutableProperty1<T, V>: KProperty1<T, V>, KMutableProperty<V> {
     override val setter: Setter<T, V>
     interface Setter<T, V>: KMutableProperty.Setter<V>, kotlin.jvm.functions.Function2<T, V, Unit>
 }
+interface KMutableProperty2<D, E, V>: KProperty2<D, E, V>, KMutableProperty<V> {
+    fun set(receiver1: D, receiver2: E, value: V)
+    override val setter: Setter<D, E, V>
+    interface Setter<D, E, V>: KMutableProperty.Setter<V>, kotlin.jvm.functions.Function3<D, E, V, Unit>
+}
 interface KClassifier
 interface KDeclarationContainer {
     val members: Collection<KCallable<*>>
@@ -56,6 +66,7 @@ interface KDeclarationContainer {
 interface KClass<T : Any>: KAnnotatedElement, KClassifier, KDeclarationContainer {
     val visibility: KVisibility?
     val supertypes: List<KType>
+    val typeParameters: List<KTypeParameter>
     val simpleName: String?
     val qualifiedName: String?
     val constructors: Collection<KFunction<T>>
@@ -90,6 +101,7 @@ data class KTypeProjection(val variance: KVariance?, val type: KType?) {
 
     companion object {
         @JvmField val STAR: KTypeProjection = KTypeProjection(null, null)
+        @JvmField @PublishedApi internal val star: KTypeProjection = STAR
         @JvmStatic fun invariant(type: KType): KTypeProjection = KTypeProjection(KVariance.INVARIANT, type)
         @JvmStatic fun contravariant(type: KType): KTypeProjection = KTypeProjection(KVariance.IN, type)
         @JvmStatic fun covariant(type: KType): KTypeProjection = KTypeProjection(KVariance.OUT, type)
@@ -98,6 +110,7 @@ data class KTypeProjection(val variance: KVariance?, val type: KType?) {
 
 interface KParameter: KAnnotatedElement {
     val name: String?
+    val type: KType
     val index: Int
     val isOptional: Boolean
     val isVararg: Boolean

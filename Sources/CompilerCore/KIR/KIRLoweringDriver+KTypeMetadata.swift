@@ -36,10 +36,9 @@ extension KIRLoweringDriver {
         func makeTypeTokenExpr(for type: TypeID) -> KIRExprID {
             if case let .typeParam(typeParameter) = sema.types.kind(of: type) {
                 let tokenSymbol = SyntheticSymbolScheme.reifiedTypeTokenSymbol(for: typeParameter.symbol)
-                if let captured = ctx.localValue(for: tokenSymbol) { return captured }
-                let tokenExpr = arena.appendExpr(.symbolRef(tokenSymbol), type: intType)
-                instructions.append(.constValue(result: tokenExpr, value: .symbolRef(tokenSymbol)))
-                return tokenExpr
+                return ctx.lowerCapturedOrSymbolReifiedToken(
+                    tokenSymbol, tokenType: intType, arena: arena, instructions: &instructions
+                )
             }
             return integer(RuntimeTypeCheckToken.encode(type: type, sema: sema, interner: interner))
         }
@@ -220,13 +219,7 @@ extension KIRLoweringDriver {
             case let .kClassType(kClassType):
                 typeArguments = [.invariant(kClassType.argument)]
             case let .functionType(functionType):
-                var argumentTypes = functionType.contextReceivers
-                if let receiver = functionType.receiver {
-                    argumentTypes.append(receiver)
-                }
-                argumentTypes.append(contentsOf: functionType.params)
-                argumentTypes.append(functionType.returnType)
-                typeArguments = argumentTypes.map(TypeArg.invariant)
+                typeArguments = (functionType.inputTypes + [functionType.returnType]).map(TypeArg.invariant)
             default:
                 typeArguments = []
             }

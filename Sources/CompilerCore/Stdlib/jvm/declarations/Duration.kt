@@ -20,6 +20,7 @@ public value class Duration internal constructor(private val rawValue: Long) : C
     public operator fun minus(other: Duration): Duration = null!!
     public operator fun unaryMinus(): Duration = null!!
     public override fun toString(): String = ""
+    public fun toString(unit: DurationUnit, decimals: Int = 0): String = ""
     public fun toDouble(unit: DurationUnit): Double = 0.0
     public fun toLong(unit: DurationUnit): Long = 0L
     public fun toInt(unit: DurationUnit): Int = 0

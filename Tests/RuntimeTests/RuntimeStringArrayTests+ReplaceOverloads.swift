@@ -45,128 +45,84 @@ extension RuntimeStringArrayTests {
         #expect(thrownOutput.contains("IllegalArgumentException"))
     }
 
+    private typealias FlatRadixParser = (UnsafePointer<UInt8>?, Int, Int, Int, Int, UnsafeMutablePointer<Int>?) -> Int
+
+    private func checkRadixResults(
+        _ parser: FlatRadixParser, _ cases: [(String, Int)], sourceLocation: SourceLocation = #_sourceLocation
+    ) {
+        var thrown = 0
+        for (input, expected) in cases {
+            withRuntimeTestRegisteredFlatString(input) { data, length, byteCount, hash in
+                #expect(parser(data, length, byteCount, hash, 16, &thrown) == expected, "Input: \(input)", sourceLocation: sourceLocation)
+                #expect(thrown == 0, "Input: \(input)", sourceLocation: sourceLocation)
+            }
+        }
+    }
+
+    private func checkInvalidNullableRadix(_ parser: FlatRadixParser, sourceLocation: SourceLocation = #_sourceLocation) {
+        var thrown = 0
+        let result = withRuntimeTestRegisteredFlatString("10") { data, length, byteCount, hash in
+            parser(data, length, byteCount, hash, 1, &thrown)
+        }
+        #expect(result == runtimeNullSentinelInt, sourceLocation: sourceLocation)
+        #expect(thrown != 0, sourceLocation: sourceLocation)
+        let thrownOutput = capturePrintln { kk_println_any(UnsafeMutableRawPointer(bitPattern: thrown)) }
+        #expect(thrownOutput.contains("IllegalArgumentException"), sourceLocation: sourceLocation)
+    }
+
     @Test
     func testStringToIntOrNullRadixSuccessAndInvalidInput() {
-        var thrown = 0
-
-        withRuntimeTestRegisteredFlatString("ff") { data, length, byteCount, hash in
-            #expect(__kk_string_toIntOrNull_radix_flat(data, length, byteCount, hash, 16, &thrown) == 255)
-            #expect(thrown == 0)
-        }
-        withRuntimeTestRegisteredFlatString("xz") { data, length, byteCount, hash in
-            #expect(__kk_string_toIntOrNull_radix_flat(data, length, byteCount, hash, 16, &thrown) == runtimeNullSentinelInt)
-            #expect(thrown == 0)
-        }
+        checkRadixResults(__kk_string_toIntOrNull_radix_flat, [
+            ("ff", 255),
+            ("xz", runtimeNullSentinelInt),
+        ])
     }
 
     @Test
     func testStringToIntOrNullRadixThrowsOnInvalidRadix() {
-        var thrown = 0
-
-        let result = withRuntimeTestRegisteredFlatString("10") { data, length, byteCount, hash in
-            __kk_string_toIntOrNull_radix_flat(data, length, byteCount, hash, 1, &thrown)
-        }
-
-        #expect(result == runtimeNullSentinelInt)
-        #expect(thrown != 0)
-        let thrownOutput = capturePrintln { kk_println_any(UnsafeMutableRawPointer(bitPattern: thrown)) }
-        #expect(thrownOutput.contains("IllegalArgumentException"))
+        checkInvalidNullableRadix(__kk_string_toIntOrNull_radix_flat)
     }
 
     @Test
     func testStringToUByteOrNullRadixSuccessAndInvalidInput() {
-        var thrown = 0
-
-        withRuntimeTestRegisteredFlatString("ff") { data, length, byteCount, hash in
-            #expect(__kk_string_toUByteOrNull_radix_flat(data, length, byteCount, hash, 16, &thrown) == 255)
-            #expect(thrown == 0)
-        }
-        withRuntimeTestRegisteredFlatString("100") { data, length, byteCount, hash in
-            #expect(__kk_string_toUByteOrNull_radix_flat(data, length, byteCount, hash, 16, &thrown) == runtimeNullSentinelInt)
-            #expect(thrown == 0)
-        }
-        withRuntimeTestRegisteredFlatString("xz") { data, length, byteCount, hash in
-            #expect(__kk_string_toUByteOrNull_radix_flat(data, length, byteCount, hash, 16, &thrown) == runtimeNullSentinelInt)
-            #expect(thrown == 0)
-        }
+        checkRadixResults(__kk_string_toUByteOrNull_radix_flat, [
+            ("ff", 255),
+            ("100", runtimeNullSentinelInt),
+            ("xz", runtimeNullSentinelInt),
+        ])
     }
 
     @Test
     func testStringToUByteOrNullRadixThrowsOnInvalidRadix() {
-        var thrown = 0
-
-        let result = withRuntimeTestRegisteredFlatString("10") { data, length, byteCount, hash in
-            __kk_string_toUByteOrNull_radix_flat(data, length, byteCount, hash, 1, &thrown)
-        }
-
-        #expect(result == runtimeNullSentinelInt)
-        #expect(thrown != 0)
-        let thrownOutput = capturePrintln { kk_println_any(UnsafeMutableRawPointer(bitPattern: thrown)) }
-        #expect(thrownOutput.contains("IllegalArgumentException"))
+        checkInvalidNullableRadix(__kk_string_toUByteOrNull_radix_flat)
     }
 
     @Test
     func testStringToUShortOrNullRadixSuccessAndInvalidInput() {
-        var thrown = 0
-
-        withRuntimeTestRegisteredFlatString("ffff") { data, length, byteCount, hash in
-            #expect(__kk_string_toUShortOrNull_radix_flat(data, length, byteCount, hash, 16, &thrown) == Int(UInt16.max))
-            #expect(thrown == 0)
-        }
-        withRuntimeTestRegisteredFlatString("10000") { data, length, byteCount, hash in
-            #expect(__kk_string_toUShortOrNull_radix_flat(data, length, byteCount, hash, 16, &thrown) == runtimeNullSentinelInt)
-            #expect(thrown == 0)
-        }
-        withRuntimeTestRegisteredFlatString("xz") { data, length, byteCount, hash in
-            #expect(__kk_string_toUShortOrNull_radix_flat(data, length, byteCount, hash, 16, &thrown) == runtimeNullSentinelInt)
-            #expect(thrown == 0)
-        }
+        checkRadixResults(__kk_string_toUShortOrNull_radix_flat, [
+            ("ffff", Int(UInt16.max)),
+            ("10000", runtimeNullSentinelInt),
+            ("xz", runtimeNullSentinelInt),
+        ])
     }
 
     @Test
     func testStringToUShortOrNullRadixThrowsOnInvalidRadix() {
-        var thrown = 0
-
-        let result = withRuntimeTestRegisteredFlatString("10") { data, length, byteCount, hash in
-            __kk_string_toUShortOrNull_radix_flat(data, length, byteCount, hash, 1, &thrown)
-        }
-
-        #expect(result == runtimeNullSentinelInt)
-        #expect(thrown != 0)
-        let thrownOutput = capturePrintln { kk_println_any(UnsafeMutableRawPointer(bitPattern: thrown)) }
-        #expect(thrownOutput.contains("IllegalArgumentException"))
+        checkInvalidNullableRadix(__kk_string_toUShortOrNull_radix_flat)
     }
 
     @Test
     func testStringToUIntOrNullRadixSuccessAndInvalidInput() {
-        var thrown = 0
-
-        withRuntimeTestRegisteredFlatString("ffffffff") { data, length, byteCount, hash in
-            #expect(__kk_string_toUIntOrNull_radix_flat(data, length, byteCount, hash, 16, &thrown) == Int(UInt32.max))
-            #expect(thrown == 0)
-        }
-        withRuntimeTestRegisteredFlatString("100000000") { data, length, byteCount, hash in
-            #expect(__kk_string_toUIntOrNull_radix_flat(data, length, byteCount, hash, 16, &thrown) == runtimeNullSentinelInt)
-            #expect(thrown == 0)
-        }
-        withRuntimeTestRegisteredFlatString("xz") { data, length, byteCount, hash in
-            #expect(__kk_string_toUIntOrNull_radix_flat(data, length, byteCount, hash, 16, &thrown) == runtimeNullSentinelInt)
-            #expect(thrown == 0)
-        }
+        checkRadixResults(__kk_string_toUIntOrNull_radix_flat, [
+            ("ffffffff", Int(UInt32.max)),
+            ("100000000", runtimeNullSentinelInt),
+            ("xz", runtimeNullSentinelInt),
+        ])
     }
 
     @Test
     func testStringToUIntOrNullRadixThrowsOnInvalidRadix() {
-        var thrown = 0
-
-        let result = withRuntimeTestRegisteredFlatString("10") { data, length, byteCount, hash in
-            __kk_string_toUIntOrNull_radix_flat(data, length, byteCount, hash, 1, &thrown)
-        }
-
-        #expect(result == runtimeNullSentinelInt)
-        #expect(thrown != 0)
-        let thrownOutput = capturePrintln { kk_println_any(UnsafeMutableRawPointer(bitPattern: thrown)) }
-        #expect(thrownOutput.contains("IllegalArgumentException"))
+        checkInvalidNullableRadix(__kk_string_toUIntOrNull_radix_flat)
     }
 
     @Test
@@ -189,16 +145,7 @@ extension RuntimeStringArrayTests {
 
     @Test
     func testStringToULongOrNullRadixThrowsOnInvalidRadix() {
-        var thrown = 0
-
-        let result = withRuntimeTestRegisteredFlatString("10") { data, length, byteCount, hash in
-            __kk_string_toULongOrNull_radix_flat(data, length, byteCount, hash, 1, &thrown)
-        }
-
-        #expect(result == runtimeNullSentinelInt)
-        #expect(thrown != 0)
-        let thrownOutput = capturePrintln { kk_println_any(UnsafeMutableRawPointer(bitPattern: thrown)) }
-        #expect(thrownOutput.contains("IllegalArgumentException"))
+        checkInvalidNullableRadix(__kk_string_toULongOrNull_radix_flat)
     }
 
     @Test

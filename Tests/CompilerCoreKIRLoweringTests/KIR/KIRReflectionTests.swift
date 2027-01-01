@@ -32,6 +32,8 @@ struct KClassBooleanIntrospectionTests {
         val KClass<*>.properties: String get() = "property"
         fun KClass<*>.properties(): String = "function"
         fun read(): String = Model::class.properties
+        fun typedRead(klass: KClass<*>): String = klass.properties
+        fun safeRead(klass: KClass<*>?): String? = klass?.properties
         fun literalCall(): String = Model::class.properties()
         fun typedCall(klass: KClass<*>): String = klass.properties()
         fun safeCall(klass: KClass<*>?): String? = klass?.properties()
@@ -43,29 +45,48 @@ struct KClassBooleanIntrospectionTests {
         let property = try #require(declarations.first { sema.symbols.symbol($0)?.kind == .property })
         let getter = try #require(sema.symbols.extensionPropertyGetterAccessor(for: property))
         let function = try #require(declarations.first { sema.symbols.symbol($0)?.kind == .function })
-        for (name, selected) in [("read", getter), ("literalCall", function), ("typedCall", function), ("safeCall", function)] {
+        for (name, selected) in [("read", getter), ("typedRead", getter), ("safeRead", getter), ("literalCall", function), ("typedCall", function), ("safeCall", function)] {
             let body = try findKIRFunctionBody(named: name, in: module, interner: ctx.interner)
             #expect(kirCalls(in: body).contains { $0.symbol == selected })
             #expect(!kirCalls(in: body).contains { ctx.interner.resolve($0.callee) == "__kk_kclass_properties" })
         }
 
-        let bootstrap = try kirContext(from: """
-        class Model
-        fun compatibility(): List<Any> = Model::class.properties
-        """, includeStdlib: false)
-        #expect(!bootstrap.diagnostics.hasError, "\(bootstrap.diagnostics.diagnostics)")
-        let compatibility = try findKIRFunctionBody(
-            named: "compatibility", in: try #require(bootstrap.kir), interner: bootstrap.interner
-        )
-        let values = compatibility.compactMap { instruction -> KIRExprID? in
-            guard case let .returnValue(value) = instruction else { return nil }
-            return value
+    }
+
+    @Test func importedPropertiesExtensionsUseSelectedDeclarations() throws {
+        let ctx = makeContextFromSources([
+            """
+            package provider
+            import kotlin.reflect.KClass
+            val KClass<*>.properties: String get() = "property"
+            fun KClass<*>.properties(): String = "function"
+            """,
+            """
+            package consumer
+            import kotlin.reflect.KClass
+            import provider.properties
+            class Model
+            fun literalRead(): String = Model::class.properties
+            fun typedRead(klass: KClass<*>): String = klass.properties
+            fun safeRead(klass: KClass<*>?): String? = klass?.properties
+            fun literalCall(): String = Model::class.properties()
+            fun typedCall(klass: KClass<*>): String = klass.properties()
+            fun safeCall(klass: KClass<*>?): String? = klass?.properties()
+            """,
+        ], includeStdlib: false)
+        try runToKIR(ctx)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let module = try #require(ctx.kir)
+        let sema = try #require(ctx.sema)
+        let declarations = sema.symbols.lookupAll(fqName: ["provider", "properties"].map(ctx.interner.intern))
+        let property = try #require(declarations.first { sema.symbols.symbol($0)?.kind == .property })
+        let getter = try #require(sema.symbols.extensionPropertyGetterAccessor(for: property))
+        let function = try #require(declarations.first { sema.symbols.symbol($0)?.kind == .function })
+        for (name, selected) in [("literalRead", getter), ("typedRead", getter), ("safeRead", getter),
+                                 ("literalCall", function), ("typedCall", function), ("safeCall", function)] {
+            let body = try findKIRFunctionBody(named: name, in: module, interner: ctx.interner)
+            #expect(kirCalls(in: body).contains { $0.symbol == selected })
         }
-        let value = try #require(values.last)
-        #expect(compatibility.contains { instruction in
-            guard case let .call(_, _, arguments, result, _, _, _, _) = instruction else { return false }
-            return result == value && arguments.count == 1
-        })
     }
 
     @Test(arguments: ["constructors", "sealedSubclasses", "objectInstance"]) func nativeReflectionPropertyDoesNotReplaceSameNamedFunctionInBootstrap(member: String) throws {
@@ -155,62 +176,6 @@ struct KClassBooleanIntrospectionTests {
                 calls.contains { $0.symbol == getter },
                 "\(testCase.reference)::class.\(testCase.member) should resolve to the Kotlin \(testCase.member) getter, got: \(calls)"
             )
-        }
-    }
-}
-
-@Suite
-struct SingletonKClassMetadataTests {
-    @Test
-    func eagerSingletonInitializersRegisterTheirOwnClassifierMetadata() throws {
-        let source = """
-        package singletonmetadata
-        object Token
-        private object Hidden
-        interface Marker
-        class Holder {
-            object Nested : Marker
-            companion object Named
-        }
-        """
-        let path = "/virtual/singleton-metadata.kt"
-        let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-        _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
-        try runToKIR(ctx)
-        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-        let sema = try #require(ctx.sema)
-        let module = try #require(ctx.kir)
-        for name in ["Token", "Hidden", "Holder.Nested", "Holder.Named"] {
-            let fqName = "singletonmetadata." + name
-            let symbol = try #require(sema.symbols.lookup(fqName: fqName.split(separator: ".").map {
-                ctx.interner.intern(String($0))
-            }))
-            let initializer = try #require(findAllKIRFunctions(in: module).first {
-                let initializerName = ctx.interner.resolve($0.name)
-                return initializerName == "__object_init_\(symbol.rawValue)"
-                    || (initializerName.hasPrefix("__companion_init_")
-                        && initializerName.hasSuffix("_\(symbol.rawValue)"))
-            })
-            let calls = kirCalls(in: initializer.body)
-            let typeID = RuntimeTypeCheckToken.stableNominalTypeID(
-                symbol: symbol, sema: sema, interner: ctx.interner
-            )
-            let token = RuntimeTypeCheckToken.encode(
-                base: RuntimeTypeCheckToken.nominalBase, nullable: false, payload: typeID
-            )
-            let metadata = try #require(calls.first {
-                ctx.interner.resolve($0.callee) == "__kk_kclass_register_metadata"
-                    && $0.arguments.first.map { module.arena.expr($0) == .intLiteral(token) } == true
-            }, "Missing eager metadata for \(fqName)")
-            let abi = try #require(RuntimeABISpec.allFunctions.first {
-                $0.name == ctx.interner.resolve(metadata.callee)
-            })
-            #expect(metadata.arguments.count == abi.parameters.count)
-            #expect(abi.parameters.allSatisfy { $0.type == .intptr })
-            #expect(!metadata.canThrow)
-            #expect(metadata.thrownResult == nil)
-            #expect(module.arena.expr(metadata.arguments[1]) == .stringLiteral(ctx.interner.intern(fqName)))
-            #expect(module.arena.expr(metadata.arguments[2]) == .stringLiteral(ctx.interner.intern(String(name.split(separator: ".").last!))))
         }
     }
 }

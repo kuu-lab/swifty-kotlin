@@ -81,6 +81,7 @@ section
 namespace ParserProofs.Runtime.AndroidXActivityViewModelClasspath
 
 open ParserProofs.AndroidXActivityViewModel
+open ParserProofs.AndroidXClasspath
 open ParserProofs.Runtime.DescriptionTransport (readU64 readString)
 
 structure ScanInput where
@@ -251,6 +252,7 @@ section
 namespace ParserProofs.Runtime.AndroidXContextServiceClasspath
 
 open ParserProofs.AndroidXContextService
+open ParserProofs.AndroidXClasspath
 open ParserProofs.Runtime.DescriptionTransport (readU64 readString)
 
 structure ScanInput where

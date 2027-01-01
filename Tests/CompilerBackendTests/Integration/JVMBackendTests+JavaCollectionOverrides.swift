@@ -6,6 +6,140 @@ import Testing
 
 extension JVMBackendTests {
     @Test
+    func javaUtilityPlatformReturnsPreserveNullableConditionalUpdates() throws {
+        try assertJVMOutput(
+            """
+            import java.util.Objects
+            import java.util.Properties
+            import java.util.concurrent.ConcurrentHashMap
+            import java.util.concurrent.ConcurrentMap
+            import java.util.regex.Pattern
+
+            fun required(p: Properties): String = p.getProperty("missing")
+
+            fun main() {
+                val props = Properties()
+                println(props.setProperty("key", "value"))
+                println(props.getProperty("missing") ?: "default")
+                try {
+                    println(required(props))
+                } catch (e: NullPointerException) {
+                    println("npe:get")
+                }
+                println(Objects.toString(null, null))
+                val match = Pattern.compile("(?<first>a)?b").matcher("b")
+                println(match.matches())
+                println(match.group("first"))
+                val map = ConcurrentHashMap<String, String>()
+                val contract: ConcurrentMap<String, String> = map
+                println(contract.putIfAbsent("item", "value"))
+                println(map.replace("missing", "value"))
+                println(map.computeIfAbsent("new") { "added" })
+            }
+            """,
+            expected: "null\ndefault\nnpe:get\nnull\ntrue\nnull\nnull\nnull\nadded\n"
+        )
+        try assertJVMDiagnostics(
+            """
+            import java.util.concurrent.ConcurrentMap
+            fun invalid(map: ConcurrentMap<String, String>): String = map.putIfAbsent("key", "value")
+            """,
+            code: "KSWIFTK-SEMA-0469", severity: .error
+        )
+    }
+
+    @Test
+    func projectedJavaCallbackHonorsItsDeclaredUpperBound() throws {
+        try assertJVMOutput(
+            """
+            import java.util.concurrent.ConcurrentHashMap
+            fun main() {
+                val map = ConcurrentHashMap<String, String?>()
+                println(map.computeIfAbsent("key") { null })
+                println(map.computeIfAbsent("key") { "value" })
+            }
+            """,
+            expected: "null\nvalue\n"
+        )
+        try assertJVMDiagnostics(
+            """
+            import java.util.concurrent.ConcurrentHashMap
+            fun invalid(map: ConcurrentHashMap<String, String>): String = map.computeIfAbsent("key") { null }
+            """,
+            code: "KSWIFTK-SEMA-0469", severity: .error
+        )
+    }
+
+    @Test
+    func navigableCollectionsRetainEntryAndComparatorProjections() throws {
+        try assertJVMOutput(
+            """
+            import java.util.NavigableMap
+            import java.util.NavigableSet
+            import java.util.SortedMap
+            import java.util.SortedSet
+            import java.util.TreeMap
+            import java.util.TreeSet
+
+            fun projected(map: NavigableMap<String, String>): Map.Entry<String?, String?>? = map.firstEntry()
+            fun required(set: NavigableSet<String>): String = set.pollFirst()
+            fun setOrder(set: SortedSet<String>): Comparator<in String?>? = set.comparator()
+            fun mapOrder(map: SortedMap<String, String>): Comparator<in String?>? = map.comparator()
+
+            fun main() {
+                val set = TreeSet<String>()
+                val map = TreeMap<String, String>()
+                println(setOrder(set))
+                println(mapOrder(map))
+                println(projected(map))
+                println(set.pollFirst())
+                set.add("value")
+                println(required(set))
+                map.put("a", "one")
+                println(projected(map)?.key)
+            }
+            """,
+            expected: "null\nnull\nnull\nnull\nvalue\na\n"
+        )
+        try assertJVMDiagnostics(
+            """
+            import java.util.NavigableMap
+            fun invalid(map: NavigableMap<String, String>): MutableMap.MutableEntry<Int, String>? = map.lastEntry()
+            """,
+            code: "KSWIFTK-SEMA-0469", severity: .error
+        )
+    }
+
+    @Test
+    func priorityQueueRetainsContravariantPlatformComparator() throws {
+        try assertJVMOutput(
+            """
+            import java.util.PriorityQueue
+            import java.util.Queue
+
+            fun projected(queue: PriorityQueue<String>): Comparator<in String?>? = queue.comparator()
+            fun required(queue: Queue<String>): String = queue.peek()
+
+            fun main() {
+                val queue = PriorityQueue<String>()
+                println(projected(queue))
+                println(queue.poll())
+                queue.offer("value")
+                println(required(queue))
+            }
+            """,
+            expected: "null\nnull\nvalue\n"
+        )
+        try assertJVMDiagnostics(
+            """
+            import java.util.PriorityQueue
+            fun invalid(queue: PriorityQueue<String>): Comparator<in Int>? = queue.comparator()
+            """,
+            code: "KSWIFTK-SEMA-0469", severity: .error
+        )
+    }
+
+    @Test
     func javaCollectionSizePropertyCustomImplementation() throws {
         try withWorkspace { root in
             let javaSource = """

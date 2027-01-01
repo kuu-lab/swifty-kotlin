@@ -484,3 +484,66 @@ struct RangeUserExtensionResolutionTests {
         #expect(errors.isEmpty)
     }
 }
+
+@Suite
+struct RangeConcreteMembershipOwnerTests {
+    @Test
+    func ordinaryMembershipOwnerAndExtensionControls() throws {
+        let source = """
+        private operator fun IntRange.contains(marker: Long): Boolean = false
+        private fun IntRange.contains(marker: Int): Boolean = false
+        fun literal(value: Int): Boolean = (1..10).contains(value)
+        fun typed(r: IntRange, value: Int): Boolean = r.contains(value)
+        fun named(r: IntRange, value: Int): Boolean = r.contains(value = value)
+        fun safe(r: IntRange?, value: Int): Boolean? = r?.contains(value)
+        fun operatorIn(r: IntRange, value: Int): Boolean = value in r
+        fun operatorNotIn(r: IntRange, value: Int): Boolean = value !in r
+        fun crossWidth(r: IntRange, value: Long): Boolean = r.contains(value)
+        fun lexicalNamed(r: IntRange, value: Int): Boolean = r.contains(marker = value)
+        fun lexicalWideNamed(r: IntRange, value: Long): Boolean = r.contains(marker = value)
+        fun nullable(r: IntRange, value: Int?): Boolean = r.contains(value)
+        fun nullLiteral(r: IntRange): Boolean = r.contains(null)
+        fun longRange(r: LongRange, value: Long): Boolean = r.contains(value)
+        fun ulongRange(r: ULongRange, value: ULong): Boolean = r.contains(value)
+        fun uintRange(r: UIntRange, value: UInt): Boolean = r.contains(value)
+        fun charRange(r: CharRange, value: Char): Boolean = r.contains(value)
+        fun invalid(r: IntRange, value: String): Boolean = r.contains(value)
+        """
+        let ctx = try semaContext(from: [source], expecting: [.error(count: 1)], includeStdlib: true, stdlibLibraryPath: nil, allowDefaultStdlibLibrary: false)
+        #expect(ctx.errorDiagnostics.count == 1)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        var rows: [(Int, String)] = []
+        for index in ast.arena.exprs.indices {
+            let id = ExprID(rawValue: Int32(index))
+            guard let range = ast.arena.exprRange(id),
+                  ctx.sourceManager.origin(of: range.start.file) == .user,
+                  let binding = sema.bindings.callBinding(for: id),
+                  let symbol = sema.symbols.symbol(binding.chosenCallee),
+                  ctx.interner.resolve(symbol.name) == "contains"
+            else { continue }
+            let fq = symbol.fqName.map(ctx.interner.resolve).joined(separator: ".")
+            let signature = try #require(sema.symbols.functionSignature(for: symbol.id))
+            #expect(sema.symbols.isSourceBackedSymbol(symbol.id))
+            #expect(binding.parameterMapping == [0: 0])
+            #expect(signature.returnType == sema.types.booleanType)
+            if case .safeMemberCall = ast.arena.expr(id) {
+                #expect(sema.bindings.exprType(for: id) == sema.types.makeNullable(sema.types.booleanType))
+            } else {
+                #expect(sema.bindings.exprType(for: id) == sema.types.booleanType)
+            }
+            let parameter = try #require(signature.parameterTypes.first)
+            let type = sema.types.renderType(parameter)
+            rows.append((range.start.offset, fq + ":" + type))
+        }
+        let actual = rows.sorted { $0.0 < $1.0 }.map { $0.1 }
+        let expected = Array(repeating: "kotlin.ranges.IntRange.contains:Int", count: 6) + [
+            "contains:Long", "contains:Int", "contains:Long",
+            "kotlin.ranges.contains:Int?", "kotlin.ranges.contains:Int?",
+            "kotlin.ranges.LongRange.contains:Long", "kotlin.ranges.ULongRange.contains:ULong",
+            // UIntRange does not yet have a concrete contains declaration.
+            "kotlin.ranges.contains:UInt", "kotlin.ranges.CharRange.contains:Char",
+        ]
+        #expect(actual == expected)
+    }
+}

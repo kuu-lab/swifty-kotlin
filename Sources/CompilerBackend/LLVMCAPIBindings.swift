@@ -73,16 +73,7 @@ final class LLVMCAPIBindings {
     typealias LLVMBuildBrFn = @convention(c) (LLVMBuilderRef?, LLVMBasicBlockRef?) -> LLVMValueRef?
     typealias LLVMBuildCondBrFn = @convention(c) (LLVMBuilderRef?, LLVMValueRef?, LLVMBasicBlockRef?, LLVMBasicBlockRef?) -> LLVMValueRef?
     typealias LLVMBuildUnreachableFn = @convention(c) (LLVMBuilderRef?) -> LLVMValueRef?
-    typealias LLVMBuildAddFn = @convention(c) (LLVMBuilderRef?, LLVMValueRef?, LLVMValueRef?, UnsafePointer<CChar>?) -> LLVMValueRef?
-    typealias LLVMBuildSubFn = @convention(c) (LLVMBuilderRef?, LLVMValueRef?, LLVMValueRef?, UnsafePointer<CChar>?) -> LLVMValueRef?
-    typealias LLVMBuildMulFn = @convention(c) (LLVMBuilderRef?, LLVMValueRef?, LLVMValueRef?, UnsafePointer<CChar>?) -> LLVMValueRef?
-    typealias LLVMBuildSDivFn = @convention(c) (LLVMBuilderRef?, LLVMValueRef?, LLVMValueRef?, UnsafePointer<CChar>?) -> LLVMValueRef?
-    typealias LLVMBuildAndFn = @convention(c) (LLVMBuilderRef?, LLVMValueRef?, LLVMValueRef?, UnsafePointer<CChar>?) -> LLVMValueRef?
-    typealias LLVMBuildOrFn = @convention(c) (LLVMBuilderRef?, LLVMValueRef?, LLVMValueRef?, UnsafePointer<CChar>?) -> LLVMValueRef?
-    typealias LLVMBuildXorFn = @convention(c) (LLVMBuilderRef?, LLVMValueRef?, LLVMValueRef?, UnsafePointer<CChar>?) -> LLVMValueRef?
-    typealias LLVMBuildShlFn = @convention(c) (LLVMBuilderRef?, LLVMValueRef?, LLVMValueRef?, UnsafePointer<CChar>?) -> LLVMValueRef?
-    typealias LLVMBuildAShrFn = @convention(c) (LLVMBuilderRef?, LLVMValueRef?, LLVMValueRef?, UnsafePointer<CChar>?) -> LLVMValueRef?
-    typealias LLVMBuildLShrFn = @convention(c) (LLVMBuilderRef?, LLVMValueRef?, LLVMValueRef?, UnsafePointer<CChar>?) -> LLVMValueRef?
+    typealias LLVMBuildBinaryOpFn = @convention(c) (LLVMBuilderRef?, LLVMValueRef?, LLVMValueRef?, UnsafePointer<CChar>?) -> LLVMValueRef?
     typealias LLVMBuildNotFn = @convention(c) (LLVMBuilderRef?, LLVMValueRef?, UnsafePointer<CChar>?) -> LLVMValueRef?
     typealias LLVMBuildICmpFn = @convention(c) (LLVMBuilderRef?, UInt32, LLVMValueRef?, LLVMValueRef?, UnsafePointer<CChar>?) -> LLVMValueRef?
     typealias LLVMBuildZExtFn = @convention(c) (LLVMBuilderRef?, LLVMValueRef?, LLVMTypeRef?, UnsafePointer<CChar>?) -> LLVMValueRef?
@@ -160,18 +151,7 @@ final class LLVMCAPIBindings {
     typealias LLVMCreateTargetDataLayoutFn = @convention(c) (LLVMTargetMachineRef?) -> LLVMTargetDataRef?
     typealias LLVMCopyStringRepOfTargetDataFn = @convention(c) (LLVMTargetDataRef?) -> UnsafeMutablePointer<CChar>?
     typealias LLVMDisposeTargetDataFn = @convention(c) (LLVMTargetDataRef?) -> Void
-    typealias LLVMInitializeX86TargetInfoFn = @convention(c) () -> Void
-    typealias LLVMInitializeX86TargetFn = @convention(c) () -> Void
-    typealias LLVMInitializeX86TargetMCFn = @convention(c) () -> Void
-    typealias LLVMInitializeX86AsmPrinterFn = @convention(c) () -> Void
-    typealias LLVMInitializeAArch64TargetInfoFn = @convention(c) () -> Void
-    typealias LLVMInitializeAArch64TargetFn = @convention(c) () -> Void
-    typealias LLVMInitializeAArch64TargetMCFn = @convention(c) () -> Void
-    typealias LLVMInitializeAArch64AsmPrinterFn = @convention(c) () -> Void
-    typealias LLVMInitializeWebAssemblyTargetInfoFn = @convention(c) () -> Void
-    typealias LLVMInitializeWebAssemblyTargetFn = @convention(c) () -> Void
-    typealias LLVMInitializeWebAssemblyTargetMCFn = @convention(c) () -> Void
-    typealias LLVMInitializeWebAssemblyAsmPrinterFn = @convention(c) () -> Void
+    typealias LLVMInitializeTargetFn = @convention(c) () -> Void
     typealias LLVMDIBuilderRef = OpaquePointer
     typealias LLVMMetadataRef = OpaquePointer
     typealias LLVMCreateDIBuilderFn = @convention(c) (LLVMModuleRef?) -> LLVMDIBuilderRef?
@@ -321,16 +301,16 @@ final class LLVMCAPIBindings {
     let buildBrFn: LLVMBuildBrFn
     let buildCondBrFn: LLVMBuildCondBrFn
     let buildUnreachableFn: LLVMBuildUnreachableFn
-    let buildAddFn: LLVMBuildAddFn
-    let buildSubFn: LLVMBuildSubFn
-    let buildMulFn: LLVMBuildMulFn
-    let buildSDivFn: LLVMBuildSDivFn
-    let buildAndFn: LLVMBuildAndFn?
-    let buildOrFn: LLVMBuildOrFn?
-    let buildXorFn: LLVMBuildXorFn?
-    let buildShlFn: LLVMBuildShlFn?
-    let buildAShrFn: LLVMBuildAShrFn?
-    let buildLShrFn: LLVMBuildLShrFn?
+    let buildAddFn: LLVMBuildBinaryOpFn
+    let buildSubFn: LLVMBuildBinaryOpFn
+    let buildMulFn: LLVMBuildBinaryOpFn
+    let buildSDivFn: LLVMBuildBinaryOpFn
+    let buildAndFn: LLVMBuildBinaryOpFn?
+    let buildOrFn: LLVMBuildBinaryOpFn?
+    let buildXorFn: LLVMBuildBinaryOpFn?
+    let buildShlFn: LLVMBuildBinaryOpFn?
+    let buildAShrFn: LLVMBuildBinaryOpFn?
+    let buildLShrFn: LLVMBuildBinaryOpFn?
     let buildNotFn: LLVMBuildNotFn?
     let buildICmpFn: LLVMBuildICmpFn
     let buildZExtFn: LLVMBuildZExtFn?
@@ -365,18 +345,18 @@ final class LLVMCAPIBindings {
     let createTargetDataLayoutFn: LLVMCreateTargetDataLayoutFn
     let copyStringRepOfTargetDataFn: LLVMCopyStringRepOfTargetDataFn
     let disposeTargetDataFn: LLVMDisposeTargetDataFn
-    let initializeX86TargetInfoFn: LLVMInitializeX86TargetInfoFn?
-    let initializeX86TargetFn: LLVMInitializeX86TargetFn?
-    let initializeX86TargetMCFn: LLVMInitializeX86TargetMCFn?
-    let initializeX86AsmPrinterFn: LLVMInitializeX86AsmPrinterFn?
-    let initializeAArch64TargetInfoFn: LLVMInitializeAArch64TargetInfoFn?
-    let initializeAArch64TargetFn: LLVMInitializeAArch64TargetFn?
-    let initializeAArch64TargetMCFn: LLVMInitializeAArch64TargetMCFn?
-    let initializeAArch64AsmPrinterFn: LLVMInitializeAArch64AsmPrinterFn?
-    let initializeWebAssemblyTargetInfoFn: LLVMInitializeWebAssemblyTargetInfoFn?
-    let initializeWebAssemblyTargetFn: LLVMInitializeWebAssemblyTargetFn?
-    let initializeWebAssemblyTargetMCFn: LLVMInitializeWebAssemblyTargetMCFn?
-    let initializeWebAssemblyAsmPrinterFn: LLVMInitializeWebAssemblyAsmPrinterFn?
+    let initializeX86TargetInfoFn: LLVMInitializeTargetFn?
+    let initializeX86TargetFn: LLVMInitializeTargetFn?
+    let initializeX86TargetMCFn: LLVMInitializeTargetFn?
+    let initializeX86AsmPrinterFn: LLVMInitializeTargetFn?
+    let initializeAArch64TargetInfoFn: LLVMInitializeTargetFn?
+    let initializeAArch64TargetFn: LLVMInitializeTargetFn?
+    let initializeAArch64TargetMCFn: LLVMInitializeTargetFn?
+    let initializeAArch64AsmPrinterFn: LLVMInitializeTargetFn?
+    let initializeWebAssemblyTargetInfoFn: LLVMInitializeTargetFn?
+    let initializeWebAssemblyTargetFn: LLVMInitializeTargetFn?
+    let initializeWebAssemblyTargetMCFn: LLVMInitializeTargetFn?
+    let initializeWebAssemblyAsmPrinterFn: LLVMInitializeTargetFn?
     let addGlobalFn: LLVMAddGlobalFn?
     let setInitializerFn: LLVMSetInitializerFn?
     let positionBuilderBeforeFn: LLVMPositionBuilderBeforeFn?
@@ -402,245 +382,184 @@ final class LLVMCAPIBindings {
     init(
         handle: UnsafeMutableRawPointer,
         libraryPath: String,
-        runPassesFn: LLVMRunPassesFn? = nil,
-        createPassBuilderOptionsFn: LLVMCreatePassBuilderOptionsFn? = nil,
-        disposePassBuilderOptionsFn: LLVMDisposePassBuilderOptionsFn? = nil,
-        getErrorMessageFn: LLVMGetErrorMessageFn? = nil,
-        disposeErrorMessageFn: LLVMDisposeErrorMessageFn? = nil,
-        verifyModuleFn: LLVMVerifyModuleFn? = nil,
-        contextCreateFn: @escaping LLVMContextCreateFn,
-        contextDisposeFn: @escaping LLVMContextDisposeFn,
-        moduleCreateFn: @escaping LLVMModuleCreateWithNameInContextFn,
-        disposeModuleFn: @escaping LLVMDisposeModuleFn,
-        linkModules2Fn: LLVMLinkModules2Fn? = nil,
-        writeBitcodeToFileFn: LLVMWriteBitcodeToFileFn? = nil,
-        writeBitcodeToMemoryBufferFn: LLVMWriteBitcodeToMemoryBufferFn? = nil,
-        parseBitcodeInContext2Fn: LLVMParseBitcodeInContext2Fn? = nil,
-        disposeMemoryBufferFn: LLVMDisposeMemoryBufferFn? = nil,
-        printModuleToStringFn: @escaping LLVMPrintModuleToStringFn,
-        disposeMessageFn: @escaping LLVMDisposeMessageFn,
-        setTargetFn: @escaping LLVMSetTargetFn,
-        setDataLayoutFn: @escaping LLVMSetDataLayoutFn,
-        setLinkageFn: @escaping LLVMSetLinkageFn,
-        setThreadLocalFn: @escaping LLVMSetThreadLocalFn,
-        voidTypeFn: LLVMVoidTypeInContextFn? = nil,
-        int8TypeInContextFn: @escaping LLVMInt8TypeInContextFn,
-        int64TypeFn: @escaping LLVMInt64TypeInContextFn,
-        structTypeInContextFn: LLVMStructTypeInContextFn? = nil,
-        pointerTypeFn: @escaping LLVMPointerTypeFn,
-        functionTypeFn: @escaping LLVMFunctionTypeFn,
-        addFunctionFn: @escaping LLVMAddFunctionFn,
-        getNamedFunctionFn: @escaping LLVMGetNamedFunctionFn,
-        getParamFn: @escaping LLVMGetParamFn,
-        getUndefFn: @escaping LLVMGetUndefFn,
-        appendBasicBlockFn: @escaping LLVMAppendBasicBlockInContextFn,
-        createBuilderFn: @escaping LLVMCreateBuilderInContextFn,
-        disposeBuilderFn: @escaping LLVMDisposeBuilderFn,
-        positionBuilderFn: @escaping LLVMPositionBuilderAtEndFn,
-        getBasicBlockTerminatorFn: @escaping LLVMGetBasicBlockTerminatorFn,
-        buildRetFn: @escaping LLVMBuildRetFn,
-        buildBrFn: @escaping LLVMBuildBrFn,
-        buildCondBrFn: @escaping LLVMBuildCondBrFn,
-        buildUnreachableFn: @escaping LLVMBuildUnreachableFn,
-        buildAddFn: @escaping LLVMBuildAddFn,
-        buildSubFn: @escaping LLVMBuildSubFn,
-        buildMulFn: @escaping LLVMBuildMulFn,
-        buildSDivFn: @escaping LLVMBuildSDivFn,
-        buildAndFn: LLVMBuildAndFn?,
-        buildOrFn: LLVMBuildOrFn?,
-        buildXorFn: LLVMBuildXorFn?,
-        buildShlFn: LLVMBuildShlFn?,
-        buildAShrFn: LLVMBuildAShrFn?,
-        buildLShrFn: LLVMBuildLShrFn?,
-        buildNotFn: LLVMBuildNotFn?,
-        buildICmpFn: @escaping LLVMBuildICmpFn,
-        buildZExtFn: LLVMBuildZExtFn?,
-        buildAllocaFn: LLVMBuildAllocaFn?,
-        buildStoreFn: LLVMBuildStoreFn?,
-        buildLoad2Fn: LLVMBuildLoad2Fn?,
-        buildLoadFn: LLVMBuildLoadFn?,
-        buildSelectFn: LLVMBuildSelectFn?,
-        buildExtractValueFn: LLVMBuildExtractValueFn? = nil,
-        buildInsertValueFn: LLVMBuildInsertValueFn? = nil,
-        typeOfFn: LLVMTypeOfFn? = nil,
-        getTypeKindFn: LLVMGetTypeKindFn? = nil,
-        buildGlobalStringPtrFn: LLVMBuildGlobalStringPtrFn?,
-        buildPtrToIntFn: LLVMBuildPtrToIntFn?,
-        buildIntToPtrFn: LLVMBuildIntToPtrFn?,
-        buildPointerCastFn: LLVMBuildPointerCastFn?,
-        buildCall2Fn: LLVMBuildCall2Fn?,
-        buildCallFn: LLVMBuildCallFn?,
-        constIntFn: @escaping LLVMConstIntFn,
-        constPointerNullFn: LLVMConstPointerNullFn?,
-        constStructInContextFn: LLVMConstStructInContextFn? = nil,
-        constStringInContextFn: LLVMConstStringInContextFn? = nil,
-        arrayTypeFn: LLVMArrayTypeFn? = nil,
-        setGlobalConstantFn: LLVMSetGlobalConstantFn? = nil,
-        setUnnamedAddrFn: LLVMSetUnnamedAddrFn? = nil,
-        buildInBoundsGEP2Fn: LLVMBuildInBoundsGEP2Fn? = nil,
-        getDefaultTargetTripleFn: @escaping LLVMGetDefaultTargetTripleFn,
-        getTargetFromTripleFn: @escaping LLVMGetTargetFromTripleFn,
-        createTargetMachineFn: @escaping LLVMCreateTargetMachineFn,
-        disposeTargetMachineFn: @escaping LLVMDisposeTargetMachineFn,
-        emitToFileFn: @escaping LLVMTargetMachineEmitToFileFn,
-        createTargetDataLayoutFn: @escaping LLVMCreateTargetDataLayoutFn,
-        copyStringRepOfTargetDataFn: @escaping LLVMCopyStringRepOfTargetDataFn,
-        disposeTargetDataFn: @escaping LLVMDisposeTargetDataFn,
-        initializeX86TargetInfoFn: LLVMInitializeX86TargetInfoFn?,
-        initializeX86TargetFn: LLVMInitializeX86TargetFn?,
-        initializeX86TargetMCFn: LLVMInitializeX86TargetMCFn?,
-        initializeX86AsmPrinterFn: LLVMInitializeX86AsmPrinterFn?,
-        initializeAArch64TargetInfoFn: LLVMInitializeAArch64TargetInfoFn?,
-        initializeAArch64TargetFn: LLVMInitializeAArch64TargetFn?,
-        initializeAArch64TargetMCFn: LLVMInitializeAArch64TargetMCFn?,
-        initializeAArch64AsmPrinterFn: LLVMInitializeAArch64AsmPrinterFn?,
-        initializeWebAssemblyTargetInfoFn: LLVMInitializeWebAssemblyTargetInfoFn? = nil,
-        initializeWebAssemblyTargetFn: LLVMInitializeWebAssemblyTargetFn? = nil,
-        initializeWebAssemblyTargetMCFn: LLVMInitializeWebAssemblyTargetMCFn? = nil,
-        initializeWebAssemblyAsmPrinterFn: LLVMInitializeWebAssemblyAsmPrinterFn? = nil,
-        addGlobalFn: LLVMAddGlobalFn? = nil,
-        setInitializerFn: LLVMSetInitializerFn? = nil,
-        positionBuilderBeforeFn: LLVMPositionBuilderBeforeFn? = nil,
-        getFirstInstructionFn: LLVMGetFirstInstructionFn? = nil,
-        createDIBuilderFn: LLVMCreateDIBuilderFn?,
-        disposeDIBuilderFn: LLVMDisposeDIBuilderFn?,
-        diBuilderFinalizeFn: LLVMDIBuilderFinalizeFn?,
-        diBuilderCreateFileFn: LLVMDIBuilderCreateFileFn?,
-        diBuilderCreateCompileUnitFn: LLVMDIBuilderCreateCompileUnitFn?,
-        diBuilderCreateSubroutineTypeFn: LLVMDIBuilderCreateSubroutineTypeFn?,
-        diBuilderCreateFunctionFn: LLVMDIBuilderCreateFunctionFn?,
-        setSubprogramFn: LLVMSetSubprogramFn?,
-        addModuleFlagFn: LLVMAddModuleFlagFn?,
-        valueAsMetadataFn: LLVMValueAsMetadataFn?,
-        int32TypeFn: LLVMInt32TypeInContextFn?,
-        setCurrentDebugLocation2Fn: LLVMSetCurrentDebugLocation2Fn? = nil,
-        diBuilderCreateDebugLocationFn: LLVMDIBuilderCreateDebugLocationFn? = nil,
-        diBuilderCreateBasicTypeFn: LLVMDIBuilderCreateBasicTypeFn? = nil,
-        diBuilderCreateParameterVariableFn: LLVMDIBuilderCreateParameterVariableFn? = nil,
-        diBuilderCreateAutoVariableFn: LLVMDIBuilderCreateAutoVariableFn? = nil,
-        diBuilderInsertDeclareAtEndFn: LLVMDIBuilderInsertDeclareAtEndFn? = nil,
-        diBuilderCreateExpressionFn: LLVMDIBuilderCreateExpressionFn? = nil
-    ) {
+        symbols: SymbolResolver
+    ) throws(MissingRequiredSymbols) {
+        let contextCreate = symbols.required("LLVMContextCreate", as: LLVMContextCreateFn.self)
+        let contextDispose = symbols.required("LLVMContextDispose", as: LLVMContextDisposeFn.self)
+        let moduleCreate = symbols.required("LLVMModuleCreateWithNameInContext", as: LLVMModuleCreateWithNameInContextFn.self)
+        let disposeModule = symbols.required("LLVMDisposeModule", as: LLVMDisposeModuleFn.self)
+        let printModule = symbols.required("LLVMPrintModuleToString", as: LLVMPrintModuleToStringFn.self)
+        let disposeMessage = symbols.required("LLVMDisposeMessage", as: LLVMDisposeMessageFn.self)
+        let setTarget = symbols.required("LLVMSetTarget", as: LLVMSetTargetFn.self)
+        let setDataLayout = symbols.required("LLVMSetDataLayout", as: LLVMSetDataLayoutFn.self)
+        let setLinkage = symbols.required("LLVMSetLinkage", as: LLVMSetLinkageFn.self)
+        let setThreadLocal = symbols.required("LLVMSetThreadLocal", as: LLVMSetThreadLocalFn.self)
+        let int8Type = symbols.required("LLVMInt8TypeInContext", as: LLVMInt8TypeInContextFn.self)
+        let int64Type = symbols.required("LLVMInt64TypeInContext", as: LLVMInt64TypeInContextFn.self)
+        let pointerType = symbols.required("LLVMPointerType", as: LLVMPointerTypeFn.self)
+        let functionType = symbols.required("LLVMFunctionType", as: LLVMFunctionTypeFn.self)
+        let addFunction = symbols.required("LLVMAddFunction", as: LLVMAddFunctionFn.self)
+        let getNamedFunction = symbols.required("LLVMGetNamedFunction", as: LLVMGetNamedFunctionFn.self)
+        let getParam = symbols.required("LLVMGetParam", as: LLVMGetParamFn.self)
+        let getUndef = symbols.required("LLVMGetUndef", as: LLVMGetUndefFn.self)
+        let appendBasicBlock = symbols.required("LLVMAppendBasicBlockInContext", as: LLVMAppendBasicBlockInContextFn.self)
+        let createBuilder = symbols.required("LLVMCreateBuilderInContext", as: LLVMCreateBuilderInContextFn.self)
+        let disposeBuilder = symbols.required("LLVMDisposeBuilder", as: LLVMDisposeBuilderFn.self)
+        let positionBuilder = symbols.required("LLVMPositionBuilderAtEnd", as: LLVMPositionBuilderAtEndFn.self)
+        let getTerminator = symbols.required("LLVMGetBasicBlockTerminator", as: LLVMGetBasicBlockTerminatorFn.self)
+        let buildRet = symbols.required("LLVMBuildRet", as: LLVMBuildRetFn.self)
+        let buildBr = symbols.required("LLVMBuildBr", as: LLVMBuildBrFn.self)
+        let buildCondBr = symbols.required("LLVMBuildCondBr", as: LLVMBuildCondBrFn.self)
+        let buildUnreachable = symbols.required("LLVMBuildUnreachable", as: LLVMBuildUnreachableFn.self)
+        let buildAdd = symbols.required("LLVMBuildAdd", as: LLVMBuildBinaryOpFn.self)
+        let buildSub = symbols.required("LLVMBuildSub", as: LLVMBuildBinaryOpFn.self)
+        let buildMul = symbols.required("LLVMBuildMul", as: LLVMBuildBinaryOpFn.self)
+        let buildSDiv = symbols.required("LLVMBuildSDiv", as: LLVMBuildBinaryOpFn.self)
+        let buildICmp = symbols.required("LLVMBuildICmp", as: LLVMBuildICmpFn.self)
+        let constInt = symbols.required("LLVMConstInt", as: LLVMConstIntFn.self)
+        let getDefaultTargetTriple = symbols.required("LLVMGetDefaultTargetTriple", as: LLVMGetDefaultTargetTripleFn.self)
+        let getTargetFromTriple = symbols.required("LLVMGetTargetFromTriple", as: LLVMGetTargetFromTripleFn.self)
+        let createTargetMachine = symbols.required("LLVMCreateTargetMachine", as: LLVMCreateTargetMachineFn.self)
+        let disposeTargetMachine = symbols.required("LLVMDisposeTargetMachine", as: LLVMDisposeTargetMachineFn.self)
+        let emitToFile = symbols.required("LLVMTargetMachineEmitToFile", as: LLVMTargetMachineEmitToFileFn.self)
+        let createTargetDataLayout = symbols.required("LLVMCreateTargetDataLayout", as: LLVMCreateTargetDataLayoutFn.self)
+        let copyStringRepOfTargetData = symbols.required("LLVMCopyStringRepOfTargetData", as: LLVMCopyStringRepOfTargetDataFn.self)
+        let disposeTargetData = symbols.required("LLVMDisposeTargetData", as: LLVMDisposeTargetDataFn.self)
+        guard let contextCreate, let contextDispose, let moduleCreate, let disposeModule, let printModule,
+              let disposeMessage, let setTarget, let setDataLayout, let setLinkage, let setThreadLocal, let int8Type,
+              let int64Type, let pointerType, let functionType, let addFunction, let getNamedFunction, let getParam,
+              let getUndef, let appendBasicBlock, let createBuilder, let disposeBuilder, let positionBuilder,
+              let getTerminator, let buildRet, let buildBr, let buildCondBr, let buildUnreachable, let buildAdd,
+              let buildSub, let buildMul, let buildSDiv, let buildICmp, let constInt, let getDefaultTargetTriple,
+              let getTargetFromTriple, let createTargetMachine, let disposeTargetMachine, let emitToFile,
+              let createTargetDataLayout, let copyStringRepOfTargetData, let disposeTargetData
+        else {
+            throw MissingRequiredSymbols(names: symbols.missingRequired)
+        }
+
+        let buildCall2 = symbols.optional("LLVMBuildCall2", as: LLVMBuildCall2Fn.self)
+        let buildCall = symbols.optional("LLVMBuildCall", as: LLVMBuildCallFn.self)
+
         self.handle = handle
         self.libraryPath = libraryPath
-        self.runPassesFn = runPassesFn
-        self.createPassBuilderOptionsFn = createPassBuilderOptionsFn
-        self.disposePassBuilderOptionsFn = disposePassBuilderOptionsFn
-        self.getErrorMessageFn = getErrorMessageFn
-        self.disposeErrorMessageFn = disposeErrorMessageFn
-        self.verifyModuleFn = verifyModuleFn
-        self.contextCreateFn = contextCreateFn
-        self.contextDisposeFn = contextDisposeFn
-        self.moduleCreateFn = moduleCreateFn
-        self.disposeModuleFn = disposeModuleFn
-        self.linkModules2Fn = linkModules2Fn
-        self.writeBitcodeToFileFn = writeBitcodeToFileFn
-        self.writeBitcodeToMemoryBufferFn = writeBitcodeToMemoryBufferFn
-        self.parseBitcodeInContext2Fn = parseBitcodeInContext2Fn
-        self.disposeMemoryBufferFn = disposeMemoryBufferFn
-        self.printModuleToStringFn = printModuleToStringFn
-        self.disposeMessageFn = disposeMessageFn
-        self.setTargetFn = setTargetFn
-        self.setDataLayoutFn = setDataLayoutFn
-        self.setLinkageFn = setLinkageFn
-        self.setThreadLocalFn = setThreadLocalFn
-        self.voidTypeFn = voidTypeFn
-        self.int8TypeInContextFn = int8TypeInContextFn
-        self.int64TypeFn = int64TypeFn
-        self.structTypeInContextFn = structTypeInContextFn
-        self.pointerTypeFn = pointerTypeFn
-        self.functionTypeFn = functionTypeFn
-        self.addFunctionFn = addFunctionFn
-        self.getNamedFunctionFn = getNamedFunctionFn
-        self.getParamFn = getParamFn
-        self.getUndefFn = getUndefFn
-        self.appendBasicBlockFn = appendBasicBlockFn
-        self.createBuilderFn = createBuilderFn
-        self.disposeBuilderFn = disposeBuilderFn
-        self.positionBuilderFn = positionBuilderFn
-        self.getBasicBlockTerminatorFn = getBasicBlockTerminatorFn
-        self.buildRetFn = buildRetFn
-        self.buildBrFn = buildBrFn
-        self.buildCondBrFn = buildCondBrFn
-        self.buildUnreachableFn = buildUnreachableFn
-        self.buildAddFn = buildAddFn
-        self.buildSubFn = buildSubFn
-        self.buildMulFn = buildMulFn
-        self.buildSDivFn = buildSDivFn
-        self.buildAndFn = buildAndFn
-        self.buildOrFn = buildOrFn
-        self.buildXorFn = buildXorFn
-        self.buildShlFn = buildShlFn
-        self.buildAShrFn = buildAShrFn
-        self.buildLShrFn = buildLShrFn
-        self.buildNotFn = buildNotFn
-        self.buildICmpFn = buildICmpFn
-        self.buildZExtFn = buildZExtFn
-        self.buildAllocaFn = buildAllocaFn
-        self.buildStoreFn = buildStoreFn
-        self.buildLoad2Fn = buildLoad2Fn
-        self.buildLoadFn = buildLoadFn
-        self.buildSelectFn = buildSelectFn
-        self.buildExtractValueFn = buildExtractValueFn
-        self.buildInsertValueFn = buildInsertValueFn
-        self.typeOfFn = typeOfFn
-        self.getTypeKindFn = getTypeKindFn
-        self.buildGlobalStringPtrFn = buildGlobalStringPtrFn
-        self.buildPtrToIntFn = buildPtrToIntFn
-        self.buildIntToPtrFn = buildIntToPtrFn
-        self.buildPointerCastFn = buildPointerCastFn
-        self.buildCall2Fn = buildCall2Fn
-        self.buildCallFn = buildCallFn
-        self.constIntFn = constIntFn
-        self.constPointerNullFn = constPointerNullFn
-        self.constStructInContextFn = constStructInContextFn
-        self.constStringInContextFn = constStringInContextFn
-        self.arrayTypeFn = arrayTypeFn
-        self.setGlobalConstantFn = setGlobalConstantFn
-        self.setUnnamedAddrFn = setUnnamedAddrFn
-        self.buildInBoundsGEP2Fn = buildInBoundsGEP2Fn
-        self.getDefaultTargetTripleFn = getDefaultTargetTripleFn
-        self.getTargetFromTripleFn = getTargetFromTripleFn
-        self.createTargetMachineFn = createTargetMachineFn
-        self.disposeTargetMachineFn = disposeTargetMachineFn
-        self.emitToFileFn = emitToFileFn
-        self.createTargetDataLayoutFn = createTargetDataLayoutFn
-        self.copyStringRepOfTargetDataFn = copyStringRepOfTargetDataFn
-        self.disposeTargetDataFn = disposeTargetDataFn
-        self.initializeX86TargetInfoFn = initializeX86TargetInfoFn
-        self.initializeX86TargetFn = initializeX86TargetFn
-        self.initializeX86TargetMCFn = initializeX86TargetMCFn
-        self.initializeX86AsmPrinterFn = initializeX86AsmPrinterFn
-        self.initializeAArch64TargetInfoFn = initializeAArch64TargetInfoFn
-        self.initializeAArch64TargetFn = initializeAArch64TargetFn
-        self.initializeAArch64TargetMCFn = initializeAArch64TargetMCFn
-        self.initializeAArch64AsmPrinterFn = initializeAArch64AsmPrinterFn
-        self.initializeWebAssemblyTargetInfoFn = initializeWebAssemblyTargetInfoFn
-        self.initializeWebAssemblyTargetFn = initializeWebAssemblyTargetFn
-        self.initializeWebAssemblyTargetMCFn = initializeWebAssemblyTargetMCFn
-        self.initializeWebAssemblyAsmPrinterFn = initializeWebAssemblyAsmPrinterFn
-        self.addGlobalFn = addGlobalFn
-        self.setInitializerFn = setInitializerFn
-        self.positionBuilderBeforeFn = positionBuilderBeforeFn
-        self.getFirstInstructionFn = getFirstInstructionFn
-        self.createDIBuilderFn = createDIBuilderFn
-        self.disposeDIBuilderFn = disposeDIBuilderFn
-        self.diBuilderFinalizeFn = diBuilderFinalizeFn
-        self.diBuilderCreateFileFn = diBuilderCreateFileFn
-        self.diBuilderCreateCompileUnitFn = diBuilderCreateCompileUnitFn
-        self.diBuilderCreateSubroutineTypeFn = diBuilderCreateSubroutineTypeFn
-        self.diBuilderCreateFunctionFn = diBuilderCreateFunctionFn
-        self.setSubprogramFn = setSubprogramFn
-        self.addModuleFlagFn = addModuleFlagFn
-        self.valueAsMetadataFn = valueAsMetadataFn
-        self.int32TypeFn = int32TypeFn
-        self.setCurrentDebugLocation2Fn = setCurrentDebugLocation2Fn
-        self.diBuilderCreateDebugLocationFn = diBuilderCreateDebugLocationFn
-        self.diBuilderCreateBasicTypeFn = diBuilderCreateBasicTypeFn
-        self.diBuilderCreateParameterVariableFn = diBuilderCreateParameterVariableFn
-        self.diBuilderCreateAutoVariableFn = diBuilderCreateAutoVariableFn
-        self.diBuilderInsertDeclareAtEndFn = diBuilderInsertDeclareAtEndFn
-        self.diBuilderCreateExpressionFn = diBuilderCreateExpressionFn
+        runPassesFn = symbols.optional("LLVMRunPasses", as: LLVMRunPassesFn.self)
+        createPassBuilderOptionsFn = symbols.optional("LLVMCreatePassBuilderOptions", as: LLVMCreatePassBuilderOptionsFn.self)
+        disposePassBuilderOptionsFn = symbols.optional("LLVMDisposePassBuilderOptions", as: LLVMDisposePassBuilderOptionsFn.self)
+        getErrorMessageFn = symbols.optional("LLVMGetErrorMessage", as: LLVMGetErrorMessageFn.self)
+        disposeErrorMessageFn = symbols.optional("LLVMDisposeErrorMessage", as: LLVMDisposeErrorMessageFn.self)
+        verifyModuleFn = symbols.optional("LLVMVerifyModule", as: LLVMVerifyModuleFn.self)
+        contextCreateFn = contextCreate
+        contextDisposeFn = contextDispose
+        moduleCreateFn = moduleCreate
+        disposeModuleFn = disposeModule
+        linkModules2Fn = symbols.optional("LLVMLinkModules2", as: LLVMLinkModules2Fn.self)
+        writeBitcodeToFileFn = symbols.optional("LLVMWriteBitcodeToFile", as: LLVMWriteBitcodeToFileFn.self)
+        writeBitcodeToMemoryBufferFn = symbols.optional("LLVMWriteBitcodeToMemoryBuffer", as: LLVMWriteBitcodeToMemoryBufferFn.self)
+        parseBitcodeInContext2Fn = symbols.optional("LLVMParseBitcodeInContext2", as: LLVMParseBitcodeInContext2Fn.self)
+        disposeMemoryBufferFn = symbols.optional("LLVMDisposeMemoryBuffer", as: LLVMDisposeMemoryBufferFn.self)
+        printModuleToStringFn = printModule
+        disposeMessageFn = disposeMessage
+        setTargetFn = setTarget
+        setDataLayoutFn = setDataLayout
+        setLinkageFn = setLinkage
+        setThreadLocalFn = setThreadLocal
+        voidTypeFn = symbols.optional("LLVMVoidTypeInContext", as: LLVMVoidTypeInContextFn.self)
+        int8TypeInContextFn = int8Type
+        int64TypeFn = int64Type
+        structTypeInContextFn = symbols.optional("LLVMStructTypeInContext", as: LLVMStructTypeInContextFn.self)
+        pointerTypeFn = pointerType
+        functionTypeFn = functionType
+        addFunctionFn = addFunction
+        getNamedFunctionFn = getNamedFunction
+        getParamFn = getParam
+        getUndefFn = getUndef
+        appendBasicBlockFn = appendBasicBlock
+        createBuilderFn = createBuilder
+        disposeBuilderFn = disposeBuilder
+        positionBuilderFn = positionBuilder
+        getBasicBlockTerminatorFn = getTerminator
+        buildRetFn = buildRet
+        buildBrFn = buildBr
+        buildCondBrFn = buildCondBr
+        buildUnreachableFn = buildUnreachable
+        buildAddFn = buildAdd
+        buildSubFn = buildSub
+        buildMulFn = buildMul
+        buildSDivFn = buildSDiv
+        buildAndFn = symbols.optional("LLVMBuildAnd", as: LLVMBuildBinaryOpFn.self)
+        buildOrFn = symbols.optional("LLVMBuildOr", as: LLVMBuildBinaryOpFn.self)
+        buildXorFn = symbols.optional("LLVMBuildXor", as: LLVMBuildBinaryOpFn.self)
+        buildShlFn = symbols.optional("LLVMBuildShl", as: LLVMBuildBinaryOpFn.self)
+        buildAShrFn = symbols.optional("LLVMBuildAShr", as: LLVMBuildBinaryOpFn.self)
+        buildLShrFn = symbols.optional("LLVMBuildLShr", as: LLVMBuildBinaryOpFn.self)
+        buildNotFn = symbols.optional("LLVMBuildNot", as: LLVMBuildNotFn.self)
+        buildICmpFn = buildICmp
+        buildZExtFn = symbols.optional("LLVMBuildZExt", as: LLVMBuildZExtFn.self)
+        buildAllocaFn = symbols.optional("LLVMBuildAlloca", as: LLVMBuildAllocaFn.self)
+        buildStoreFn = symbols.optional("LLVMBuildStore", as: LLVMBuildStoreFn.self)
+        buildLoad2Fn = symbols.optional("LLVMBuildLoad2", as: LLVMBuildLoad2Fn.self)
+        buildLoadFn = symbols.optional("LLVMBuildLoad", as: LLVMBuildLoadFn.self)
+        buildSelectFn = symbols.optional("LLVMBuildSelect", as: LLVMBuildSelectFn.self)
+        buildExtractValueFn = symbols.optional("LLVMBuildExtractValue", as: LLVMBuildExtractValueFn.self)
+        buildInsertValueFn = symbols.optional("LLVMBuildInsertValue", as: LLVMBuildInsertValueFn.self)
+        typeOfFn = symbols.optional("LLVMTypeOf", as: LLVMTypeOfFn.self)
+        getTypeKindFn = symbols.optional("LLVMGetTypeKind", as: LLVMGetTypeKindFn.self)
+        buildGlobalStringPtrFn = symbols.optional("LLVMBuildGlobalStringPtr", as: LLVMBuildGlobalStringPtrFn.self)
+        buildPtrToIntFn = symbols.optional("LLVMBuildPtrToInt", as: LLVMBuildPtrToIntFn.self)
+        buildIntToPtrFn = symbols.optional("LLVMBuildIntToPtr", as: LLVMBuildIntToPtrFn.self)
+        buildPointerCastFn = symbols.optional("LLVMBuildPointerCast", as: LLVMBuildPointerCastFn.self)
+        buildCall2Fn = buildCall2
+        buildCallFn = buildCall
+        constIntFn = constInt
+        constPointerNullFn = symbols.optional("LLVMConstPointerNull", as: LLVMConstPointerNullFn.self)
+        constStructInContextFn = symbols.optional("LLVMConstStructInContext", as: LLVMConstStructInContextFn.self)
+        constStringInContextFn = symbols.optional("LLVMConstStringInContext", as: LLVMConstStringInContextFn.self)
+        arrayTypeFn = symbols.optional("LLVMArrayType", as: LLVMArrayTypeFn.self)
+        setGlobalConstantFn = symbols.optional("LLVMSetGlobalConstant", as: LLVMSetGlobalConstantFn.self)
+        setUnnamedAddrFn = symbols.optional("LLVMSetUnnamedAddr", as: LLVMSetUnnamedAddrFn.self)
+        buildInBoundsGEP2Fn = symbols.optional("LLVMBuildInBoundsGEP2", as: LLVMBuildInBoundsGEP2Fn.self)
+        getDefaultTargetTripleFn = getDefaultTargetTriple
+        getTargetFromTripleFn = getTargetFromTriple
+        createTargetMachineFn = createTargetMachine
+        disposeTargetMachineFn = disposeTargetMachine
+        emitToFileFn = emitToFile
+        createTargetDataLayoutFn = createTargetDataLayout
+        copyStringRepOfTargetDataFn = copyStringRepOfTargetData
+        disposeTargetDataFn = disposeTargetData
+        initializeX86TargetInfoFn = symbols.optional("LLVMInitializeX86TargetInfo", as: LLVMInitializeTargetFn.self)
+        initializeX86TargetFn = symbols.optional("LLVMInitializeX86Target", as: LLVMInitializeTargetFn.self)
+        initializeX86TargetMCFn = symbols.optional("LLVMInitializeX86TargetMC", as: LLVMInitializeTargetFn.self)
+        initializeX86AsmPrinterFn = symbols.optional("LLVMInitializeX86AsmPrinter", as: LLVMInitializeTargetFn.self)
+        initializeAArch64TargetInfoFn = symbols.optional("LLVMInitializeAArch64TargetInfo", as: LLVMInitializeTargetFn.self)
+        initializeAArch64TargetFn = symbols.optional("LLVMInitializeAArch64Target", as: LLVMInitializeTargetFn.self)
+        initializeAArch64TargetMCFn = symbols.optional("LLVMInitializeAArch64TargetMC", as: LLVMInitializeTargetFn.self)
+        initializeAArch64AsmPrinterFn = symbols.optional("LLVMInitializeAArch64AsmPrinter", as: LLVMInitializeTargetFn.self)
+        initializeWebAssemblyTargetInfoFn = symbols.optional("LLVMInitializeWebAssemblyTargetInfo", as: LLVMInitializeTargetFn.self)
+        initializeWebAssemblyTargetFn = symbols.optional("LLVMInitializeWebAssemblyTarget", as: LLVMInitializeTargetFn.self)
+        initializeWebAssemblyTargetMCFn = symbols.optional("LLVMInitializeWebAssemblyTargetMC", as: LLVMInitializeTargetFn.self)
+        initializeWebAssemblyAsmPrinterFn = symbols.optional("LLVMInitializeWebAssemblyAsmPrinter", as: LLVMInitializeTargetFn.self)
+        addGlobalFn = symbols.optional("LLVMAddGlobal", as: LLVMAddGlobalFn.self)
+        setInitializerFn = symbols.optional("LLVMSetInitializer", as: LLVMSetInitializerFn.self)
+        positionBuilderBeforeFn = symbols.optional("LLVMPositionBuilderBefore", as: LLVMPositionBuilderBeforeFn.self)
+        getFirstInstructionFn = symbols.optional("LLVMGetFirstInstruction", as: LLVMGetFirstInstructionFn.self)
+        createDIBuilderFn = symbols.optional("LLVMCreateDIBuilder", as: LLVMCreateDIBuilderFn.self)
+        disposeDIBuilderFn = symbols.optional("LLVMDisposeDIBuilder", as: LLVMDisposeDIBuilderFn.self)
+        diBuilderFinalizeFn = symbols.optional("LLVMDIBuilderFinalize", as: LLVMDIBuilderFinalizeFn.self)
+        diBuilderCreateFileFn = symbols.optional("LLVMDIBuilderCreateFile", as: LLVMDIBuilderCreateFileFn.self)
+        diBuilderCreateCompileUnitFn = symbols.optional("LLVMDIBuilderCreateCompileUnit", as: LLVMDIBuilderCreateCompileUnitFn.self)
+        diBuilderCreateSubroutineTypeFn = symbols.optional("LLVMDIBuilderCreateSubroutineType", as: LLVMDIBuilderCreateSubroutineTypeFn.self)
+        diBuilderCreateFunctionFn = symbols.optional("LLVMDIBuilderCreateFunction", as: LLVMDIBuilderCreateFunctionFn.self)
+        setSubprogramFn = symbols.optional("LLVMSetSubprogram", as: LLVMSetSubprogramFn.self)
+        addModuleFlagFn = symbols.optional("LLVMAddModuleFlag", as: LLVMAddModuleFlagFn.self)
+        valueAsMetadataFn = symbols.optional("LLVMValueAsMetadata", as: LLVMValueAsMetadataFn.self)
+        int32TypeFn = symbols.optional("LLVMInt32TypeInContext", as: LLVMInt32TypeInContextFn.self)
+        setCurrentDebugLocation2Fn = symbols.optional("LLVMSetCurrentDebugLocation2", as: LLVMSetCurrentDebugLocation2Fn.self)
+        diBuilderCreateDebugLocationFn = symbols.optional("LLVMDIBuilderCreateDebugLocation", as: LLVMDIBuilderCreateDebugLocationFn.self)
+        diBuilderCreateBasicTypeFn = symbols.optional("LLVMDIBuilderCreateBasicType", as: LLVMDIBuilderCreateBasicTypeFn.self)
+        diBuilderCreateParameterVariableFn = symbols.optional("LLVMDIBuilderCreateParameterVariable", as: LLVMDIBuilderCreateParameterVariableFn.self)
+        diBuilderCreateAutoVariableFn = symbols.optional("LLVMDIBuilderCreateAutoVariable", as: LLVMDIBuilderCreateAutoVariableFn.self)
+        diBuilderInsertDeclareAtEndFn = symbols.optional("LLVMDIBuilderInsertDeclareAtEnd", as: LLVMDIBuilderInsertDeclareAtEndFn.self)
+        diBuilderCreateExpressionFn = symbols.optional("LLVMDIBuilderCreateExpression", as: LLVMDIBuilderCreateExpressionFn.self)
     }
 
     deinit {

@@ -145,17 +145,39 @@ private val MD5_CONSTANTS = intArrayOf(
     1873313359, -30611744, -1560198380, 1309151649, -145523070, -1120210379, 718787259, -343485551
 )
 
-private fun md5(input: ByteArray): ByteArray {
-    val paddedLength = ((input.size + 8) / 64 + 1) * 64
+private fun padMessage(input: ByteArray, blockSize: Int, lengthSize: Int, bigEndian: Boolean): ByteArray {
+    val paddedLength = ((input.size + lengthSize) / blockSize + 1) * blockSize
     val padded = ByteArray(paddedLength)
     input.copyInto(padded)
     padded[input.size] = 0x80.toByte()
     val bitLength = input.size.toLong() * 8L
-    var lengthIndex = 0
-    while (lengthIndex < 8) {
-        padded[paddedLength - 8 + lengthIndex] = (bitLength ushr (lengthIndex * 8)).toByte()
-        lengthIndex++
+    // ByteArray lengths fit in 64 bits. The high bytes of SHA-512's length field stay zero.
+    var index = 0
+    while (index < 8) {
+        val position = if (bigEndian) paddedLength - 1 - index else paddedLength - 8 + index
+        padded[position] = (bitLength ushr (index * 8)).toByte()
+        index++
     }
+    return padded
+}
+
+private fun loadBigEndianWords(block: ByteArray, offset: Int, words: IntArray) {
+    var index = 0
+    while (index < 16) {
+        val byteIndex = offset + index * 4
+        words[index] = ((block[byteIndex].toInt() and 0xFF) shl 24) or
+            ((block[byteIndex + 1].toInt() and 0xFF) shl 16) or
+            ((block[byteIndex + 2].toInt() and 0xFF) shl 8) or
+            (block[byteIndex + 3].toInt() and 0xFF)
+        index++
+    }
+}
+
+private fun bigEndianBytes(state: IntArray, length: Int): ByteArray =
+    ByteArray(length) { (state[it / 4] ushr ((3 - it % 4) * 8)).toByte() }
+
+private fun md5(input: ByteArray): ByteArray {
+    val padded = padMessage(input, 64, 8, bigEndian = false)
 
     var stateA = 0x67452301
     var stateB = -271733879
@@ -198,7 +220,7 @@ private fun md5(input: ByteArray): ByteArray {
             val previousD = d
             d = c
             c = b
-            b += rotateLeft(a + function + MD5_CONSTANTS[round] + words[word], MD5_SHIFTS[round])
+            b += (a + function + MD5_CONSTANTS[round] + words[word]).rotateLeft(MD5_SHIFTS[round])
             a = previousD
             round++
         }
@@ -209,31 +231,12 @@ private fun md5(input: ByteArray): ByteArray {
         block += 64
     }
 
-    val result = ByteArray(16)
     val state = intArrayOf(stateA, stateB, stateC, stateD)
-    var stateIndex = 0
-    while (stateIndex < state.size) {
-        var byteIndex = 0
-        while (byteIndex < 4) {
-            result[stateIndex * 4 + byteIndex] = (state[stateIndex] ushr (byteIndex * 8)).toByte()
-            byteIndex++
-        }
-        stateIndex++
-    }
-    return result
+    return ByteArray(16) { (state[it / 4] ushr ((it % 4) * 8)).toByte() }
 }
 
 private fun sha1(input: ByteArray): ByteArray {
-    val paddedLength = ((input.size + 8) / 64 + 1) * 64
-    val padded = ByteArray(paddedLength)
-    input.copyInto(padded)
-    padded[input.size] = 0x80.toByte()
-    val bitLength = input.size.toLong() * 8L
-    var lengthIndex = 0
-    while (lengthIndex < 8) {
-        padded[paddedLength - 1 - lengthIndex] = (bitLength ushr (lengthIndex * 8)).toByte()
-        lengthIndex++
-    }
+    val padded = padMessage(input, 64, 8, bigEndian = true)
 
     var state0 = 0x67452301
     var state1 = 0xefcdab89.toInt()
@@ -243,21 +246,11 @@ private fun sha1(input: ByteArray): ByteArray {
     val words = IntArray(80)
     var block = 0
     while (block < padded.size) {
-        var wordIndex = 0
-        while (wordIndex < 16) {
-            val byteIndex = block + wordIndex * 4
-            words[wordIndex] = ((padded[byteIndex].toInt() and 0xFF) shl 24) or
-                ((padded[byteIndex + 1].toInt() and 0xFF) shl 16) or
-                ((padded[byteIndex + 2].toInt() and 0xFF) shl 8) or
-                (padded[byteIndex + 3].toInt() and 0xFF)
-            wordIndex++
-        }
+        loadBigEndianWords(padded, block, words)
+        var wordIndex = 16
         while (wordIndex < 80) {
-            words[wordIndex] = rotateLeft(
-                words[wordIndex - 3] xor words[wordIndex - 8] xor
-                    words[wordIndex - 14] xor words[wordIndex - 16],
-                1
-            )
+            words[wordIndex] = (words[wordIndex - 3] xor words[wordIndex - 8] xor
+                words[wordIndex - 14] xor words[wordIndex - 16]).rotateLeft(1)
             wordIndex++
         }
 
@@ -283,10 +276,10 @@ private fun sha1(input: ByteArray): ByteArray {
                 function = b xor c xor d
                 constant = 0xca62c1d6.toInt()
             }
-            val temporary = rotateLeft(a, 5) + function + e + constant + words[round]
+            val temporary = a.rotateLeft(5) + function + e + constant + words[round]
             e = d
             d = c
-            c = rotateLeft(b, 30)
+            c = b.rotateLeft(30)
             b = a
             a = temporary
             round++
@@ -299,18 +292,7 @@ private fun sha1(input: ByteArray): ByteArray {
         block += 64
     }
 
-    val result = ByteArray(20)
-    val state = intArrayOf(state0, state1, state2, state3, state4)
-    var stateIndex = 0
-    while (stateIndex < state.size) {
-        var byteIndex = 0
-        while (byteIndex < 4) {
-            result[stateIndex * 4 + byteIndex] = (state[stateIndex] ushr ((3 - byteIndex) * 8)).toByte()
-            byteIndex++
-        }
-        stateIndex++
-    }
-    return result
+    return bigEndianBytes(intArrayOf(state0, state1, state2, state3, state4), 20)
 }
 
 private val SHA256_CONSTANTS = intArrayOf(
@@ -347,16 +329,7 @@ private fun sha224(input: ByteArray): ByteArray = sha256Digest(input, SHA224_IV,
 private fun sha256(input: ByteArray): ByteArray = sha256Digest(input, SHA256_IV, 32)
 
 private fun sha256Digest(input: ByteArray, initialState: IntArray, outputLength: Int): ByteArray {
-    val paddedLength = ((input.size + 8) / 64 + 1) * 64
-    val padded = ByteArray(paddedLength)
-    input.copyInto(padded)
-    padded[input.size] = 0x80.toByte()
-    val bitLength = input.size.toLong() * 8L
-    var lengthIndex = 0
-    while (lengthIndex < 8) {
-        padded[paddedLength - 1 - lengthIndex] = (bitLength ushr (lengthIndex * 8)).toByte()
-        lengthIndex++
-    }
+    val padded = padMessage(input, 64, 8, bigEndian = true)
 
     var state0 = initialState[0]
     var state1 = initialState[1]
@@ -369,22 +342,15 @@ private fun sha256Digest(input: ByteArray, initialState: IntArray, outputLength:
     val words = IntArray(64)
     var block = 0
     while (block < padded.size) {
-        var wordIndex = 0
-        while (wordIndex < 16) {
-            val byteIndex = block + wordIndex * 4
-            words[wordIndex] = ((padded[byteIndex].toInt() and 0xFF) shl 24) or
-                ((padded[byteIndex + 1].toInt() and 0xFF) shl 16) or
-                ((padded[byteIndex + 2].toInt() and 0xFF) shl 8) or
-                (padded[byteIndex + 3].toInt() and 0xFF)
-            wordIndex++
-        }
+        loadBigEndianWords(padded, block, words)
+        var wordIndex = 16
         while (wordIndex < 64) {
             val word15 = words[wordIndex - 15]
             val word2 = words[wordIndex - 2]
             words[wordIndex] = words[wordIndex - 16] +
-                (rotateRight(word15, 7) xor rotateRight(word15, 18) xor (word15 ushr 3)) +
+                (word15.rotateRight(7) xor word15.rotateRight(18) xor (word15 ushr 3)) +
                 words[wordIndex - 7] +
-                (rotateRight(word2, 17) xor rotateRight(word2, 19) xor (word2 ushr 10))
+                (word2.rotateRight(17) xor word2.rotateRight(19) xor (word2 ushr 10))
             wordIndex++
         }
 
@@ -398,10 +364,10 @@ private fun sha256Digest(input: ByteArray, initialState: IntArray, outputLength:
         var h = state7
         var round = 0
         while (round < 64) {
-            val sigma1 = rotateRight(e, 6) xor rotateRight(e, 11) xor rotateRight(e, 25)
+            val sigma1 = e.rotateRight(6) xor e.rotateRight(11) xor e.rotateRight(25)
             val choose = (e and f) xor (e.inv() and g)
             val temp1 = h + sigma1 + choose + SHA256_CONSTANTS[round] + words[round]
-            val sigma0 = rotateRight(a, 2) xor rotateRight(a, 13) xor rotateRight(a, 22)
+            val sigma0 = a.rotateRight(2) xor a.rotateRight(13) xor a.rotateRight(22)
             val majority = (a and b) xor (a and c) xor (b and c)
             val temp2 = sigma0 + majority
             h = g
@@ -425,29 +391,9 @@ private fun sha256Digest(input: ByteArray, initialState: IntArray, outputLength:
         block += 64
     }
 
-    val result = ByteArray(outputLength)
     val state = intArrayOf(state0, state1, state2, state3, state4, state5, state6, state7)
-    var outIndex = 0
-    while (outIndex < outputLength) {
-        val wordIndex = outIndex / 4
-        val byteInWord = outIndex % 4
-        result[outIndex] = (state[wordIndex] ushr ((3 - byteInWord) * 8)).toByte()
-        outIndex++
-    }
-    return result
+    return bigEndianBytes(state, outputLength)
 }
-
-private fun rotateLeft(value: Int, distance: Int): Int =
-    (value shl distance) or (value ushr (32 - distance))
-
-private fun rotateRight(value: Int, distance: Int): Int =
-    (value ushr distance) or (value shl (32 - distance))
-
-private fun rotateRight(value: Long, distance: Int): Long =
-    (value ushr distance) or (value shl (64 - distance))
-
-private fun rotateLeft(value: Long, distance: Int): Long =
-    (value shl distance) or (value ushr (64 - distance))
 
 // The JDK's SUN provider resolves MessageDigest names through a fixed
 // alias table (sun.security.provider.SunEntries +
@@ -559,16 +505,7 @@ private fun sha512_224(input: ByteArray): ByteArray = sha512Digest(input, SHA512
 private fun sha512_256(input: ByteArray): ByteArray = sha512Digest(input, SHA512_256_IV, 32)
 
 private fun sha512Digest(input: ByteArray, initialState: LongArray, outputLength: Int): ByteArray {
-    val paddedLength = ((input.size + 16) / 128 + 1) * 128
-    val padded = ByteArray(paddedLength)
-    input.copyInto(padded)
-    padded[input.size] = 0x80.toByte()
-    val bitLength = input.size.toLong() * 8L
-    var lengthIndex = 0
-    while (lengthIndex < 8) {
-        padded[paddedLength - 1 - lengthIndex] = (bitLength ushr (lengthIndex * 8)).toByte()
-        lengthIndex++
-    }
+    val padded = padMessage(input, 128, 16, bigEndian = true)
 
     var state0 = initialState[0]
     var state1 = initialState[1]
@@ -599,9 +536,9 @@ private fun sha512Digest(input: ByteArray, initialState: LongArray, outputLength
             val word15 = words[wordIndex - 15]
             val word2 = words[wordIndex - 2]
             words[wordIndex] = words[wordIndex - 16] +
-                (rotateRight(word15, 1) xor rotateRight(word15, 8) xor (word15 ushr 7)) +
+                (word15.rotateRight(1) xor word15.rotateRight(8) xor (word15 ushr 7)) +
                 words[wordIndex - 7] +
-                (rotateRight(word2, 19) xor rotateRight(word2, 61) xor (word2 ushr 6))
+                (word2.rotateRight(19) xor word2.rotateRight(61) xor (word2 ushr 6))
             wordIndex++
         }
 
@@ -615,10 +552,10 @@ private fun sha512Digest(input: ByteArray, initialState: LongArray, outputLength
         var h = state7
         var round = 0
         while (round < 80) {
-            val sigma1 = rotateRight(e, 14) xor rotateRight(e, 18) xor rotateRight(e, 41)
+            val sigma1 = e.rotateRight(14) xor e.rotateRight(18) xor e.rotateRight(41)
             val choose = (e and f) xor (e.inv() and g)
             val temp1 = h + sigma1 + choose + SHA512_K[round] + words[round]
-            val sigma0 = rotateRight(a, 28) xor rotateRight(a, 34) xor rotateRight(a, 39)
+            val sigma0 = a.rotateRight(28) xor a.rotateRight(34) xor a.rotateRight(39)
             val majority = (a and b) xor (a and c) xor (b and c)
             val temp2 = sigma0 + majority
             h = g
@@ -642,16 +579,8 @@ private fun sha512Digest(input: ByteArray, initialState: LongArray, outputLength
         block += 128
     }
 
-    val result = ByteArray(outputLength)
     val state = longArrayOf(state0, state1, state2, state3, state4, state5, state6, state7)
-    var outIndex = 0
-    while (outIndex < outputLength) {
-        val wordIndex = outIndex / 8
-        val byteInWord = outIndex % 8
-        result[outIndex] = (state[wordIndex] ushr ((7 - byteInWord) * 8)).toByte()
-        outIndex++
-    }
-    return result
+    return ByteArray(outputLength) { (state[it / 8] ushr ((7 - it % 8) * 8)).toByte() }
 }
 
 private val MD2_S = intArrayOf(
@@ -703,21 +632,8 @@ private fun md2(input: ByteArray): ByteArray {
         md2Block(x, padded, offset)
         offset += 16
     }
-    val checksumBytes = ByteArray(16)
-    padIndex = 0
-    while (padIndex < 16) {
-        checksumBytes[padIndex] = checksum[padIndex].toByte()
-        padIndex++
-    }
-    md2Block(x, checksumBytes, 0)
-
-    val result = ByteArray(16)
-    padIndex = 0
-    while (padIndex < 16) {
-        result[padIndex] = x[padIndex].toByte()
-        padIndex++
-    }
-    return result
+    md2Block(x, ByteArray(16) { checksum[it].toByte() }, 0)
+    return ByteArray(16) { x[it].toByte() }
 }
 
 private fun md2Block(x: IntArray, block: ByteArray, offset: Int) {
@@ -777,7 +693,7 @@ private fun keccakF1600(state: LongArray, scratch: LongArray) {
         }
         x = 0
         while (x < 5) {
-            val d = scratch[(x + 4) % 5] xor rotateLeft(scratch[(x + 1) % 5], 1)
+            val d = scratch[(x + 4) % 5] xor scratch[(x + 1) % 5].rotateLeft(1)
             var y = 0
             while (y < 5) {
                 state[x + 5 * y] = state[x + 5 * y] xor d
@@ -792,7 +708,7 @@ private fun keccakF1600(state: LongArray, scratch: LongArray) {
                 val newX = y
                 val newY = (2 * x + 3 * y) % 5
                 scratch[newX + 5 * newY] =
-                    rotateLeft(state[x + 5 * y], KECCAK_ROTATION_OFFSETS[x + 5 * y])
+                    state[x + 5 * y].rotateLeft(KECCAK_ROTATION_OFFSETS[x + 5 * y])
                 y++
             }
             x++

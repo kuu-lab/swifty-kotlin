@@ -1,6 +1,6 @@
 # Unicode directionality data (Native)
 
-`Stdlib/native/CharDirectionalityData.kt` is generated from the official
+`Stdlib/kotlin/text/CharDirectionalityData.kt` is generated from the official
 [Unicode 15.0.0 Character Database](https://www.unicode.org/Public/15.0.0/ucd/UnicodeData.txt)
 ([release notice](https://www.unicode.org/Public/15.0.0/ucd/ReadMe.txt)).
 The data is © 2022 Unicode, Inc.; see [Unicode license](licenses/unicode-LICENSE.txt).
@@ -51,7 +51,7 @@ assert len(packed) == 1260
 chunks = ["".join(chr(0x100 + ((v >> shift) & 255))
                   for v in packed[i:i + 6] for shift in (16, 8, 0))
           for i in range(0, len(packed), 6)]
-source = pathlib.Path("Sources/CompilerCore/Stdlib/native/CharDirectionalityData.kt").read_text()
+source = pathlib.Path("Sources/CompilerCore/Stdlib/kotlin/text/CharDirectionalityData.kt").read_text()
 constant = source.split("private const val packedDirectionalityBoundaries =", 1)[1]
 constant = constant.split("private fun unpackDirectionalityBoundaries", 1)[0]
 actual = re.findall(r"\\u([0-9A-F]{4})", constant)

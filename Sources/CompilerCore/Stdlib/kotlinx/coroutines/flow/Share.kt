@@ -69,10 +69,10 @@ public fun <T> Flow<T>.shareIn(
     replay: Int = 0
 ): SharedFlow<T> {
     val shared = newSharedFlowForSharing<T>(replay)
-    val sharing = SnapshotSharing<T>(this, scope, started, shared) {
+    val sharing = launchSharing(scope, started, shared) {
         shared.resetReplayCache()
     }
-    return SharingSharedFlow<T>(shared, sharing.controller)
+    return SharingSharedFlow<T>(shared, sharing)
 }
 
 public fun <T> Flow<T>.stateIn(
@@ -81,36 +81,25 @@ public fun <T> Flow<T>.stateIn(
     initialValue: T
 ): StateFlow<T> {
     val state = MutableStateFlow<T>(initialValue)
-    val sharing = SnapshotSharing<T>(this, scope, started, state) {
+    val sharing = launchSharing(scope, started, state) {
         state.tryEmit(initialValue)
     }
-    return SharingStateFlow<T>(state, sharing.controller)
+    return SharingStateFlow<T>(state, sharing)
 }
 
-private class SnapshotSharing<T>(
-    source: Flow<T>,
+private fun <T> Flow<T>.launchSharing(
     scope: CoroutineScope,
     started: SharingStarted,
     collector: FlowCollector<T>,
     reset: () -> Unit
-) {
-    private val controllerDispatcher: CoroutineDispatcher =
-        scope.coroutineContext[CoroutineDispatcher] ?: Dispatchers.Default
-
-    internal val controller: SnapshotSharingController = SnapshotSharingController(
-        scope,
-        started,
-        { source.collect(collector) },
-        reset
-    )
-
-    init {
-        val controller = this.controller
-        scope.launch(controllerDispatcher, start = CoroutineStart.DEFAULT) {
-            controller.collectCommands()
-        }
+): SnapshotSharingController {
+    val source = this
+    val dispatcher = scope.coroutineContext[CoroutineDispatcher] ?: Dispatchers.Default
+    val controller = SnapshotSharingController(scope, started, { source.collect(collector) }, reset)
+    scope.launch(dispatcher, start = CoroutineStart.DEFAULT) {
+        controller.collectCommands()
     }
-
+    return controller
 }
 
 internal class SnapshotSharingController(
@@ -200,7 +189,7 @@ private class SharingSharedFlow<T>(
         get() = shared.replayCache
 
     override suspend fun collect(collector: suspend (T) -> Unit) {
-        shared.collectWithSharing(collector, sharing)
+        shared.collectImpl(collector, sharing)
     }
 }
 
@@ -215,7 +204,7 @@ private class SharingStateFlow<T>(
         get() = state.replayCache
 
     override suspend fun collect(collector: suspend (T) -> Unit) {
-        state.collectWithSharing(collector, sharing)
+        state.collectImpl(collector, sharing)
     }
 }
 
@@ -239,8 +228,7 @@ private class SubscribedSharedFlow<T>(
         if (source is SubscribedSharedFlow<*>) {
             (source as SubscribedSharedFlow<T>).runActions(collector)
         }
-        val forwarding = SubscriptionCollector(collector)
-        action(forwarding)
+        action(SendingCollector(collector))
     }
 
     @Suppress("UNCHECKED_CAST")
@@ -250,11 +238,5 @@ private class SubscribedSharedFlow<T>(
         } else {
             source.collect(collector)
         }
-    }
-}
-
-private class SubscriptionCollector<T>(private val collector: suspend (T) -> Unit) : FlowCollector<T> {
-    override suspend fun emit(value: T) {
-        collector(value)
     }
 }

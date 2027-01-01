@@ -39,7 +39,7 @@ public class PipedWriter protected constructor(pipeSize: Int) : Writer() {
 
     public fun write(value: CharArray): Unit = write(value, 0, value.size)
 
-    public fun write(value: CharArray, offset: Int, length: Int): Unit {
+    public override fun write(value: CharArray, offset: Int, length: Int): Unit {
         val ch = connectedChannel()
         if (offset < 0 || length < 0 || offset > value.size - length) {
             throw IndexOutOfBoundsException(

@@ -27,7 +27,7 @@ expr e@4:5 name(source) type=kotlin.CharSequence ref=golden.sema.charSequenceFol
 expr e@4:17 name(initial) type=Int ref=golden.sema.charSequenceFold.$0.initial[kind=vparam;origin=fixture]
 expr e@4:50 name(accumulator) type=Int ref=s-0
 expr e@4:64 name(value) type=Char ref=s-1
-expr e@4:64#1 memberCall recv=e@4:64 callee=code args=[] type=Int call=kotlin.text.code[kind=fun;recv=Char;params=;ret=Int]
+expr e@4:64#1 memberCall recv=e@4:64 callee=code args=[] type=Int call=kotlin.code.$get[kind=fun;recv=Char;params=;ret=Int]
 expr e@4:50#1 binary(add) lhs=e@4:50 rhs=e@4:64#1 type=Int
 expr e@4:26 lambda params=[accumulator,value] body=e@4:50#1 label=fold type=(Int, Char) -> Int
 expr e@4:5#1 memberCall recv=e@4:5 callee=fold args=[_:e@4:17,_:e@4:26] type=Int call=kotlin.text.fold[kind=fun;recv=kotlin.CharSequence;params=T0,fn{p=T0,Char;ret=T0};ret=T0;gen=1;names=[initial,operation]] targs=[Int]

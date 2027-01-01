@@ -113,22 +113,9 @@ def run (input : Input) : Result :=
 
 end ParserProofs.Runtime.LambdaBodyRanges
 
-/-
-Record-shaped lambda destructuring entry scan for the generated scan binding.
--/
+namespace ParserProofs.Runtime
 
-
-namespace ParserProofs.Runtime.LambdaDestructuring
-
-open ParserProofs.LambdaDestructuring
-
-structure Input where
-  words : Array UInt64
-
-structure Result where
-  output : Array UInt64
-
-private def ldClsOfNat : Nat → LDCls
+private def lambdaTokenClass : Nat → LambdaTokenScan.Cls
   | 0 => .comma
   | 1 => .assign
   | 2 => .valKw
@@ -147,6 +134,23 @@ private def ldClsOfNat : Nat → LDCls
   | 15 => .templateExprEnd
   | _ => .other
 
+end ParserProofs.Runtime
+
+/-
+Record-shaped lambda destructuring entry scan for the generated scan binding.
+-/
+
+
+namespace ParserProofs.Runtime.LambdaDestructuring
+
+open ParserProofs.LambdaDestructuring
+
+structure Input where
+  words : Array UInt64
+
+structure Result where
+  output : Array UInt64
+
 /-- Input layout replicated from the legacy FFI:
     [0]            token count n
     [1 + i]        token i: class in low 5 bits, hasText in bit 5
@@ -160,7 +164,7 @@ private def ldDecode (values : Array UInt64) : Option (List LDToken × LDOracles
     else
       let tokens := (List.range n).map fun i =>
         let word := (values.getD (1 + i) 0).toNat
-        ⟨ldClsOfNat (word &&& 31), (word >>> 5) &&& 1 == 1⟩
+        ⟨lambdaTokenClass (word &&& 31), (word >>> 5) &&& 1 == 1⟩
       let oracles : LDOracles := {
         annotationEnd := fun _ idx =>
           if idx < n then
@@ -257,25 +261,6 @@ structure Input where
 structure Result where
   output : Array UInt64
 
-private def lpsClsOfNat : Nat → LPSCls
-  | 0 => .comma
-  | 1 => .assign
-  | 2 => .valKw
-  | 3 => .varKw
-  | 4 => .lparen
-  | 5 => .rparen
-  | 6 => .lbracket
-  | 7 => .rbracket
-  | 8 => .lbrace
-  | 9 => .rbrace
-  | 10 => .lessThan
-  | 11 => .greaterThan
-  | 12 => .at
-  | 13 => .colon
-  | 14 => .templateExprStart
-  | 15 => .templateExprEnd
-  | _ => .other
-
 /-- Input layout replicated from the legacy FFI:
     [0]         token count n
     [1 + i]     token i: class in low 5 bits, hasText in bit 5
@@ -288,7 +273,7 @@ private def lpsDecode (values : Array UInt64) : Option (List LPSToken × LPSOrac
     else
       let tokens := (List.range n).map fun i =>
         let word := (values.getD (1 + i) 0).toNat
-        ⟨lpsClsOfNat (word &&& 31), (word >>> 5) &&& 1 == 1⟩
+        ⟨lambdaTokenClass (word &&& 31), (word >>> 5) &&& 1 == 1⟩
       let oracles : LPSOracles := {
         annotationEnd := fun _ idx =>
           if idx < n then

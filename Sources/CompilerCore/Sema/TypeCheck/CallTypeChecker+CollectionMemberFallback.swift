@@ -30,7 +30,6 @@ extension CallTypeChecker {
 
     private func stdlibSurfaceResultType(
         for spec: StdlibSurfaceSpec,
-        narrowsNullableElement: Bool,
         receiverElementType: TypeID,
         sema: SemaModule,
         interner: StringInterner
@@ -49,14 +48,11 @@ extension CallTypeChecker {
         case .int:
             return sema.types.intType
         case .sequence:
-            let elementType = narrowsNullableElement
-                ? sema.types.makeNonNullable(receiverElementType)
-                : receiverElementType
             return makeSyntheticSequenceType(
                 symbols: sema.symbols,
                 types: sema.types,
                 interner: interner,
-                elementType: elementType
+                elementType: receiverElementType
             )
         }
     }
@@ -132,7 +128,6 @@ extension CallTypeChecker {
         ),
            let resultType = stdlibSurfaceResultType(
             for: surfaceSpec,
-            narrowsNullableElement: memberName == knownNames.filterNotNull,
             receiverElementType: receiverElementType,
             sema: sema,
             interner: interner
@@ -214,7 +209,7 @@ extension CallTypeChecker {
             return sema.bindings.exprTypes[firstArg.expr] ?? sema.types.anyType
         }
 
-        if isSequenceReceiver && (memberName == knownNames.firstOrNull || memberName == knownNames.lastOrNull) {
+        if isSequenceReceiver, memberName == knownNames.lastOrNull {
             return sema.types.makeNullable(receiverElementType)
         }
 

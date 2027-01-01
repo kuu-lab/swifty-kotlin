@@ -29,7 +29,7 @@ extension WasmRuntimeHelpers {
         for interface in interfaces {
             code.i64Const(stableNominalTypeID(type))
             code.i64Const(stableNominalTypeID(interface))
-            emitHelperCall(&code, ctx: ctx, "kk_type_register_super", 2)
+            emitHelperCall(&code, ctx: ctx, "__kk_type_register_super", 2)
             code.op(WasmOpcode.drop)
             code.localGet(object)
             code.i64Const(stableNominalTypeID(interface))
