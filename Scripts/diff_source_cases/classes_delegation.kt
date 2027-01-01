@@ -1,3 +1,5 @@
+import kotlin.collections.AbstractIterator
+
 // KUU-2272: local subclasses must initialize captures inherited from a local base.
 fun foo(s: String): String {
     open class Local {
@@ -62,6 +64,90 @@ fun localSubclassOfTopLevelBase(): String {
     return Derived().textValue()
 }
 
+class StoredValueIterator(private val v: Int) : AbstractIterator<Int>() {
+    private var used = false
+    override fun computeNext() {
+        if (used) done() else { used = true; setNext(v) }
+    }
+}
+
+private fun storedIteratorValue() {
+    val it = StoredValueIterator(42)
+    while (it.hasNext()) println(it.next())
+}
+
+abstract class NullableSlot<T> {
+    private var value: T? = null
+
+    fun store(next: T) {
+        value = next
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    fun load(): T {
+        val result = value as T
+        value = null
+        return result
+    }
+}
+
+class IntSlot : NullableSlot<Int>()
+class LongSlot : NullableSlot<Long>()
+class StringSlot : NullableSlot<String>()
+class BooleanSlot : NullableSlot<Boolean>()
+class NullableStringSlot : NullableSlot<String?>()
+
+class Label(val text: String)
+class LabelSlot : NullableSlot<Label>()
+
+class OneShot(private val value: Int) : AbstractIterator<Int>() {
+    private var used = false
+
+    override fun computeNext() {
+        if (used) {
+            done()
+        } else {
+            used = true
+            setNext(value)
+        }
+    }
+}
+
+private fun genericNullableFields() {
+    val iterator = OneShot(42)
+    while (iterator.hasNext()) {
+        println(iterator.next())
+    }
+
+    val ints = IntSlot()
+    ints.store(42)
+    println(ints.load())
+    ints.store(7)
+    println(ints.load())
+
+    val longs = LongSlot()
+    longs.store(9000000000L)
+    println(longs.load())
+
+    val strings = StringSlot()
+    strings.store("source")
+    println(strings.load().length)
+
+    val booleans = BooleanSlot()
+    booleans.store(true)
+    println(booleans.load())
+
+    val nullable = NullableStringSlot()
+    nullable.store(null)
+    println(nullable.load() == null)
+    nullable.store("nullable-value")
+    println(nullable.load()?.length)
+
+    val labels = LabelSlot()
+    labels.store(Label("member"))
+    println(labels.load().text)
+}
+
 fun main() {
     println(box())
     println(minimalLocalHierarchy())
@@ -69,4 +155,6 @@ fun main() {
     println(inheritedCaptureAcrossSeveralLevels())
     println(inheritedCaptureSurvivesShadowing())
     println(localSubclassOfTopLevelBase())
+    storedIteratorValue()
+    genericNullableFields()
 }
