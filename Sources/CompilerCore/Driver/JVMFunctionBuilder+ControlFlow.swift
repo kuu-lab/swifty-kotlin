@@ -309,7 +309,7 @@ extension JVMFunctionBuilder {
         if !yesTerminated {
             if let result {
                 guard let yes else { throw fail("JVM if branch must produce a value.", id) }
-                instructions.append(.copy(try convert(yes, to: type), result))
+                instructions.append(.copy(try convert(yes, from: thenExpr, to: type), result))
             }
             jump(end)
         }
@@ -318,7 +318,7 @@ extension JVMFunctionBuilder {
         let noTerminated = terminated
         if !noTerminated, let result {
             guard let no else { throw fail("JVM value-producing if requires else and two values.", id) }
-            instructions.append(.copy(try convert(no, to: type), result))
+            instructions.append(.copy(try convert(no, from: elseExpr, to: type), result))
         }
         if yesTerminated && noTerminated { terminated = true }
         else { mark(end) }

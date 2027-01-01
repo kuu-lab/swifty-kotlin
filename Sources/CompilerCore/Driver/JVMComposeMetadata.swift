@@ -35,7 +35,7 @@ extension JVMForeignMethod {
     func matchesComposeCallbackMember(parameters logical: [JVMValueType], names: [String?]) -> Bool {
         guard !isStatic, kotlinComposeABI == nil, let function = kotlinFunction,
               !function.isSuspend, function.parameters.map(\.name) == names else { return false }
-        return LeanParser.matchesComposeCallbackCarriers(
+        return LeanJVMComposeABI.matchesCallbackCarriers(
             physical: parameters, logical: logical, callbacks: function.composableParameters,
             leadingParameterCount: function.leadingParameterCount
         )

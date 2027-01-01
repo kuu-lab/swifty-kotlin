@@ -124,13 +124,30 @@ extension CallTypeChecker {
                symbols: request.sema.symbols
            )
         {
+            // The initial argument list still contains placeholders for
+            // deferred lambda literals. Use their inferred function types
+            // when proving that the selected callback returns its capture.
+            var suppliedTypes = argTypes
+            for (index, argument) in request.args.enumerated() {
+                guard case .lambdaLiteral = request.ast.arena.expr(argument.expr),
+                      let slot = resolved.parameterMapping[index],
+                      signature.parameterTypes.indices.contains(slot),
+                      let parameter = request.types.projectedCallbackParameter(in: signature.parameterTypes[slot]),
+                      varianceResult.writeForbiddenSymbols.contains(parameter),
+                      let type = request.bindings.exprType(for: argument.expr),
+                      case .functionType = request.types.kind(of: type),
+                      suppliedTypes.indices.contains(index)
+                else { continue }
+                suppliedTypes[index] = type
+            }
             if !allowsProjectedReceiverUnsafeVariance(chosen, sema: request.sema, interner: request.interner),
                let violatingParamIndex = request.sema.types.checkVarianceViolationInParameters(
                    signature: signature,
                    writeForbiddenSymbols: varianceResult.writeForbiddenSymbols,
                    nullableWriteSymbols: varianceResult.nullableWriteSymbols,
-                   argumentTypes: argTypes,
-                   parameterMapping: resolved.parameterMapping
+                   argumentTypes: suppliedTypes,
+                   parameterMapping: resolved.parameterMapping,
+                   substitution: resolved.substitutedTypeArguments
                )
             {
                 // Projection made the selected nominal member inapplicable.

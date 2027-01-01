@@ -16,6 +16,9 @@ extension JVMFunctionBuilder {
         let lexicalLambda: ExprID?
         let stack: [SymbolID: Int]
     }
+    func captureInlineLambda(_ id: ExprID) -> InlineLambda {
+        InlineLambda(id: id, scopes: scopes, dispatch: thisValue, receiver: extensionValue, contexts: contextualReceivers, returns: inlineReturns, arguments: inlineArguments, lexicalLambda: lambdaID, stack: inlineStack)
+    }
     func inlineArgument(_ name: InternedString) -> InlineLambda? {
         guard !scopes.contains(where: { $0[name] != nil }) else { return nil }
         return inlineArguments[name]
@@ -132,7 +135,7 @@ extension JVMFunctionBuilder {
                 varargValues.append(try varargInput(snapshot, argument: argument, element: element))
             case .inlineLiteral:
                 guard case .lambdaLiteral = arena.expr(argument.expr) else { throw fail("Invalid inline argument plan.", id) }
-                lambdas[parameter.name] = InlineLambda(id: argument.expr, scopes: scopes, dispatch: thisValue, receiver: extensionValue, contexts: contextualReceivers, returns: inlineReturns, arguments: inlineArguments, lexicalLambda: lambdaID, stack: inlineStack)
+                lambdas[parameter.name] = captureInlineLambda(argument.expr)
             case .forwardedInlineLambda:
                 guard case let .nameRef(name, _) = arena.expr(argument.expr), let forwarded = inlineArgument(name) else { throw fail("Invalid inline argument plan.", id) }
                 lambdas[parameter.name] = forwarded
@@ -217,7 +220,7 @@ extension JVMFunctionBuilder {
             case .inlineLiteral:
                 guard let expression = parameter.defaultValue else { throw fail("Missing inline default expression.", id) }
                 guard case .lambdaLiteral = arena.expr(expression) else { throw fail("Invalid inline argument plan.", id) }
-                inlineArguments[parameter.name] = InlineLambda(id: expression, scopes: scopes, dispatch: thisValue, receiver: extensionValue, contexts: contextualReceivers, returns: inlineReturns, arguments: inlineArguments, lexicalLambda: lambdaID, stack: inlineStack)
+                inlineArguments[parameter.name] = captureInlineLambda(expression)
             case .ordinaryValue:
                 guard let expression = parameter.defaultValue else { throw fail("Missing inline default expression.", id) }
                 let returned = try self.expression(expression)

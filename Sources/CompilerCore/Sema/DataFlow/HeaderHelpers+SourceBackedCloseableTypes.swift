@@ -5,6 +5,25 @@ extension DataFlowSemaPhase {
         interner: StringInterner,
         jvmSourceManager: SourceManager?
     ) {
+        func realInterface(_ fqName: [InternedString]) -> SymbolID? {
+            symbols.lookupAll(fqName: fqName).first {
+                guard let symbol = symbols.symbol($0), symbol.kind == .interface else { return false }
+                return !symbol.flags.contains(.synthetic) || symbol.flags.contains(.importedLibrary)
+            }
+        }
+
+        func mergeSupertypes(_ added: [SymbolID], into symbol: SymbolID, onlyIfChanged: Bool = false) {
+            var parents = symbols.directSupertypes(for: symbol)
+            let originalCount = parents.count
+            for parent in added where !parents.contains(parent) {
+                parents.append(parent)
+            }
+            if onlyIfChanged, parents.count == originalCount { return }
+            parents.sort { $0.rawValue < $1.rawValue }
+            symbols.setDirectSupertypes(parents, for: symbol)
+            types.setNominalDirectSupertypes(parents, for: symbol)
+        }
+
         let javaIOCloseableFQName = ["java", "io", "Closeable"].map(interner.intern)
         let javaLangAutoCloseableFQName = ["java", "lang", "AutoCloseable"].map(interner.intern)
         // The JVM often keeps a bootstrap Closeable interface for its I/O
@@ -17,13 +36,7 @@ extension DataFlowSemaPhase {
            let site = symbols.symbol(autoCloseable)?.declSite,
            jvmSourceManager.origin(of: site.start.file) == .residualStdlib
         {
-            var parents = symbols.directSupertypes(for: closeable)
-            if !parents.contains(autoCloseable) {
-                parents.append(autoCloseable)
-                parents.sort(by: { $0.rawValue < $1.rawValue })
-                symbols.setDirectSupertypes(parents, for: closeable)
-                types.setNominalDirectSupertypes(parents, for: closeable)
-            }
+            mergeSupertypes([autoCloseable], into: closeable, onlyIfChanged: true)
         }
 
         let kotlinPackage = [interner.intern("kotlin")]
@@ -33,12 +46,7 @@ extension DataFlowSemaPhase {
             interner.intern("Closeable"),
         ]
 
-        let autoCloseableSymbol = symbols.lookupAll(fqName: autoCloseableFQName).first {
-            guard let symbol = symbols.symbol($0), symbol.kind == .interface else {
-                return false
-            }
-            return !symbol.flags.contains(.synthetic) || symbol.flags.contains(.importedLibrary)
-        }
+        let autoCloseableSymbol = realInterface(autoCloseableFQName)
         if let autoCloseableSymbol {
             types.closeableInterfaceSymbol = autoCloseableSymbol
             types.closeableTypeID = types.make(.classType(ClassType(
@@ -48,51 +56,24 @@ extension DataFlowSemaPhase {
             )))
         }
 
-        guard let ioCloseableSymbol = symbols.lookupAll(fqName: ioCloseableFQName).first(where: {
-            guard let symbol = symbols.symbol($0), symbol.kind == .interface else {
-                return false
-            }
-            return !symbol.flags.contains(.synthetic) || symbol.flags.contains(.importedLibrary)
-        }) else {
-            return
-        }
-        guard let autoCloseableSymbol else {
-            return
-        }
+        guard let ioCloseableSymbol = realInterface(ioCloseableFQName), let autoCloseableSymbol else { return }
         types.ioCloseableInterfaceSymbol = ioCloseableSymbol
 
         guard let javaIOCloseableSymbol = symbols.lookup(fqName: javaIOCloseableFQName) else {
             return
         }
 
-        if let javaLangAutoCloseableSymbol = symbols.lookup(fqName: javaLangAutoCloseableFQName) {
-            var javaLangSupertypes = symbols.directSupertypes(for: javaLangAutoCloseableSymbol)
-            if !javaLangSupertypes.contains(autoCloseableSymbol) {
-                javaLangSupertypes.append(autoCloseableSymbol)
-                javaLangSupertypes.sort(by: { $0.rawValue < $1.rawValue })
-                symbols.setDirectSupertypes(javaLangSupertypes, for: javaLangAutoCloseableSymbol)
-                types.setNominalDirectSupertypes(javaLangSupertypes, for: javaLangAutoCloseableSymbol)
-            }
+        var closeableParents = [ioCloseableSymbol]
+        if let javaAutoCloseable = symbols.lookup(fqName: javaLangAutoCloseableFQName) {
+            mergeSupertypes([autoCloseableSymbol], into: javaAutoCloseable, onlyIfChanged: true)
+            closeableParents.append(javaAutoCloseable)
         }
-
-        var javaSupertypes = symbols.directSupertypes(for: javaIOCloseableSymbol)
-        if !javaSupertypes.contains(ioCloseableSymbol) {
-            javaSupertypes.append(ioCloseableSymbol)
-        }
-        if let javaLangAutoCloseableSymbol = symbols.lookup(fqName: javaLangAutoCloseableFQName),
-           !javaSupertypes.contains(javaLangAutoCloseableSymbol)
-        {
-            javaSupertypes.append(javaLangAutoCloseableSymbol)
-        }
-        javaSupertypes.sort(by: { $0.rawValue < $1.rawValue })
-        symbols.setDirectSupertypes(javaSupertypes, for: javaIOCloseableSymbol)
-        types.setNominalDirectSupertypes(javaSupertypes, for: javaIOCloseableSymbol)
+        mergeSupertypes(closeableParents, into: javaIOCloseableSymbol)
 
         let syntheticJavaIOCloseableTypes = [
             "Reader", "BufferedReader", "Writer", "BufferedWriter",
             "InputStream", "OutputStream",
         ]
-        let javaCloseableSupertypes = [javaIOCloseableSymbol]
         for name in syntheticJavaIOCloseableTypes {
             let fqName = [
                 interner.intern("java"),
@@ -105,16 +86,7 @@ extension DataFlowSemaPhase {
             else {
                 continue
             }
-            var supertypes = symbols.directSupertypes(for: symbol)
-            if !supertypes.contains(ioCloseableSymbol) {
-                supertypes.append(ioCloseableSymbol)
-            }
-            for javaCloseableSupertype in javaCloseableSupertypes where !supertypes.contains(javaCloseableSupertype) {
-                supertypes.append(javaCloseableSupertype)
-            }
-            supertypes.sort(by: { $0.rawValue < $1.rawValue })
-            symbols.setDirectSupertypes(supertypes, for: symbol)
-            types.setNominalDirectSupertypes(supertypes, for: symbol)
+            mergeSupertypes([ioCloseableSymbol, javaIOCloseableSymbol], into: symbol)
         }
     }
 }

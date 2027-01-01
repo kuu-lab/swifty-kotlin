@@ -1,3 +1,4 @@
+import RuntimeABI
 import Foundation
 
 // MARK: - InlineSupport
@@ -336,23 +337,6 @@ extension LeanParser {
         case constant, copy, redefine, call, virtualCall
     }
 
-    private static let callbackInvokeNames: Set<String> = Set([
-        "kk_function_invoke",
-        "kk_function_invoke_0",
-        "kk_function_invoke_2",
-        "kk_function_invoke_3",
-        "kk_function_invoke_4",
-        "kk_function_invoke_5",
-        "kk_function_invoke_6",
-        "kk_suspend_function_invoke",
-        "kk_suspend_function_invoke_0",
-        "kk_suspend_function_invoke_2",
-        "kk_suspend_function_invoke_3",
-        "kk_suspend_function_invoke_4",
-        "kk_suspend_function_invoke_5",
-        "kk_suspend_function_invoke_6",
-    ] + (7...22).map { "kk_function_invoke_\($0)" })
-
     static func inferConcretePrimitiveInvokeResultTypes(
         in function: KIRFunction,
         types: TypeSystem,
@@ -393,7 +377,7 @@ extension LeanParser {
             case let .copy(from, to):
                 append(.copy, to, from)
             case let .call(symbol, callee, arguments, result, _, thrown, _, _):
-                let callback = callbackInvokeNames.contains(interner.resolve(callee)) ? arguments.first : nil
+                let callback = RuntimeFunctionInvocation.byName[interner.resolve(callee)] != nil ? arguments.first : nil
                 append(.call, result, callback, thrown, parameterReturn: symbol.flatMap { parameterReturns[$0] })
                 if result != nil { callCount += 1 }
             case let .virtualCall(_, _, _, _, result, _, thrown, _):

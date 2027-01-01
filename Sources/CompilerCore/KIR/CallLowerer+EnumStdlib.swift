@@ -66,7 +66,7 @@ extension CallLowerer {
             instructions.append(.call(callee: interner.intern("kk_op_ushr"), arguments: [token, shift],
                                       result: classID, canThrow: false))
             let result = arena.appendTemporary(type: sema.bindings.exprTypes[exprID])
-            instructions.append(.call(callee: interner.intern("kk_enum_make_entries_list_cached"),
+            instructions.append(.call(callee: interner.intern("__kk_enum_make_entries_list_cached"),
                                       arguments: [array, count, classID], result: result, canThrow: false))
             return result
         }
@@ -85,12 +85,9 @@ extension CallLowerer {
         arena: KIRArena, instructions: inout [KIRInstruction]
     ) -> KIRExprID {
         let tokenSymbol = SyntheticSymbolScheme.reifiedTypeTokenSymbol(for: parameter)
-        if let capturedToken = driver.ctx.localValue(for: tokenSymbol) {
-            return capturedToken
-        }
-        let token = arena.appendExpr(.symbolRef(tokenSymbol), type: tokenType())
-        instructions.append(.constValue(result: token, value: .symbolRef(tokenSymbol)))
-        return token
+        return driver.ctx.lowerCapturedOrSymbolReifiedToken(
+            tokenSymbol, tokenType: tokenType(), arena: arena, instructions: &instructions
+        )
     }
 
     private func emitReifiedEnumValues(
@@ -122,9 +119,9 @@ extension CallLowerer {
         let runtimeCalleeName: String
         switch plan {
         case .enumValues:
-            runtimeCalleeName = "kk_enum_make_values_array"
+            runtimeCalleeName = "__kk_enum_make_values_array"
         case .enumEntries:
-            runtimeCalleeName = "kk_enum_make_entries_list_cached"
+            runtimeCalleeName = "__kk_enum_make_entries_list_cached"
         default:
             return nil
         }
@@ -152,54 +149,27 @@ extension CallLowerer {
         else { return nil }
         let enumTypeArgument = callBinding.substitutedTypeArguments.first
             .flatMap { resolveConcreteEnumTypeArgument($0, sema: sema) }
-        let valueOfName = interner.intern("valueOf")
-        let companionTargetSymbol = enumTypeArgument.flatMap {
-            sema.symbols.companionObjectSymbol(for: $0.classType.classSymbol)
-        }
-        let nominalSymbol = enumTypeArgument?.nominalSymbol
-        let companionFQName = companionTargetSymbol.flatMap { sema.symbols.symbol($0)?.fqName }
-            ?? nominalSymbol?.fqName
-        let companionValueOfSymbol = companionTargetSymbol.flatMap { _ in
-            companionFQName.flatMap { sema.symbols.lookupAll(fqName: $0 + [valueOfName]).first }
-        }
-        let enumValueOfSymbol = nominalSymbol.flatMap {
-            sema.symbols.lookupAll(fqName: $0.fqName + [valueOfName]).first
-        }
+        guard let enumTypeArgument,
+              let lookup = sema.symbols.generatedEnumValueOf(
+                  for: enumTypeArgument.nominalSymbol.id, types: sema.types, interner: interner
+              ) else { return nil }
         let plan = LeanParser.enumStdlibExpansionPlan(EnumStdlibExpansionInput(
             stdlibKind: enumStdlibKindCode(.enumValueOf),
             argumentCount: UInt64(args.count),
-            concreteEnumTypeArgument: enumTypeArgument != nil,
-            hasCompanionTarget: companionTargetSymbol != nil,
-            companionValueOfTarget: companionValueOfSymbol != nil,
-            enumValueOfTarget: enumValueOfSymbol != nil
+            concreteEnumTypeArgument: true,
+            hasCompanionTarget: lookup.receiver != nil,
+            companionValueOfTarget: lookup.receiver != nil,
+            enumValueOfTarget: lookup.receiver == nil
         ))
-
-        guard case let .enumValueOf(target) = plan,
-              let enumTypeArgument
-        else { return nil }
-        let targetSymbol: SymbolID
-        let valueOfSymbol: SymbolID
-        switch target {
-        case .companion:
-            guard let companionTargetSymbol, let companionValueOfSymbol else { return nil }
-            targetSymbol = companionTargetSymbol
-            valueOfSymbol = companionValueOfSymbol
-        case .enumType:
-            guard let enumValueOfSymbol else { return nil }
-            targetSymbol = enumTypeArgument.nominalSymbol.id
-            valueOfSymbol = enumValueOfSymbol
+        guard case let .enumValueOf(target) = plan else { return nil }
+        var arguments: [KIRExprID] = []
+        if target == .companion, let receiver = lookup.receiver {
+            let receiverType = sema.types.make(.classType(ClassType(classSymbol: receiver)))
+            let reference = arena.appendExpr(.symbolRef(receiver), type: receiverType)
+            instructions.append(.constValue(result: reference, value: .symbolRef(receiver)))
+            arguments.append(reference)
         }
-
-        let targetType = sema.types.make(.classType(ClassType(
-            classSymbol: targetSymbol,
-            args: [],
-            nullability: .nonNull
-        )))
         let boundType = sema.bindings.exprTypes[exprID] ?? sema.types.anyType
-
-        let targetReceiverExpr = arena.appendExpr(.symbolRef(targetSymbol), type: targetType)
-        instructions.append(.constValue(result: targetReceiverExpr, value: .symbolRef(targetSymbol)))
-
         let nameArg = driver.lowerExpr(
             args[0].expr,
             ast: ast,
@@ -212,9 +182,9 @@ extension CallLowerer {
 
         let result = arena.appendTemporary(type: boundType)
         instructions.append(.call(
-            symbol: valueOfSymbol,
-            callee: valueOfName,
-            arguments: [targetReceiverExpr, nameArg],
+            symbol: lookup.function,
+            callee: interner.intern("valueOf"),
+            arguments: arguments + [nameArg],
             result: result,
             canThrow: true
         ))

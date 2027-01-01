@@ -32,7 +32,8 @@ when both compilers reject them.
 
 Environment: KSWIFTC, KOTLINC, JAVA_BIN, DIFF_BACKEND (native|jvm|wasm|wasm-js),
 DIFF_ENGINE (node|wasmtime), DIFF_NATIVE_STDLIB_MODE (artifact|source),
-DIFF_STDLIB_LIBRARY, DIFF_JVM_STDLIB_JAR,
+DIFF_STDLIB_LIBRARY, DIFF_NATIVE_EXPECT_STDOUT (single Native file, raw bytes,
+empty stderr and exit 0), DIFF_JVM_STDLIB_JAR,
 DIFF_WASM_STDLIB, DIFF_KSWIFTC_FLAGS, DIFF_STDLIB_COMPILE_TIMEOUT,
 DIFF_COMPILE_TIMEOUT, DIFF_RUN_TIMEOUT, DIFF_PARALLEL_NATIVE_COMPILE (0|1),
 KOTLINC_CLASSPATH,
@@ -47,6 +48,11 @@ USAGE
 
 if [[ $# -eq 1 && "$1" == "--help" ]]; then usage; exit 0; fi
 if [[ $# -ne 1 ]]; then usage >&2; exit 1; fi
+if [[ -n "${DIFF_NATIVE_EXPECT_STDOUT:-}" ]] &&
+   [[ "$DIFF_BACKEND" != native || ! -f "$1" || ! -f "$DIFF_NATIVE_EXPECT_STDOUT" ]]; then
+  echo "DIFF_NATIVE_EXPECT_STDOUT requires a single Native input and an expected stdout file" >&2
+  exit 1
+fi
 if [[ "$DIFF_BACKEND" == wasm-js ]]; then
   exec python3 "$SCRIPT_DIR/diff_wasm_js_exports.py" "$1"
 fi
@@ -176,7 +182,7 @@ validate_jvm_runtime_parity_marker() {
   fi
   if ! jvm_uses_only_official_runtime "$mode"; then
     case "$mode" in
-      class|jar|own-class-with-official-reference|m22-own-class|m22-own-stock-only|m22-blank-class-dual-runtime) ;;
+      class|jar|own-class-with-official-reference|m22-own-class|m22-blank-class-dual-runtime) ;;
       *) echo "FAIL $file (invalid JVM runtime parity emit mode: $mode)" >&2; return 1 ;;
     esac
   fi
@@ -714,7 +720,7 @@ run_jvm_m22_blank_class_dual_runtime() {
 # This lane consumes existing adjacent .out fixtures; never manufactures one or
 # silently promotes either compiler's output into the fixed oracle.
 run_jvm_m22_own_runtime() {
-  local file="$1" dir="$2" profile="$3" expected official package facade artifact tag
+  local file="$1" dir="$2" expected official package facade artifact tag
   expected="${file%.kt}.out"
   if [[ -n "$DIFF_KSWIFTC_FLAGS" || -n "$KOTLINC_CLASSPATH" ]]; then
     echo "FAIL $file (M22 parity uses the original fixed compiler options and classpaths)"
@@ -750,21 +756,17 @@ run_jvm_m22_own_runtime() {
   cp "$file" "$dir/hello.kt" || return 1
   jvm_compile_leg "$file" "M22 official producer compilation" "$dir/reference-compile" \
       "$KOTLINC" "$dir/hello.kt" -cp "$official" -d "$dir/consumer.jar" || return 1
-  if [[ "$profile" == m22-own-class ]]; then
-    jvm_compile_leg "$file" "M22 candidate class compilation" "$dir/candidate-compile" \
-        "$KSWIFTC" --emit class -m M22 -jvm-target 1.8 \
-        --classpath "$JVM_STDLIB" "$dir/hello.kt" -o "$dir/classes" || return 1
-  fi
-  local artifacts=("$dir/consumer.jar")
-  if [[ "$profile" == m22-own-class ]]; then artifacts+=("$dir/classes"); fi
-  for artifact in "${artifacts[@]}"; do
+  jvm_compile_leg "$file" "M22 candidate class compilation" "$dir/candidate-compile" \
+      "$KSWIFTC" --emit class -m M22 -jvm-target 1.8 \
+      --classpath "$JVM_STDLIB" "$dir/hello.kt" -o "$dir/classes" || return 1
+  for artifact in "$dir/consumer.jar" "$dir/classes"; do
     tag="$(basename "$artifact")"
     jvm_run_leg "$file" "M22 $tag" "$dir/$tag" only_jvm_launcher_notes \
         "$JAVA_BIN" -Xverify:all -Dfile.encoding=UTF-8 \
         -cp "$artifact:$JVM_STDLIB" "$facade" || return 1
     jvm_same_stdout "$file" "M22 $tag differs from fixed stdout" "$expected" "$dir/$tag.stdout" || return 1
   done
-  echo "PASS $file (JVM M22 self-hosted runtime parity, $profile)"
+  echo "PASS $file (JVM M22 self-hosted runtime parity, m22-own-class)"
 }
 
 # Preserve a self-hosted runtime test without claiming that either artifact
@@ -813,8 +815,8 @@ run_jvm_runtime_parity() {
       run_jvm_own_class_with_official_reference "$file" "$dir"
       return $?
       ;;
-    m22-own-class|m22-own-stock-only)
-      run_jvm_m22_own_runtime "$file" "$dir" "$mode"
+    m22-own-class)
+      run_jvm_m22_own_runtime "$file" "$dir"
       return $?
       ;;
     m22-blank-class-dual-runtime)
@@ -952,6 +954,15 @@ run_case() {
     fi
     validate_runtime_expectation_compatibility "$file" "$xfail_reason" \
       "DIFF_EXPECT_STDERR_EMPTY cannot be used with compile_fail, XFAIL, or strict JVM runtime parity" || return 1
+    expect_stderr_empty=1
+  fi
+  if [[ -n "${DIFF_NATIVE_EXPECT_STDOUT:-}" ]]; then
+    if [[ $expected_exit -ne 0 ]]; then
+      echo "FAIL $file (DIFF_NATIVE_EXPECT_STDOUT requires exit 0)"
+      return 1
+    fi
+    validate_runtime_expectation_compatibility "$file" "$xfail_reason" \
+      "DIFF_NATIVE_EXPECT_STDOUT requires a passing Native runtime case" || return 1
     expect_stderr_empty=1
   fi
   local parity_mode=""
@@ -1159,6 +1170,16 @@ run_case() {
 
   local stdout_diff=1
   if [[ $ref_compile -eq 0 && $candidate_compile -eq 0 ]]; then
+    if [[ -n "${DIFF_NATIVE_EXPECT_STDOUT:-}" && $ref_run -eq 0 && $candidate_run -eq 0 ]]; then
+      local actual
+      for actual in reference candidate; do
+        if ! cmp -s "$DIFF_NATIVE_EXPECT_STDOUT" "$dir/$actual.stdout"; then
+          echo "FAIL $file ($actual raw stdout differs from $DIFF_NATIVE_EXPECT_STDOUT)"
+          diff -u "$DIFF_NATIVE_EXPECT_STDOUT" "$dir/$actual.stdout" || true
+          return 1
+        fi
+      done
+    fi
     # run_case is used in a conditional, so errexit cannot protect these
     # transformations. A failed normalization is not an output comparison.
     if ! tr -d '\r' <"$dir/reference.stdout" >"$dir/reference.normalized" ||

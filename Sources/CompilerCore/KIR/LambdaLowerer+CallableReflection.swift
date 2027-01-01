@@ -26,15 +26,11 @@ extension LambdaLowerer {
         registrationMemo: ReflectionRegistrationMemo? = nil
     ) {
         func integer(_ value: Int) -> KIRExprID {
-            let expr = arena.appendExpr(.intLiteral(Int64(value)), type: sema.types.intType)
-            instructions.append(.constValue(result: expr, value: .intLiteral(Int64(value))))
-            return expr
+            return emitConstant(.intLiteral(Int64(value)), type: sema.types.intType, arena: arena, into: &instructions)
         }
         func string(_ text: String) -> KIRExprID {
             let name = interner.intern(text)
-            let expr = arena.appendExpr(.stringLiteral(name), type: sema.types.stringType)
-            instructions.append(.constValue(result: expr, value: .stringLiteral(name)))
-            return expr
+            return emitConstant(.stringLiteral(name), type: sema.types.stringType, arena: arena, into: &instructions)
         }
         func list(_ elements: [KIRExprID]) -> KIRExprID {
             makeReflectionArgumentList(elements, sema: sema, arena: arena, interner: interner, instructions: &instructions)
@@ -147,9 +143,7 @@ extension LambdaLowerer {
                     of: metadataReflectedType, symbols: sema.symbols, interner: interner, reflectionModule: sema
                 )
                 let args = [integer(slot.publicIndex), name.map(string) ?? {
-                    let null = arena.appendExpr(.null, type: sema.types.nullableAnyType)
-                    instructions.append(.constValue(result: null, value: .null))
-                    return null
+                    return emitConstant(.null, type: sema.types.nullableAnyType, arena: arena, into: &instructions)
                 }(), string(reflectedTypeName),
                 integer(parameterFlags), integer(plan.kind),
                 integer(Int(RuntimeTypeCheckToken.encode(type: reflectedType, sema: sema, interner: interner))),
@@ -360,9 +354,7 @@ extension LambdaLowerer {
             driver.ctx.setCurrentFunctionSymbol(symbol)
             var body: [KIRInstruction] = [.beginBlock]
             let arguments = parameters.map { parameter -> KIRExprID in
-                let value = arena.appendExpr(.symbolRef(parameter.symbol), type: parameter.type)
-                body.append(.constValue(result: value, value: .symbolRef(parameter.symbol)))
-                return value
+                return emitConstant(.symbolRef(parameter.symbol), type: parameter.type, arena: arena, into: &body)
             }
             let instance = driver.callLowerer.lowerResolvedCallBody(
                 .invalid, args: [], loweredArgIDs: arguments, chosen: targetSymbol,
@@ -401,9 +393,7 @@ extension LambdaLowerer {
         }
         var body: [KIRInstruction] = [.beginBlock]
         let refs = params.map { param -> KIRExprID in
-            let expr = arena.appendExpr(.symbolRef(param.symbol), type: param.type)
-            body.append(.constValue(result: expr, value: .symbolRef(param.symbol)))
-            return expr
+            return emitConstant(.symbolRef(param.symbol), type: param.type, arena: arena, into: &body)
         }
         let signature = targetSymbol.flatMap { sema.symbols.functionSignature(for: $0) }
         let packedFunctionTarget: SymbolID? = {
@@ -421,8 +411,7 @@ extension LambdaLowerer {
             types.enumerated().map { index, type in
                 let slot = valueParameters ? argumentLayout.abiOrder[index] : nil
                 let publicIndex = slot?.publicIndex ?? index
-                let offset = arena.appendExpr(.intLiteral(Int64(publicIndex)), type: sema.types.intType)
-                body.append(.constValue(result: offset, value: .intLiteral(Int64(publicIndex))))
+                let offset = emitConstant(.intLiteral(Int64(publicIndex)), type: sema.types.intType, arena: arena, into: &body)
                 let raw = arena.appendTemporary(type: sema.types.anyType)
                 body.append(.call(callee: interner.intern("__kk_list_get"), arguments: [list, offset],
                                   result: raw, canThrow: true))
@@ -461,9 +450,7 @@ extension LambdaLowerer {
                       signature?.valueParameterHasDefaultValues[valueIndex] == true
                 else { return normalizedValue() }
                 func integer(_ value: Int64) -> KIRExprID {
-                    let expr = arena.appendExpr(.intLiteral(value), type: sema.types.intType)
-                    body.append(.constValue(result: expr, value: .intLiteral(value)))
-                    return expr
+                    return emitConstant(.intLiteral(value), type: sema.types.intType, arena: arena, into: &body)
                 }
                 let divisor = integer(Int64(1) << valueIndex)
                 let divided = arena.appendTemporary(type: sema.types.intType)
@@ -486,8 +473,7 @@ extension LambdaLowerer {
                 case .unit: placeholderKind = .unit
                 default: placeholderKind = .intLiteral(0)
                 }
-                let placeholder = arena.appendExpr(placeholderKind, type: storageType)
-                body.append(.constValue(result: placeholder, value: placeholderKind))
+                let placeholder = emitConstant(placeholderKind, type: storageType, arena: arena, into: &body)
                 body.append(.copy(from: placeholder, to: normalized))
                 body.append(.jump(done))
                 body.append(.label(supplied))
@@ -510,15 +496,13 @@ extension LambdaLowerer {
             var words = [widened]
             let wordCount = DefaultArgumentMask(parameterCount: parameterCount).stubWords.count
             for _ in 1 ..< wordCount {
-                let zero = arena.appendExpr(.intLiteral(0), type: sema.types.longType)
-                instructions.append(.constValue(result: zero, value: .intLiteral(0)))
+                let zero = emitConstant(.intLiteral(0), type: sema.types.longType, arena: arena, into: &instructions)
                 words.append(zero)
             }
             return words
         }
         func emitDefaultAwareCall(target: SymbolID, normalCall: () -> Void) {
-            let zero = arena.appendExpr(.intLiteral(0), type: sema.types.intType)
-            body.append(.constValue(result: zero, value: .intLiteral(0)))
+            let zero = emitConstant(.intLiteral(0), type: sema.types.intType, arena: arena, into: &body)
             let normal = driver.ctx.makeLoopLabel()
             let done = driver.ctx.makeLoopLabel()
             body.append(.jumpIfEqual(lhs: refs[2], rhs: zero, target: normal))
@@ -631,8 +615,7 @@ extension LambdaLowerer {
         }
         let boxed: KIRExprID
         if case .unit = sema.types.kind(of: returnType) {
-            let unit = arena.appendExpr(.unit, type: sema.types.unitType)
-            body.append(.constValue(result: unit, value: .unit))
+            let unit = emitConstant(.unit, type: sema.types.unitType, arena: arena, into: &body)
             boxed = emitNonThrowingCall(callee: interner.intern("kk_box_unit"), arg: unit,
                                        resultType: sema.types.anyType, arena: arena, into: &body)
         } else {

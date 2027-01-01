@@ -114,3 +114,85 @@ struct ConstructorVarargStorageTypeTests {
         }
     }
 }
+
+@Suite
+struct ConstructorLambdaEmissionIdentityTests {
+    @Test
+    func repeatedInitializerBodiesRetainDistinctCallableSymbols() throws {
+        let context = try kirContext(from: """
+        inline fun perform(block: () -> Unit) { block() }
+        class Plain {
+            val callback: () -> Int = { 42 }
+            constructor()
+            constructor(x: Int)
+        }
+        class Captured {
+            val seed: Int = 42
+            val callback: () -> Int = { this.seed }
+            constructor()
+            constructor(x: Int)
+        }
+        class Nested {
+            val callback: () -> Int = outer@{
+                perform { return@outer 42 }
+                0
+            }
+            constructor()
+            constructor(x: Int)
+        }
+        class Companion {
+            val callback: () -> Int = { 42 }
+            constructor(x: Int)
+            constructor(x: Long)
+            companion object { val callback: () -> Int = { 43 } }
+        }
+        fun seed(callback: () -> Int = { 42 }): Int = callback()
+        fun one(): Int = seed()
+        fun two(): Int = seed()
+        """, includeStdlib: false)
+        let module = try #require(context.kir)
+        let functions = module.arena.declarations.compactMap { declaration -> KIRFunction? in
+            guard case let .function(function) = declaration else { return nil }
+            return function
+        }
+        let lambdas = functions.filter { context.interner.resolve($0.name).hasPrefix("kk_lambda_") }
+        let groups = Dictionary(grouping: lambdas, by: \.name)
+        #expect(groups.values.map(\.count).sorted() == [1, 1, 2, 2, 2, 2, 2])
+        #expect(Set(lambdas.map(\.symbol)).count == lambdas.count)
+        let lambdaSymbols = Set(lambdas.map(\.symbol))
+        let allTargets = lambdas.flatMap { function in
+            function.body.compactMap { instruction -> SymbolID? in
+                guard case let .nonLocalReturn(_, .function(symbol)) = instruction else { return nil }
+                return symbol
+            }
+        }
+        #expect(allTargets.count == 2)
+        #expect(Set(allTargets).count == 2)
+        #expect(Set(allTargets).isSubset(of: lambdaSymbols))
+    }
+
+    @Test
+    func emissionReservationAndNestedTargetRestore() {
+        let context = KIRLoweringContext()
+        let expression = ExprID(rawValue: 10)
+        let reserved = context.syntheticLambdaSymbol(for: expression)
+        let first = context.beginSyntheticLambdaEmission(for: expression)
+        #expect(first.symbol == reserved)
+        context.endSyntheticLambdaEmission(for: expression, previous: first.previous)
+        let second = context.beginSyntheticLambdaEmission(for: expression)
+        #expect(second.symbol != reserved)
+        #expect(context.syntheticLambdaSymbol(for: expression) == second.symbol)
+        let nested = context.beginSyntheticLambdaEmission(for: expression)
+        #expect(nested.symbol != second.symbol && nested.symbol != reserved)
+        #expect(context.syntheticLambdaSymbol(for: expression) == nested.symbol)
+        context.endSyntheticLambdaEmission(for: expression, previous: nested.previous)
+        #expect(context.syntheticLambdaSymbol(for: expression) == second.symbol)
+        context.endSyntheticLambdaEmission(for: expression, previous: second.previous)
+        #expect(context.syntheticLambdaSymbol(for: expression) == reserved)
+        context.resetModuleState()
+        let next = context.syntheticLambdaSymbol(for: expression)
+        let afterReset = context.beginSyntheticLambdaEmission(for: expression)
+        #expect(afterReset.symbol == next)
+        context.endSyntheticLambdaEmission(for: expression, previous: afterReset.previous)
+    }
+}

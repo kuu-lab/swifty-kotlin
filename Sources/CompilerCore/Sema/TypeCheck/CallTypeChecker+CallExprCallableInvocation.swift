@@ -512,6 +512,29 @@ extension CallTypeChecker {
         }
     }
 
+    func prefersImplicitReceiverCallableProperty(
+        named name: InternedString,
+        candidates: [SymbolID],
+        args: [CallArgument],
+        argTypes: [TypeID],
+        locals: LocalBindings,
+        ctx: TypeInferenceContext
+    ) -> Bool {
+        guard ctx.implicitReceiverType != nil, locals[name] == nil,
+              !candidates.isEmpty,
+              candidates.allSatisfy({ isTopLevelNonExtensionFunction($0, ctx: ctx) }),
+              let property = implicitReceiverFunctionProperty(named: name, ctx: ctx),
+              case let .functionType(function) = ctx.sema.types.kind(of: property.type),
+              function.contextReceivers.isEmpty, function.receiver == nil,
+              !ctx.dslHiddenImplicitReceiverTypes().contains(property.receiver.type)
+        else { return false }
+
+        return callableValueAcceptsArgumentShape(
+            function, site: .memberProperty, args: args, hasTypeArguments: false,
+            argTypes: argTypes, locals: locals, ctx: ctx
+        )
+    }
+
     func applicableImplicitReceiverCallablePropertyEntryIndex(
         named calleeName: InternedString,
         argCount: Int,

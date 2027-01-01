@@ -525,6 +525,11 @@ extension CallTypeChecker {
             sema: sema,
             interner: ctx.interner
         )
+        // This compatibility probe must not reintroduce a declaration the
+        // ordinary receiver scope already excludes by visibility.
+        candidates = ctx.filterByVisibility(
+            candidates, protectedAccessReceiverType: receiverType, usageRange: range
+        ).visible
         guard !candidates.isEmpty else { return nil }
         let usesMutableCollectionIterator = name == "iterator"
             && (
@@ -532,7 +537,36 @@ extension CallTypeChecker {
                     || receiverClassifier.isMutableSetType(nonNullReceiver)
                     || receiverClassifier.isMutableCollectionType(nonNullReceiver)
             )
-        if usesMutableCollectionIterator {
+        var mutableIteratorSymbol: SymbolID?
+        func resolvedMutableIteratorSymbol() -> SymbolID? {
+            mutableIteratorSymbol = mutableIteratorSymbol ?? lookupCollectionIteratorInterface(fqName: [
+                ctx.interner.intern("kotlin"),
+                ctx.interner.intern("collections"),
+                ctx.interner.intern("MutableIterator"),
+            ], symbols: sema.symbols)
+            return mutableIteratorSymbol
+        }
+        // The ordinary member collector already compares covariant inherited
+        // returns. Do not replace a uniquely selected, source-owned mutable
+        // iterator declaration with the older read-only bridge and then
+        // fabricate a mutable result type.
+        let needsLegacyMutableIteratorResult: Bool = {
+            guard usesMutableCollectionIterator else { return false }
+            guard args.isEmpty, explicitTypeArgs.isEmpty, candidates.count == 1,
+                  let candidate = candidates.first,
+                  sema.symbols.isSourceBackedSymbol(candidate),
+                  !sema.symbols.isSyntheticStubSymbol(candidate),
+                  !isScopeExtensionCandidate(candidate, ctx: ctx),
+                  sema.symbols.memberExtensionOwnerSymbol(for: candidate) == nil,
+                  let signature = sema.symbols.functionSignature(for: candidate),
+                  signature.parameterTypes.isEmpty,
+                  case let .classType(result) = sema.types.kind(of: signature.returnType),
+                  result.nullability == .nonNull, result.args.count == 1,
+                  let mutableIterator = resolvedMutableIteratorSymbol()
+            else { return true }
+            return result.classSymbol != mutableIterator
+        }()
+        if needsLegacyMutableIteratorResult {
             let runtimeIteratorCandidates = sema.symbols.lookupByShortName(calleeName).filter { candidate in
                 guard sema.symbols.externalLinkName(for: candidate) == "kk_list_iterator",
                       let receiver = sema.symbols.functionSignature(for: candidate)?.receiverType
@@ -593,12 +627,8 @@ extension CallTypeChecker {
         )
         let boundResultType = bindCallAndResolveReturnType(id, chosen: chosen, resolved: resolved, sema: sema)
         var resultType = boundResultType
-        if usesMutableCollectionIterator,
-           let mutableIteratorSymbol = lookupCollectionIteratorInterface(fqName: [
-               ctx.interner.intern("kotlin"),
-               ctx.interner.intern("collections"),
-               ctx.interner.intern("MutableIterator"),
-           ], symbols: sema.symbols) {
+        if needsLegacyMutableIteratorResult,
+           let mutableIteratorSymbol = resolvedMutableIteratorSymbol() {
             let elementType = getCollectionElementType(
                 nonNullReceiver,
                 sema: sema,

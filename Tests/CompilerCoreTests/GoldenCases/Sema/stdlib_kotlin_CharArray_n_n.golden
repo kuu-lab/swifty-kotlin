@@ -12,7 +12,7 @@ expr e@5:5 call callee=e@5:5#1 args=[_:e@5:13#1] type=Unit call=kotlin.io.printl
 expr e@6:13 name(sized) type=kotlin.CharArray ref=__local_0.sized[kind=local;type=kotlin.CharArray;origin=fixture]
 expr e@6:19 int(0) type=Int
 expr e@6:13#1 indexedAccess receiver=e@6:13 indices=[e@6:19] type=Char call=kotlin.CharArray.get[kind=fun;recv=kotlin.CharArray;params=Int;ret=Char;names=[index]]
-expr e@6:13#2 memberCall recv=e@6:13#1 callee=code args=[] type=Int call=kotlin.text.code[kind=fun;recv=Char;params=;ret=Int]
+expr e@6:13#2 memberCall recv=e@6:13#1 callee=code args=[] type=Int call=kotlin.code.$get[kind=fun;recv=Char;params=;ret=Int]
 expr e@6:5 call callee=e@6:5#1 args=[_:e@6:13#2] type=Unit call=kotlin.io.println[kind=fun;params=Int;ret=Unit;names=[message]]
 expr e@8:33 int(3) type=Int
 expr e@8:43 name(it) type=Int ref=s-0
