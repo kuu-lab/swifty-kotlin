@@ -120,9 +120,9 @@ enum RuntimePendingLaunchQueue {
     /// the caller yields. Only pool-bound work needs staging until `flush()` to
     /// keep synchronous cancellation from racing with dispatch.
     static func enqueue(job: RuntimeJobHandle, workItem: DispatchWorkItem) {
-        if let scheduler = job.continuationState?.scope?.testSchedulerIfPresent() {
+        if let scope = job.continuationState?.scope, let scheduler = scope.testSchedulerIfPresent() {
             let boxedWorkItem = RuntimeWorkItemBox(workItem)
-            scheduler.schedule(after: 0) {
+            scheduler.schedule(after: 0, scope: scope) {
                 boxedWorkItem.performUnlessCancelled()
             }
             return

@@ -525,9 +525,9 @@ extension CallTypeChecker {
             isMutableSetReceiver: isMutableSetReceiver,
             isBridgeableAddAllArgument: isBridgeableAddAllArgument,
             interner: interner
-        ) && isValidCollectionFallbackArity(
+        ) && isValidCollectionFallbackShape(
             calleeName,
-            argCount: args.count,
+            args: args,
             isMapReceiver: isMapReceiver,
             isSetReceiver: isSetReceiver,
             isSequenceReceiver: isSequenceReceiver,
@@ -671,9 +671,10 @@ extension CallTypeChecker {
             return nil
         }
 
-        if isSequenceReceiver, calleeName == knownNames.elementAtOrElse,
-           !collectionFallbackSequenceElementAtOrElseArgumentsAreAdmissible(
-               callID: id, args: args, expectedType: expectedType, ctx: ctx, locals: &locals
+        if isSequenceReceiver, calleeName == knownNames.elementAt || calleeName == knownNames.elementAtOrElse,
+           !collectionFallbackSequenceElementAccessArgumentsAreAdmissible(
+               callID: id, args: args, hasDefaultCallback: calleeName == knownNames.elementAtOrElse,
+               expectedType: expectedType, ctx: ctx, locals: &locals
            ) {
             return nil
         }

@@ -225,6 +225,64 @@ extension CallTypeChecker {
         return signature.typeParameterSymbols.contains(parameter.symbol)
     }
 
+    /// Open a projected type argument once for a nominal (T) -> T callback.
+    /// The context, the lambda body and ordinary overload resolution must use
+    /// the same type. The original receiver is still used when binding the
+    /// result, where reads are approximated to the projection's upper bound.
+    private func openingProjectedCallbackReceiver(
+        _ receiver: TypeID, request: MemberCallInferenceRequest, candidates: [SymbolID]
+    ) -> TypeID {
+        let types = request.types
+        guard !request.args.isEmpty, candidates.count == 1, let candidate = candidates.first,
+              case let .classType(owner) = types.kind(of: receiver),
+              owner.args.contains(where: { argument in
+                  switch argument {
+                  case .out, .star: true
+                  case .invariant, .in: false
+                  }
+              }),
+              let receiverDeclaration = request.receiverDeclaration,
+              request.symbols.parentSymbol(for: candidate) == owner.classSymbol,
+              request.symbols.symbol(candidate)?.kind == .function,
+              request.symbols.memberExtensionOwnerSymbol(for: candidate) == nil,
+              let signature = request.symbols.functionSignature(for: candidate),
+              signature.classTypeParameterCount > 0,
+              let mapping = parameterMappingForCallArguments(
+                  request.args, in: signature, callRange: request.range, ctx: request.ctx
+              )
+        else { return receiver }
+
+        let parameters = types.allTypeParameterSymbols(for: owner.classSymbol)
+        var arguments = types.allTypeArguments(for: owner)
+        var opened = false
+        for (index, parameterIndex) in mapping {
+            guard case .lambdaLiteral = request.ast.arena.expr(request.args[index].expr),
+                  let parameter = types.projectedCallbackParameter(in: signature.parameterTypes[parameterIndex]),
+                  let slot = parameters.firstIndex(of: parameter), arguments.indices.contains(slot)
+            else { continue }
+            let upper: TypeID
+            switch arguments[slot] {
+            case let .out(type): upper = type
+            case .star: upper = types.effectiveUpperBound(of: types.declaredUpperBounds(for: parameter))
+            case .invariant, .in: continue
+            }
+            let origin = CapturedTypeOrigin(
+                receiverType: receiver, receiverDeclaration: receiverDeclaration,
+                parameter: parameter, argumentIndex: slot
+            )
+            let capture = types.makeCapturedType(
+                parameter: parameter, lower: types.nothingType, upper: upper,
+                writeForbidden: true, origin: origin
+            )
+            arguments[slot] = .invariant(capture)
+            opened = true
+        }
+        guard opened else { return receiver }
+        return types.make(.classType(types.classType(
+            for: owner.classSymbol, arguments: arguments, nullability: owner.nullability
+        )))
+    }
+
     func prepareAndResolveRegularMemberCall(
         _ request: MemberCallInferenceRequest,
         candidates: [SymbolID],
@@ -240,6 +298,9 @@ extension CallTypeChecker {
         typeAliasConstructor: TypeAliasConstructorContext?,
         locals: inout LocalBindings
     ) -> (candidates: [SymbolID], preparedArgs: PreparedCallArguments, resolved: ResolvedCall, earlyReturnType: TypeID?) {
+        let effectiveReceiverType = openingProjectedCallbackReceiver(
+            effectiveReceiverType, request: request, candidates: candidates
+        )
         var candidates = candidates
 
         let hasNonNullFlowFact = if let reference = request.ctx.dataFlow.resolveStableReference(

@@ -251,11 +251,8 @@ extension JVMProgramBuilder {
                 }
             }
 
-            // Result's direct/array carrier remains Object. A generic
-            // Signature argument instead describes the nominal boxed type;
-            // reuse the ordinary argument/variance rendering below.
             let resultCarrier = binaryName == "kotlin/Result"
-            if resultCarrier && !boxedGenericArgument { return "Ljava/lang/Object;" }
+            if resultCarrier && !boxedGenericArgument && t.nullability == .nonNull { return "Ljava/lang/Object;" }
             if binaryName == "kotlin/Array" {
                 guard let arg = t.args.first else { throw JVMFrontendError(message: "JVM Array requires its element type.") }
                 switch arg {

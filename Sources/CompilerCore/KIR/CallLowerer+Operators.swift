@@ -113,12 +113,10 @@ extension CallLowerer {
             sema.bindings.exprTypes[exprID]
         }
         if let constValue = sema.bindings.constExprValue(for: exprID) {
-            let constResult = arena.appendExpr(
-                constValue,
-                type: boundType ?? sema.types.anyType
+            return emitConstant(
+                constValue, type: boundType ?? sema.types.anyType,
+                arena: arena, into: &instructions
             )
-            instructions.append(.constValue(result: constResult, value: constValue))
-            return constResult
         }
         let intType = sema.types.make(.primitive(.int, .nonNull))
         let stringType = sema.types.stringType
@@ -152,8 +150,7 @@ extension CallLowerer {
                     propertyConstantInitializers: propertyConstantInitializers,
                     instructions: &instructions
                 )
-                let foldedID = arena.appendExpr(.boolLiteral(op == .notEqual), type: boolType)
-                instructions.append(.constValue(result: foldedID, value: .boolLiteral(op == .notEqual)))
+                let foldedID = emitConstant(.boolLiteral(op == .notEqual), type: boolType, arena: arena, into: &instructions)
                 return foldedID
             }
         }
@@ -173,8 +170,7 @@ extension CallLowerer {
                 exprID, ast: ast, sema: sema, interner: interner
             ) {
                 let foldedSymbol = interner.intern(foldedText)
-                let literalID = arena.appendExpr(.stringLiteral(foldedSymbol), type: stringType)
-                instructions.append(.constValue(result: literalID, value: .stringLiteral(foldedSymbol)))
+                let literalID = emitConstant(.stringLiteral(foldedSymbol), type: stringType, arena: arena, into: &instructions)
                 return literalID
             }
         }
@@ -635,8 +631,7 @@ extension CallLowerer {
             invalidMessage: @autoclosure () -> String,
             into instructions: inout [KIRInstruction]
         ) {
-            let zeroExpr = arena.appendExpr(.intLiteral(0), type: intType)
-            instructions.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
+            let zeroExpr = emitConstant(.intLiteral(0), type: intType, arena: arena, into: &instructions)
             let cmpOp: KIRBinaryOp = switch op {
             case .lessThan: .lessThan
             case .lessOrEqual: .lessOrEqual
@@ -1196,8 +1191,7 @@ extension CallLowerer {
         let shortCircuitLabel = driver.ctx.makeLoopLabel()
         let endLabel = driver.ctx.makeLoopLabel()
         let result = arena.appendTemporary(type: boolType)
-        let shortCircuitLiteral = arena.appendExpr(.boolLiteral(shortCircuitsOn), type: boolType)
-        instructions.append(.constValue(result: shortCircuitLiteral, value: .boolLiteral(shortCircuitsOn)))
+        let shortCircuitLiteral = emitConstant(.boolLiteral(shortCircuitsOn), type: boolType, arena: arena, into: &instructions)
         instructions.append(.jumpIfEqual(lhs: lhsID, rhs: shortCircuitLiteral, target: shortCircuitLabel))
         let rhsID = driver.lowerExpr(
             rhs,
@@ -1285,8 +1279,7 @@ extension CallLowerer {
             return
         }
         let intType = sema.types.make(.primitive(.int, .nonNull))
-        let stringTag = arena.appendExpr(.intLiteral(3), type: intType)
-        instructions.append(.constValue(result: stringTag, value: .intLiteral(3)))
+        let stringTag = emitConstant(.intLiteral(3), type: intType, arena: arena, into: &instructions)
         instructions.append(.call(callee: interner.intern("kk_any_to_string"), arguments: [valueID, stringTag], result: result, canThrow: false))
     }
 

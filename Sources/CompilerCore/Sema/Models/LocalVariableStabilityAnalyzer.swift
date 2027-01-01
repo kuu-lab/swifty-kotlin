@@ -39,7 +39,12 @@ final class LocalVariableStabilityAnalyzer {
                    valueType != sema.types.errorType
                 {
                     typeOk = true
-                    subtypeOk = sema.types.isSubtype(valueType, type)
+                    if case .lambdaLiteral = ast.arena.expr(value), case .functionType = sema.types.kind(of: valueType) {
+                        capturesEmpty = sema.bindings.captureSymbolsByExpr[value]?.isEmpty == true
+                        subtypeOk = sema.types.isSubtype(sema.types.makeNonNullable(valueType), type)
+                    } else {
+                        subtypeOk = sema.types.isSubtype(valueType, type)
+                    }
                 }
             }
             return LeanClosureWritesPreservePlanner.WriteEvidenceInput(
@@ -183,8 +188,8 @@ final class LocalVariableStabilityAnalyzer {
         case let .localAssign(name, value, _), let .compoundAssign(_, name, value, _):
             if let declaration = locals[name] {
                 reassigned[declaration, default: []].insert(id)
-                for loop in flowBarrierScopes {
-                    flowBarrierReassignments[loop, default: [:]][declaration, default: []].insert(id)
+                for scope in flowBarrierScopes {
+                    flowBarrierReassignments[scope, default: [:]][declaration, default: []].insert(id)
                 }
                 if let depth = declarationDepths[declaration], depth < closureScopes.count {
                     let scopes = Array(closureScopes.dropFirst(depth))
@@ -252,7 +257,12 @@ final class LocalVariableStabilityAnalyzer {
             if let finallyBody { scoped(finallyBody) }
         case let .call(callee, _, args, _):
             recordLambdaArguments(args)
-            children([callee] + args.map(\.expr))
+            visit(callee, ast: ast, locals: &locals)
+            for argument in args {
+                flowBarrierScopes.append(argument.expr)
+                visit(argument.expr, ast: ast, locals: &locals)
+                flowBarrierScopes.removeLast()
+            }
         case let .memberCall(receiver, _, _, args, _), let .safeMemberCall(receiver, _, _, args, _):
             recordLambdaArguments(args)
             children([receiver] + args.map(\.expr))

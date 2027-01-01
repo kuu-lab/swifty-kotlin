@@ -249,11 +249,11 @@ extension JVMFunctionBuilder {
         let start = boundary()
         activeRegions.append((start, []))
         var normal = false
-        func finishBranch(_ source: JVMValue?) throws {
+        func finishBranch(_ source: JVMValue?, from expression: ExprID) throws {
             if terminated { return }
             if let result {
                 guard let source else { throw fail("JVM try expression branch has no value.", id) }
-                instructions.append(.copy(try convert(source, to: type), result))
+                instructions.append(.copy(try convert(source, from: expression, to: type), result))
             }
             if let frame {
                 let saved = finalizers; finalizers.removeLast()
@@ -265,7 +265,7 @@ extension JVMFunctionBuilder {
         let source = try expression(body, discarded: discarded)
         closeRegion(depth)
         let bodyRegions = activeRegions.removeLast().segments
-        try finishBranch(source)
+        try finishBranch(source, from: body)
         var catchRegions: [(Int, Int)] = []
         for clause in catches {
             guard let binding = program.sema.bindings.catchClauseBinding(for: clause.body) else { throw fail("Missing JVM catch binding.", id) }
@@ -280,7 +280,7 @@ extension JVMFunctionBuilder {
             let source = try expression(clause.body, discarded: discarded)
             closeRegion(depth); catchRegions += activeRegions.removeLast().segments
             scopes.removeLast()
-            try finishBranch(source)
+            try finishBranch(source, from: clause.body)
         }
         if let frame {
             finalizers.removeLast()
