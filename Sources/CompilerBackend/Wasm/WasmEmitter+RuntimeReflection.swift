@@ -401,12 +401,8 @@ extension WasmRuntimeHelpers {
         code.i64Const(0)
     }
 
-    static func emitKClassCreateBody(
-        _ code: inout WasmCode,
-        ctx: WasmModuleContext,
-        recordLocal recL: Int = 2,
-        kclassLocal kL: Int = 3
-    ) {
+    static func emitKClassCreateBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
+        let recL = 2, kL = 3
         code.localGet(0)
         emitHelperCall(&code, ctx: ctx, "$__kk_wasm_token_record", 1)
         code.localSet(recL)
@@ -419,9 +415,61 @@ extension WasmRuntimeHelpers {
         code.localSet(kL)
         emitStoreAt(&code, baseLocal: kL, byteOffset: 16, valueLocal: 0)
         emitStoreAt(&code, baseLocal: kL, byteOffset: 24, valueLocal: 1)
+        emitStoreAtConst(&code, baseLocal: kL, byteOffset: L.kclassArrayComponentOffset, value: 0)
         emitStoreAt(&code, baseLocal: recL, byteOffset: 24, valueLocal: kL)
         code.end()
         emitLoadAt(&code, baseLocal: recL, byteOffset: 24)
+    }
+
+    // Internal cache rows reuse the exact token record and cannot collide
+    // with positive metadata registration kinds. The ordinary erased box
+    // keeps its own s0 slot; specialized-first creation never populates it.
+    private static let arrayKClassCacheKind: Int64 = -1
+
+    static func emitKClassCreateArrayBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
+        let record = 3, entry = 4, box = 5
+        emitIsComponent(&code, ctx: ctx, local: 2)
+        code.op(WasmOpcode.i32Eqz)
+        code.openIf()
+        code.localGet(0)
+        code.localGet(1)
+        emitHelperCall(&code, ctx: ctx, "__kk_kclass_create", 2)
+        code.op(WasmOpcode.return)
+        code.end()
+
+        code.localGet(0)
+        emitHelperCall(&code, ctx: ctx, "$__kk_wasm_token_record", 1)
+        code.localSet(record)
+        emitLoadAt(&code, baseLocal: record, byteOffset: L.regHeadOffset)
+        code.localSet(entry)
+        emitBeginReglistLoop(&code, entryLocal: entry)
+        emitLoadAt(&code, baseLocal: entry, byteOffset: 16)
+        code.i64Const(arrayKClassCacheKind)
+        code.op(WasmOpcode.i64Eq)
+        emitLoadAt(&code, baseLocal: entry, byteOffset: 24)
+        code.i64Const(2)
+        code.op(WasmOpcode.i64Eq)
+        code.op(WasmOpcode.i32And)
+        emitLoadAt(&code, baseLocal: entry, byteOffset: 32)
+        code.localGet(2)
+        code.op(WasmOpcode.i64Eq)
+        code.op(WasmOpcode.i32And)
+        code.openIf()
+        emitLoadAt(&code, baseLocal: entry, byteOffset: 40)
+        code.op(WasmOpcode.return)
+        code.end()
+        emitEndReglistLoop(&code, entryLocal: entry)
+
+        code.i64Const(11)
+        code.i64Const(L.kclassTypeID)
+        emitHelperCall(&code, ctx: ctx, "kk_object_new", 2)
+        code.localSet(box)
+        emitStoreAt(&code, baseLocal: box, byteOffset: 16, valueLocal: 0)
+        emitStoreAt(&code, baseLocal: box, byteOffset: 24, valueLocal: 1)
+        emitStoreAt(&code, baseLocal: box, byteOffset: L.kclassArrayComponentOffset, valueLocal: 2)
+        code.localGet(record)
+        emitFixedReglistAdd(&code, ctx: ctx, kind: arrayKClassCacheKind, values: [2, box])
+        code.localGet(box)
     }
 
     static func emitKTypeOfBody(

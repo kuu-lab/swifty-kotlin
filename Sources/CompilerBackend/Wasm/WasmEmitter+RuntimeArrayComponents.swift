@@ -37,7 +37,7 @@ extension WasmRuntimeHelpers {
         code.end()
     }
 
-    private static func emitIsComponent(_ code: inout WasmCode, ctx: WasmModuleContext, local: Int) {
+    static func emitIsComponent(_ code: inout WasmCode, ctx: WasmModuleContext, local: Int) {
         emitHeapRecordCheck(
             &code, ctx: ctx, local: local, size: Component.size, typeID: Component.typeID
         )

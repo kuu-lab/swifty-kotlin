@@ -235,9 +235,10 @@ final class WasmModuleContext {
         /// `{kind@16, argc@24, a0@32..a7@88, next@96}`.
         static let regEntryTypeID: Int64 = -9_020
         /// `kotlin.reflect.KClass` box: `{token@16, name@24, displayName@32,
-        /// ..., regHead@80}` — same head offset as metadata records so
+        /// arrayComponent@40, ..., regHead@80}` — same head offset as metadata records so
         /// `reglist_add` works uniformly.
         static let kclassTypeID: Int64 = -9_021
+        static let kclassArrayComponentOffset: Int64 = 40
         /// `kotlin.reflect.KType` box: `{classifier@16, args@24, nullable@32}`.
         static let ktypeTypeID: Int64 = -9_022
         /// `kotlin.reflect.KTypeProjection` box: `{type@16, variance@24}`.
