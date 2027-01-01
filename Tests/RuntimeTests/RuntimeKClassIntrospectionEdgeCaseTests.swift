@@ -36,6 +36,17 @@ struct RuntimeKClassIntrospectionEdgeCaseTests {
         return __kk_kclass_create(typeToken, sRaw)
     }
 
+    private func registerMetadataV2Class(
+        typeToken: Int, qualifiedName: String, simpleName: String,
+        visibility: String, typeParameterCount: Int
+    ) -> Int {
+        _ = __kk_kclass_register_metadata_v2(
+            typeToken, makeStr(qualifiedName), makeStr(simpleName),
+            0, 0, 0, 0, 0, makeStr(visibility), typeParameterCount
+        )
+        return __kk_kclass_create(typeToken, 0)
+    }
+
     private func runtimeListElements(from raw: Int) -> [Int] {
         guard raw != 0, raw != runtimeNullSentinelInt,
               let ptr = UnsafeMutableRawPointer(bitPattern: raw)
@@ -290,15 +301,10 @@ struct RuntimeKClassIntrospectionEdgeCaseTests {
     @Test
     func testVisibilityPublic() {
         let token = 10004
-        _ = __kk_kclass_register_metadata_v2(
-            token,
-            makeStr("test.PubClass"),
-            makeStr("PubClass"),
-            0, 0, 0, 0, 0,
-            makeStr("PUBLIC"),
-            0
+        let kclass = registerMetadataV2Class(
+            typeToken: token, qualifiedName: "test.PubClass", simpleName: "PubClass",
+            visibility: "PUBLIC", typeParameterCount: 0
         )
-        let kclass = __kk_kclass_create(token, 0)
         // `__kk_kclass_visibility` returns a kotlin.reflect.KVisibility enum
         // box — the same kk_enum_box_ordinal contract
         // `__kk_kcallable_get_metadata` uses for callable visibility — not a
@@ -313,15 +319,10 @@ struct RuntimeKClassIntrospectionEdgeCaseTests {
     @Test
     func testVisibilityInternal() {
         let token = 10005
-        _ = __kk_kclass_register_metadata_v2(
-            token,
-            makeStr("test.InternalClass"),
-            makeStr("InternalClass"),
-            0, 0, 0, 0, 0,
-            makeStr("INTERNAL"),
-            0
+        let kclass = registerMetadataV2Class(
+            typeToken: token, qualifiedName: "test.InternalClass", simpleName: "InternalClass",
+            visibility: "INTERNAL", typeParameterCount: 0
         )
-        let kclass = __kk_kclass_create(token, 0)
         let visRaw = __kk_kclass_visibility(kclass)
         #expect(strValue(from: kk_enum_name(visRaw)) == "INTERNAL")
         #expect(kk_unbox_int(visRaw) == 2) // KVisibility.INTERNAL ordinal
@@ -342,15 +343,10 @@ struct RuntimeKClassIntrospectionEdgeCaseTests {
     @Test
     func testTypeParametersCountReturnsCorrectList() {
         let token = 12001
-        _ = __kk_kclass_register_metadata_v2(
-            token,
-            makeStr("test.Container"),
-            makeStr("Container"),
-            0, 0, 0, 0, 0,
-            makeStr("PUBLIC"),
-            2 // 2 type parameters
+        let kclass = registerMetadataV2Class(
+            typeToken: token, qualifiedName: "test.Container", simpleName: "Container",
+            visibility: "PUBLIC", typeParameterCount: 2 // 2 type parameters
         )
-        let kclass = __kk_kclass_create(token, 0)
         let tpList = runtimeListElements(from: __kk_kclass_type_parameters(kclass))
         #expect(tpList.count == 2, "Generic class with 2 type params should expose 2 entries")
     }
@@ -368,15 +364,10 @@ struct RuntimeKClassIntrospectionEdgeCaseTests {
     @Test
     func testArityFromMetadata() {
         let token = 12003
-        _ = __kk_kclass_register_metadata_v2(
-            token,
-            makeStr("test.Triple"),
-            makeStr("Triple"),
-            0, 0, 0, 0, 0,
-            makeStr("PUBLIC"),
-            3
+        let kclass = registerMetadataV2Class(
+            typeToken: token, qualifiedName: "test.Triple", simpleName: "Triple",
+            visibility: "PUBLIC", typeParameterCount: 3
         )
-        let kclass = __kk_kclass_create(token, 0)
         #expect(__kk_kclass_get_arity(kclass) == 3, "arity should equal the registered typeParameterCount")
     }
 

@@ -229,6 +229,36 @@ struct KIRLabelRelocationLeanTests {
     }
 
     @Test
+    func minimumJumpOperandFollowsItsLocalDefinitionThroughRelocation() {
+        let marker = KIRExternalLoopJump.marker(for: .max)
+        let instructions: [KIRInstruction] = [.jump(.min), .label(.min), .jump(marker), .jump(4), .label(4)]
+        let start = SourceLocation(file: FileID(rawValue: 1), offset: 9)
+        let range = SourceRange(start: start, end: start)
+        var context = KIRLoweringEmitContext()
+        for (index, instruction) in instructions.enumerated() {
+            context.currentSourceRange = index.isMultiple(of: 2) ? range : nil
+            context.append(instruction)
+        }
+        #expect(context.instructions == instructions)
+        #expect(context.instructionLocations == [range, nil, range, nil, range])
+        #expect(context.maxLabelID == 4)
+        #expect(KIRExternalLoopJump.label(for: marker) == .max)
+        #expect(KIRExternalLoopJump.label(for: .min) == nil)
+        #expect(KIRExternalLoopJump.marker(for: .min) == .min)
+        #expect(!KIRExternalLoopJump.containsExternalJump(in: [.jump(.min)]))
+        #expect(KIRExternalLoopJump.resolvingTargets(in: instructions) == instructions)
+        #expect(KIRExternalLoopJump.remappingTargets(in: instructions, mapping: [.min: 21, .max: 31]) == [
+            .jump(.min), .label(.min), .jump(-31), .jump(4), .label(4),
+        ])
+        #expect(KIRLabelRelocation.maxLabelID(of: .jump(.min)) == .min)
+        #expect(KIRLabelRelocation.maxLabelID(in: [.jump(.min)]) == nil)
+        #expect(KIRLabelRelocation.rewriteLabels(of: .jump(.min), mapping: [.min: 21]) == .jump(21))
+        #expect(relocate(instructions, existingMaxLabelID: 20) == [
+            .jump(21), .label(21), .jump(marker), .jump(22), .label(22),
+        ])
+    }
+
+    @Test
     func externalLoopResolutionOnlyRewritesDefinedNegativeJumps() {
         let value = KIRExprID(rawValue: 0)
         let unchanged: [KIRInstruction] = [

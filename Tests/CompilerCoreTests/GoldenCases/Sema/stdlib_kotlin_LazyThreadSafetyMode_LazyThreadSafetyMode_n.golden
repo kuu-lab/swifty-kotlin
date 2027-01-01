@@ -1,7 +1,6 @@
 symbol fq=__local_0.entries[kind=local;type=kotlin.enums.EnumEntries<kotlin.LazyThreadSafetyMode>;origin=fixture] kind=local vis=private flags=_ type=kotlin.enums.EnumEntries<kotlin.LazyThreadSafetyMode>
 symbol fq=__local_1.values[kind=local;type=kotlin.Array<kotlin.LazyThreadSafetyMode>;origin=fixture] kind=local vis=private flags=_ type=kotlin.Array<kotlin.LazyThreadSafetyMode>
 symbol fq=golden.sema.main[kind=fun;params=;ret=Unit;origin=fixture] kind=function vis=public flags=_ sig=recv=_ params=[] ret=Unit
-symbol fq=kotlin.LazyThreadSafetyMode.Companion.valueOf.name[kind=vparam;origin=unknown] kind=valueParameter vis=private flags=synthetic
 file fstdlib_kotlin_LazyThreadSafetyMode_LazyThreadSafetyMode_n package=golden.sema
   decl golden.sema.main[kind=fun;params=;ret=Unit;origin=fixture] fun main sym=golden.sema.main[kind=fun;params=;ret=Unit;origin=fixture]
 expr e@4:19 name(LazyThreadSafetyMode) type=kotlin.LazyThreadSafetyMode ref=kotlin.LazyThreadSafetyMode[kind=enum]
@@ -14,9 +13,9 @@ expr e@6:13 name(entries) type=kotlin.enums.EnumEntries<kotlin.LazyThreadSafetyM
 expr e@6:21 int(0) type=Int
 expr e@6:13#1 indexedAccess receiver=e@6:13 indices=[e@6:21] type=kotlin.LazyThreadSafetyMode call=kotlin.enums.EnumEntries.get[kind=fun;recv=kotlin.enums.EnumEntries<out T0>;params=Int;ret=T0;throws;gen=1;classGen=1;names=[__param0]] targs=[kotlin.LazyThreadSafetyMode]
 expr e@6:5 call callee=e@6:5#1 args=[_:e@6:13#1] type=Unit call=kotlin.io.println[kind=fun;params=Any?;ret=Unit;names=[message]]
-expr e@7:13 name(LazyThreadSafetyMode) type=kotlin.LazyThreadSafetyMode.Companion ref=kotlin.LazyThreadSafetyMode[kind=enum]
+expr e@7:13 name(LazyThreadSafetyMode) type=kotlin.LazyThreadSafetyMode ref=kotlin.LazyThreadSafetyMode[kind=enum]
 expr e@7:42 string(PUBLICATION) type=String
-expr e@7:13#1 memberCall recv=e@7:13 callee=valueOf args=[_:e@7:42] type=kotlin.LazyThreadSafetyMode call=kotlin.LazyThreadSafetyMode.Companion.valueOf[kind=fun;recv=kotlin.LazyThreadSafetyMode.Companion;params=String;ret=kotlin.LazyThreadSafetyMode;names=[name]]
+expr e@7:13#1 memberCall recv=e@7:13 callee=valueOf args=[_:e@7:42] type=kotlin.LazyThreadSafetyMode ref=kotlin.LazyThreadSafetyMode.valueOf[kind=fun;params=String;ret=kotlin.LazyThreadSafetyMode;names=[value]] call=kotlin.LazyThreadSafetyMode.valueOf[kind=fun;params=String;ret=kotlin.LazyThreadSafetyMode;names=[value]]
 expr e@7:5 call callee=e@7:5#1 args=[_:e@7:13#1] type=Unit call=kotlin.io.println[kind=fun;params=Any?;ret=Unit;names=[message]]
 expr e@8:13 name(values) type=kotlin.Array<kotlin.LazyThreadSafetyMode> ref=__local_1.values[kind=local;type=kotlin.Array<kotlin.LazyThreadSafetyMode>;origin=fixture]
 expr e@8:20 int(2) type=Int

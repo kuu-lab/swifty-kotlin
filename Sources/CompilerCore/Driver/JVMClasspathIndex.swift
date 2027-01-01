@@ -34,7 +34,7 @@ final class JVMClasspathIndex {
     func setPluginFile(_ file: FileID?, for key: JVMPluginFileStateKey) {
         pluginFileState[key] = file
     }
-    var composeContentSymbols: Set<SymbolID> = []
+    var composeContentSymbols: Set<SymbolID> { pluginBindings.contentSymbols }
 
     private(set) var fallbackClassFiles: [(String, Data)] = []
     /// Classes kept indexed for signature mapping and d8 input while
@@ -1645,8 +1645,8 @@ final class JVMClasspathIndex {
             return rendered.split(separator: "<", maxSplits: 1).first.map(String.init) ?? rendered
         }
         if descriptor.hasPrefix("[") { return kotlinType(.reference(descriptor, nullable: false)) }
-        guard let row = Self.classMap.descriptors[descriptor], !row.tags.contains(.void) else { return nil }
-        return row[.primitive]
+        guard let row = Self.classMap.descriptors[descriptor], !row.isVoid else { return nil }
+        return row.primitive
     }
 
     private func kotlinFloatLiteral(_ value: Float) -> String {
@@ -2443,7 +2443,8 @@ final class JVMClasspathIndex {
             let isMutable = property.isVar && (property.setter != nil || property.hiddenSetter != nil)
                 || property.getter.isAccessorlessField && info.kotlinFieldProperties[name]?.isVar == true
             source += (isMutable ? "var" : "val") + " `\(name)`: \(kotlinKeywordEscapedType(property.sourceType))"
-            if !info.isInterface || composable {
+            if !info.isInterface || composable
+                || hasLegacyDefaultGetter(for: name, getter: getter, in: info, properties: kotlinProperties) {
                 source += "\(annotations) get() = null!!"
                 if isMutable {
                     let setter = property.setter ?? property.hiddenSetter
@@ -3204,13 +3205,31 @@ final class JVMClasspathIndex {
         // including compatibility-mode interfaces with both carriers.
         let direct = select(info.defaultArgumentMethods)
         if let selected = direct.method { return selected }
-        guard !direct.ambiguous else { return nil }
+        guard !direct.ambiguous, let helper = ownedLegacyDefaultHelper(for: method.owner) else { return nil }
+        return select(helper.defaultArgumentMethods).method
+    }
 
+    private func hasLegacyDefaultGetter(
+        for name: String, getter: JVMForeignMethod, in info: JVMClassInfo, properties: [JVMKotlinPropertyInfo]
+    ) -> Bool {
+        guard getter.owner == info.name, getter.isInterface, getter.isAbstract, !getter.isStatic,
+              getter.parameters.isEmpty, !getter.isAccessorlessField,
+              let property = info.kotlinMemberProperties[name], !property.isVar,
+              property.setter == nil, property.hiddenSetter == nil else { return false }
+        let matches = properties.filter { $0.getter == getter.name && $0.getterDescriptor == getter.descriptor }
+        guard matches.count == 1, let metadata = matches.first, !metadata.isAbstract, metadata.setter == nil,
+              let helper = ownedLegacyDefaultHelper(for: info.name),
+              let implementation = helper.legacyInterfaceDefault(for: getter, owner: info.name)
+        else { return false }
+        return !implementation.isProtected && !implementation.isPackagePrivate
+    }
+
+    private func ownedLegacyDefaultHelper(for owner: String) -> JVMClassInfo? {
         // Old Kotlin interface defaults live in an actual synthetic nested
         // class. Its name is the ABI convention, not sufficient authority:
         // require both classfiles' InnerClasses ownership and metadata kind.
-        let helperName = method.owner + "$DefaultImpls"
-        guard let entry = innerClassMetadata[helperName], entry.outerName == method.owner,
+        let helperName = owner + "$DefaultImpls"
+        guard let entry = innerClassMetadata[helperName], entry.outerName == owner,
               entry.innerName == "DefaultImpls", entry.access & 0x0019 == 0x0019
         else { return nil }
         func recordsHelper(_ info: JVMClassInfo) -> Bool {
@@ -3218,14 +3237,14 @@ final class JVMClasspathIndex {
             guard entries.count == 1, let record = entries.first else { return false }
             return record.outerName == entry.outerName && record.innerName == entry.innerName && record.access == entry.access
         }
-        guard let rawOwner = hierarchyClasses[method.owner], rawOwner.isInterface,
+        guard let rawOwner = hierarchyClasses[owner], rawOwner.isInterface,
               let helper = hierarchyClasses[helperName], !helper.isInterface,
               helper.flags & 0x0011 == 0x0011, !helper.hasEnclosingMethod,
               recordsHelper(rawOwner), recordsHelper(helper),
               let metadata = helper.annotations.first(where: { $0.descriptor == "Lkotlin/Metadata;" }),
               case .constant(.int(3))? = metadata.values.first(where: { $0.0 == "k" })?.1
         else { return nil }
-        return select(helper.defaultArgumentMethods).method
+        return helper
     }
 
     /// Generic signatures name the declaring class's own type variables
@@ -3515,6 +3534,37 @@ final class JVMClasspathIndex {
         }
     }
 
+    private func catalogExtensionMethod(
+        named name: String, at site: SourceRange, signature: FunctionSignature,
+        in ctx: CompilationContext, sema: SemaModule
+    ) -> JVMForeignMethod? {
+        guard !ctx.options.stdlibOnly, !ctx.options.jvmClasspath.isEmpty,
+              ctx.jvmConsumerEmittedStdlibFiles.contains(site.start.file),
+              ctx.jvmTextLibraryBindings[site.start.file] == nil,
+              let receiver = signature.receiverType,
+              let declaration = topLevelFunction(at: site, in: ctx),
+              declaration.receiverType != nil, !declaration.isInline, !declaration.isSuspend,
+              let file = ctx.ast?.file(for: site.start.file),
+              signature.contextReceiverTypes.isEmpty, signature.contextParameterTypes.isEmpty,
+              signature.reifiedTypeParameterIndices.isEmpty,
+              !signature.valueParameterIsVararg.contains(true), !signature.valueParameterHasDefaultValues.contains(true),
+              let inputs = try? ([receiver] + signature.parameterTypes).map({ try Self.type($0, sema: sema, ctx: ctx) }),
+              let result = try? Self.type(signature.returnType, sema: sema, ctx: ctx) else { return nil }
+        let package = file.packageFQName.map(ctx.interner.resolve).joined(separator: "/")
+        let descriptor = "(" + inputs.map(\.descriptor).joined() + ")" + result.descriptor
+        var selected: JVMForeignMethod?
+        for info in classes.values where info.isKotlinFileFacade == true && !info.isKotlinMultifilePart
+            && Self.binaryPackage(info.name) == package {
+            for method in info.methods where method.isStatic && method.sourceName == name && method.descriptor == descriptor {
+                guard matchesCatalogExtension(method, in: info, receiver: receiver, signature: signature,
+                                              sema: sema, ctx: ctx) else { continue }
+                guard selected == nil else { return nil }
+                selected = method
+            }
+        }
+        return selected
+    }
+
     private func bindMethod(_ symbol: SemanticSymbol, in ctx: CompilationContext, sema: SemaModule) throws {
         let array = sema.symbols.lookup(fqName: ["kotlin", "Array"].map(ctx.interner.intern))
         guard let site = symbol.declSite, symbol.kind == .function || symbol.kind == .constructor,
@@ -3525,6 +3575,11 @@ final class JVMClasspathIndex {
             if projection.hasExtensionReceiver { extensionSymbols.insert(symbol.id) }
             return
         }
+        if let method = catalogExtensionMethod(named: name, at: site, signature: signature, in: ctx, sema: sema) {
+            methods[symbol.id] = method
+            extensionSymbols.insert(symbol.id)
+            return
+        }
         if let sourceClass = sourceClasses[site.start.file],
            let projection = JVMFrameworkClasspathExposureRules.supplementalMethodProjection(sourceClass, named: name, in: self),
            projection.bind(name: name, symbol: symbol.id, in: self) {
@@ -3532,7 +3587,8 @@ final class JVMClasspathIndex {
         }
         let parent = sema.symbols.parentSymbol(for: symbol.id).flatMap(sema.symbols.symbol)
         let sourceClass = sourceClasses[site.start.file]
-        let topLevel = sourceClass.flatMap { _ in topLevelFunction(at: site, in: ctx) }
+        let topLevel = sourceClass != nil || ctx.externalJVMFacadeFiles.contains(site.start.file)
+            ? topLevelFunction(at: site, in: ctx) : nil
         let isTopLevel = topLevel != nil || parent?.kind == .package
         // Nested stubs share the outer class's file, so sourceClasses
         // alone cannot identify the declaring classfile. Walk the
@@ -3973,7 +4029,12 @@ final class JVMClasspathIndex {
             if ctx.jvmRuntimeClassAliases[runtimeClassAliasKey] == nil, name.hasPrefix("kotlin/"), let p = [PrimitiveType.uint, .ulong, .ubyte, .ushort].first(where: { name == "kotlin/" + $0.kotlinName + "Array" }) { return .unsignedArray(p, nullable: type.nullability != .nonNull) }
             if let element = primitiveArrays[String(name.dropFirst(7))], name.hasPrefix("kotlin/") { return .reference("[" + element.descriptor, nullable: type.nullability != .nonNull) }
             // Result's non-null logical value may carry a successful null.
-            if name == "kotlin/Result" { return ctx.options.stdlibOnly ? .reference(name, nullable: type.nullability != .nonNull) : .reference("java/lang/Object", nullable: true) }
+            if name == "kotlin/Result" {
+                if ctx.options.stdlibOnly || type.nullability != .nonNull {
+                    return .reference(name, nullable: type.nullability != .nonNull)
+                }
+                return .reference("java/lang/Object", nullable: true)
+            }
             if let mapped = builtinName(name) { return .reference(mapped, nullable: type.nullability != .nonNull) }
             // `.user` and `.residualStdlib` files both carry real JVM class
             // contracts (declarations injected for consumer compiles describe

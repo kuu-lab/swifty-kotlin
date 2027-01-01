@@ -35,7 +35,7 @@ extension BundledStdlibExecutionTests {
                     println(companion.fromCPointer(pointer).id == worker.id)
                     println(Worker.Companion.fromCPointer(pointer).id == Worker.fromCPointer(pointer).id)
                 } finally {
-                    val termination: kotlin.native.concurrent.Future<*> = worker.requestTermination()
+                    val termination: kotlin.native.concurrent.Future<Unit> = worker.requestTermination()
                     termination.result
                 }
             }
@@ -176,8 +176,6 @@ extension BundledStdlibExecutionTests {
             @file:OptIn(kotlin.native.concurrent.ObsoleteWorkersApi::class)
 
             import kotlin.native.concurrent.Worker
-
-            import kotlin.native.concurrent.executeAfter
 
             fun Worker.forward(delay: Long, operation: () -> Unit) {
                 executeAfter(operation = operation, afterMicroseconds = delay)

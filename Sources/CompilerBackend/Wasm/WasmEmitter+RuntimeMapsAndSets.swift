@@ -319,6 +319,19 @@ extension WasmRuntimeHelpers {
         )
     }
 
+    static func emitCheckedListIteratorFromStartBody(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext,
+        argumentCount: Int
+    ) {
+        emitCheckedUnaryInterfaceCall(
+            &code, ctx: ctx, methodLocal: argumentCount,
+            interfaceName: "kotlin.collections.List", methodSlot: Int64(RuntimeCollectionInterfaceSlots.List.listIterator),
+            fallbackTypeIDs: [L.listTypeID, L.arrayListTypeID, L.listViewTypeID],
+            fallbackHelper: "kk_list_iterator", missingMessage: "List.listIterator is unavailable"
+        )
+    }
+
     static func emitCheckedListSizeBody(
         _ code: inout WasmCode,
         ctx: WasmModuleContext,
@@ -332,12 +345,21 @@ extension WasmRuntimeHelpers {
         )
     }
 
-    /// list/set boxes carry `count@24`, map boxes `count@32`; anything else
-    /// falls back to the `Collection` itable getter (method slot 4).
-    static func emitCollectionSizeBody(
+    /// Built-in boxes store a count. Source collections can override isEmpty independently of size.
+    static func emitCollectionSizeOrEmptyBody(
         _ code: inout WasmCode,
-        ctx: WasmModuleContext
+        ctx: WasmModuleContext,
+        isEmpty: Bool
     ) {
+        func returnCount(at offset: Int64) {
+            emitLoadAt(&code, baseLocal: 0, byteOffset: offset)
+            if isEmpty {
+                code.op(WasmOpcode.i64Eqz)
+                code.i64ExtendFromComparison()
+            }
+            code.op(WasmOpcode.return)
+        }
+
         let typeLocal = 1
         emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
         code.localSet(typeLocal)
@@ -349,21 +371,15 @@ extension WasmRuntimeHelpers {
             code.i64Const(stableNominalTypeID(fqName))
             code.op(WasmOpcode.i64Eq)
             code.openIf()
-            emitLoadAt(&code, baseLocal: 0, byteOffset: L.mapCountOffset)
-            code.op(WasmOpcode.return)
+            returnCount(at: L.mapCountOffset)
             code.end()
         }
-        // Everything else with a registered Collection itable answers through
-        // the size getter (list/set boxes share count@24 either way, so the
-        // itable path covers them too — but only if Collection is registered;
-        // list boxes aren't, so read the shared layout directly for them).
         for typeID in [L.listTypeID, L.arrayListTypeID] {
             code.localGet(typeLocal)
             code.i64Const(typeID)
             code.op(WasmOpcode.i64Eq)
             code.openIf()
-            emitLoadAt(&code, baseLocal: 0, byteOffset: L.listCountOffset)
-            code.op(WasmOpcode.return)
+            returnCount(at: L.listCountOffset)
             code.end()
         }
         for fqName in [
@@ -374,14 +390,12 @@ extension WasmRuntimeHelpers {
             code.i64Const(stableNominalTypeID(fqName))
             code.op(WasmOpcode.i64Eq)
             code.openIf()
-            emitLoadAt(&code, baseLocal: 0, byteOffset: L.listCountOffset)
-            code.op(WasmOpcode.return)
+            returnCount(at: L.listCountOffset)
             code.end()
         }
-        // Generic Collection-typed receivers (Kotlin-defined collections):
-        // Collection.size getter lives at method slot 4.
+        let slot = isEmpty ? RuntimeCollectionInterfaceSlots.Collection.isEmpty : RuntimeCollectionInterfaceSlots.Collection.size
         emitUnaryInterfaceCall(
-            &code, ctx: ctx, interfaceName: "kotlin.collections.Collection", methodSlot: 4, methodLocal: typeLocal
+            &code, ctx: ctx, interfaceName: "kotlin.collections.Collection", methodSlot: Int64(slot), methodLocal: typeLocal
         )
     }
 

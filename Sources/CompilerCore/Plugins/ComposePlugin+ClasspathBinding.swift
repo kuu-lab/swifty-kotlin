@@ -5,6 +5,7 @@ final class JVMClasspathPluginBindings {
     private var projectedCalls: [FileID: (method: JVMForeignMethod, composable: JVMImportedComposeCall?)] = [:]
     private(set) var importedCalls: [SymbolID: JVMImportedComposeCall] = [:]
     private(set) var composableSymbols: Set<SymbolID> = []
+    private(set) var contentSymbols: Set<SymbolID> = []
     private(set) var callbackParameters: [SymbolID: Set<Int>] = [:]
 
     func registerProjectedCall(_ method: JVMForeignMethod, composable: JVMImportedComposeCall?, for file: FileID) {
@@ -30,6 +31,10 @@ final class JVMClasspathPluginBindings {
     func record(_ facts: JVMClasspathPluginBindingFacts, for symbol: SymbolID) {
         if facts.isComposable { composableSymbols.insert(symbol) }
         else if let callbacks = facts.callbackParameters { callbackParameters[symbol] = callbacks }
+    }
+
+    func recordContentBinding(for symbol: SymbolID) {
+        contentSymbols.insert(symbol)
     }
 
     // Preserve the original partial reset of eager marker state only.
