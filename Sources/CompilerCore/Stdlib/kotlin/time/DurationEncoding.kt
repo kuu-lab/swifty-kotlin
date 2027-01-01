@@ -1,6 +1,7 @@
 package kotlin.time
 
 import kotlin.math.roundToLong
+import kotlin.math.ulp
 
 internal const val NANOS_PER_MICROSECOND: Long = 1_000L
 internal const val NANOS_PER_MILLISECOND: Long = 1_000_000L
@@ -59,6 +60,113 @@ private fun durationFraction(value: Long, width: Int): String {
         while (result.length % 3 != 0) result += "0"
     }
     return result
+}
+
+private fun durationUnitShortName(unit: DurationUnit): String = when (unit) {
+    DurationUnit.NANOSECONDS -> "ns"
+    DurationUnit.MICROSECONDS -> "us"
+    DurationUnit.MILLISECONDS -> "ms"
+    DurationUnit.SECONDS -> "s"
+    DurationUnit.MINUTES -> "m"
+    DurationUnit.HOURS -> "h"
+    DurationUnit.DAYS -> "d"
+}
+
+private const val DOUBLE_INTEGER_LIMIT: Double = 9_007_199_254_740_992.0
+
+// A finite millisecond duration expressed in nanoseconds can exceed Long.
+// Work in groups of nine digits so that both parts fit exactly, retaining
+// enough trailing digits to stay strictly within half an ulp of the value.
+private fun durationWideInteger(value: Double): String {
+    val base = 1_000_000_000L
+    val low = (value % base.toDouble()).toLong()
+    val high = (value / base.toDouble() - low.toDouble() / base.toDouble()).roundToLong()
+    val halfUlp = value.ulp.toLong() / 2L
+    var step = base
+    while (step > 1L) {
+        val tail = low % step
+        if (tail < halfUlp || step - tail < halfUlp) break
+        step /= 10L
+    }
+    val units = (low + step / 2L) / step * step
+    return (high + units / base).toString() + (base + units % base).toString().substring(1)
+}
+
+// Expanding the decimal avoids saturating a Long or inventing fractional
+// digits when multiplying an already large magnitude by 10^n.
+private fun durationLargeDecimalDigits(value: Double, precision: Int, scale: Double): String {
+    val text = if (value >= Long.MAX_VALUE.toDouble()) {
+        durationWideInteger(value)
+    } else if (value >= DOUBLE_INTEGER_LIMIT) {
+        // The JVM fixed-point formatter drops integral decimal places
+        // smaller than a quarter of the spacing between adjacent doubles.
+        var step = 1L
+        val limit = value.ulp.toLong() / 4L
+        while (step * 10L <= limit) step *= 10L
+        ((value.toLong() + step / 2L) / step * step).toString()
+    } else value.toString()
+    val dot = text.indexOf('.')
+    val marker = text.indexOf('E')
+    val end = if (marker < 0) text.length else marker
+    val exponent = if (marker < 0) 0 else text.substring(marker + 1).toInt()
+    val wholeDigits = (if (dot < 0) end else dot) + exponent
+    val digits = text.substring(0, end).replace(".", "")
+    if (wholeDigits + precision < digits.length) {
+        // A remaining fractional digit means the result fits in a Long, but
+        // scaling the whole Double would already round to an even integer.
+        // Keep the half unit in the fraction until the explicit rounding.
+        val whole = value.toLong()
+        val fraction = value - whole.toDouble()
+        val rounded = durationRoundMagnitude(fraction, scale, fraction * scale)
+        return (whole * scale.toLong() + rounded).toString()
+    }
+    return digits.padEnd(wholeDigits + precision, '0')
+}
+
+// Scaling can round a value just below a midpoint onto the midpoint itself
+// (for example 2.675 * 100). Recover the product's low part only on ties.
+private fun durationRoundMagnitude(value: Double, scale: Double, product: Double): Long {
+    // With no significant digits left, the formatter rounds the leading
+    // decimal 5 up, even if its binary approximation lies just below it.
+    if (value == 0.5 / scale) return 1L
+    val rounded = product.roundToLong()
+    if (product - rounded.toDouble() != -0.5) return rounded
+    // Dekker's split for the 53-bit significand of a Double.
+    val x = 134217729.0 * value
+    val y = 134217729.0 * scale
+    val xHigh = x - (x - value)
+    val yHigh = y - (y - scale)
+    val xLow = value - xHigh
+    val yLow = scale - yHigh
+    val residual = (xHigh * yHigh - product) + xHigh * yLow + xLow * yHigh + xLow * yLow
+    return if (residual < 0.0) rounded - 1L else rounded
+}
+
+internal fun durationToStringInUnit(rawValue: Long, unit: DurationUnit, decimals: Int): String {
+    require(decimals >= 0) { "decimals must be not negative, but was $decimals" }
+    if (durationIsInfinite(rawValue)) return durationToString(rawValue)
+
+    // Round the magnitude so that ties round away from zero. Preserve the
+    // original sign even when the requested precision rounds to zero.
+    val number = durationRawToDouble(rawValue, unit)
+    val negative = number < 0.0
+    val magnitude = if (negative) -number else number
+    val precision = if (decimals > 12) 12 else decimals
+    var scale = 1.0
+    var index = 0
+    while (index < precision) {
+        scale *= 10.0
+        index += 1
+    }
+    // At 2^52 a Double no longer has room for a fractional part.
+    val scaled = magnitude * scale
+    val rounded = if (scaled >= DOUBLE_INTEGER_LIMIT / 2.0) {
+        durationLargeDecimalDigits(magnitude, precision, scale)
+    } else durationRoundMagnitude(magnitude, scale, scaled).toString()
+    val digits = rounded.padStart(precision + 1, '0')
+    val point = digits.length - precision
+    val body = if (precision == 0) digits else digits.substring(0, point) + "." + digits.substring(point)
+    return (if (negative) "-" else "") + body + durationUnitShortName(unit)
 }
 
 internal fun durationToString(value: Long): String {

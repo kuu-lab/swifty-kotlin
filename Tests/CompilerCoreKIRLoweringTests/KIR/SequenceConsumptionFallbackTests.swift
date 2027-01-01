@@ -94,6 +94,10 @@ struct SequenceNonthrowingFallbackTests {
             let (result, instructions) = lower(
                 receiver: receiver, selected: selected, recovered: recovered, args: suppliedArgs
             )
+            if memberName == "filterNotNull" {
+                #expect(!extractCallees(from: instructions, interner: interner).contains(runtimeName))
+                continue
+            }
             #expect(instructions.count == suppliedArgs.count + 1)
             guard case let .call(symbol, callee, arguments, returned, canThrow, thrown, _, _) =
                 try #require(instructions.last)
@@ -221,7 +225,7 @@ struct SequenceNonthrowingFallbackTests {
 @Suite
 struct SequencePredicateSentinelTests {
     @Test(arguments: ["any", "none"])
-    func noPredicateFallbackUsesOneUntypedZeroForBothSlots(_ member: String) throws {
+    func onlyAnyUsesTheNoPredicateSentinel(_ member: String) throws {
         let fixture = makeKIRDirectLoweringFixture()
         let name = fixture.interner.intern(member)
         let sequence = defineSemanticSymbol(
@@ -263,6 +267,14 @@ struct SequencePredicateSentinelTests {
 
         let runtimeName = "kk_sequence_" + member
         for (result, code) in [lower(receiver), lower(markedIterable), lower(receiver, recovered: true)] {
+            if member == "none" {
+                #expect(!extractCallees(from: code, interner: fixture.interner).contains(runtimeName))
+                #expect(!code.contains {
+                    if case .constValue(_, .intLiteral(0)) = $0 { return true }
+                    return false
+                })
+                continue
+            }
             try #require(code.count == 2)
             guard case let .constValue(zero, .intLiteral(0)) = code[0],
                   case let .call(symbol, callee, arguments, returned, canThrow, thrown, _, _) = code[1]

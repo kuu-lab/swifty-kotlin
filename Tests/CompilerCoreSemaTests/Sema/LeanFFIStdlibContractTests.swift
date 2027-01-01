@@ -172,13 +172,13 @@ struct LeanFFITests {
         // Actual borrowed ArraySlice callback ABI: offset excludes outer bytes.
         // A valid JVM integer annotation value: tag 'I', constant pool index 7.
         let annotation: [UInt8] = [99, 73, 0, 7, 99]
-        let read = try #require(LeanParser.scanJVMAnnotationValue(annotation[1..<4], skip: false))
+        let read = try #require(LeanJVMRawAnnotation.scanJVMAnnotationValue(annotation[1..<4], skip: false))
         #expect(read.consumed == 3)
         #expect(read.entries.count == 1)
         let entry = try #require(read.entries.first)
         #expect(entry.kind == .constant)
         #expect(entry.first == 7)
-        let skipped = try #require(LeanParser.scanJVMAnnotationValue(annotation[1..<4], skip: true))
+        let skipped = try #require(LeanJVMRawAnnotation.scanJVMAnnotationValue(annotation[1..<4], skip: true))
         #expect(skipped.consumed == 3)
         #expect(skipped.entries.isEmpty)
         #expect(entry.first == 7)

@@ -22,6 +22,51 @@ struct AnonymousFunctionStartLeanTests {
         }
     }
 
+    private final class LookaheadReads {
+        var count = 0
+    }
+
+    private struct CountedLookaheadTokens: Collection {
+        let storage: ArraySlice<Token>
+        let reads: LookaheadReads
+
+        var startIndex: Int { storage.startIndex }
+        var endIndex: Int { storage.endIndex }
+        func index(after i: Int) -> Int { storage.index(after: i) }
+
+        subscript(position: Int) -> Token {
+            reads.count += 1
+            return storage[position]
+        }
+    }
+
+    @Test(arguments: [4297, 4298, 4299, 200_000])
+    func boundedLookaheadPreservesTightWindowAndCountsReads(size: Int) throws {
+        let lexed = lex("fun")
+        let range = try #require(lexed.tokens.first?.range)
+        let name = lexed.interner.intern("name")
+        typealias Pair = (TokenKind, UInt64)
+        let generic: [Pair] = [(.symbol(.lessThan), bit(5)), (.symbol(.greaterThan), bit(6))]
+        let identifier: Pair = (.identifier(name), bit(13))
+        let parens: [Pair] = [(.symbol(.lParen), bit(1))]
+            + Array(repeating: identifier, count: 4094)
+            + [(.symbol(.rParen), bit(2)), (.symbol(.question), bit(14)),
+               (.symbol(.dot), bit(7)), identifier]
+        let tight: [Pair] = [(.keyword(.fun), bit(0))]
+            + Array(repeating: generic, count: 99).flatMap { $0 } + parens
+        #expect(tight.count == 4298)
+        let input = Array((tight + Array(repeating: identifier, count: max(0, size - tight.count))).prefix(size))
+        let tokens = Array(repeating: Token(kind: .eof, range: range), count: 7)
+            + input.map { Token(kind: $0.0, range: range) }
+        let reads = LookaheadReads()
+        let slice = CountedLookaheadTokens(storage: tokens.dropFirst(7), reads: reads)
+        #expect(slice.startIndex == 7)
+        let full = try #require(LeanParser.anonymousFunctionStart(words: input.map { $0.1 }))
+        #expect(full == (size == 4297))
+        #expect(BuildASTPhase.ExpressionParser.isAnonymousFunctionLiteralStart(tokens: slice, at: slice.startIndex) == full)
+        #expect(reads.count == min(size, 4298))
+    }
+
     @Test
     func anonymousFunctionParsesWithoutErrors() throws {
         let (_, context) = try buildASTModule(from: """
@@ -61,6 +106,9 @@ extension AnonymousFunctionStartLeanTests {
         ("context(cb: (Int) -> Int) suspend inline fun() = 1", 12 as Int?),
         ("context(x: String) fun(", 6),
         ("context() fun() = 1", 3),
+        ("context()\nfun() = 1", nil),
+        ("context() /* comment */\nfun() = 1", nil),
+        ("context(x: String)\nfun() = 1", 6),
         ("context fun() = 1", nil),
         ("context(cb: (Int) -> Int suspend fun() = 1", nil),
         ("context(x: String) suspend", nil),

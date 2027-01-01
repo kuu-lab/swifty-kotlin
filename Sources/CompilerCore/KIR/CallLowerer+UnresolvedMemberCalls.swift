@@ -16,9 +16,6 @@ extension CallLowerer {
         }
     }
 
-    /// These compatibility routes use the ordinary member emitter's ABI.
-    /// That emitter splits search callbacks and supplies the no-predicate
-    /// sentinel for any()/none(). Iterable-specific links remain separate.
     private func sequenceMemberCompatibilityRuntimeCallee(
         memberName: InternedString,
         sourceArgumentCount: Int,
@@ -34,11 +31,9 @@ extension CallLowerer {
             case interner.intern("constrainOnce"): interner.intern("kk_sequence_constrainOnce")
             case interner.intern("sorted"): interner.intern("kk_sequence_sorted")
             case interner.intern("sortedDescending"): interner.intern("kk_sequence_sortedDescending")
-            case interner.intern("filterNotNull"): interner.intern("kk_sequence_filterNotNull")
             case interner.intern("toHashSet"): interner.intern("kk_sequence_toHashSet")
             case interner.intern("shuffled"): interner.intern("kk_sequence_shuffled")
             case interner.intern("any"): interner.intern("kk_sequence_any")
-            case interner.intern("none"): interner.intern("kk_sequence_none")
             case interner.intern("unzip"): interner.intern("kk_sequence_unzip")
             case interner.intern("toMutableList"):
                 interner.intern(useIterableFallback() ? "__kk_collection_toMutableList" : "kk_sequence_toMutableList")
@@ -733,7 +728,7 @@ extension CallLowerer {
                 return nil
             case interner.intern("elementAt"):
                 return interner.intern("kk_sequence_elementAt")
-            case interner.intern("none"):
+            case interner.intern("none") where argumentCount == 1:
                 return interner.intern("kk_sequence_none")
             case interner.intern("filterNot"):
                 return interner.intern("kk_sequence_filterNot")
@@ -918,7 +913,7 @@ extension CallLowerer {
             case (isEmptyName, .list?):
                 return interner.intern("kk_list_is_empty")
             case (isEmptyName, .collection?):
-                return interner.intern("__kk_collection_isEmpty")
+                return interner.intern("__kk_collection_isEmpty_checked")
             default:
                 return nil
             }

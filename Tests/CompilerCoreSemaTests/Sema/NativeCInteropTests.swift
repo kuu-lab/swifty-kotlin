@@ -314,9 +314,11 @@ struct NativeCInteropPointerElementOpsTests {
         @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
         package pointerownership
         import kotlinx.cinterop.*
+        import kotlinx.cinterop.get as readElement
 
         fun byteIndex(pointer: CPointer<ByteVar>): Byte = pointer[0]
         fun byteMember(pointer: CPointer<ByteVar>): Byte = pointer.get(0)
+        fun byteAlias(pointer: CPointer<ByteVar>): Byte = pointer.readElement(0)
         fun byteLong(pointer: CPointer<ByteVar>): ByteVar = pointer[0L]
         fun intIndex(pointer: CPointer<IntVar>): IntVar = pointer[0]
         fun intLong(pointer: CPointer<IntVar>): IntVar = pointer.get(0L)
@@ -334,7 +336,9 @@ struct NativeCInteropPointerElementOpsTests {
         })
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
+        let pointer = try #require(ctx.symbol("kotlinx.cinterop.CPointer"))
         let get = ctx.interner.intern("get")
+        let alias = ctx.interner.intern("readElement")
         let bundled = ["kotlinx", "cinterop", "get"].map(ctx.interner.intern)
         let link = "kk_cpointer_get"
         var genericInt = 0
@@ -346,7 +350,7 @@ struct NativeCInteropPointerElementOpsTests {
             guard isUserSourceExpr(id, in: ctx), let expr = ast.arena.expr(id) else { continue }
             switch expr {
             case .indexedAccess: break
-            case let .memberCall(_, name, _, _, _) where name == get: break
+            case let .memberCall(_, name, _, _, _) where name == get || name == alias: break
             default: continue
             }
             let chosen = try #require(sema.bindings.callBinding(for: id)?.chosenCallee)
@@ -357,6 +361,7 @@ struct NativeCInteropPointerElementOpsTests {
                 user += 1
                 continue
             }
+            #expect(sema.symbols.parentSymbol(for: chosen) != pointer)
             #expect(sema.symbols.isSourceBackedSymbol(chosen))
             #expect(symbol.flags.contains(.importedLibrary) == library)
             if sema.symbols.externalLinkName(for: chosen) == link {
@@ -378,7 +383,7 @@ struct NativeCInteropPointerElementOpsTests {
         }
         #expect(genericInt == 2)
         #expect(genericLong == 3)
-        #expect(specializedByte == 2)
+        #expect(specializedByte == 3)
         #expect(user == 2)
     }
 

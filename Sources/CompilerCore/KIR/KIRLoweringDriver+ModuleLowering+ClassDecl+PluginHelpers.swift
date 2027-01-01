@@ -56,8 +56,8 @@ extension KIRLoweringDriver {
             )
             let parentExpr = emitConstant(.intLiteral(parentTypeID), type: intType, arena: arena, into: &instructions)
             let regCallee = sema.symbols.symbol(superSymbol)?.kind == .interface
-                ? interner.intern("kk_type_register_iface")
-                : interner.intern("kk_type_register_super")
+                ? interner.intern("__kk_type_register_iface")
+                : interner.intern("__kk_type_register_super")
             let regResult = arena.appendTemporary(type: intType)
             instructions.append(.call(
                 callee: regCallee,

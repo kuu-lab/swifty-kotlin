@@ -1,0 +1,78 @@
+//@ file ArrayMutations Byte Short Int Long Float Double Char Boolean
+//@ header
+@file:kotlin.jvm.JvmName("ArraysKt")
+
+package kotlin.collections
+
+public fun <T> Array<T>.fill(element: T, fromIndex: Int = 0, toIndex: Int = size) {
+    java.util.Arrays.fill(this, fromIndex, toIndex, element)
+}
+
+public fun <T> Array<out T>.copyInto(destination: Array<T>, destinationOffset: Int = 0, startIndex: Int = 0, endIndex: Int = size): Array<T> {
+    java.lang.System.arraycopy(this, startIndex, destination, destinationOffset, endIndex - startIndex)
+    return destination
+}
+
+@kotlin.internal.InlineOnly
+public inline fun <T> Array<out T>.copyOf(newSize: Int): Array<T?> = java.util.Arrays.copyOf<T?>(this, newSize)!!
+
+private fun checkCopyRangeEnd(toIndex: Int, size: Int) {
+    if (toIndex > size) throw IndexOutOfBoundsException("toIndex ($toIndex) is greater than size ($size).")
+}
+
+public fun <T> Array<out T>.copyOfRange(fromIndex: Int, toIndex: Int): Array<T> {
+    checkCopyRangeEnd(toIndex, size)
+    return java.util.Arrays.copyOfRange<T>(this, fromIndex, toIndex)!!
+}
+
+public fun <T> Array<T>.sortWith(comparator: Comparator<in T>, fromIndex: Int = 0, toIndex: Int = size) {
+    java.util.Arrays.sort<T>(this, fromIndex, toIndex, comparator as java.util.Comparator<T>)
+}
+
+@kotlin.internal.InlineOnly
+public inline fun <T> Array<out T>.copyOf(): Array<T> = java.util.Arrays.copyOf<T>(this, size)!!
+
+//@ body
+public fun {{T}}Array.fill(element: {{T}}, fromIndex: Int = 0, toIndex: Int = size) {
+    java.util.Arrays.fill(this, fromIndex, toIndex, element)
+}
+
+public fun {{T}}Array.copyInto(destination: {{T}}Array, destinationOffset: Int = 0, startIndex: Int = 0, endIndex: Int = size): {{T}}Array {
+    java.lang.System.arraycopy(this, startIndex, destination, destinationOffset, endIndex - startIndex)
+    return destination
+}
+
+@kotlin.internal.InlineOnly
+public inline fun {{T}}Array.copyOf(newSize: Int): {{T}}Array = java.util.Arrays.copyOf(this, newSize)!!
+
+public fun {{T}}Array.copyOfRange(fromIndex: Int, toIndex: Int): {{T}}Array {
+    checkCopyRangeEnd(toIndex, size)
+    return java.util.Arrays.copyOfRange(this, fromIndex, toIndex)!!
+}
+
+@kotlin.internal.InlineOnly
+public inline fun {{T}}Array.copyOf(): {{T}}Array = java.util.Arrays.copyOf(this, size)!!
+//@ only Int
+
+public operator fun IntArray.plus(element: Int): IntArray {
+    val result = IntArray(size + 1)
+    java.lang.System.arraycopy(this, 0, result, 0, size)
+    result[size] = element
+    return result
+}
+
+public operator fun IntArray.plus(elements: IntArray): IntArray {
+    val result = IntArray(size + elements.size)
+    java.lang.System.arraycopy(this, 0, result, 0, size)
+    java.lang.System.arraycopy(elements, 0, result, size, elements.size)
+    return result
+}
+//@ end
+//@ only Float
+
+public fun FloatArray.slice(indices: IntRange): List<Float> {
+    if (indices.isEmpty()) return emptyList()
+    if (indices.endInclusive >= size) throw IndexOutOfBoundsException()
+    return copyOfRange(indices.first, indices.endInclusive + 1).toList()
+}
+//@ end

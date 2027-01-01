@@ -1,6 +1,5 @@
 import java.io.BufferedReader;
 import java.io.File;
-import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.lang.reflect.Method;
 import java.net.URL;
@@ -78,77 +77,66 @@ public class JvmPluginHost {
         return sb.toString();
     }
 
+    private static String firstServiceClass(JarFile jar, String... services) throws Exception {
+        for (String service : services) {
+            ZipEntry entry = jar.getEntry("META-INF/services/org.jetbrains.kotlin.compiler.plugin." + service);
+            if (entry == null) continue;
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(jar.getInputStream(entry)))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    line = line.trim();
+                    if (!line.isEmpty() && !line.startsWith("#")) return line;
+                }
+            }
+            break;
+        }
+        return "";
+    }
+
     private static void inspectPlugin(JarFile jar, ClassLoader loader) throws Exception {
         String pluginId = "";
-        String commandLineProcessorClass = "";
+        String commandLineProcessorClass = firstServiceClass(jar, "CommandLineProcessor");
         List<String> optionsJson = new ArrayList<>();
 
-        ZipEntry cmdProcEntry = jar.getEntry("META-INF/services/org.jetbrains.kotlin.compiler.plugin.CommandLineProcessor");
-        if (cmdProcEntry != null) {
-            try (InputStream is = jar.getInputStream(cmdProcEntry);
-                 BufferedReader reader = new BufferedReader(new InputStreamReader(is))) {
-                String line;
-                while ((line = reader.readLine()) != null) {
-                    line = line.trim();
-                    if (line.isEmpty() || line.startsWith("#")) continue;
-                    commandLineProcessorClass = line;
-                    try {
-                        Class<?> clazz = loader.loadClass(line);
-                        Object instance = clazz.getDeclaredConstructor().newInstance();
-                        Method getPluginId = clazz.getMethod("getPluginId");
-                        pluginId = (String) getPluginId.invoke(instance);
+        if (!commandLineProcessorClass.isEmpty()) {
+            try {
+                Class<?> clazz = loader.loadClass(commandLineProcessorClass);
+                Object instance = clazz.getDeclaredConstructor().newInstance();
+                Method getPluginId = clazz.getMethod("getPluginId");
+                pluginId = (String) getPluginId.invoke(instance);
 
-                        Method getOptions = clazz.getMethod("getPluginOptions");
-                        Collection<?> options = (Collection<?>) getOptions.invoke(instance);
-                        if (options != null) {
-                            for (Object opt : options) {
-                                Method getOptName = opt.getClass().getMethod("getOptionName");
-                                Method getDescription = opt.getClass().getMethod("getDescription");
-                                Method isRequiredMethod = null;
-                                try {
-                                    isRequiredMethod = opt.getClass().getMethod("getRequired");
-                                } catch (NoSuchMethodException ignored) {}
-                                boolean required = false;
-                                if (isRequiredMethod != null) {
-                                    Object reqVal = isRequiredMethod.invoke(opt);
-                                    if (reqVal instanceof Boolean) {
-                                        required = (Boolean) reqVal;
-                                    }
-                                }
-
-                                String optName = (String) getOptName.invoke(opt);
-                                String desc = (String) getDescription.invoke(opt);
-                                optionsJson.add(String.format(
-                                        "{\"name\":\"%s\",\"description\":\"%s\",\"required\":%b}",
-                                        escapeJson(optName), escapeJson(desc), required
-                                ));
+                Method getOptions = clazz.getMethod("getPluginOptions");
+                Collection<?> options = (Collection<?>) getOptions.invoke(instance);
+                if (options != null) {
+                    for (Object opt : options) {
+                        Method getOptName = opt.getClass().getMethod("getOptionName");
+                        Method getDescription = opt.getClass().getMethod("getDescription");
+                        Method isRequiredMethod = null;
+                        try {
+                            isRequiredMethod = opt.getClass().getMethod("getRequired");
+                        } catch (NoSuchMethodException ignored) {}
+                        boolean required = false;
+                        if (isRequiredMethod != null) {
+                            Object reqVal = isRequiredMethod.invoke(opt);
+                            if (reqVal instanceof Boolean) {
+                                required = (Boolean) reqVal;
                             }
                         }
-                    } catch (Throwable t) {
-                        System.err.println("Warning: failed to inspect CommandLineProcessor: " + t.getMessage());
+
+                        String optName = (String) getOptName.invoke(opt);
+                        String desc = (String) getDescription.invoke(opt);
+                        optionsJson.add(String.format(
+                                "{\"name\":\"%s\",\"description\":\"%s\",\"required\":%b}",
+                                escapeJson(optName), escapeJson(desc), required
+                        ));
                     }
-                    break;
                 }
+            } catch (Throwable t) {
+                System.err.println("Warning: failed to inspect CommandLineProcessor: " + t.getMessage());
             }
         }
 
-        String registrarClass = "";
-        ZipEntry regEntry = jar.getEntry("META-INF/services/org.jetbrains.kotlin.compiler.plugin.CompilerPluginRegistrar");
-        if (regEntry == null) {
-            regEntry = jar.getEntry("META-INF/services/org.jetbrains.kotlin.compiler.plugin.ComponentRegistrar");
-        }
-        if (regEntry != null) {
-            try (InputStream is = jar.getInputStream(regEntry);
-                 BufferedReader reader = new BufferedReader(new InputStreamReader(is))) {
-                String line;
-                while ((line = reader.readLine()) != null) {
-                    line = line.trim();
-                    if (line.isEmpty() || line.startsWith("#")) continue;
-                    registrarClass = line;
-                    break;
-                }
-            }
-        }
+        String registrarClass = firstServiceClass(jar, "CompilerPluginRegistrar", "ComponentRegistrar");
 
         StringBuilder sb = new StringBuilder();
         sb.append("{");
@@ -186,23 +174,14 @@ public class JvmPluginHost {
 
         // Try to identify from CommandLineProcessor
         String pluginId = "";
-        ZipEntry cmdProcEntry = jar.getEntry("META-INF/services/org.jetbrains.kotlin.compiler.plugin.CommandLineProcessor");
-        if (cmdProcEntry != null) {
-            try (InputStream is = jar.getInputStream(cmdProcEntry);
-                 BufferedReader reader = new BufferedReader(new InputStreamReader(is))) {
-                String line;
-                while ((line = reader.readLine()) != null) {
-                    line = line.trim();
-                    if (line.isEmpty() || line.startsWith("#")) continue;
-                    try {
-                        Class<?> clazz = loader.loadClass(line);
-                        Object instance = clazz.getDeclaredConstructor().newInstance();
-                        Method getPluginId = clazz.getMethod("getPluginId");
-                        pluginId = (String) getPluginId.invoke(instance);
-                    } catch (Throwable ignored) {}
-                    break;
-                }
-            }
+        String commandLineProcessorClass = firstServiceClass(jar, "CommandLineProcessor");
+        if (!commandLineProcessorClass.isEmpty()) {
+            try {
+                Class<?> clazz = loader.loadClass(commandLineProcessorClass);
+                Object instance = clazz.getDeclaredConstructor().newInstance();
+                Method getPluginId = clazz.getMethod("getPluginId");
+                pluginId = (String) getPluginId.invoke(instance);
+            } catch (Throwable ignored) {}
         }
 
         if ("org.jetbrains.kotlin.allopen".equals(pluginId) || jar.getEntry("org/jetbrains/kotlin/allopen/AllOpenPluginNames.class") != null) {
@@ -355,29 +334,36 @@ public class JvmPluginHost {
         System.out.println(sb.toString());
     }
 
-    private static void resolveAllOpenAnnotations(ClassLoader loader, Map<String, List<String>> options, Set<String> target) {
-        List<String> explicitAnnotations = options.get("annotation");
-        if (explicitAnnotations != null) {
-            target.addAll(explicitAnnotations);
+    private static void addPresets(
+            ClassLoader loader, String namesClass, List<String> presets, Set<String> target) throws Exception {
+        Class<?> names = loader.loadClass(namesClass);
+        Object instance = names.getField("INSTANCE").get(null);
+        Map<?, ?> supported = (Map<?, ?>) names.getMethod("getSUPPORTED_PRESETS").invoke(instance);
+        for (String preset : presets) {
+            Object annotations = supported.get(preset);
+            if (annotations instanceof Collection<?>) {
+                for (Object annotation : (Collection<?>) annotations) {
+                    if (annotation != null) target.add(annotation.toString());
+                }
+            }
         }
+    }
 
+    private static void addJpaAnnotations(Set<String> target) {
+        target.add("javax.persistence.Entity");
+        target.add("javax.persistence.Embeddable");
+        target.add("javax.persistence.MappedSuperclass");
+        target.add("jakarta.persistence.Entity");
+        target.add("jakarta.persistence.Embeddable");
+        target.add("jakarta.persistence.MappedSuperclass");
+    }
+
+    private static void resolveAllOpenAnnotations(ClassLoader loader, Map<String, List<String>> options, Set<String> target) {
         List<String> presets = options.get("preset");
         if (presets != null && !presets.isEmpty()) {
             try {
-                Class<?> namesClass = loader.loadClass("org.jetbrains.kotlin.allopen.AllOpenPluginNames");
-                Object instance = namesClass.getField("INSTANCE").get(null);
-                Method getPresets = namesClass.getMethod("getSUPPORTED_PRESETS");
-                Map<?, ?> supported = (Map<?, ?>) getPresets.invoke(instance);
-                for (String preset : presets) {
-                    Object anns = supported.get(preset);
-                    if (anns instanceof Collection<?>) {
-                        for (Object a : (Collection<?>) anns) {
-                            if (a != null) target.add(a.toString());
-                        }
-                    }
-                }
+                addPresets(loader, "org.jetbrains.kotlin.allopen.AllOpenPluginNames", presets, target);
             } catch (Throwable t) {
-                // Built-in fallback presets for Spring, JPA, Micronaut, Quarkus
                 for (String preset : presets) {
                     if ("spring".equalsIgnoreCase(preset)) {
                         target.add("org.springframework.stereotype.Component");
@@ -387,12 +373,7 @@ public class JvmPluginHost {
                         target.add("org.springframework.boot.test.context.SpringBootTest");
                         target.add("org.springframework.validation.annotation.Validated");
                     } else if ("jpa".equalsIgnoreCase(preset)) {
-                        target.add("javax.persistence.Entity");
-                        target.add("javax.persistence.Embeddable");
-                        target.add("javax.persistence.MappedSuperclass");
-                        target.add("jakarta.persistence.Entity");
-                        target.add("jakarta.persistence.Embeddable");
-                        target.add("jakarta.persistence.MappedSuperclass");
+                        addJpaAnnotations(target);
                     }
                 }
             }
@@ -400,35 +381,14 @@ public class JvmPluginHost {
     }
 
     private static boolean resolveNoArgAnnotations(ClassLoader loader, Map<String, List<String>> options, Set<String> target) {
-        List<String> explicitAnnotations = options.get("annotation");
-        if (explicitAnnotations != null) {
-            target.addAll(explicitAnnotations);
-        }
-
         List<String> presets = options.get("preset");
         if (presets != null && !presets.isEmpty()) {
             try {
-                Class<?> namesClass = loader.loadClass("org.jetbrains.kotlin.noarg.NoArgPluginNames");
-                Object instance = namesClass.getField("INSTANCE").get(null);
-                Method getPresets = namesClass.getMethod("getSUPPORTED_PRESETS");
-                Map<?, ?> supported = (Map<?, ?>) getPresets.invoke(instance);
-                for (String preset : presets) {
-                    Object anns = supported.get(preset);
-                    if (anns instanceof Collection<?>) {
-                        for (Object a : (Collection<?>) anns) {
-                            if (a != null) target.add(a.toString());
-                        }
-                    }
-                }
+                addPresets(loader, "org.jetbrains.kotlin.noarg.NoArgPluginNames", presets, target);
             } catch (Throwable t) {
                 for (String preset : presets) {
                     if ("jpa".equalsIgnoreCase(preset)) {
-                        target.add("javax.persistence.Entity");
-                        target.add("javax.persistence.Embeddable");
-                        target.add("javax.persistence.MappedSuperclass");
-                        target.add("jakarta.persistence.Entity");
-                        target.add("jakarta.persistence.Embeddable");
-                        target.add("jakarta.persistence.MappedSuperclass");
+                        addJpaAnnotations(target);
                     }
                 }
             }
@@ -550,16 +510,20 @@ public class JvmPluginHost {
         return json.substring(quoteStart + 1, quoteEnd);
     }
 
-    private static List<String> extractJsonStringList(String json, String key) {
-        List<String> list = new ArrayList<>();
+    private static String[] jsonArrayItems(String json, String key) {
         int idx = json.indexOf("\"" + key + "\"");
-        if (idx == -1) return list;
+        if (idx == -1) return new String[0];
         int open = json.indexOf("[", idx);
         int close = open != -1 ? findMatchingBracket(json, open, '[', ']') : -1;
-        if (open == -1 || close == -1) return list;
+        if (open == -1 || close == -1) return new String[0];
         String content = json.substring(open + 1, close).trim();
-        if (content.isEmpty()) return list;
-        for (String item : content.split(",")) {
+        if (content.isEmpty()) return new String[0];
+        return content.split(",");
+    }
+
+    private static List<String> extractJsonStringList(String json, String key) {
+        List<String> list = new ArrayList<>();
+        for (String item : jsonArrayItems(json, key)) {
             list.add(unquote(item.trim()));
         }
         return list;
@@ -567,14 +531,7 @@ public class JvmPluginHost {
 
     private static List<Integer> extractJsonIntList(String json, String key) {
         List<Integer> list = new ArrayList<>();
-        int idx = json.indexOf("\"" + key + "\"");
-        if (idx == -1) return list;
-        int open = json.indexOf("[", idx);
-        int close = open != -1 ? findMatchingBracket(json, open, '[', ']') : -1;
-        if (open == -1 || close == -1) return list;
-        String content = json.substring(open + 1, close).trim();
-        if (content.isEmpty()) return list;
-        for (String item : content.split(",")) {
+        for (String item : jsonArrayItems(json, key)) {
             try {
                 list.add(Integer.parseInt(item.trim()));
             } catch (NumberFormatException ignored) {}

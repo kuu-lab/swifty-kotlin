@@ -12,16 +12,6 @@ public fun <T> Array<out T>.toSet(): Set<T> = when (size) {
 
 public fun <T> Array<out T>.toMutableSet(): MutableSet<T> = asIterable().toMutableSet()
 
-@Suppress("UNCHECKED_CAST")
-public fun <T : Any> Array<T?>.requireNoNulls(): Array<T> {
-    for (element in this) {
-        if (element == null) {
-            throw IllegalArgumentException("null element found in $this.")
-        }
-    }
-    return this as Array<T>
-}
-
 @OptIn(kotlin.experimental.ExperimentalTypeInference::class)
 @OverloadResolutionByLambdaReturnType
 @kotlin.jvm.JvmName("flatMapSequenceTo")
