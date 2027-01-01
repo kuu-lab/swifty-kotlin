@@ -1063,7 +1063,10 @@ final class WasmFunctionEmission {
         }
         // The unsigned step helpers have a non-throwing native ABI. Their
         // Wasm implementations use the thrown global to reject invalid steps.
-        let checksThrown = canThrow || name == "__kk_uint_step" || name == "__kk_ulong_step"
+        var checksThrown = canThrow || name == "__kk_uint_step" || name == "__kk_ulong_step"
+        if case .emittedHelper = resolution, name == "kk_any_hashCode" || name == "kk_any_member_hashCode" {
+            checksThrown = true
+        }
         emitCallResult(result: result, canThrow: checksThrown, thrownResult: thrownResult)
     }
 
