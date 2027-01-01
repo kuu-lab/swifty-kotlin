@@ -1449,6 +1449,12 @@ BORROWED_QUERY_SCAN_EXPORTS = {
         "ParserProofs.Runtime.JVMContextResolutionFFI.probe",
         "kswiftk_lean_jvm_context_probe", "context",
     ),
+    "ParserProofs.Runtime.CatchTypeResolutionFFI.compute": (
+        "CatchTypeBorrowedQueryScan", "kswiftk_lean_parser_catch_type_resolution",
+        "kswiftk_lean_catch_type_resolution_compute",
+        "ParserProofs.Runtime.CatchTypeResolutionFFI.query",
+        "kswiftk_lean_catch_type_lookup", "catchType",
+    ),
     "ParserProofs.Runtime.MethodIdentity.compute": (
         "MethodIdentityBorrowedQueryScan", "kswiftk_lean_method_identity",
         "kswiftk_lean_method_identity_compute", "ParserProofs.Runtime.MethodIdentity.readField",
@@ -1617,6 +1623,7 @@ def borrowed_query_scan(op, shared_context=None, emit_adapter=True):
                      ["USize", "UInt8", "UInt64"], "IO UInt64"),
         "match": (["USize", "USize", "USize", "UInt8"], "IO UInt8", ["USize", "UInt8", "USize"], "IO UInt8"),
         "context": (["USize", "UInt8", "USize", "USize"], "IO UInt64", ["USize", "UInt8", "USize"], "IO UInt8"),
+        "catchType": (["USize", "USize", "UInt8", "UInt8"], "IO UInt64", ["USize", "UInt8", "USize"], "IO UInt8"),
         "identity": (["USize", "Bool", "UInt32", "UInt32"], "Bool", ["USize", "UInt8", "UInt32", "UInt32", "USize"], "UInt64"),
         "classifier": (["USize"], "IO UInt64", ["USize", "UInt8"], "BaseIO UInt8"),
         "aliasTarget": (["USize", "UInt32", "UInt8"], "IO UInt64", ["USize", "UInt8", "UInt32"], "IO UInt64"),
@@ -1640,6 +1647,7 @@ def borrowed_query_scan(op, shared_context=None, emit_adapter=True):
         "decision": ("int32_t", "Int32", "-1"),
         "match": ("uint8_t", "UInt8", "UINT8_MAX"),
         "context": ("uint64_t", "UInt64", "UINT64_MAX"),
+        "catchType": ("uint64_t", "UInt64", "UINT64_MAX"),
         "identity": ("uint8_t", "UInt8", "UINT8_MAX"),
         "classifier": ("uint64_t", "UInt64", "UINT64_MAX"),
         "aliasTarget": ("uint64_t", "UInt64", "UINT64_MAX"),
