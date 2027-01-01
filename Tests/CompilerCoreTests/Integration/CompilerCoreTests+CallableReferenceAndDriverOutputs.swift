@@ -26,7 +26,7 @@ extension CompilerCoreTests {
         try runFrontend(ctx)
 
         let ast = try #require(ctx.ast)
-        let localDeclExprID = try #require(firstExprID(in: ast) { _, expr in
+        let localDeclExprID = try #require(firstUserExprID(in: ctx) { _, expr in
             guard case .localDecl = expr else { return false }
             return true
         })
@@ -58,7 +58,7 @@ extension CompilerCoreTests {
 
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let lambdaExprID = try #require(firstExprID(in: ast) { _, expr in
+        let lambdaExprID = try #require(firstUserExprID(in: ctx) { _, expr in
             if case .lambdaLiteral = expr { return true }
             return false
         })
@@ -133,12 +133,12 @@ extension CompilerCoreTests {
 
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let lambdaExprID = try #require(firstExprID(in: ast) { _, expr in
+        let lambdaExprID = try #require(firstUserExprID(in: ctx) { _, expr in
             if case .lambdaLiteral = expr { return true }
             return false
         })
         let addCallExprID = try #require(
-            nameRefCallExprID(named: "add", in: ast, interner: ctx.interner)
+            userNameRefCallExprID(named: "add", in: ctx)
         )
 
         let lambdaType = try #require(sema.bindings.exprTypes[lambdaExprID])
@@ -170,12 +170,12 @@ extension CompilerCoreTests {
 
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let callableRefExprID = try #require(firstExprID(in: ast) { _, expr in
+        let callableRefExprID = try #require(firstUserExprID(in: ctx) { _, expr in
             if case .callableRef = expr { return true }
             return false
         })
         let refCallExprID = try #require(
-            nameRefCallExprID(named: "ref", in: ast, interner: ctx.interner)
+            userNameRefCallExprID(named: "ref", in: ctx)
         )
         let targetSymbol = try #require(ctx.symbol("target"))
         #expect(sema.symbols.symbol(targetSymbol)?.kind == .function)
@@ -253,7 +253,7 @@ extension CompilerCoreTests {
 
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let callableRefExprID = try #require(firstExprID(in: ast) { _, expr in
+        let callableRefExprID = try #require(firstUserExprID(in: ctx) { _, expr in
             if case .callableRef = expr { return true }
             return false
         })
@@ -295,7 +295,7 @@ extension CompilerCoreTests {
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
         let intType = sema.types.make(.primitive(.int, .nonNull))
-        let callableRefExprID = try #require(firstExprID(in: ast) { _, expr in
+        let callableRefExprID = try #require(firstUserExprID(in: ctx) { _, expr in
             if case .callableRef = expr { return true }
             return false
         })
@@ -353,7 +353,7 @@ extension CompilerCoreTests {
             }
             return true
         })?.id)
-        let callExprID = try #require(firstExprID(in: ast) { _, expr in
+        let callExprID = try #require(firstUserExprID(in: ctx) { _, expr in
             guard case let .call(calleeExprID, _, _, _) = expr,
                   let calleeExpr = ast.arena.expr(calleeExprID)
             else {
@@ -383,7 +383,7 @@ extension CompilerCoreTests {
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
         let callExprID = try #require(
-            nameRefCallExprID(named: "f", in: ast, interner: ctx.interner)
+            userNameRefCallExprID(named: "f", in: ctx)
         )
         let callableCallBinding = try #require(sema.bindings.callableValueCalls[callExprID])
         guard case let .localValue(fParamSymbol) = callableCallBinding.target else {
@@ -441,7 +441,7 @@ extension CompilerCoreTests {
 
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let callableRefExprID = try #require(firstExprID(in: ast) { _, expr in
+        let callableRefExprID = try #require(firstUserExprID(in: ctx) { _, expr in
             if case .callableRef = expr { return true }
             return false
         })
@@ -481,7 +481,7 @@ extension CompilerCoreTests {
 
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let callableRefExprID = try #require(firstExprID(in: ast) { _, expr in
+        let callableRefExprID = try #require(firstUserExprID(in: ctx) { _, expr in
             if case .callableRef = expr { return true }
             return false
         })
@@ -525,7 +525,7 @@ extension CompilerCoreTests {
 
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let ref = try #require(firstExprID(in: ast) { _, expr in
+        let ref = try #require(firstUserExprID(in: ctx) { _, expr in
             if case .callableRef = expr { return true }
             return false
         })
@@ -563,7 +563,7 @@ extension CompilerCoreTests {
 
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let ref = try #require(firstExprID(in: ast) { _, expr in
+        let ref = try #require(firstUserExprID(in: ctx) { _, expr in
             if case .callableRef = expr { return true }
             return false
         })
@@ -606,7 +606,7 @@ extension CompilerCoreTests {
 
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let ref = try #require(firstExprID(in: ast) { _, expr in
+        let ref = try #require(firstUserExprID(in: ctx) { _, expr in
             if case .callableRef = expr { return true }
             return false
         })
@@ -633,7 +633,7 @@ extension CompilerCoreTests {
         assertNoDiagnostic("KSWIFTK-SEMA-0022", in: ctx)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let ref = try #require(firstExprID(in: ast) { _, expr in
+        let ref = try #require(firstUserExprID(in: ctx) { _, expr in
             if case .callableRef = expr { return true }
             return false
         })
@@ -657,7 +657,7 @@ extension CompilerCoreTests {
         assertNoDiagnostic("KSWIFTK-SEMA-0022", in: ctx)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let ref = try #require(firstExprID(in: ast) { _, expr in
+        let ref = try #require(firstUserExprID(in: ctx) { _, expr in
             if case .callableRef = expr { return true }
             return false
         })
@@ -680,7 +680,7 @@ extension CompilerCoreTests {
         assertNoDiagnostic("KSWIFTK-SEMA-0022", in: ctx)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let ref = try #require(firstExprID(in: ast) { _, expr in
+        let ref = try #require(firstUserExprID(in: ctx) { _, expr in
             if case .callableRef = expr { return true }
             return false
         })
@@ -709,7 +709,7 @@ extension CompilerCoreTests {
 
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let callableRefExprID = try #require(firstExprID(in: ast) { _, expr in
+        let callableRefExprID = try #require(firstUserExprID(in: ctx) { _, expr in
             if case .callableRef = expr { return true }
             return false
         })
@@ -1007,7 +1007,7 @@ extension CompilerCoreTests {
         let sourceFile = try #require(ctx.sourceManager.fileIDs().first {
             String(decoding: ctx.sourceManager.contents(of: $0), as: UTF8.self) == source
         })
-        let ref = try #require(firstExprID(in: ast) { exprID, expr in
+        let ref = try #require(firstUserExprID(in: ctx) { exprID, expr in
             guard ast.arena.exprRange(exprID)?.start.file == sourceFile,
                   case .callableRef = expr
             else { return false }
