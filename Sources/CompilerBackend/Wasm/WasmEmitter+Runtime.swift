@@ -3603,7 +3603,7 @@ enum WasmRuntimeHelpers {
             extraLocals = 4
             emitStringUTF16StepBody(&code, ctx: ctx)
         case "$__kk_wasm_string_utf16_matches":
-            extraLocals = 5
+            extraLocals = 7
             emitStringUTF16MatchesBody(&code, ctx: ctx)
         case "$__kk_wasm_string_utf16_cursor":
             extraLocals = 5
