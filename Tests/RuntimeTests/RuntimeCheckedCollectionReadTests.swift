@@ -715,6 +715,23 @@ struct RuntimeMutableMapSourceInputTests {
         #expect(map.values == [9])
     }
 
+    @Test(arguments: [1, 2, 3])
+    func putAllPreservesTheCompletedPrefixAndOriginalIteratorFailure(phase: Int) throws {
+        let failure = runtimeAllocateIllegalStateException(message: "entries failed")
+        let entry = runtimeMapEntryNew(key: 7, value: 9)
+        let (entries, iterator) = sourceIterable(value: entry, failure: failure, phase: phase)
+        let source = sourceMap(propertyValue: entries)
+        let target = registerRuntimeObject(RuntimeMapBox(keys: [1], values: [2]))
+        var thrown = 99
+        #expect(kk_mutable_map_putAll(target, source, &thrown) == 0)
+        #expect(thrown == failure)
+        let completed = phase == 3 ? 0 : 1
+        #expect(kk_array_get(iterator, 1, nil) == completed)
+        let map = try #require(runtimeMapBox(from: target))
+        #expect(map.keys == (completed == 0 ? [1] : [1, 7]))
+        #expect(map.values == (completed == 0 ? [2] : [2, 9]))
+    }
+
     @Test
     func putAllPropagatesCustomMapGetterException() throws {
         let exception = kk_object_new(0, 0)
