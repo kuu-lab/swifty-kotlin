@@ -781,6 +781,7 @@ enum WasmRuntimeHelpers {
         "__kk_assertions_enabled": 0,
         "kk_assertions_set_enabled": 1,
         "__kk_kclass_create_array": 3,
+        "__kk_kclass_isInstance": 2,
         "__kk_kclass_object_instance": 1,
         "__kk_enum_entries_from_array": 1,
     ].merging(charsetTags.mapValues { _ in 0 }) { _, new in new }
@@ -2359,6 +2360,13 @@ enum WasmRuntimeHelpers {
             }
             extraLocals = 3
             emitKClassCreateArrayBody(&code, ctx: ctx)
+        case "__kk_kclass_isInstance":
+            guard argumentCount == 2 else {
+                failureReason = .invalidArity
+                return nil
+            }
+            extraLocals = 1
+            emitKClassIsInstanceBody(&code, ctx: ctx)
         case "kk_typeof":
             extraLocals = 2
             emitKTypeOfBody(&code, ctx: ctx)
