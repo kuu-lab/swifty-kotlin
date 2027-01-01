@@ -126,40 +126,35 @@ struct FlowCollectRoutingLoweringTests {
             guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction else { return nil }
             return (callee, arguments)
         }
-        func call(with callee: InternedString, firstArgument: KIRExprID) throws -> [KIRExprID] {
-            try #require(calls.first { $0.0 == callee && $0.1.first == firstArgument }?.1)
+        func call(with callee: InternedString, firstArgument: KIRExprID, closure: KIRExprID? = nil, location: Testing.SourceLocation = #_sourceLocation) throws -> [KIRExprID] {
+            let arguments = try #require(calls.first { $0.0 == callee && $0.1.first == firstArgument }?.1)
+            if let closure {
+                #expect(arguments.count == 3, sourceLocation: location)
+                #expect(arguments[1] == closure, sourceLocation: location)
+            }
+            return arguments
         }
 
-        let directCollectArguments = try call(with: names.kkFlowCollect, firstArgument: directCollectHandle)
-        #expect(directCollectArguments.count == 3)
-        #expect(directCollectArguments[1] == directCollectClosure)
+        let directCollectArguments = try call(with: names.kkFlowCollect, firstArgument: directCollectHandle, closure: directCollectClosure)
 
         let directLatestArguments = try call(with: names.kkFlowCollectLatest, firstArgument: directLatestHandle)
         #expect(directLatestArguments == [directLatestHandle, directLatestClosure, directLatestEnvironment])
 
-        let bridgeCollectArguments = try call(with: names.kkFlowCollect, firstArgument: bridgeCollectHandle)
-        #expect(bridgeCollectArguments.count == 3)
-        #expect(bridgeCollectArguments[1] == bridgeCollectClosure)
+        let bridgeCollectArguments = try call(with: names.kkFlowCollect, firstArgument: bridgeCollectHandle, closure: bridgeCollectClosure)
         let bridgeCollectWithEnvironment = try #require(calls.first {
             $0.0 == names.kkFlowCollect && $0.1 == [bridgeCollectHandle, bridgeCollectClosure, bridgeCollectEnvironment]
         }?.1)
         #expect(bridgeCollectWithEnvironment == [bridgeCollectHandle, bridgeCollectClosure, bridgeCollectEnvironment])
 
-        let bridgeLatestArguments = try call(with: names.kkFlowCollectLatest, firstArgument: bridgeCollectLatestHandle)
-        #expect(bridgeLatestArguments.count == 3)
-        #expect(bridgeLatestArguments[1] == bridgeCollectLatestClosure)
+        let bridgeLatestArguments = try call(with: names.kkFlowCollectLatest, firstArgument: bridgeCollectLatestHandle, closure: bridgeCollectLatestClosure)
         let bridgeLatestWithEnvironment = try #require(calls.first {
             $0.0 == names.kkFlowCollectLatest && $0.1 == [bridgeCollectLatestHandle, bridgeCollectLatestClosure, bridgeCollectLatestEnvironment]
         }?.1)
         #expect(bridgeLatestWithEnvironment == [bridgeCollectLatestHandle, bridgeCollectLatestClosure, bridgeCollectLatestEnvironment])
 
-        let memberCollectArguments = try call(with: names.kkFlowCollect, firstArgument: memberCollectHandle)
-        #expect(memberCollectArguments.count == 3)
-        #expect(memberCollectArguments[1] == memberCollectClosure)
+        let memberCollectArguments = try call(with: names.kkFlowCollect, firstArgument: memberCollectHandle, closure: memberCollectClosure)
 
-        let memberLatestArguments = try call(with: names.kkFlowCollectLatest, firstArgument: memberLatestHandle)
-        #expect(memberLatestArguments.count == 3)
-        #expect(memberLatestArguments[1] == memberLatestClosure)
+        let memberLatestArguments = try call(with: names.kkFlowCollectLatest, firstArgument: memberLatestHandle, closure: memberLatestClosure)
 
         let zeroConstants = Set(rewritten.instructions.compactMap { instruction -> KIRExprID? in
             guard case let .constValue(result, .intLiteral(value)) = instruction, value == 0 else { return nil }
@@ -425,9 +420,24 @@ struct FlowCollectRoutingLoweringTests {
                 returnType: unitType, body: bodies[index], isSuspend: true, isInline: false
             )))
         }
-        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)], arena: arena)
+        let unrelatedAlias = arena.appendTemporary()
+        let unrelatedBody: [KIRInstruction] = [
+            .constValue(result: referenced, value: .symbolRef(symbols[6])),
+            .copy(from: referenced, to: unrelatedAlias),
+            .returnUnit,
+        ]
+        let unrelatedFunction = KIRFunction(
+            symbol: SymbolID(rawValue: 100), name: interner.intern("unrelated"),
+            params: [], returnType: unitType, body: unrelatedBody, isSuspend: false, isInline: false
+        )
+        let unrelatedID = arena.appendDecl(.function(unrelatedFunction))
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0),
+            decls: declarations + [unrelatedID])], arena: arena)
 
         CoroutineLoweringPass().lowerFlowExpressions(module: module, ctx: makeKIRContext(interner: interner))
+        let untouched = try #require(arena.decl(unrelatedID)?.function)
+        #expect(untouched.body == unrelatedFunction.body)
+        #expect(untouched.instructionLocations == unrelatedFunction.instructionLocations)
 
         for index in 2...6 {
             guard case let .function(function)? = arena.decl(declarations[index]) else {

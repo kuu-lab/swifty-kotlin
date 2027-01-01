@@ -325,11 +325,17 @@ private func jvmRegexForPropertyICU(_ name: String, negated: Bool) -> String? {
     }
 }
 
+private func normalizedRegexPropertyBlockName(_ name: some StringProtocol) -> String {
+    name.uppercased().filter { $0 != " " && $0 != "_" && $0 != "-" }
+}
+
 func jvmRegexMemberSpaceCoverage(_ name: String, negated: Bool) -> (text: String, ranges: [(Int, Int)])? {
     let markerRange = (0xE000, 0xE801)
     let surrogateRange = (0xD800, 0xDFFF)
-    func normalized(_ n: String) -> String {
-        n.uppercased().filter { $0 != " " && $0 != "_" && $0 != "-" }
+    func unknownScriptCoverage() -> (text: String, ranges: [(Int, Int)]) {
+        negated
+            ? ("\\P{sc=Unknown}", [])
+            : ("[\\p{sc=Unknown}--[\\uE000-\\uE801]]", [surrogateRange, markerRange])
     }
     if let eq = name.firstIndex(of: "=") {
         let key = name[..<eq].lowercased()
@@ -338,16 +344,14 @@ func jvmRegexMemberSpaceCoverage(_ name: String, negated: Bool) -> (text: String
         case "gc", "general_category":
             return jvmRegexMemberSpaceCoverage(value, negated: negated)
         case "blk", "block":
-            var block = normalized(value)
+            var block = normalizedRegexPropertyBlockName(value)
             if block.hasPrefix("IN") { block = String(block.dropFirst(2)) }
             if block.hasPrefix("BLK") { block = String(block.dropFirst(3)) }
             return jvmRegexMemberBlockCoverage(block, negated: negated)
         case "sc", "script":
-            let script = normalized(value)
+            let script = normalizedRegexPropertyBlockName(value)
             if script == "UNKNOWN" || script == "ZZZZ" {
-                return negated
-                    ? ("\\P{sc=Unknown}", [])
-                    : ("[\\p{sc=Unknown}--[\\uE000-\\uE801]]", [surrogateRange, markerRange])
+                return unknownScriptCoverage()
             }
             return nil
         default:
@@ -357,13 +361,11 @@ func jvmRegexMemberSpaceCoverage(_ name: String, negated: Bool) -> (text: String
     var lookup = name
     if name.hasPrefix("Is") { lookup = String(name.dropFirst(2)) }
     if name.hasPrefix("In") {
-        return jvmRegexMemberBlockCoverage(normalized(String(name.dropFirst(2))), negated: negated)
+        return jvmRegexMemberBlockCoverage(normalizedRegexPropertyBlockName(name.dropFirst(2)), negated: negated)
     }
     switch lookup {
     case "Unknown", "Zzzz":
-        return negated
-            ? ("\\P{sc=Unknown}", [])
-            : ("[\\p{sc=Unknown}--[\\uE000-\\uE801]]", [surrogateRange, markerRange])
+        return unknownScriptCoverage()
     case "Cs":
         return negated
             ? ("[\\P{Cs}--[\\uE000-\\uE801]]", [markerRange])
@@ -395,25 +397,23 @@ func jvmRegexMemberSpaceCoverage(_ name: String, negated: Bool) -> (text: String
 
 func jvmRegexMemberBlockCoverage(_ block: String, negated: Bool) -> (text: String, ranges: [(Int, Int)])? {
     let markerRange = (0xE000, 0xE801)
-    let markerSpace = (0xE000, 0xE801)
     let surrogateSpace = (0xD800, 0xDFFF)
-    let subrange: (Int, Int)?
+    let subrange: (Int, Int)
     switch block {
     case "HIGHSURROGATES": subrange = (0xD800, 0xDBFF)
     case "HIGHPRIVATEUSESURROGATES": subrange = (0xDB80, 0xDBFF)
     case "LOWSURROGATES": subrange = (0xDC00, 0xDFFF)
     case "SURROGATESAREA", "SURROGATES":
         return negated
-            ? ("[^\\uE000-\\uE801]", [surrogateSpace, markerSpace])
+            ? ("[^\\uE000-\\uE801]", [surrogateSpace, markerRange])
             : ("[^\\s\\S]", [])
     case "PRIVATEUSEAREA":
         return negated
             ? ("[^\\uE000-\\uF8FF]", [surrogateSpace])
-            : ("[\\uE802-\\uF8FF]", [markerSpace])
+            : ("[\\uE802-\\uF8FF]", [markerRange])
     default:
-        subrange = nil
+        return nil
     }
-    guard let subrange else { return nil }
     if negated {
         var ranges = regexSubtractAllMarkerSpace([surrogateSpace], [subrange])
         ranges.append(markerRange)
@@ -443,7 +443,7 @@ private func jvmRegexSurrogateSpaceReplacement(_ name: String, negated: Bool) ->
 }
 
 private func jvmRegexSurrogateBlockReplacement(_ block: String, negated: Bool) -> String? {
-    let normalized = block.uppercased().filter { $0 != " " && $0 != "_" && $0 != "-" }
+    let normalized = normalizedRegexPropertyBlockName(block)
     let markerRange: String
     switch normalized {
     case "HIGHSURROGATES": markerRange = "\\uE000-\\uE3FF"
@@ -465,10 +465,8 @@ func jvmRegexICUPropertyReplacement(_ name: String, negated: Bool, unicodeClasse
         switch key {
         case "gc", "general_category":
             guard jvmRegexPropertyNames.contains(value) else { return nil }
-            if let rewrite = jvmRegexSurrogateSpaceReplacement(value, negated: negated) {
-                return rewrite
-            }
-            return jvmRegexForPropertyICU(value, negated: negated) ?? propertyEscape(value)
+            return jvmRegexSurrogateSpaceReplacement(value, negated: negated)
+                ?? jvmRegexForPropertyICU(value, negated: negated) ?? propertyEscape(value)
         case "blk", "block":
             if value.uppercased() == "SURROGATES_AREA" {
                 return negated ? "\\p{Any}" : "\\P{Any}"
@@ -485,7 +483,7 @@ func jvmRegexICUPropertyReplacement(_ name: String, negated: Bool, unicodeClasse
         if let rewrite = jvmRegexSurrogateBlockReplacement(String(name.dropFirst(2)), negated: negated) {
             return rewrite
         }
-        let block = name.dropFirst(2).uppercased().filter { $0 != " " && $0 != "_" && $0 != "-" }
+        let block = normalizedRegexPropertyBlockName(name.dropFirst(2))
         if block == "PRIVATEUSEAREA" {
             return negated
                 ? "(?:[^\\uE000-\\uF8FF]|\\uE801[^\\uE000-\\uE801]|\\uE800[\\uE000-\\uE7FF])"
@@ -512,18 +510,14 @@ func jvmRegexICUPropertyReplacement(_ name: String, negated: Bool, unicodeClasse
             }
         }
         if jvmRegexPropertyNames.contains(short) {
-            if let rewrite = jvmRegexSurrogateSpaceReplacement(short, negated: negated) {
-                return rewrite
-            }
-            return jvmRegexForPropertyICU(short, negated: negated) ?? propertyEscape(short)
+            return jvmRegexSurrogateSpaceReplacement(short, negated: negated)
+                ?? jvmRegexForPropertyICU(short, negated: negated) ?? propertyEscape(short)
         }
         return nil
     }
     if unicodeClasses, jvmRegexPosixNames.contains(name.uppercased()) { return nil }
-    if let rewrite = jvmRegexSurrogateSpaceReplacement(name, negated: negated) {
-        return rewrite
-    }
-    return jvmRegexForPropertyICU(name, negated: negated)
+    return jvmRegexSurrogateSpaceReplacement(name, negated: negated)
+        ?? jvmRegexForPropertyICU(name, negated: negated)
 }
 
 private struct JVMRegexScanMode {
@@ -561,7 +555,6 @@ func jvmRegexPropertyError(
     let chars = Array(pattern)
     var index = 0
     var classDepth = 0
-    var error: String? = nil
 
     func isFlag(_ c: Character) -> Bool { "idmsucxU".contains(c) }
 
@@ -579,7 +572,7 @@ func jvmRegexPropertyError(
         }
     }
 
-    while index < chars.count, error == nil {
+    while index < chars.count {
         let c = chars[index]
         if c == "\\" {
             guard index + 1 < chars.count else { index += 1; continue }
@@ -596,8 +589,7 @@ func jvmRegexPropertyError(
                 var cursor = index + 2
                 skipCommentsAndSpace(&cursor)
                 if cursor >= chars.count {
-                    error = "Unknown character property name"
-                    break
+                    return "Unknown character property name"
                 }
                 if chars[cursor] == "{" {
                     var nameStart = cursor + 1
@@ -605,21 +597,20 @@ func jvmRegexPropertyError(
                     var nameEnd = nameStart
                     while nameEnd < chars.count, chars[nameEnd] != "}" { nameEnd += 1 }
                     if nameEnd >= chars.count {
-                        error = "Unclosed character family"
-                        break
+                        return "Unclosed character family"
                     }
                     let name = String(chars[nameStart..<nameEnd])
                     if name.isEmpty {
-                        error = "Empty character family"
+                        return "Empty character family"
                     } else if !jvmRegexPropertyNameValid(name, unicodeClasses: mode.unicodeClasses) {
-                        error = "Unknown character property name {\(name)}"
+                        return "Unknown character property name {\(name)}"
                     }
                     index = nameEnd + 1
                     continue
                 }
                 let scalar = chars[cursor].unicodeScalars.first!
                 if !"LMNPSZC".unicodeScalars.contains(scalar) {
-                    error = "Unknown character property name {\(chars[cursor])}"
+                    return "Unknown character property name {\(chars[cursor])}"
                 }
                 index = cursor + 1
                 continue
@@ -652,28 +643,19 @@ func jvmRegexPropertyError(
         }
         if c == "(", index + 1 < chars.count, chars[index + 1] == "?" {
             var cursor = index + 2
-            var on = ""
-            var off = ""
-            var onU = false, offU = false, onD = false, offD = false, onX = false, offX = false
+            var next = mode
             var seenMinus = false
             while cursor < chars.count {
+                skipCommentsAndSpace(&cursor)
+                guard cursor < chars.count else { break }
                 let f = chars[cursor]
-                if mode.comments {
-                    if jvmRegexIsSpace(f) { cursor += 1; continue }
-                    if f == "#" {
-                        cursor += 1
-                        while cursor < chars.count, !jvmRegexIsLineSeparator(chars[cursor], unixLines: mode.unixLines) { cursor += 1 }
-                        continue
-                    }
-                }
                 if f == "-", !seenMinus { seenMinus = true; cursor += 1; continue }
                 guard isFlag(f) else { break }
-                if f == "U" { if seenMinus { offU = true } else { onU = true } }
-                else if f == "u" { }
-                else {
-                    if seenMinus { off.append(f) } else { on.append(f) }
-                    if f == "x" { if seenMinus { offX = true } else { onX = true } }
-                    if f == "d" { if seenMinus { offD = true } else { onD = true } }
+                switch f {
+                case "U": next.unicodeClasses = !seenMinus
+                case "x": next.comments = !seenMinus
+                case "d": next.unixLines = !seenMinus
+                default: break
                 }
                 cursor += 1
             }
@@ -683,18 +665,10 @@ func jvmRegexPropertyError(
             if isFlagGroup {
                 let terminator = chars[cursor]
                 if terminator == ":" { stack.append(mode) }
-                if onU { mode.unicodeClasses = true }
-                if offU { mode.unicodeClasses = false }
-                if onX { mode.comments = true }
-                if offX { mode.comments = false }
-                if onD { mode.unixLines = true }
-                if offD { mode.unixLines = false }
+                mode = next
                 index = cursor + 1
                 continue
             }
-            stack.append(mode)
-            index += 1
-            continue
         }
         if c == "(" {
             stack.append(mode)
@@ -703,5 +677,5 @@ func jvmRegexPropertyError(
         }
         index += 1
     }
-    return error
+    return nil
 }

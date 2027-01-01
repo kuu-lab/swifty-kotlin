@@ -1572,6 +1572,44 @@ private inline fun tryStore(label: String, block: () -> Unit) {
     }
 }
 
+private fun caseArrayCopyStringComponents() {
+    val unusual = "\uD800A\uDC00\u0000"
+    val source: Array<Any?> = arrayOf(null, unusual, 7, "unreached")
+    val target = arrayOf("old", "old", "old", "old")
+    try {
+        System.arraycopy(source, 0, target, 0, source.size)
+        println("unexpected")
+    } catch (e: ArrayStoreException) {
+        println("partial")
+    }
+    val nullable: Array<out String?> = target
+    println(nullable[0] == null)
+    println(target[1].length)
+    println(target[1][0].code)
+    println(target[1][2].code)
+    println(target[1][3].code)
+    println(target[2])
+    println(target[3])
+
+    val texts = arrayOf("alpha", "beta")
+    val sequences = arrayOfNulls<CharSequence>(2)
+    val comparable = arrayOfNulls<Comparable<*>>(2)
+    val objects = arrayOfNulls<Any>(2)
+    System.arraycopy(texts, 0, sequences, 0, 2)
+    System.arraycopy(texts, 0, comparable, 0, 2)
+    System.arraycopy(texts, 0, objects, 0, 2)
+    println(sequences[1])
+    println(comparable[0])
+    println(objects[1])
+
+    val nested = arrayOf(arrayOf("kept"))
+    try {
+        System.arraycopy(texts, 0, nested, 0, 1)
+    } catch (e: ArrayStoreException) {
+        println(nested[0][0])
+    }
+}
+
 private fun caseCovariantArrayViewStores() {
     val ints: Array<Number> = arrayOf(1, 2, 3)
     tryStore("c1") { (ints as Array<Any?>)[0] = "str" }
@@ -7023,6 +7061,30 @@ private fun caseEdgeSourceBackedArrayContentNullFloatingUnsignedEdges() {
     println(nested.contentDeepHashCode() == nestedSame.contentDeepHashCode())
     println(nested.contentDeepToString())
 
+    val mixed = arrayOf<Any?>(arrayOf(1, 2), arrayOf("x", "y"), intArrayOf(3, 4))
+    println(mixed.contentDeepToString())
+
+    val left = arrayOf(arrayOf(1, 2), arrayOf("x"))
+    val same = arrayOf(arrayOf(1, 2), arrayOf("x"))
+    val differentNested = arrayOf(arrayOf(1, 3), arrayOf("x"))
+    val shallowSameShape = arrayOf(arrayOf(1, 2), arrayOf("x"))
+
+    println(left.contentDeepHashCode() == same.contentDeepHashCode())
+    println(left.contentDeepHashCode() == differentNested.contentDeepHashCode())
+    println(left.contentHashCode() == shallowSameShape.contentHashCode())
+    println(left.contentDeepEquals(same))
+    println(left.contentDeepEquals(differentNested))
+    println(left.contentEquals(shallowSameShape))
+
+    val primitiveLeft = arrayOf<Any?>(intArrayOf(1, 2), booleanArrayOf(true, false))
+    val primitiveSame = arrayOf<Any?>(intArrayOf(1, 2), booleanArrayOf(true, false))
+    val primitiveDifferent = arrayOf<Any?>(intArrayOf(1, 2), booleanArrayOf(false, true))
+
+    println(primitiveLeft.contentDeepHashCode() == primitiveSame.contentDeepHashCode())
+    println(primitiveLeft.contentDeepHashCode() == primitiveDifferent.contentDeepHashCode())
+    println(primitiveLeft.contentDeepEquals(primitiveSame))
+    println(primitiveLeft.contentDeepEquals(primitiveDifferent))
+
     val self: Array<Any?> = arrayOfNulls(1)
     self[0] = self
     println(self.contentDeepEquals(self))
@@ -8733,6 +8795,7 @@ fun main() {
     unsignedArrayGroupBy()
     println("[covariant_array_view_stores]")
     caseCovariantArrayViewStores()
+    caseArrayCopyStringComponents()
     println("[unsigned_array_filter_destination]")
     unsignedArrayFilterDestination()
     println("[int_array_join_to_string]")

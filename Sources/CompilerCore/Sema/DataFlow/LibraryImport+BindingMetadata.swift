@@ -214,7 +214,7 @@ extension DataFlowSemaPhase {
                let receiverSymbol = symbols.symbol(receiverClassType.classSymbol),
                isNominalLayoutTargetSymbol(receiverSymbol.kind)
             {
-                symbols.setParentSymbol(receiverSymbol.id, for: symbol)
+                attachReceiverForMemberLookup(receiverSymbol.id, to: symbol, symbols: symbols, interner: interner)
             }
             if let defaultStubLink = record.defaultStubExternalLinkName, !defaultStubLink.isEmpty,
                signature.valueParameterHasDefaultValues.contains(true)

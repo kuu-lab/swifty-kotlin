@@ -44,6 +44,7 @@ final class ControlFlowTypeChecker {
             for: iterableType,
             isRangeExpr: isRangeExpr,
             isCharRangeExpr: sema.bindings.isCharRangeExpr(iterableExpr),
+            allowNominalRangeFallback: isRangeExpr || !isUserOwnedLoopNominal(iterableType, sema: sema),
             sema: sema,
             interner: ctx.interner
            )
@@ -56,6 +57,22 @@ final class ControlFlowTypeChecker {
             range: ctx.ast.arena.exprRange(iterableExpr) ?? range
         )
         return sema.types.errorType
+    }
+
+    /// An ordinary user/project nominal with no selected iterator must not
+    /// gain a range-box iteration convention solely from its classifier name.
+    /// Keep the marked range and genuine bundled/bootstrap paths independent.
+    private func isUserOwnedLoopNominal(_ type: TypeID, sema: SemaModule) -> Bool {
+        guard let (_, owner) = resolveClassTypeSymbol(type, sema: sema),
+              sema.symbols.isSourceBackedSymbol(owner.id),
+              !sema.symbols.isSyntheticStubSymbol(owner.id)
+        else { return false }
+        if owner.flags.contains(.importedLibrary) {
+            return !sema.symbols.isImportedStdlibSymbol(owner.id)
+        }
+        guard let file = sema.symbols.sourceFileID(for: owner.id) ?? owner.declSite?.start.file
+        else { return false }
+        return driver.sourceManager?.origin(of: file) == .user
     }
 
     func bindLoopIterationOperators(

@@ -9,8 +9,7 @@ func runtimeArrayComponentTypeExpr<Instructions: RangeReplaceableCollection>(
     instructions: inout Instructions
 ) -> KIRExprID where Instructions.Element == KIRInstruction {
     func integer(_ value: Int64) -> KIRExprID {
-        let result = arena.appendExpr(.intLiteral(value), type: sema.types.intType)
-        instructions.append(.constValue(result: result, value: .intLiteral(value)))
+        let result = emitConstant(.intLiteral(value), type: sema.types.intType, arena: arena, into: &instructions)
         return result
     }
 
@@ -25,8 +24,7 @@ func runtimeArrayComponentTypeExpr<Instructions: RangeReplaceableCollection>(
         if let captured = context?.localValue(for: symbol) {
             capturedKType = captured
         } else {
-            capturedKType = arena.appendExpr(.symbolRef(symbol), type: sema.types.intType)
-            instructions.append(.constValue(result: capturedKType, value: .symbolRef(symbol)))
+            capturedKType = emitConstant(.symbolRef(symbol), type: sema.types.intType, arena: arena, into: &instructions)
         }
         component = arena.appendTemporary(type: sema.types.intType)
         instructions.append(.call(
@@ -89,8 +87,7 @@ func appendRuntimeArrayComponentTag<Instructions: RangeReplaceableCollection>(
             interner: interner, instructions: &instructions
         )
     }
-    let typeIDExpr = arena.appendExpr(.intLiteral(typeID), type: sema.types.intType)
-    instructions.append(.constValue(result: typeIDExpr, value: .intLiteral(typeID)))
+    let typeIDExpr = emitConstant(.intLiteral(typeID), type: sema.types.intType, arena: arena, into: &instructions)
     let nominallyTagged = arena.appendTemporary(type: arrayType)
     instructions.append(.call(callee: interner.intern("kk_array_tag_type"), arguments: [array, typeIDExpr], result: nominallyTagged, canThrow: false))
     guard let element = referenceArrayElementType(arrayType, sema: sema, interner: interner) else { return nominallyTagged }

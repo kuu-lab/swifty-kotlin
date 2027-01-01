@@ -492,6 +492,14 @@ extension ExprTypeChecker {
         }
         let operatorNames = operatorFunctionNames(for: op, interner: interner)
         let operatorName = operatorNames[0]
+        func failNoViableOverload() -> TypeID {
+            ctx.sema.diagnostics.error(
+                "KSWIFTK-SEMA-0002",
+                "No viable overload found for operator '\(interner.resolve(operatorName))'.",
+                range: range
+            )
+            return driver.helpers.bindAndReturnErrorType(id, sema: sema)
+        }
         let rhsIsInferableCall: Bool = switch ast.arena.expr(rhsID) {
         case .call, .memberCall, .safeMemberCall:
             true
@@ -589,9 +597,6 @@ extension ExprTypeChecker {
             }
             return nil
         }()
-        // The binary AST for infix step can still carry a scalar range
-        // marker. Give ordinary resolution the same declared nominal receiver
-        // view as a dotted step call, not the underlying scalar handle type.
         let stepReceiverKind = op == .step ? MemberRuntimeDispatch.rangeReceiverKind(
             receiverExpr: lhsID, receiverType: lhs, sema: sema, interner: interner
         ) : nil
@@ -600,7 +605,6 @@ extension ExprTypeChecker {
         } ?? false
         let sourceStepReceiverType: TypeID? = if isSignedOrCharStep,
            sema.bindings.isRangeExpr(lhsID),
-           case .primitive(_, .nonNull) = sema.types.kind(of: lhs),
            let lookupType = driver.callChecker.sourceLevelRangeMemberLookupType(
                receiverExpr: lhsID, receiverType: lhs,
                sema: sema, interner: interner, allowSyntacticRangeExpression: true
@@ -938,13 +942,7 @@ extension ExprTypeChecker {
                     return sema.types.errorType
                 }
                 if sema.types.nullability(of: rhs) == .nullable {
-                    ctx.sema.diagnostics.error(
-                        "KSWIFTK-SEMA-0002",
-                        "No viable overload found for operator '\(interner.resolve(operatorName))'.",
-                        range: range
-                    )
-                    sema.bindings.bindExprType(id, type: sema.types.errorType)
-                    return sema.types.errorType
+                    return failNoViableOverload()
                 }
             }
         }
@@ -953,13 +951,7 @@ extension ExprTypeChecker {
         if !lhsIsPrimitive, !lhsIsAny, !rhsIsAny, operatorCandidates.isEmpty, lhs != sema.types.errorType, rhs != sema.types.errorType {
             switch op {
             case .add, .subtract, .multiply, .divide, .modulo:
-                ctx.sema.diagnostics.error(
-                    "KSWIFTK-SEMA-0002",
-                    "No viable overload found for operator '\(interner.resolve(operatorName))'.",
-                    range: range
-                )
-                sema.bindings.bindExprType(id, type: sema.types.errorType)
-                return sema.types.errorType
+                return failNoViableOverload()
             default:
                 break
             }
@@ -990,13 +982,7 @@ extension ExprTypeChecker {
                lhs != sema.types.errorType, rhs != sema.types.errorType,
                case .nothing(.nonNull) = sema.types.kind(of: lhs)
             {
-                ctx.sema.diagnostics.error(
-                    "KSWIFTK-SEMA-0002",
-                    "No viable overload found for operator '\(interner.resolve(operatorName))'.",
-                    range: range
-                )
-                sema.bindings.bindExprType(id, type: sema.types.errorType)
-                return sema.types.errorType
+                return failNoViableOverload()
             }
             let hasUninferredOperatorReturn = operatorCandidates.contains { candidate in
                 driver.inferredReturnFunctions[candidate] != nil
@@ -1143,7 +1129,6 @@ extension ExprTypeChecker {
                 if sema.bindings.isRangeExpr(id),
                    !driver.helpers.isRangeInterfaceType(returnType, sema: sema, interner: interner) {
                     if [.rangeTo, .rangeUntil, .downTo].contains(op) {
-                        sema.bindings.markRangeExpr(id)
                         if lhs == ulongType || rhs == ulongType {
                             sema.bindings.markULongRangeExpr(id)
                         } else if lhs == uintType || rhs == uintType
@@ -1164,7 +1149,6 @@ extension ExprTypeChecker {
                             sema.bindings.bindFloatingPointRangeElementType(elementType, forExpr: id)
                         }
                     } else {
-                        sema.bindings.markRangeExpr(id)
                         if lhs == uintType || sema.bindings.isUIntRangeExpr(lhsID) {
                             sema.bindings.markUIntRangeExpr(id)
                         }
@@ -1205,34 +1189,18 @@ extension ExprTypeChecker {
                 sema.bindings.bindExprType(id, type: resultType)
                 return resultType
             }
-            ctx.sema.diagnostics.error(
-                "KSWIFTK-SEMA-0002",
-                "No viable overload found for operator '\(interner.resolve(operatorName))'.",
-                range: range
-            )
-            sema.bindings.bindExprType(id, type: sema.types.errorType)
-            return sema.types.errorType
+            return failNoViableOverload()
         }
         if isRelationalComparison, lhs != sema.types.errorType, rhs != sema.types.errorType {
             if !isBuiltinComparisonPair {
-                ctx.sema.diagnostics.error(
-                    "KSWIFTK-SEMA-0002",
-                    "No viable overload found for operator '\(interner.resolve(operatorName))'.",
-                    range: range
-                )
-                sema.bindings.bindExprType(id, type: sema.types.errorType)
-                return sema.types.errorType
+                return failNoViableOverload()
             }
         }
         if sema.types.containsCapturedTypes(inferredLhs) || sema.types.containsCapturedTypes(inferredRhs),
            isArithmeticOperator,
            !sema.types.isBuiltinArithmeticOperand(lhs) || !sema.types.isBuiltinArithmeticOperand(rhs)
         {
-            ctx.sema.diagnostics.error(
-                "KSWIFTK-SEMA-0002", "No viable overload found for operator '\(interner.resolve(operatorName))'.",
-                range: range
-            )
-            return driver.helpers.bindAndReturnErrorType(id, sema: sema)
+            return failNoViableOverload()
         }
         let isNothingOperand: (TypeID) -> Bool = { operand in
             sema.types.nullability(of: operand) != .nullable
@@ -1255,20 +1223,18 @@ extension ExprTypeChecker {
         // Kotlin, and a class/String/Any operand can never promote into a
         // numeric result. Without this gate `true + true` silently coerces
         // true to 1. `Nothing` passes through as a subtype of every operand.
+        let operandType = op == .step && (sema.bindings.isRangeExpr(lhsID)
+            || (sema.types.nullability(of: lhs) == .nonNull && isRangeCarrierType(lhs, sema: sema)))
+            ? nominalRangeElementType(for: lhs, sema: sema, interner: interner) ?? lhs
+            : lhs
         if hasInvalidTextAddition || hasInvalidBuiltinCharArithmetic(op: op, lhs: lhs, rhs: rhs, sema: sema)
             || ([.add, .subtract, .multiply, .divide, .modulo,
                  .rangeTo, .rangeUntil, .downTo, .step].contains(op)
                 && lhs != sema.types.errorType && rhs != sema.types.errorType
-                && (!(sema.types.isBuiltinArithmeticOperand(lhs) || lhs == sema.types.nothingType)
+                && (!(sema.types.isBuiltinArithmeticOperand(operandType) || lhs == sema.types.nothingType)
                     || !(sema.types.isBuiltinArithmeticOperand(rhs) || rhs == sema.types.nothingType)))
         {
-            ctx.sema.diagnostics.error(
-                "KSWIFTK-SEMA-0002",
-                "No viable overload found for operator '\(interner.resolve(operatorName))'.",
-                range: range
-            )
-            sema.bindings.bindExprType(id, type: sema.types.errorType)
-            return sema.types.errorType
+            return failNoViableOverload()
         }
         if isArithmeticOperator,
            lhs != sema.types.errorType, rhs != sema.types.errorType,
@@ -1286,15 +1252,15 @@ extension ExprTypeChecker {
         }
         var type: TypeID
 
-        let lhsIsSigned = sema.types.isSigned(lhs)
+        let lhsIsSigned = sema.types.isSigned(operandType)
         let rhsIsUnsigned = sema.types.isUnsigned(rhs)
-        let lhsIsUnsigned = sema.types.isUnsigned(lhs)
+        let lhsIsUnsigned = sema.types.isUnsigned(operandType)
         let rhsIsSigned = sema.types.isSigned(rhs)
 
         let allowsMixedSignedness: Bool = {
             if case .step = op, lhsIsUnsigned, rhsIsSigned {
-                if lhs == uintType { return rhs == intType }
-                if lhs == ulongType {
+                if operandType == uintType { return rhs == intType }
+                if operandType == ulongType {
                     if rhs == longType { return true }
                     if rhs == intType {
                         if let rhsExpr = ast.arena.expr(rhsID),
@@ -1401,35 +1367,23 @@ extension ExprTypeChecker {
                 sema.bindings.bindExprType(id, type: sema.types.errorType)
                 return sema.types.errorType
             }
+            let rangeName: InternedString
             if lhs == longType || rhs == longType {
-                type = op == .downTo
-                    ? canonicalRangeClassType(named: knownNames.longProgression, knownNames: knownNames, sema: sema) ?? longType
-                    : longType
+                rangeName = op == .downTo ? knownNames.longProgression : knownNames.longRange
             } else if lhs == ulongType || rhs == ulongType {
-                type = ulongType
+                rangeName = op == .downTo ? knownNames.ulongProgression : knownNames.ulongRange
                 sema.bindings.markULongRangeExpr(id)
             } else if lhs == uintType || rhs == uintType
                 || lhs == ubyteType || rhs == ubyteType
                 || lhs == ushortType || rhs == ushortType
             {
-                type = uintType
+                rangeName = op == .downTo ? knownNames.uintProgression : knownNames.uintRange
                 sema.bindings.markUIntRangeExpr(id)
-            } else if op == .downTo,
-                      let intProgressionType = canonicalRangeClassType(
-                          named: knownNames.intProgression, knownNames: knownNames, sema: sema
-                      )
-            {
-                // `downTo` materializes an IntProgression, not an IntRange —
-                // keep the nominal distinction so member calls bind the class
-                // the runtime object actually instantiates (the same reason
-                // `step` below keeps IntProgression, KUU-576). Binding the
-                // scalar Int marker would resolve `first`/`last`/`isEmpty`/
-                // `contains` against IntRange and emit a call whose receiver
-                // type can never hold the materialized progression (a JVM
-                // VerifyError / ClassCastException).
-                type = intProgressionType
+            } else if lhs == sema.types.charType || rhs == sema.types.charType {
+                rangeName = op == .downTo ? knownNames.charProgression : knownNames.charRange
+                sema.bindings.markCharRangeExpr(id)
             } else {
-                type = intType
+                rangeName = op == .downTo ? knownNames.intProgression : knownNames.intRange
             }
             sema.bindings.markRangeExpr(id)
             if lhs == sema.types.doubleType || rhs == sema.types.doubleType ||
@@ -1439,23 +1393,16 @@ extension ExprTypeChecker {
                     ? sema.types.floatType
                     : sema.types.doubleType
                 sema.bindings.bindFloatingPointRangeElementType(elementType, forExpr: id, endExclusive: op == .rangeUntil)
-            }
-            if lhs == sema.types.charType || rhs == sema.types.charType {
-                sema.bindings.markCharRangeExpr(id)
+                // A real floating-range owner is the semantic result of this
+                // builtin factory. Keep the marker for its physical ABI.
+                type = driver.callChecker.floatingPointRangeArgumentType(
+                    id, ast: ast, sema: sema, interner: interner,
+                    factoryElementType: elementType
+                ) ?? intType
+            } else {
+                type = primitiveRangeType(named: rangeName, knownNames: knownNames, sema: sema)
             }
         case .step:
-            // kotlin.ranges declares `step` only on the integral
-            // progression/range classes. The builtin `..`/`..<`/`downTo`
-            // receivers reach this fallback as a scalar plus the
-            // range-expression marker, and a nominal IntRange/IntProgression
-            // receiver resolves through the bundled `step` extension overloads
-            // above. A plain scalar (`i step 2`) has no `step` overload, so
-            // kotlinc reports "unresolved reference 'step'" (KUU-4056).
-            // Floating-point ranges carry the range marker too but have no
-            // `step` either; without this gate the builtin path types the
-            // expression as IntProgression and lowers `__kk_op_step` on a
-            // floating-point range box, which panics at runtime with
-            // `invalid range handle in kk_range_step` (KUU-4039).
             if sema.bindings.isFloatingPointRangeExpr(lhsID)
                 || (lhs != sema.types.errorType
                     && !sema.bindings.isRangeExpr(lhsID)
@@ -1483,43 +1430,15 @@ extension ExprTypeChecker {
                    rhsID, argumentType: rhs, receiverKind: stepReceiverKind, ctx: ctx
                )
             {
-                ctx.sema.diagnostics.error(
-                    "KSWIFTK-SEMA-0002",
-                    "No viable overload found for operator '\(interner.resolve(operatorName))'.",
-                    range: range
-                )
-                return driver.helpers.bindAndReturnErrorType(id, sema: sema)
+                return failNoViableOverload()
             }
-            // An Int range expression uses the scalar Int type plus a range
-            // marker, but `step` returns IntProgression, not IntRange. Keep that
-            // nominal distinction so source-backed HOF lookup does not bind a
-            // positive-step progression to the IntRange overload and then lower
-            // its loop with step 1 (KUU-576).
-            if lhs == longType {
-                type = longType
-            } else if lhs == ulongType {
-                type = ulongType
-            } else if lhs == uintType {
-                type = uintType
-                sema.bindings.markUIntRangeExpr(id)
-            } else if sema.bindings.isRangeExpr(lhsID),
-                      !sema.bindings.isCharRangeExpr(lhsID),
-                      let intProgressionType = canonicalRangeClassType(
-                          named: knownNames.intProgression, knownNames: knownNames, sema: sema
-                      )
-            {
-                type = intProgressionType
-            } else {
-                type = intType
-            }
+            type = primitiveProgressionType(for: stepReceiverKind ?? .intRange, knownNames: knownNames, sema: sema)
             sema.bindings.markRangeExpr(id)
-            if sema.bindings.isCharRangeExpr(lhsID) {
+            if stepReceiverKind?.isCharRangeLike == true {
                 sema.bindings.markCharRangeExpr(id)
-            }
-            if sema.bindings.isULongRangeExpr(lhsID) {
+            } else if stepReceiverKind?.isULongRangeLike == true {
                 sema.bindings.markULongRangeExpr(id)
-            }
-            if sema.bindings.isUIntRangeExpr(lhsID) {
+            } else if stepReceiverKind?.isUIntRangeLike == true {
                 sema.bindings.markUIntRangeExpr(id)
             }
         case .bitwiseAnd, .bitwiseOr, .bitwiseXor, .shl, .shr, .ushr:
@@ -1670,17 +1589,12 @@ extension ExprTypeChecker {
                 return false
             }
 
-            let argumentType: TypeID
             switch classType.args[0] {
-            case let .invariant(type):
-                argumentType = type
-            case let .in(type):
-                argumentType = type
+            case let .invariant(type), let .in(type):
+                return type == targetType
             default:
                 return false
             }
-
-            return argumentType == targetType
 
         case let .intersection(parts):
             return parts.contains {

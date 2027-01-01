@@ -26,11 +26,7 @@ extension CallLowerer {
             symbol: driver.ctx.allocateSyntheticGeneratedSymbol(),
             type: sema.types.intType
         )
-        var allValueTypes = functionType.contextReceivers
-        if let receiverType = functionType.receiver {
-            allValueTypes.append(receiverType)
-        }
-        allValueTypes.append(contentsOf: functionType.params)
+        let allValueTypes = functionType.inputTypes
 
         var erasedValueTypes: [TypeID] = []
         if let erasedFunctionType {
@@ -58,8 +54,7 @@ extension CallLowerer {
         }
 
         var body: [KIRInstruction] = [.beginBlock]
-        let closureExpr = arena.appendExpr(.symbolRef(closureParam.symbol), type: closureParam.type)
-        body.append(.constValue(result: closureExpr, value: .symbolRef(closureParam.symbol)))
+        let closureExpr = emitConstant(.symbolRef(closureParam.symbol), type: closureParam.type, arena: arena, into: &body)
 
         var callArguments = callableInfo.hasClosureParam ? [closureExpr] : appendCallableCaptureLoads(
             callableInfo: callableInfo,
@@ -72,8 +67,7 @@ extension CallLowerer {
 
         let boxingCalleeTable = BoxingCalleeTable(interner: interner)
         for (index, param) in valueParams.enumerated() {
-            let paramExpr = arena.appendExpr(.symbolRef(param.symbol), type: param.type)
-            body.append(.constValue(result: paramExpr, value: .symbolRef(param.symbol)))
+            let paramExpr = emitConstant(.symbolRef(param.symbol), type: param.type, arena: arena, into: &body)
             let lambdaParamType = allValueTypes[index]
             var forwardedParamExpr = paramExpr
             var emittedBoundaryCheckcast = false
@@ -242,9 +236,7 @@ extension CallLowerer {
                 return functionType
             }
             guard let expectedFunctionType else { return nil }
-            let arity = expectedFunctionType.contextReceivers.count
-                + (expectedFunctionType.receiver == nil ? 0 : 1)
-                + expectedFunctionType.params.count
+            let arity = expectedFunctionType.inputCount
             guard let inheritedFunctionType = sema.types.inheritedFunctionInterfaceClassType(
                 of: classType,
                 arity: arity,

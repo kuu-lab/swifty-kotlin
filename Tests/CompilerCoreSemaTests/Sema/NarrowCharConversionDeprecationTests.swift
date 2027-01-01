@@ -56,10 +56,17 @@ struct NarrowCharConversionDeprecationTests {
             else { continue }
             let chosen: SymbolID
             switch expr {
-            case .memberCall, .safeMemberCall, .call:
+            case let .memberCall(_, name, _, _, _), let .safeMemberCall(_, name, _, _, _):
+                guard name == ctx.interner.intern("toChar") else { continue }
                 chosen = try #require(sema.bindings.callBindings[id]).chosenCallee
                 narrowCalls += 1
-            case .callableRef:
+            case let .call(callee, _, _, _):
+                guard case let .nameRef(name, _) = ast.arena.expr(callee),
+                      name == ctx.interner.intern("toChar") else { continue }
+                chosen = try #require(sema.bindings.callBindings[id]).chosenCallee
+                narrowCalls += 1
+            case let .callableRef(_, member, _):
+                guard member == ctx.interner.intern("toChar") else { continue }
                 chosen = try #require(sema.bindings.callableReferenceBinding(for: id)?.chosenCallee
                     ?? sema.bindings.identifierSymbol(for: id))
                 references += 1

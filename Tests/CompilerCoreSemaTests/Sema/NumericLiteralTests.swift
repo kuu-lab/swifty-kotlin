@@ -161,8 +161,9 @@ struct MinMaxOfLiteralWideningTests {
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
         for name in ["maxOf", "minOf"] {
-            let call = try #require(firstExprID(in: ast) { _, expr in
-                guard case let .call(callee, _, args, _) = expr, args.count == 2,
+            let call = try #require(firstExprID(in: ast) { id, expr in
+                guard isUserSourceExpr(id, in: ctx),
+                      case let .call(callee, _, args, _) = expr, args.count == 2,
                       case let .nameRef(identifier, _) = ast.arena.expr(callee) else { return false }
                 return ctx.interner.resolve(identifier) == name
             }, "Expected \(name)(1, 2L) call")
@@ -185,8 +186,9 @@ struct MinMaxOfLiteralWideningTests {
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
         for name in ["maxOf", "minOf"] {
-            let call = try #require(firstExprID(in: ast) { _, expr in
-                guard case let .call(callee, _, args, _) = expr, args.count == 3,
+            let call = try #require(firstExprID(in: ast) { id, expr in
+                guard isUserSourceExpr(id, in: ctx),
+                      case let .call(callee, _, args, _) = expr, args.count == 3,
                       case let .nameRef(identifier, _) = ast.arena.expr(callee) else { return false }
                 return ctx.interner.resolve(identifier) == name
             }, "Expected \(name) 3-arg call")
@@ -212,8 +214,9 @@ struct MinMaxOfLiteralWideningTests {
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
         for name in ["maxOf", "minOf"] {
-            let call = try #require(firstExprID(in: ast) { _, expr in
-                guard case let .call(callee, _, args, _) = expr, args.count == 2,
+            let call = try #require(firstExprID(in: ast) { id, expr in
+                guard isUserSourceExpr(id, in: ctx),
+                      case let .call(callee, _, args, _) = expr, args.count == 2,
                       case let .nameRef(identifier, _) = ast.arena.expr(callee) else { return false }
                 return ctx.interner.resolve(identifier) == name
             }, "Expected \(name) call beside declared Long")
@@ -236,8 +239,9 @@ struct MinMaxOfLiteralWideningTests {
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
         for name in ["maxOf", "minOf"] {
-            let call = try #require(firstExprID(in: ast) { _, expr in
-                guard case let .call(callee, _, args, _) = expr, args.count == 2,
+            let call = try #require(firstExprID(in: ast) { id, expr in
+                guard isUserSourceExpr(id, in: ctx),
+                      case let .call(callee, _, args, _) = expr, args.count == 2,
                       case let .nameRef(identifier, _) = ast.arena.expr(callee) else { return false }
                 return ctx.interner.resolve(identifier) == name
             }, "Expected \(name)(1, 5000000000) call")
@@ -246,8 +250,9 @@ struct MinMaxOfLiteralWideningTests {
             let signature = try #require(sema.symbols.functionSignature(for: chosen))
             #expect(signature.parameterTypes == [sema.types.longType, sema.types.longType])
         }
-        let threeArg = try #require(firstExprID(in: ast) { _, expr in
-            guard case let .call(callee, _, args, _) = expr, args.count == 3,
+        let threeArg = try #require(firstExprID(in: ast) { id, expr in
+            guard isUserSourceExpr(id, in: ctx),
+                  case let .call(callee, _, args, _) = expr, args.count == 3,
                   case let .nameRef(identifier, _) = ast.arena.expr(callee) else { return false }
             return ctx.interner.resolve(identifier) == "maxOf"
         }, "Expected maxOf(1, 2, 5000000000) call")

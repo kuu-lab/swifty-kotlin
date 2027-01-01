@@ -924,11 +924,11 @@ def tsScan : Nat → Nat → Nat → Nat → List UInt8 → List (Nat × Nat × 
         else tsScan 0 bcDepth (depth - 1) (pos + 1) [] ((2, pos, pos + 1) :: acc)
       else
         tsScan 0 bcDepth depth (pos + 1) [] acc
-  -- line comment mode: runs until 0x0A (exclusive), then normal handles it
+  -- line comment mode: CR or LF ends the comment; the scanner skips the newline byte
   | 1, _, _, pos, [], acc =>
       TSResult.terminal (acc.reverse ++ [(4, pos, pos)])
   | 1, bcDepth, depth, pos, b :: rest, acc =>
-      if b == 0x0A then tsScan 0 bcDepth depth (pos + 1) rest acc
+      if b == 0x0A || b == 0x0D then tsScan 0 bcDepth depth (pos + 1) rest acc
       else tsScan 1 bcDepth depth (pos + 1) rest acc
   -- block comment mode: bcDepth counts nested `/*`
   | 2, _, _, pos, [], acc =>

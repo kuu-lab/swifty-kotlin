@@ -589,7 +589,7 @@ extension WasmCodegenTests {
         let plainObject = call("kk_object_new", [integer(3), integer(100)])
         printInt(call("kk_op_is", [plainObject, comparable]))
         let marker = WasmRuntimeHelpers.stableNominalTypeID("example.Marker")
-        _ = call("kk_type_register_iface", [integer(100), integer(marker)])
+        _ = call("__kk_type_register_iface", [integer(100), integer(marker)])
         printInt(call("kk_op_is", [plainObject, token("example.Marker")]))
 
         let cast = call("kk_op_cast", [text, comparable], canThrow: true)

@@ -383,11 +383,16 @@ extension JVMFunctionBuilder {
             return try inlinedReference(id, symbol: symbol, receiver: receiver, unbound: unbound)
         }
         if let text = try textReference(id, symbol: symbol, receiver: receiver, unbound: unbound) { return text }
-        if let binding = program.sema.bindings.callableReferenceBinding(for: id), let function = functionType(id),
+        let binding = program.sema.bindings.callableReferenceBinding(for: id)
+        let enumReference = isEnumFunctionReference(symbol)
+        if binding != nil || enumReference, let function = functionType(id),
            let signature = program.sema.symbols.functionSignature(for: symbol) {
             let unitConversion = try program.type(function.returnType) == .unit && program.type(signature.returnType) != .unit
-            if binding.isCallableReferenceAdapter || function.isSuspend != signature.isSuspend || unitConversion {
-                return try adaptedReference(id, symbol: symbol, receiver: receiver, unbound: unbound)
+            let adapted = binding?.isCallableReferenceAdapter == true || function.isSuspend != signature.isSuspend || unitConversion
+            if adapted || enumReference {
+                return try adaptedReference(
+                    id, symbol: symbol, receiver: receiver, unbound: unbound, isAdapted: adapted
+                )
             }
         }
         let sourceBacked = program.textLibraryMethods[symbol].flatMap { $0.adaptation == nil ? $0 : nil }
@@ -421,6 +426,24 @@ extension JVMFunctionBuilder {
            )
         {
             return direct
+        }
+        if let ref, !suspended, bound == nil, ref.parameters.count == arity,
+           let expected = program.sema.bindings.nominalFunctionExpectedTypes[id],
+           case let .classType(nominal) = program.sema.types.kind(of: expected),
+           try JVMClasspathIndex.callableReferenceSupertype(nominal, sema: program.sema, ctx: context) != nil {
+            let generated = program.facadeName + "$Reference" + String(program.nextClosure)
+            program.nextClosure += 1
+            var direct = try program.closureClass(
+                generated, captures: [], inputs: ref.parameters, result: ref.result,
+                helper: ref, superclass: "kotlin/jvm/internal/FunctionReferenceImpl"
+            )
+            try initializeReferenceSuperclass(
+                &direct, arity: arity, bound: nil, sourceOwner: ownerName, sourceName: name,
+                signatureName: targetName, sourceDescriptor: ref.descriptor, flags: 1
+            )
+            program.functionArities.insert(arity)
+            program.closureClasses.append(direct)
+            return try constructJDK(generated, parameters: [], arguments: [])
         }
         let signature = try value(.string)
         instructions.append(.callableSignature(ownerName, targetName, ref?.descriptor ?? method!.descriptor, signature))
@@ -713,7 +736,26 @@ extension JVMFunctionBuilder {
             else if isClass, classProperties.contains(name) { declaring = ownerName }
             else if ownerName == "java/lang/Class", ["name", "simpleName", "isAnnotation"].contains(name) { declaring = ownerName }
             else if ["kotlin/reflect/KParameter", "kotlin/reflect/KType"].contains(ownerName) { declaring = ownerName }
-            else if callableProperties.contains(name) { declaring = ["isInline", "isOperator", "isSuspend"].contains(name) ? "kotlin/reflect/KFunction" : (["isLateinit", "isConst"].contains(name) ? "kotlin/reflect/KProperty" : "kotlin/reflect/KCallable") }
+            else if callableProperties.contains(name) {
+                if name == "isSuspend" {
+                    // KCallable owns the base contract; KFunction may override it.
+                    // Use the selected property instead of casting every callable
+                    // (including KProperty) to KFunction.
+                    let sema = program.sema
+                    guard let selected = sema.bindings.identifierSymbol(for: id) ?? sema.bindings.callBinding(for: id)?.chosenCallee else { return nil }
+                    let property = sema.symbols.propertySymbol(forAccessor: selected)
+                        ?? sema.symbols.accessorOwnerProperty(for: selected) ?? selected
+                    guard let declaration = sema.symbols.symbol(property), declaration.kind == .property,
+                          declaration.name == context.interner.intern(name),
+                          let parent = sema.symbols.parentSymbol(for: property),
+                          sema.symbols.symbol(parent)?.kind == .interface else { return nil }
+                    let owner = try program.className(parent)
+                    guard owner == "kotlin/reflect/KCallable" || owner == "kotlin/reflect/KFunction" else { return nil }
+                    declaring = owner
+                } else {
+                    declaring = ["isInline", "isOperator"].contains(name) ? "kotlin/reflect/KFunction" : (["isLateinit", "isConst"].contains(name) ? "kotlin/reflect/KProperty" : "kotlin/reflect/KCallable")
+                }
+            }
             if let declaring {
                 let receiver = try requireValue(receiverID)
                 if name == "objectInstance" { result = object }

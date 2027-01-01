@@ -53,6 +53,16 @@ extension JVMBackendTests {
             let library = try m22Build(root: root, name: "kswiftk-stdlib.jar", stdlib: true)
             try #require(library.1 == 0, "\(library.2.map(\.message))")
             #expect(FileManager.default.fileExists(atPath: library.0.path))
+            // Real platform producer source emits both public facade wrappers
+            // without removing the implementation part's existing ABI.
+            let facade = try javap(["-p", "-s", "-classpath", library.0.path, "kotlin.comparisons.ComparisonsKt"])
+            let part = try javap(["-p", "-s", "-classpath", library.0.path, "kotlin.comparisons.ComparisonsKt__ComparisonsKt"])
+            #expect(facade.exitCode == 0)
+            #expect(part.exitCode == 0)
+            for result in [facade, part] {
+                #expect(result.stdout.contains("java.util.Comparator<T> naturalOrder();"))
+                #expect(result.stdout.contains("java.util.Comparator<T> reverseOrder();"))
+            }
         }
     }
 

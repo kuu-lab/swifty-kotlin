@@ -18,7 +18,10 @@ extension WasmCodegenTests {
         func int(_ n: Int64) -> KIRExprID { arena.appendExpr(.intLiteral(n)) }
         let wrappers: [(name: String, callee: String, arity: Int, canThrow: Bool)] = [
             ("entries", "__kk_enum_entries_from_array", 1, false),
-            ("cached", "kk_enum_make_entries_list_cached", 3, false),
+            ("cached", "__kk_enum_make_entries_list_cached", 3, false),
+            ("valuesArray", "__kk_enum_make_values_array", 3, false),
+            ("registerValues", "__kk_enum_register_values", 3, false),
+            ("externalValues", "__kk_enum_values_for_token", 1, false),
             ("enumBox", "kk_enum_box_ordinal", 3, false),
             ("array", "kk_array_new", 1, false),
             ("arraySet", "kk_array_set", 3, false),
@@ -78,6 +81,16 @@ extension WasmCodegenTests {
         const e=(await WebAssembly.instantiate(fs.readFileSync(process.argv[2]),{})).instance.exports;
         const nominal=(e.type1()<<9n)|6n;
         const a=e.enumBox(0n,e.hello(),e.type2()), b=e.enumBox(1n,e.hello(),e.type2()), c=e.enumBox(2n,e.hello(),e.type2());
+        const token=(e.type2()<<9n)|6n;
+        const source=e.array(3n);
+        e.arraySet(source,0n,a);e.arraySet(source,1n,b);e.arraySet(source,2n,c);
+        const values=e.valuesArray(source,2n,e.type2());
+        e.registerValues(token,values,2n);
+        const first=e.externalValues(token),second=e.externalValues(token);
+        if(first===second || first===values || values===source)throw Error('enum array alias');
+        e.arraySet(first,0n,c);
+        const view=e.entries(second);
+        if(e.size(view)!==2n || e.get(view,0n)!==a || e.get(view,1n)!==b)throw Error('registered enum values');
         for(const tagged of [false,true]){
          let ar=e.array(3n);e.arraySet(ar,0n,c);e.arraySet(ar,1n,a);e.arraySet(ar,2n,b);if(tagged)e.tag(ar,e.type0());
          const x=e.entries(ar), y=e.entries(ar);

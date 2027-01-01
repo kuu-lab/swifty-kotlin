@@ -87,22 +87,20 @@ extension CallLowerer {
             instructions.append(.label(endLabel))
             return safeResult
         }
-        let rawReceiverID = precomputedReceiverID ?? driver.lowerExpr(
-            receiverExpr,
-            ast: ast,
-            sema: sema,
-            arena: arena,
-            interner: interner,
-            propertyConstantInitializers: propertyConstantInitializers,
-            instructions: &instructions
-        )
-        // Preserve an evaluated mutable local receiver across index effects.
-        // A safe-chain receiver is already computed by the outer branch.
-        let receiverID = precomputedReceiverID == nil
-            && needsEvaluationOrderFreeze(receiverExpr, ast: ast, sema: sema)
-            && anyExpressionMayMutateState(indices, ast: ast)
-            ? freezeEvaluationOrderOperand(rawReceiverID, arena: arena, instructions: &instructions)
-            : rawReceiverID
+        // A safe-chain receiver is already computed by the outer branch. Only
+        // an ordinary receiver needs evaluation and preservation across index effects.
+        let receiverID: KIRExprID
+        if let precomputedReceiverID {
+            receiverID = precomputedReceiverID
+        } else {
+            receiverID = lowerIndexedOperand(
+                receiverExpr, ast: ast, sema: sema, arena: arena, interner: interner,
+                propertyConstantInitializers: propertyConstantInitializers, instructions: &instructions
+            ) {
+                needsEvaluationOrderFreeze(receiverExpr, ast: ast, sema: sema)
+                    && anyExpressionMayMutateState(indices, ast: ast)
+            }
+        }
         let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
         let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
         let receiverIsIntrinsicArray: Bool = if let (_, symbol) = resolveClassTypeSymbol(nonNullReceiverType, sema: sema) {
@@ -151,8 +149,7 @@ extension CallLowerer {
                 propertyConstantInitializers: propertyConstantInitializers,
                 instructions: &instructions
             )
-            let thrownExpr = arena.appendExpr(.intLiteral(0), type: sema.types.intType)
-            instructions.append(.constValue(result: thrownExpr, value: .intLiteral(0)))
+            let thrownExpr = emitConstant(.intLiteral(0), type: sema.types.intType, arena: arena, into: &instructions)
             let result = arena.appendTemporary(type: boundType ?? sema.types.anyType)
             instructions.append(.call(
                 callee: interner.intern("__kk_string_get_flat"),
@@ -467,8 +464,7 @@ extension CallLowerer {
                 instructions: &instructions,
                 arguments: [receiverID] + normalizedSetArguments.arguments
             )
-            let unit = arena.appendExpr(.unit, type: sema.types.unitType)
-            instructions.append(.constValue(result: unit, value: .unit))
+            let unit = emitConstant(.unit, type: sema.types.unitType, arena: arena, into: &instructions)
             return unit
         }
         // arr[i] = value on a generic Array<T> must box a primitive value before
@@ -504,8 +500,7 @@ extension CallLowerer {
             result: nil,
             canThrow: false
         ))
-        let unit = arena.appendExpr(.unit, type: sema.types.unitType)
-        instructions.append(.constValue(result: unit, value: .unit))
+        let unit = emitConstant(.unit, type: sema.types.unitType, arena: arena, into: &instructions)
         return unit
     }
 
