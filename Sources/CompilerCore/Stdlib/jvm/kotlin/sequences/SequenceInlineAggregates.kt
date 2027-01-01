@@ -39,3 +39,31 @@ inline fun <T> Sequence<T>.indexOfLast(predicate: (T) -> Boolean): Int {
     }
     return last
 }
+
+public inline fun <T, K, M : MutableMap<in K, in T>> Sequence<T>.associateByTo(
+    destination: M,
+    keySelector: (T) -> K
+): M {
+    for (element in this) destination.put(keySelector(element), element)
+    return destination
+}
+
+public inline fun <T, K, V, M : MutableMap<in K, in V>> Sequence<T>.associateByTo(
+    destination: M,
+    keySelector: (T) -> K,
+    valueTransform: (T) -> V
+): M {
+    for (element in this) destination.put(keySelector(element), valueTransform(element))
+    return destination
+}
+
+public inline fun <T, K, V, M : MutableMap<in K, in V>> Sequence<T>.associateTo(
+    destination: M,
+    transform: (T) -> Pair<@kotlin.jvm.JvmWildcard K, @kotlin.jvm.JvmWildcard V>
+): M {
+    for (element in this) {
+        val pair = transform(element)
+        destination.put(pair.first, pair.second)
+    }
+    return destination
+}

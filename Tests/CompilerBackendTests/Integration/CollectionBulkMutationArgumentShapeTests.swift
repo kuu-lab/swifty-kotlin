@@ -142,7 +142,7 @@ struct CollectionBulkMutationArgumentShapeTests {
         let library = directory.appendingPathComponent("BulkShapeProject.kklib")
         try withTemporaryFile(contents: declarations) { input in
             let options = CompilerOptions(moduleName: "BulkShapeProject", inputs: [input],
-                outputPath: library.path, emit: .library, target: defaultTargetTriple(),
+                outputPath: library.path, emit: .library, target: TargetTriple.hostDefault(),
                 includeStdlib: false, allowDefaultStdlibLibrary: false)
             let result = CompilerDriver(backendPhases: makeBackendPhases).runForTesting(options: options)
             try #require(result.exitCode == 0, "\(result.diagnostics)")

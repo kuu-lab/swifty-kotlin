@@ -57,15 +57,13 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
             if nominalSymbol.kind == .enumClass,
                !nominalSymbol.flags.contains(.expectDeclaration)
             {
-                synthesizeEnumHelpers(
+                if let initializer = synthesizeEnumHelpers(
                     nominalSymbol: nominalSymbol, intType: intType,
                     module: module, sema: sema,
                     existingFunctionSymbols: existingFunctionSymbols,
                     globalInventory: &enumGlobalInventory, ctx: ctx
-                )
-                let initName = ctx.interner.intern("__enum_static_init_\(ctx.interner.resolve(nominalSymbol.name))")
-                if let initSymbol = sema.symbols.lookup(fqName: nominalSymbol.fqName + [initName]) {
-                    enumStaticInitCallees.append((initName, initSymbol, nominalSymbolID))
+                ) {
+                    enumStaticInitCallees.append((initializer.name, initializer.symbol, nominalSymbolID))
                 }
             }
             if nominalSymbol.flags.contains(.sealedType) {
@@ -429,6 +427,17 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
             return
         }
 
+        let declaredNominalSymbols = Set(module.arena.declarations.compactMap { declaration -> SymbolID? in
+            guard case let .nominalType(nominal) = declaration else {
+                return nil
+            }
+            return nominal.symbol
+        })
+        // Keep probe discovery above: it may resolve generated members.
+        // Only still-missing declarations can consume the reference scans.
+        probes.removeAll { declaredNominalSymbols.contains($0.classSymbol) }
+        guard !probes.isEmpty else { return }
+
         var memberToProbes: [SymbolID: [Int]] = [:]
         for (index, probe) in probes.enumerated() {
             for member in probe.memberSymbols {
@@ -462,16 +471,7 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
             }
         }
 
-        let declaredNominalSymbols = Set(module.arena.declarations.compactMap { declaration -> SymbolID? in
-            guard case let .nominalType(nominal) = declaration else {
-                return nil
-            }
-            return nominal.symbol
-        })
         for (index, probe) in probes.enumerated() where isReferenced[index] {
-            guard !declaredNominalSymbols.contains(probe.classSymbol) else {
-                continue
-            }
             _ = module.arena.appendDecl(.nominalType(KIRNominalType(symbol: probe.classSymbol)))
         }
     }
@@ -546,7 +546,7 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
         existingFunctionSymbols: Set<SymbolID>,
         globalInventory: inout EnumGlobalInventory,
         ctx: KIRContext
-    ) {
+    ) -> (name: InternedString, symbol: SymbolID)? {
         let entries = enumEntrySymbols(owner: nominalSymbol, symbols: sema.symbols)
         let helperName = ctx.interner.intern("\(ctx.interner.resolve(nominalSymbol.name))$enumValuesCount")
         appendSyntheticConstantFunctionIfNeeded(
@@ -622,7 +622,7 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
             existingFunctionSymbols: existingFunctionSymbols,
             interner: ctx.interner
         )
-        appendSyntheticEnumStaticInitIfNeeded(
+        return appendSyntheticEnumStaticInitIfNeeded(
             owner: nominalSymbol,
             entries: entries,
             module: module,

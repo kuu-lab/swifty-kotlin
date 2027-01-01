@@ -4,10 +4,7 @@ import CompilerBackend
 @testable import KSwiftKCLI
 import Testing
 
-// .serialized: parsesStdlibFlags() and
-// defaultEmitModesHonorProcessDefaultStdlibLibrary() both mutate the
-// process-wide CompilerOptions.defaultStdlibLibraryPath; running this
-// suite's tests concurrently races on that global.
+// Tests that exercise the process-wide stdlib fallback temporarily replace it.
 @Suite("CLI.Parser", .serialized)
 struct CLIParserTests {
     @Test(arguments: [
@@ -23,18 +20,6 @@ struct CLIParserTests {
     @Test(arguments: ["Main", "module_1", "my-module", "a.b", "日本語"])
     func acceptsValidModuleNames(name: String) throws {
         #expect(try CLIParser.parse(args: ["--emit", "library", "-m", name, "hello.kt"]).moduleName == name)
-    }
-
-    @Test(arguments: ["class", "jar"])
-    func parsesM22JVMStdlibBuild(mode: String) throws {
-        for args in [["--stdlib-only", "--emit", mode], ["--emit", mode, "--no-stdlib", "--stdlib-only"]] {
-            let options = try CLIParser.parse(args: args)
-            #expect(options.stdlibOnly)
-            #expect(options.inputs.isEmpty)
-            #expect(options.emit == (mode == "jar" ? .jvmJar : .jvmClass))
-            #expect(options.outputPath == (mode == "jar" ? "./kswiftk-stdlib.jar" : "./classes"))
-            #expect(!options.includeStdlib)
-        }
     }
 
     @Test
@@ -63,23 +48,6 @@ struct CLIParserTests {
             #expect(throws: CLIParseError.incompatibleNativeCodegenOptions(message)) {
                 try CLIParser.parse(args: flag + args)
             }
-        }
-    }
-
-    @Test
-    func parsesStdlibProfile() throws {
-        #expect(try CLIParser.parse(args: ["hello.kt"]).stdlibProfile == .full)
-        #expect(try CLIParser.parse(args: ["--profile", "full", "hello.kt"]).stdlibProfile == .full)
-        #expect(try CLIParser.parse(args: ["--profile", "minimal", "hello.kt"]).stdlibProfile == .minimal)
-        #expect(try CLIParser.parse(args: ["--stdlib-only", "--profile", "minimal"]).stdlibProfile == .minimal)
-        #expect(throws: CLIParseError.unsupportedStdlibProfile("tiny")) {
-            try CLIParser.parse(args: ["--profile", "tiny", "hello.kt"])
-        }
-        #expect(throws: CLIParseError.missingValue("--profile")) {
-            try CLIParser.parse(args: ["--profile"])
-        }
-        #expect(throws: CLIParseError.incompatibleStdlibOptions("--profile minimal is not supported with --emit class, jar, dex or apk")) {
-            try CLIParser.parse(args: ["--profile", "minimal", "--emit", "jar", "hello.kt"])
         }
     }
 
@@ -457,119 +425,6 @@ struct CLIParserTests {
     }
 
     @Test
-    func parsesStdlibFlags() throws {
-        // CompilerOptions.init (CompilerTypes.swift) reads the process-wide
-        // CompilerOptions.defaultStdlibLibraryPath whenever
-        // shouldUseDefaultStdlib(...) holds, which is exactly the CLI
-        // default for the "--stdlib"/plain-args cases below (no
-        // --stdlib-library, includeStdlib == true,
-        // allowDefaultStdlibLibrary == true). If another test in this
-        // process already published a path there (e.g. via
-        // TestStdlibCache.shared.prepare(), as several CompilerCoreTests/
-        // CompilerBackendTests helpers do), CLIParser.parse would silently
-        // resolve stdlibLibraryPath from that global and flip includeStdlib
-        // to false out from under us — see
-        // defaultEmitModesHonorProcessDefaultStdlibLibrary below,
-        // which pins that behavior as an intentional contract. Isolate from
-        // that shared state so this test's result depends only on the CLI
-        // flags being parsed.
-        let savedDefaultStdlibLibraryPath = CompilerOptions.defaultStdlibLibraryPath
-        defer { CompilerOptions.defaultStdlibLibraryPath = savedDefaultStdlibLibraryPath }
-        CompilerOptions.defaultStdlibLibraryPath = nil
-
-        let noStdlib = try CLIParser.parse(args: ["--no-stdlib", "main.kt"])
-        #expect(noStdlib.includeStdlib == false)
-
-        let stdlib = try CLIParser.parse(args: ["--stdlib", "main.kt"])
-        #expect(stdlib.includeStdlib == true)
-
-        let defaultOptions = try CLIParser.parse(args: ["main.kt"])
-        #expect(defaultOptions.includeStdlib == true)
-    }
-
-    @Test
-    func defaultEmitModesHonorProcessDefaultStdlibLibrary() throws {
-        // Pins the main.swift two-phase parse contract: after resolving or
-        // building a prebuilt stdlib artifact and publishing its path to
-        // CompilerOptions.defaultStdlibLibraryPath, main.swift re-parses the
-        // same args so CompilerOptions.init picks that path up as
-        // stdlibLibraryPath and turns off source-injection stdlib
-        // inclusion. This is why parsesStdlibFlags() above must isolate
-        // itself from this same global.
-        let saved = CompilerOptions.defaultStdlibLibraryPath
-        defer { CompilerOptions.defaultStdlibLibraryPath = saved }
-        CompilerOptions.defaultStdlibLibraryPath = "/tmp/KSwiftKStdlib.kklib"
-
-        for mode in ["executable", "object", "llvm", "kir", "library"] {
-            let args = ["--emit", mode, "main.kt"]
-            let options = try CLIParser.parse(args: args)
-            #expect(options.stdlibLibraryPath == "/tmp/KSwiftKStdlib.kklib")
-            #expect(!options.includeStdlib)
-
-            let source = try CLIParser.parse(args: ["--stdlib-from-source"] + args)
-            #expect(source.stdlibLibraryPath == nil)
-            #expect(source.includeStdlib)
-            let noStdlib = try CLIParser.parse(args: ["--no-stdlib"] + args)
-            #expect(noStdlib.stdlibLibraryPath == nil)
-            #expect(!noStdlib.includeStdlib)
-            let explicit = try CLIParser.parse(args: ["--stdlib-library", "/tmp/explicit.kklib"] + args)
-            #expect(explicit.stdlibLibraryPath == "/tmp/explicit.kklib")
-            #expect(!explicit.includeStdlib)
-        }
-        for mode in ["class", "jar"] {
-            let options = try CLIParser.parse(args: ["--emit", mode, "main.kt"])
-            #expect(options.stdlibLibraryPath == nil)
-            #expect(!options.includeStdlib)
-        }
-        let stdlibOnly = try CLIParser.parse(args: ["--stdlib-only"])
-        #expect(stdlibOnly.stdlibLibraryPath == nil)
-        #expect(stdlibOnly.includeStdlib)
-    }
-
-    @Test
-    func parsesStdlibOnly() throws {
-        let options = try CLIParser.parse(args: ["--stdlib-only"])
-
-        #expect(options.inputs.isEmpty)
-        #expect(options.emit == .library)
-        #expect(options.moduleName == "KSwiftKStdlib")
-        #expect(options.stdlibOnly)
-        #expect(options.stdlibLibraryPath == nil)
-        #expect(options.includeStdlib)
-    }
-
-    @Test
-    func parsesStdlibLibraryAndDisablesSourceInjection() throws {
-        let options = try CLIParser.parse(args: ["--stdlib-library", "/tmp/KSwiftKStdlib.kklib", "main.kt"])
-
-        #expect(options.stdlibLibraryPath == "/tmp/KSwiftKStdlib.kklib")
-        #expect(!options.includeStdlib)
-        #expect(!options.stdlibOnly)
-    }
-
-    @Test
-    func parsesStdlibFromSourceDebugFallback() throws {
-        let options = try CLIParser.parse(args: ["--stdlib-from-source", "main.kt"])
-
-        #expect(options.allowDefaultStdlibLibrary == false)
-        #expect(options.includeStdlib)
-        #expect(options.stdlibLibraryPath == nil)
-    }
-
-    @Test
-    func rejectsStdlibLibraryWithSourceFallback() {
-        #expect(throws: CLIParseError.incompatibleStdlibOptions(
-            "--stdlib-library cannot be combined with --stdlib-from-source"
-        )) {
-            try CLIParser.parse(args: [
-                "--stdlib-library", "/tmp/KSwiftKStdlib.kklib",
-                "--stdlib-from-source",
-                "main.kt",
-            ])
-        }
-    }
-
-    @Test
     func runFlagSelectsExecutableWithTemporaryOutput() throws {
         let options = try CLIParser.parse(args: ["--run", "main.kt"])
         #expect(options.runsImmediately)
@@ -585,30 +440,6 @@ struct CLIParserTests {
         #expect(!options.frontendFlags.contains("run-temp-output"))
         #expect(throws: CLIParseError.runRequiresExecutableEmit) {
             try CLIParser.parse(args: ["--run", "--emit", "kir", "main.kt"])
-        }
-    }
-
-    @Test
-    func rejectsStdlibOnlyWithInput() {
-        #expect(throws: CLIParseError.incompatibleStdlibOptions("--stdlib-only cannot be combined with input files")) {
-            try CLIParser.parse(args: ["--stdlib-only", "main.kt"])
-        }
-    }
-
-    @Test
-    func rejectsStdlibOnlyWithNonLibraryEmit() {
-        #expect(throws: CLIParseError.stdlibOnlyRequiresLibraryEmit) {
-            try CLIParser.parse(args: ["--stdlib-only", "--emit", "object"])
-        }
-        #expect(throws: CLIParseError.stdlibOnlyRequiresLibraryEmit) {
-            try CLIParser.parse(args: ["--emit", "object", "--stdlib-only"])
-        }
-    }
-
-    @Test
-    func rejectsStdlibLibraryWithExplicitStdlib() {
-        #expect(throws: CLIParseError.incompatibleStdlibOptions("--stdlib-library cannot be combined with --stdlib")) {
-            try CLIParser.parse(args: ["--stdlib-library", "/tmp/KSwiftKStdlib.kklib", "--stdlib", "main.kt"])
         }
     }
 

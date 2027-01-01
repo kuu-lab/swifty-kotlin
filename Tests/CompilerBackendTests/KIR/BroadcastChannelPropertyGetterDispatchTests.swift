@@ -16,6 +16,7 @@ struct BroadcastChannelPropertyGetterDispatchTests {
             let ctx = CompilerTestSupport.makeCompilationContext(
                 inputs: [path],
                 emit: .kirDump,
+                includeStdlib: true,
                 allowDefaultStdlibLibrary: false
             )
             try runToLowering(ctx)

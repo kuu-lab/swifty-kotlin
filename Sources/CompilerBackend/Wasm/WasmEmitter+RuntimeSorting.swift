@@ -319,7 +319,7 @@ extension WasmRuntimeHelpers {
             // A user comparator/selector may freeze the root or invalidate
             // its view. Recheck after callbacks, not only on entry.
             emitViewStaleCheck(&code, ctx: ctx, thrownReturn: 0)
-            emitEffectiveListReadOnly(&code)
+            emitEffectiveListReadOnly(&code, ctx: ctx)
             code.i64Truthy()
             code.openIf()
             emitHelperCall(&code, ctx: ctx, "__kk_unsupported_operation_exception_new", 0)

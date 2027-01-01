@@ -358,8 +358,8 @@ extension CoroutineCapturePrefixTests {
 @Suite
 struct LambdaClosureCapturePrefixTests {
 
-    @Test(arguments: [true, false])
-    func callSiteArityIsIndexedBySymbolOrLambdaName(symbolCall: Bool) throws {
+    @Test(arguments: ["symbol", "name", "otherSymbol"], [false, true])
+    func callSiteArityIsIndexedBySymbolOrLambdaName(mode: String, cached: Bool) throws {
         let interner = StringInterner()
         let arena = KIRArena()
         let types = TypeSystem()
@@ -388,8 +388,9 @@ struct LambdaClosureCapturePrefixTests {
             returnType: types.intType,
             body: [
                 .call(
-                    symbol: symbolCall ? lambdaSymbol : nil,
-                    callee: symbolCall ? interner.intern("different_name") : lambdaName,
+                    symbol: mode == "symbol" ? lambdaSymbol
+                        : mode == "otherSymbol" ? SymbolID(rawValue: 3) : nil,
+                    callee: mode == "symbol" ? interner.intern("different_name") : lambdaName,
                     arguments: [
                         arena.appendExpr(.intLiteral(40), type: types.intType),
                         arena.appendExpr(.intLiteral(2), type: types.intType),
@@ -408,13 +409,19 @@ struct LambdaClosureCapturePrefixTests {
             files: [KIRFile(fileID: FileID(rawValue: 0), decls: [mainID, lambdaID])],
             arena: arena
         )
-        let ctx = makeKIRContext(moduleName: "ClosureCaptureCallSiteIndex", interner: interner)
-
-        #expect(LambdaClosureConversionPass().shouldRun(module: module, ctx: ctx))
+        let ctx = makeKIRContext(moduleName: "ClosureCaptureCallSiteIndex", interner: interner,
+                                 sema: makeSemaModule(types: types).ctx)
+        let pass = LambdaClosureConversionPass()
+        if cached {
+            #expect(pass.shouldRun(module: module, ctx: ctx))
+        }
+        try pass.run(module: module, ctx: ctx)
+        let wrappers = findAllKIRFunctions(in: module).filter { $0.symbol != main.symbol && $0.symbol != lambdaSymbol }
+        #expect(wrappers.count == 1)
     }
 
-    @Test(arguments: [0, 2])
-    func closureWrapperKeepsCaptureTypesAndValueParameterOrder(captureCount: Int) throws {
+    @Test(arguments: [0, 2], [false, true])
+    func closureWrapperKeepsCaptureTypesAndValueParameterOrder(captureCount: Int, cached: Bool) throws {
         let interner = StringInterner()
         let arena = KIRArena()
         let types = TypeSystem()
@@ -455,7 +462,9 @@ struct LambdaClosureCapturePrefixTests {
         let module = KIRModule(files: [], arena: arena)
         let ctx = makeKIRContext(interner: interner, sema: makeSemaModule(types: types).ctx)
         let pass = LambdaClosureConversionPass()
-        #expect(pass.shouldRun(module: module, ctx: ctx) == (captureCount > 0))
+        if cached {
+            #expect(pass.shouldRun(module: module, ctx: ctx) == (captureCount > 0))
+        }
         try pass.run(module: module, ctx: ctx)
         let wrappers = findAllKIRFunctions(in: module).filter { $0.symbol != main.symbol && $0.symbol != lambdaSymbol }
         guard captureCount > 0 else {

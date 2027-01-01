@@ -1,5 +1,6 @@
 import BackendProofs.WasmSections
 import ParserProofs.Runtime.LeanBatch
+import ParserProofs.Runtime.WordPlan
 
 set_option warningAsError true
 
@@ -71,12 +72,6 @@ namespace ParserProofs.Runtime.WasmModuleSectionsFFI
 
 open ParserProofs.WasmModuleSections
 
-@[extern "kswiftk_lean_word_plan_read_input"]
-opaque readInput (context : USize) (index : UInt64) : UInt64
-
-@[extern "kswiftk_lean_word_plan_write_output"]
-opaque writeOutput (context : USize) (index value : UInt64) : IO Unit
-
 private def readWords (read : Nat → UInt64) (start stop : Nat) : List Nat := Id.run do
   let mut reversed := []
   for i in [start:stop] do
@@ -115,13 +110,8 @@ private def plan (read : Nat → UInt64) (inputEnd : Nat) : Except String (Array
 
 -- Compatibility ABI shares the same plan as the generated typed route.
 @[export kswiftk_lean_wasm_module_sections_compute]
-def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
-  let words ← match plan (fun i => readInput context i.toUInt64) inputCount.toNat with
-    | .error message => throw (IO.userError message)
-    | .ok words => pure words
-  for i in [:words.size] do
-    writeOutput context i.toUInt64 (words[i]?.getD 0)
-  return words.size.toUInt64
+def compute (context : USize) (inputCount : UInt64) : IO UInt64 :=
+  WordPlan.run plan context inputCount
 
 structure Input where
   words : Array UInt64

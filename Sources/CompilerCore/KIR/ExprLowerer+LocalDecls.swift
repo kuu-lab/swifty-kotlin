@@ -30,8 +30,7 @@ extension ExprLowerer {
             } else {
                 boundType ?? sema.types.anyType
             }
-            let funRef = arena.appendExpr(.symbolRef(symbol), type: funType)
-            instructions.append(.constValue(result: funRef, value: .symbolRef(symbol)))
+            let funRef = emitConstant(.symbolRef(symbol), type: funType, arena: arena, into: &instructions)
             driver.ctx.setLocalValue(funRef, for: symbol)
 
             let localFunCalleeName = driver.lambdaLowerer.callableTargetName(for: symbol, sema: sema, interner: interner)
@@ -232,8 +231,7 @@ extension ExprLowerer {
             var localFunBodyInstructions: [KIRInstruction] = [.beginBlock]
 
             for capture in captureBindings {
-                let captureExpr = arena.appendExpr(.symbolRef(capture.param.symbol), type: capture.param.type)
-                localFunBodyInstructions.append(.constValue(result: captureExpr, value: .symbolRef(capture.param.symbol)))
+                let captureExpr = emitConstant(.symbolRef(capture.param.symbol), type: capture.param.type, arena: arena, into: &localFunBodyInstructions)
                 if sema.symbols.delegateGetValueSymbol(for: capture.capturedSymbol) != nil {
                     driver.ctx.setLocalDelegateStorage(captureExpr, for: capture.capturedSymbol)
                 } else if boxedCaptureSymbols.contains(capture.capturedSymbol) {
@@ -256,14 +254,12 @@ extension ExprLowerer {
             }
 
             for param in localFunValueParamList {
-                let paramExpr = arena.appendExpr(.symbolRef(param.symbol), type: param.type)
-                localFunBodyInstructions.append(.constValue(result: paramExpr, value: .symbolRef(param.symbol)))
+                let paramExpr = emitConstant(.symbolRef(param.symbol), type: param.type, arena: arena, into: &localFunBodyInstructions)
                 driver.ctx.setLocalValue(paramExpr, for: param.symbol)
             }
             var localContextReceiverValues: [KIRLoweringContext.ContextReceiverValue] = []
             for param in localFunContextParamList {
-                let contextExpr = arena.appendExpr(.symbolRef(param.symbol), type: param.type)
-                localFunBodyInstructions.append(.constValue(result: contextExpr, value: .symbolRef(param.symbol)))
+                let contextExpr = emitConstant(.symbolRef(param.symbol), type: param.type, arena: arena, into: &localFunBodyInstructions)
                 driver.ctx.setLocalDeclaredType(param.type, for: param.symbol)
                 driver.ctx.setLocalValue(contextExpr, for: param.symbol)
                 localContextReceiverValues.append(
@@ -271,8 +267,7 @@ extension ExprLowerer {
                 )
             }
             if let param = localFunReceiverParam {
-                let receiverExpr = arena.appendExpr(.symbolRef(param.symbol), type: param.type)
-                localFunBodyInstructions.append(.constValue(result: receiverExpr, value: .symbolRef(param.symbol)))
+                let receiverExpr = emitConstant(.symbolRef(param.symbol), type: param.type, arena: arena, into: &localFunBodyInstructions)
                 driver.ctx.setLocalValue(receiverExpr, for: param.symbol)
                 driver.ctx.setImplicitReceiver(symbol: param.symbol, exprID: receiverExpr)
             }
@@ -320,8 +315,7 @@ extension ExprLowerer {
                 }
             }
 
-            let bodyFunRef = arena.appendExpr(.symbolRef(symbol), type: funType)
-            localFunBodyInstructions.append(.constValue(result: bodyFunRef, value: .symbolRef(symbol)))
+            let bodyFunRef = emitConstant(.symbolRef(symbol), type: funType, arena: arena, into: &localFunBodyInstructions)
             driver.ctx.setLocalValue(bodyFunRef, for: symbol)
             let recursiveCaptureArguments: [KIRExprID] = captureBindings.map { binding in
                 guard let value = driver.ctx.localValue(for: binding.capturedSymbol)
@@ -417,8 +411,6 @@ extension ExprLowerer {
             }
             localFunBodyInstructions.append(.endBlock)
 
-            let isTailrec = ast.arena.isLocalTailrecFunction(exprID)
-            if isTailrec { driver.ctx.markTailrecFunction(symbol) }
             let isLocalInline = ast.arena.isLocalInlineFunction(exprID)
             let bodyRequiresInlining = hasNonLocalLoopJump || (isLocalInline && localFunBodyInstructions.contains { instruction in
                 switch instruction {
@@ -763,43 +755,23 @@ extension ExprLowerer {
             guard let name else {
                 continue
             }
-            let componentIndex = index + 1
-            let componentName = interner.intern("component\(componentIndex)")
-
-            // Sema's chosen callee wins: `componentN` is an overloaded name across
-            // Pair/Triple, user extensions and bundled stdlib extensions, so the
-            // symbol has to travel to codegen instead of being re-resolved by name.
-            let chosenCallee = sema.bindings.destructuringComponentCallee(
-                for: exprID,
-                index: index
-            ) ?? TypeCheckHelpers().collectMemberFunctionCandidates(
-                named: componentName,
+            let resolved = resolveDestructuringComponentCallee(
+                componentName: interner.intern("component\(index + 1)"),
                 receiverType: nonNullRhsType,
+                semaChosen: sema.bindings.destructuringComponentCallee(for: exprID, index: index),
                 sema: sema,
                 interner: interner
-            ).first
-            let calleeName: InternedString = if let chosenCallee,
-                                                let linkName = sema.symbols.externalLinkName(for: chosenCallee),
-                                                !linkName.isEmpty
-            {
-                interner.intern(linkName)
-            } else {
-                componentName
-            }
-
+            )
             let candidates = sema.symbols.lookupAll(fqName: [
                 interner.intern("__destructuring_\(exprID.rawValue)"),
                 name,
             ])
             let componentType = candidates.first.flatMap { sema.symbols.propertyType(for: $0) } ?? sema.types.anyType
             let componentResult = arena.appendTemporary(type: componentType)
-            let calleeSymbol: SymbolID? = chosenCallee.flatMap { callee in
-                sema.symbols.isSourceBackedSymbol(callee) ? callee : nil
-            }
             driver.callLowerer.emitDestructuringComponentCall(
-                candidate: chosenCallee,
-                symbol: calleeSymbol,
-                callee: calleeName,
+                candidate: resolved.candidate,
+                symbol: resolved.symbol,
+                callee: resolved.callee,
                 receiverExpr: initializer,
                 receiverID: rhsID,
                 result: componentResult,

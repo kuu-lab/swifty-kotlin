@@ -129,13 +129,8 @@ internal class SharedFlowImpl<T>(
     override val subscriptionCount: StateFlow<Int>
         get() = synchronized(lock) { subscriptionCounter() }
 
-    private fun subscriptionCounter(): MutableStateFlow<Int> {
-        val existing = subscribers
-        if (existing != null) return existing
-        val counter = MutableStateFlow(0)
-        subscribers = counter
-        return counter
-    }
+    private fun subscriptionCounter(): MutableStateFlow<Int> =
+        subscribers ?: MutableStateFlow(0).also { subscribers = it }
 
     override val replayCache: List<T>
         get() {
@@ -156,14 +151,8 @@ internal class SharedFlowImpl<T>(
         collectImpl(collector, null)
     }
 
-    internal suspend fun collectWithSharing(
-        collector: suspend (T) -> Unit,
-        sharing: SnapshotSharingController
-    ) {
-        collectImpl(collector, sharing)
-    }
-
-    private suspend fun collectImpl(
+    @Suppress("UNCHECKED_CAST")
+    internal suspend fun collectImpl(
         collector: suspend (T) -> Unit,
         sharing: SnapshotSharingController?
     ) {
@@ -183,7 +172,6 @@ internal class SharedFlowImpl<T>(
                     awaitValue(slot)
                 }
                 collectorContext.ensureActive()
-                @Suppress("UNCHECKED_CAST")
                 collector(newValue as T)
             }
         } finally {

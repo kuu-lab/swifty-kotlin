@@ -294,9 +294,9 @@ extension ABILoweringPass {
                 {
                     return types.make(.primitive(primitive, .nonNull))
                 }
-                return types.make(.primitive(.int, .nonNull))
+                return types.intType
             case .longLiteral:
-                return types.make(.primitive(.long, .nonNull))
+                return types.longType
             case .uintLiteral:
                 // `0u` under an explicit `ULong`/`UByte`/`UShort` annotation keeps
                 // its `.uintLiteral` expr kind while carrying the wider/narrower
@@ -309,17 +309,17 @@ extension ABILoweringPass {
                 {
                     return types.make(.primitive(primitive, .nonNull))
                 }
-                return types.make(.primitive(.uint, .nonNull))
+                return types.uintType
             case .ulongLiteral:
-                return types.make(.primitive(.ulong, .nonNull))
+                return types.ulongType
             case .floatLiteral:
-                return types.make(.primitive(.float, .nonNull))
+                return types.floatType
             case .doubleLiteral:
-                return types.make(.primitive(.double, .nonNull))
+                return types.doubleType
             case .charLiteral:
-                return types.make(.primitive(.char, .nonNull))
+                return types.charType
             case .boolLiteral:
-                return types.make(.primitive(.boolean, .nonNull))
+                return types.booleanType
             case .stringLiteral:
                 return types.stringType
             default:

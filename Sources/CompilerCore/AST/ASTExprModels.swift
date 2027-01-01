@@ -19,11 +19,6 @@ struct NamedTypeRef {
     let segments: [NamedTypeSegment]
     let nullable: Bool
 
-    init(segments: [NamedTypeSegment], nullable: Bool) {
-        self.segments = segments
-        self.nullable = nullable
-    }
-
     var path: [InternedString] {
         segments.map(\.name)
     }

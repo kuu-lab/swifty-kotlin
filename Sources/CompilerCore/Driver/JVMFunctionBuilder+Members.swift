@@ -353,7 +353,6 @@ extension JVMFunctionBuilder {
                     var setter: JVMForeignMethod?
                     let isVar = semanticSymbol.flags.contains(.mutable)
                     if isVar {
-                        let capital = String(name.prefix(1)).uppercased() + name.dropFirst()
                         let booleanIs = name.hasPrefix("is") && name.count > 2 && name.dropFirst(2).first!.isUppercase
                         let setterName = if imported.name.hasPrefix("get") {
                             "set" + imported.name.dropFirst(3)
@@ -379,15 +378,11 @@ extension JVMFunctionBuilder {
                             if found != nil { break }
                             nextName = cinfo.superclass
                         }
-                        if let method = found {
-                            setter = method
-                        } else {
-                            setter = JVMForeignMethod(
-                                owner: info.name, name: setterName,
-                                descriptor: "(\(type.descriptor))V", parameters: [type], result: .unit,
-                                isStatic: imported.isStatic, isInterface: info.isInterface, isAbstract: false
-                            )
-                        }
+                        setter = found ?? JVMForeignMethod(
+                            owner: info.name, name: setterName,
+                            descriptor: "(\(type.descriptor))V", parameters: [type], result: .unit,
+                            isStatic: imported.isStatic, isInterface: info.isInterface, isAbstract: false
+                        )
                     }
                     return JVMProperty(name: name, type: type, getter: imported, setter: setter, field: nil, modifiers: [.public])
                 }
@@ -981,8 +976,7 @@ extension JVMProgramBuilder {
                         if let setter = property.setter { specializedParameters[setter.owner + setter.name + setter.descriptor] = [try type(substitute(source, mapping))] }
                     }
                 }
-            }
-            if classes[symbol] == nil {
+            } else {
                 for child in sema.symbols.children(of: symbol) {
                     guard let signature = sema.symbols.functionSignature(for: child) else { continue }
                     var method = methods[child] ?? collectionInterfaceMethods[child]

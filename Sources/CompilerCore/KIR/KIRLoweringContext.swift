@@ -69,6 +69,7 @@ final class KIRLoweringContext {
     var pendingGeneratedCallableDeclIDs: [KIRDeclID] = []
     var callableValueInfoByExprID: [KIRExprID: KIRCallableValueInfo] = [:]
     var syntheticLambdaSymbolsByExprID: [ExprID: SymbolID] = [:]
+    private var emittedSyntheticLambdaExprIDs: Set<ExprID> = []
     var topLevelPropertyCallableReferenceInitializerExprID: ExprID?
     /// Lambda symbols lowered with the receiver-first coroutine-launcher ABI
     /// (source literal was marked via `markCoroutineLauncherLambdaExpr` and
@@ -567,6 +568,10 @@ final class KIRLoweringContext {
         pendingGeneratedCallableDeclIDs.append(declID)
     }
 
+    func appendGeneratedCallableDecls(_ declIDs: [KIRDeclID]) {
+        pendingGeneratedCallableDeclIDs.append(contentsOf: declIDs)
+    }
+
     func registerCallableValue(
         _ exprID: KIRExprID,
         symbol: SymbolID,
@@ -618,6 +623,22 @@ final class KIRLoweringContext {
         let symbol = allocateSyntheticGeneratedSymbol()
         syntheticLambdaSymbolsByExprID[exprID] = symbol
         return symbol
+    }
+
+    /// One source initializer can be lowered into several constructor bodies.
+    /// Keep its first (possibly pre-reserved) symbol, but give every subsequent
+    /// emitted body a unique identity. The scoped override makes labeled returns
+    /// from nested lambdas target the currently emitted outer body.
+    func beginSyntheticLambdaEmission(for exprID: ExprID) -> (symbol: SymbolID, previous: SymbolID) {
+        let previous = syntheticLambdaSymbol(for: exprID)
+        let symbol = emittedSyntheticLambdaExprIDs.insert(exprID).inserted
+            ? previous : allocateSyntheticGeneratedSymbol()
+        syntheticLambdaSymbolsByExprID[exprID] = symbol
+        return (symbol, previous)
+    }
+
+    func endSyntheticLambdaEmission(for exprID: ExprID, previous: SymbolID) {
+        syntheticLambdaSymbolsByExprID[exprID] = previous
     }
 
     func allocateSyntheticGeneratedSymbol() -> SymbolID {
@@ -736,6 +757,7 @@ final class KIRLoweringContext {
         pendingGeneratedCallableDeclIDs.removeAll(keepingCapacity: true)
         callableValueInfoByExprID.removeAll(keepingCapacity: true)
         syntheticLambdaSymbolsByExprID.removeAll(keepingCapacity: true)
+        emittedSyntheticLambdaExprIDs.removeAll(keepingCapacity: true)
         syntheticObjectLiteralSymbolsByExprID.removeAll(keepingCapacity: true)
         emittedObjectLiteralExprIDs.removeAll(keepingCapacity: true)
         itableBridgeSymbolsByKey.removeAll(keepingCapacity: true)

@@ -1,4 +1,20 @@
 extension CallTypeChecker {
+    func isTopLevelNonExtensionFunction(_ candidate: SymbolID, ctx: TypeInferenceContext) -> Bool {
+        guard let symbol = ctx.sema.symbols.symbol(candidate),
+              symbol.kind == .function,
+              !symbol.flags.contains(.localFunction),
+              let signature = ctx.sema.symbols.functionSignature(for: candidate)
+        else {
+            return false
+        }
+        if let parent = ctx.sema.symbols.parentSymbol(for: candidate),
+           ctx.sema.symbols.symbol(parent)?.kind != .package
+        {
+            return false
+        }
+        return signature.receiverType == nil
+    }
+
     func preferApplicableExplicitTopLevelImportTier(
         candidates: [SymbolID],
         args: [CallArgument],
@@ -27,22 +43,6 @@ extension CallTypeChecker {
                 words.append(word)
             }
             return words
-        }
-
-        func isTopLevelNonExtensionFunction(_ candidate: SymbolID) -> Bool {
-            guard let symbol = ctx.sema.symbols.symbol(candidate),
-                  symbol.kind == .function,
-                  !symbol.flags.contains(.localFunction),
-                  let signature = ctx.sema.symbols.functionSignature(for: candidate)
-            else {
-                return false
-            }
-            if let parent = ctx.sema.symbols.parentSymbol(for: candidate),
-               ctx.sema.symbols.symbol(parent)?.kind != .package
-            {
-                return false
-            }
-            return signature.receiverType == nil
         }
 
         guard let packagePath = internedPath(file.packageFQName) else { return candidates }
@@ -75,7 +75,7 @@ extension CallTypeChecker {
         var candidateFacts: [LeanExplicitImportTierCandidateFact] = []
         candidateFacts.reserveCapacity(candidates.count)
         for candidate in candidates {
-            let isTopLevel = isTopLevelNonExtensionFunction(candidate)
+            let isTopLevel = isTopLevelNonExtensionFunction(candidate, ctx: ctx)
             let fqName = ctx.sema.symbols.symbol(candidate)?.fqName ?? []
             guard let fqNameWords = internedPath(fqName) else { return candidates }
             candidateFacts.append(LeanExplicitImportTierCandidateFact(
@@ -114,6 +114,7 @@ extension CallTypeChecker {
         }
 
         var applicabilityFacts = facts
+        let probedIndices: [Int]
         if hasFunctionalLiteralArgs {
             for index in importedIndices {
                 applicabilityFacts.candidates[index].functionalLiteralFit =
@@ -121,14 +122,19 @@ extension CallTypeChecker {
                         candidates[index], args: args, callRange: range, ctx: ctx
                     )
             }
-        }
-
-        let applicabilitySelection = requireLeanResult(LeanParser.explicitImportTierSelection(
-            facts: applicabilityFacts,
-            phase: .applicability
-        ))
-        guard case let .candidates(probedIndices) = applicabilitySelection else {
-            return candidates
+            let applicabilitySelection = requireLeanResult(LeanParser.explicitImportTierSelection(
+                facts: applicabilityFacts,
+                phase: .applicability
+            ))
+            guard case let .candidates(indices) = applicabilitySelection else {
+                return candidates
+            }
+            probedIndices = indices
+        } else {
+            // Lean's successful structural selection is nonempty. Without a
+            // functional literal, applicabilityCandidates returns that same
+            // tier unchanged; keep the authoritative structural indices.
+            probedIndices = importedIndices
         }
         let probedImportedCandidates = probedIndices.map { candidates[$0] }
         guard let calleeName else { return candidates }

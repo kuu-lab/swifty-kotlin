@@ -17,13 +17,16 @@ struct CaptureAnalyzer {
         }
         var captured: Set<SymbolID> = []
         for root in roots {
-            captured.formUnion(collectCapturedOuterSymbols(
-                in: root,
+            // Normalize backing-field owners per root in the original read
+            // order, but intermediate root results do not need sorted arrays.
+            captured.formUnion(collectCapturedOuterSymbolsImpl(
                 ast: ast,
                 sema: sema,
                 outerSymbols: outerSymbols,
                 skipNestedClosures: skipNestedClosures
-            ))
+            ) { visit, _ in
+                visit(root)
+            })
         }
         return captured.sorted(by: { $0.rawValue < $1.rawValue })
     }
@@ -42,7 +45,7 @@ struct CaptureAnalyzer {
             skipNestedClosures: skipNestedClosures
         ) { visit, _ in
             visit(exprID)
-        }
+        }.sorted { $0.rawValue < $1.rawValue }
     }
 
     func collectCapturedOuterSymbols(
@@ -59,7 +62,7 @@ struct CaptureAnalyzer {
             skipNestedClosures: skipNestedClosures
         ) { _, visitLocalNominalDecl in
             visitLocalNominalDecl(declID)
-        }
+        }.sorted { $0.rawValue < $1.rawValue }
     }
 
     private func collectCapturedOuterSymbolsImpl(
@@ -68,7 +71,7 @@ struct CaptureAnalyzer {
         outerSymbols: Set<SymbolID>,
         skipNestedClosures: Bool,
         visitRoot: ((ExprID) -> Void, (DeclID) -> Void) -> Void
-    ) -> [SymbolID] {
+    ) -> Set<SymbolID> {
         guard !outerSymbols.isEmpty else {
             return []
         }
@@ -81,7 +84,9 @@ struct CaptureAnalyzer {
         }
 
         func captureAll(_ symbols: [SymbolID]) {
-            captured.formUnion(symbols.filter { outerSymbols.contains($0) })
+            for symbol in symbols where outerSymbols.contains(symbol) {
+                captured.insert(symbol)
+            }
         }
 
         func recordCapture(for targetExprID: ExprID) {
@@ -462,7 +467,7 @@ struct CaptureAnalyzer {
     private func capturesWithBackingFieldOwners(
         _ capturedSymbols: Set<SymbolID>,
         sema: SemaModule
-    ) -> [SymbolID] {
+    ) -> Set<SymbolID> {
         var result = capturedSymbols
         for field in capturedSymbols where sema.symbols.symbol(field)?.kind == .backingField {
             result.remove(field)
@@ -474,6 +479,6 @@ struct CaptureAnalyzer {
             }
             result.insert(owner)
         }
-        return result.sorted(by: { $0.rawValue < $1.rawValue })
+        return result
     }
 }

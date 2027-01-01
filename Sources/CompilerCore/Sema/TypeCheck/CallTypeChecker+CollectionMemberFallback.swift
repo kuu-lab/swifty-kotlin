@@ -209,7 +209,7 @@ extension CallTypeChecker {
             return sema.bindings.exprTypes[firstArg.expr] ?? sema.types.anyType
         }
 
-        if isSequenceReceiver && (memberName == knownNames.firstOrNull || memberName == knownNames.lastOrNull) {
+        if isSequenceReceiver, memberName == knownNames.lastOrNull {
             return sema.types.makeNullable(receiverElementType)
         }
 
