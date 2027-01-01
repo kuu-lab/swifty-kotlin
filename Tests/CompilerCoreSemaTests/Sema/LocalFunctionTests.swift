@@ -29,7 +29,7 @@ struct LocalFunctionOptInTests {
             suspend fun Source.unoptedB(): Int = buffer.hashCode()
         }
         """
-        let context = try semaContext(source, usingKklib: true)
+        let context = try semaContext(source, usingKklib: true, expecting: [.error("KSWIFTK-SEMA-OPT-IN", count: 2)])
         let diagnostics = userDiagnostics(in: context)
         let optInDiagnostics = diagnostics.filter { $0.code == "KSWIFTK-SEMA-OPT-IN" }
         #expect(optInDiagnostics.count == 2, "\(diagnostics)")
@@ -70,13 +70,15 @@ struct LocalFunctionOptInTests {
                 "\(context.diagnostics.diagnostics)")
     }
 
-    private func semaContext(_ source: String, usingKklib: Bool) throws -> CompilationContext {
+    private func semaContext(
+        _ source: String, usingKklib: Bool, expecting expected: [ExpectedDiagnostic]
+    ) throws -> CompilationContext {
         if usingKklib {
             TestStdlibCache.shared.prepare()
             let artifactPath = try #require(CompilerOptions.defaultStdlibLibraryPath)
             #expect(FileManager.default.fileExists(atPath: artifactPath))
         }
-        let context = try CompilerTestSupport.semaContext(from: source, includeStdlib: true, allowDefaultStdlibLibrary: usingKklib)
+        let context = try CompilerTestSupport.semaContext(from: source, expecting: expected, includeStdlib: true, allowDefaultStdlibLibrary: usingKklib)
         return context
     }
 
@@ -374,7 +376,7 @@ struct LocalVariableCallableReferenceTests {
 
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let callableRefExprID = try #require(firstExprID(in: ast) { _, expr in
+        let callableRefExprID = try #require(firstUserExprID(in: ctx) { _, expr in
             if case .callableRef = expr { return true }
             return false
         })
@@ -404,7 +406,7 @@ struct LocalVariableCallableReferenceTests {
 
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let callableRefExprID = try #require(firstExprID(in: ast) { _, expr in
+        let callableRefExprID = try #require(firstUserExprID(in: ctx) { _, expr in
             if case .callableRef = expr { return true }
             return false
         })
@@ -432,7 +434,7 @@ struct LocalVariableCallableReferenceTests {
 
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let callableRefExprID = try #require(firstExprID(in: ast) { _, expr in
+        let callableRefExprID = try #require(firstUserExprID(in: ctx) { _, expr in
             if case .callableRef = expr { return true }
             return false
         })

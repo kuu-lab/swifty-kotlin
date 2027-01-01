@@ -378,6 +378,7 @@ extension CallTypeChecker {
            let builtinType = driver.helpers.kxMiniCoroutineBuiltinReturnType(
                calleeName: calleeName,
                argumentCount: args.count,
+               hasImplicitReceiver: !ctx.implicitReceiverMemberLookupEntries().isEmpty,
                sema: sema,
                interner: interner
            )
@@ -405,6 +406,7 @@ extension CallTypeChecker {
                 memberCandidates = preferCollectionToListCandidates(
                     memberCandidates,
                     receiverType: nonNullReceiver,
+                    argumentCount: args.count,
                     sema: sema,
                     interner: interner
                 )

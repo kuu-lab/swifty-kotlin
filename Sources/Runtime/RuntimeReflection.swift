@@ -1,4 +1,5 @@
 import Foundation
+import RuntimeABI
 
 
 private let runtimeHiddenAnnotationFQNames: Set<String> = [
@@ -463,19 +464,10 @@ public func __kk_kparameter_is_vararg(_ raw: Int) -> Int {
 
 @_cdecl("__kk_kparameter_get_kind")
 public func __kk_kparameter_get_kind(_ raw: Int) -> Int {
-    // RuntimeKParameterBox.kind keeps the runtime's own ordering
-    // (0 = INSTANCE, 1 = EXTENSION_RECEIVER, 2 = VALUE, 3 = CONTEXT);
-    // Kotlin 2.3.10 declares KParameter.Kind as INSTANCE, CONTEXT,
-    // EXTENSION_RECEIVER, VALUE, so the internal ordinals are
-    // translated to the Kotlin declaration ordinals here at the ABI
-    // boundary — the same split __kk_ktypeprojection_get_variance
-    // uses for KVariance.
-    switch runtimeKParameterBox(from: raw)?.kind ?? 2 {
-    case 0: return 0
-    case 1: return 2
-    case 3: return 1
-    default: return 3
-    }
+    let kind = runtimeKParameterBox(from: raw).map {
+        RuntimeKParameterKind(runtimeKind: $0.kind)
+    } ?? .value
+    return kind.declarationOrdinal
 }
 
 @_cdecl("__kk_kparameter_is_runtime")

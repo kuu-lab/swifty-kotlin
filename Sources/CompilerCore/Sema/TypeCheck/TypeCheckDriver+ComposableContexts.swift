@@ -43,13 +43,21 @@ extension TypeCheckDriver {
         sema.composableLambdaExprs.formUnion(composableLambdaArguments)
 
         func isSuppressedInFunction(_ functionSymbol: SymbolID?) -> Bool {
-            guard let functionSymbol else { return false }
-            return sema.symbols.annotations(for: functionSymbol).contains { ann in
-                let shortName = ann.annotationFQName.split(separator: ".").last.map(String.init) ?? ann.annotationFQName
-                return shortName == "Suppress" && ann.arguments.contains(where: {
-                    $0 == "COMPOSABLE_INVOCATION" || $0 == "\"COMPOSABLE_INVOCATION\""
-                })
-            }
+            guard let functionSymbol,
+                  sema.symbols.annotations(for: functionSymbol).contains(where: { annotation in
+                      annotation.annotationFQName == KnownCompilerAnnotation.suppress.qualifiedName
+                          && annotation.arguments.contains {
+                              $0 == "COMPOSABLE_INVOCATION" || $0 == "\"COMPOSABLE_INVOCATION\""
+                          }
+                  }),
+                  let marker = sema.symbols.lookup(fqName: [
+                      interner.intern("kotlin"), interner.intern(KnownCompilerAnnotation.suppress.simpleName),
+                  ]),
+                  let declaration = sema.symbols.symbol(marker), declaration.kind == .annotationClass
+            else { return false }
+            let file = sema.symbols.sourceFileID(for: marker) ?? declaration.declSite?.start.file
+            return sema.symbols.isImportedStdlibSymbol(marker)
+                || file.flatMap { sourceManager?.origin(of: $0)?.isBundledStdlib } == true
         }
 
         func expandInlineAnonymousFunctions(in context: SuspensionContext) -> SuspensionContext {

@@ -10,28 +10,13 @@ private fun collectionArrayCapacity(size: Int): Int {
     return 2147483645
 }
 
-public fun toArray(collection: Collection<*>): Array<Any?> {
-    val size = collection.size
-    if (size == 0) return EMPTY
-    val iterator = collection.iterator()
-    if (!iterator.hasNext()) return EMPTY
-    var result: Array<Any?> = arrayOfNulls<Any?>(size)
-    var index = 0
-    while (true) {
-        result[index] = iterator.next()
-        index++
-        if (index >= result.size) {
-            if (!iterator.hasNext()) return result
-            result = __jvmCopyArray(result, collectionArrayCapacity(index))
-        } else if (!iterator.hasNext()) {
-            return __jvmCopyArray(result, index)
-        }
-    }
-    return result
-}
+public fun toArray(collection: Collection<*>): Array<Any?> = copyCollectionToArray(collection, null)
 
-public fun toArray(collection: Collection<*>, array: Array<Any?>?): Array<Any?> {
-    val input: Array<Any?> = array ?: throw NullPointerException()
+public fun toArray(collection: Collection<*>, array: Array<Any?>?): Array<Any?> =
+    copyCollectionToArray(collection, array ?: throw NullPointerException())
+
+private fun copyCollectionToArray(collection: Collection<*>, array: Array<Any?>?): Array<Any?> {
+    val input = array ?: EMPTY
     val size = collection.size
     if (size == 0) {
         if (input.size > 0) input[0] = null
@@ -44,7 +29,11 @@ public fun toArray(collection: Collection<*>, array: Array<Any?>?): Array<Any?> 
     }
     // Arrays.copyOf preserves the supplied array's component type. Each next
     // value is stored immediately, before requesting another iterator value.
-    var result: Array<Any?> = if (size <= input.size) input else __jvmCopyArray(input, size)
+    var result: Array<Any?> = when {
+        array == null -> arrayOfNulls<Any?>(size)
+        size <= input.size -> input
+        else -> __jvmCopyArray(input, size)
+    }
     var index = 0
     while (true) {
         result[index] = iterator.next()

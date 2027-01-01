@@ -1,11 +1,12 @@
 package java.util
 
 import kotlin.collections.MutableMap
+import kotlin.internal.KsPlatformType
 import kotlin.internal.KsSymbolName
 
 public interface SortedMap<K, V> : MutableMap<K, V> {
     @KsSymbolName("__kk_sorted_map_comparator")
-    public fun comparator(): Comparator<in K>?
+    public fun comparator(): @KsPlatformType Comparator<in @KsPlatformType K>
 
     @KsSymbolName("__kk_sorted_map_first_key")
     public fun firstKey(): K

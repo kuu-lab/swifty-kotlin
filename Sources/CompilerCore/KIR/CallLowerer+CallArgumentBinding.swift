@@ -63,9 +63,9 @@ extension CallLowerer {
 
         let indices = signature.reifiedTypeParameterIndices.sorted()
         var facts: [UInt64] = []
-        var sourceTypeParameters: [TypeParamType?] = []
+        var plannedSourceTypes: [(concrete: TypeID, parameter: TypeParamType?)] = []
         facts.reserveCapacity(indices.count * 3)
-        sourceTypeParameters.reserveCapacity(indices.count)
+        plannedSourceTypes.reserveCapacity(indices.count)
         for index in indices {
             let concreteType = index < callBinding.substitutedTypeArguments.count
                 ? callBinding.substitutedTypeArguments[index]
@@ -96,7 +96,7 @@ extension CallLowerer {
             facts.append(sourceParameter.flatMap { sema.symbols.symbol($0.symbol) }?
                 .flags.contains(.reifiedTypeParameter) == true ? 1 : 0)
             facts.append(sourceParameter?.nullability == .nullable ? 1 : 0)
-            sourceTypeParameters.append(sourceParameter)
+            plannedSourceTypes.append((concreteType, sourceParameter))
         }
 
         let plan = requireLeanResult(LeanParser.runScan(ReifiedCallTokenPlanInput(
@@ -106,11 +106,9 @@ extension CallLowerer {
         precondition(plan.count == indices.count * 2, "Invalid Lean reified call token plan")
 
         let intType = sema.types.make(.primitive(.int, .nonNull))
-        for (position, index) in indices.enumerated() {
-            let concreteType = index < callBinding.substitutedTypeArguments.count
-                ? callBinding.substitutedTypeArguments[index]
-                : sema.types.anyType
-            let sourceParameter = sourceTypeParameters[position]
+        for (position, source) in plannedSourceTypes.enumerated() {
+            let concreteType = source.concrete
+            let sourceParameter = source.parameter
             guard let tokenAction = ReifiedCallTokenAction(rawValue: plan[position * 2]),
                   let componentAction = ReifiedCallComponentAction(rawValue: plan[position * 2 + 1])
             else {
@@ -121,8 +119,7 @@ extension CallLowerer {
             case .encodeArgument, .encodeAny:
                 let tokenType = tokenAction == .encodeAny ? sema.types.anyType : concreteType
                 let encodedToken = RuntimeTypeCheckToken.encode(type: tokenType, sema: sema, interner: interner)
-                let tokenExpr = arena.appendExpr(.intLiteral(encodedToken), type: intType)
-                instructions.append(.constValue(result: tokenExpr, value: .intLiteral(encodedToken)))
+                let tokenExpr = emitConstant(.intLiteral(encodedToken), type: intType, arena: arena, into: &instructions)
                 arguments.append(tokenExpr)
             case .forwardParameter, .forwardNullableParameter:
                 guard let parameter = sourceParameter else {
@@ -169,8 +166,7 @@ extension CallLowerer {
         arguments: inout [KIRExprID]
     ) {
         let maskType = sema.types.make(.primitive(.long, .nonNull))
-        let maskExpr = arena.appendExpr(.intLiteral(Int64(defaultMask)), type: maskType)
-        instructions.append(.constValue(result: maskExpr, value: .intLiteral(Int64(defaultMask))))
+        let maskExpr = emitConstant(.intLiteral(Int64(defaultMask)), type: maskType, arena: arena, into: &instructions)
         arguments.append(maskExpr)
     }
 

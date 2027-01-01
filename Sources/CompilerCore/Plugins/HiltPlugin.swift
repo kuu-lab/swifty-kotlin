@@ -1,19 +1,15 @@
 import Foundation
 
 extension JVMClasspathIndex {
-    static let hiltFacade = "androidx/hilt/navigation/compose/HiltViewModelKt"
-    static let viewModelFacade = "androidx/lifecycle/viewmodel/compose/ViewModelKt"
-    static let localOwner = "androidx/lifecycle/viewmodel/compose/LocalViewModelStoreOwner"
-
     private func selectedHiltMethod(_ index: Int?, in methods: [JVMForeignMethod]) -> JVMForeignMethod? {
         guard let index, methods.indices.contains(index) else { return nil }
         return methods[index]
     }
 
     var hiltViewModelMethods: (owner: JVMForeignMethod, factory: JVMForeignMethod, model: JVMForeignMethod)? {
-        guard let facade = classes[Self.hiltFacade], facade.hasKotlinMetadata else { return nil }
-        let localOwnerInfo = classes[Self.localOwner]
-        let viewModelFacade = classes[Self.viewModelFacade]
+        guard let facade = classes[LeanHiltViewModelPlanner.hiltFacade], facade.hasKotlinMetadata else { return nil }
+        let localOwnerInfo = classes[LeanHiltViewModelPlanner.localOwner]
+        let viewModelFacade = classes[LeanHiltViewModelPlanner.viewModelFacade]
         let plan = LeanHiltViewModelPlanner.classpathPlan(
             hasComposeRuntime: hasComposeRuntime,
             hiltFacade: facade,
@@ -70,7 +66,7 @@ extension JVMFunctionBuilder {
         guard let imports = context.jvmImports, let file = imports.pluginFile(for: HiltPlugin.syntheticFileKey),
               program.sema.symbols.symbol(binding.chosenCallee)?.declSite?.start.file == file,
               let methods = imports.hiltViewModelMethods else { return nil }
-        let callPlan = LeanHiltViewModelPlanner.callPlan(
+        let callPlan = LeanHiltViewModelCallPlan.plan(
             hasExplicitOwner: args.first != nil,
             hasComposer: activeComposer != nil,
             hasReifiedType: binding.substitutedTypeArguments.first != nil

@@ -26,9 +26,7 @@ public final class Analyzer: @unchecked Sendable {
     private let analysisEvent: (@Sendable (AnalysisEvent) -> Void)?
     private let maximumCachedAnalyses: Int
     private let maximumCachedSourceBytes: Int
-    private var cache: [String: Analysis] = [:]
-    // Oldest first. This array is itself bounded by maximumCachedAnalyses.
-    private var cacheRecency: [String] = []
+    private var cache: [Analysis] = []
     private var cachedSourceBytes = 0
 
     public convenience init(
@@ -58,19 +56,13 @@ public final class Analyzer: @unchecked Sendable {
 
     @discardableResult
     public func analyze(uri: String, text: String) -> Analysis {
-        analysisLock.lock()
-        let analysis = makeAnalysis(uri: uri, text: text)
-        analysisLock.unlock()
-
+        let analysis = analyzeWithoutCaching(uri: uri, text: text)
         cache(analysis)
         return analysis
     }
 
     func analyzeWithoutCaching(uri: String, text: String) -> Analysis {
-        analysisLock.lock()
-        let analysis = makeAnalysis(uri: uri, text: text)
-        analysisLock.unlock()
-        return analysis
+        analysisLock.withLock { makeAnalysis(uri: uri, text: text) }
     }
 
     func cache(_ analysis: Analysis) {
@@ -83,20 +75,16 @@ public final class Analyzer: @unchecked Sendable {
 
         while cache.count >= maximumCachedAnalyses
             || cachedSourceBytes > maximumCachedSourceBytes - analysis.sourceByteCount {
-            // A live entry exists whenever either bound would be exceeded.
-            guard let oldest = cacheRecency.first else { return }
-            removeCachedAnalysisLocked(uri: oldest)
+            cachedSourceBytes -= cache.removeFirst().sourceByteCount
         }
-        cache[analysis.uri] = analysis
-        cacheRecency.append(analysis.uri)
+        cache.append(analysis)
         cachedSourceBytes += analysis.sourceByteCount
     }
 
     private func removeCachedAnalysisLocked(uri: String) {
-        if let previous = cache.removeValue(forKey: uri) {
-            cachedSourceBytes -= previous.sourceByteCount
+        if let index = cache.firstIndex(where: { $0.uri == uri }) {
+            cachedSourceBytes -= cache.remove(at: index).sourceByteCount
         }
-        cacheRecency.removeAll { $0 == uri }
     }
 
     // Account for UTF-8 input bytes, not estimated AST/Sema allocation sizes.
@@ -137,9 +125,9 @@ public final class Analyzer: @unchecked Sendable {
     public func analysis(for uri: String) -> Analysis? {
         cacheLock.lock()
         defer { cacheLock.unlock() }
-        guard let analysis = cache[uri] else { return nil }
-        cacheRecency.removeAll { $0 == uri }
-        cacheRecency.append(uri)
+        guard let index = cache.firstIndex(where: { $0.uri == uri }) else { return nil }
+        let analysis = cache.remove(at: index)
+        cache.append(analysis)
         return analysis
     }
 

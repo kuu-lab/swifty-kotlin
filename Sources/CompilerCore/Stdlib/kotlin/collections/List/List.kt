@@ -21,7 +21,7 @@ import kotlin.js.collections.createJsReadonlyArrayViewFrom
 // declaration is absent or its migration is not yet complete.
 public interface List<out E> : Collection<E> {
     @KsSymbolName("__kk_list_size_checked")
-    public abstract override val size: Int
+    public override val size: Int
 
     @KsSymbolName("__kk_list_get")
     public operator fun get(index: Int): E
@@ -34,7 +34,7 @@ public interface List<out E> : Collection<E> {
     @KsSymbolName("__kk_list_iterator_checked")
     public abstract override operator fun iterator(): Iterator<E>
 
-    @KsSymbolName("__kk_list_listIterator")
+    @KsSymbolName("__kk_list_listIterator_checked")
     public fun listIterator(): ListIterator<E>
 
     @KsSymbolName("kk_list_iterator_at")

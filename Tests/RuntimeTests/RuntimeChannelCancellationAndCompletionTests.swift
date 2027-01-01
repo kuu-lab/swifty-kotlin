@@ -22,6 +22,37 @@ private func waitForCancellationWaiters(_ channel: RuntimeChannelHandle, sending
 }
 
 @Suite(.serialized)
+struct RuntimeChannelReceiveResultTests {
+    @Test(arguments: [false, true], [false, true])
+    func receiveResultPreservesBufferedValueAndTerminalCause(catching: Bool, cancelled: Bool) {
+        let cause = runtimeAllocateCancellationException(message: "terminal cause")
+        defer { _ = runtimeReleaseObject(cause) }
+        let channel = kk_channel_create(1)
+        defer { _ = runtimeReleaseObject(channel) }
+        func receiveBox() -> Int {
+            catching ? __kk_channel_receive_catching(channel, 0) : __kk_channel_try_receive(channel)
+        }
+        #expect(kk_channel_try_send(channel, 17) == kChannelResultSuccess)
+        let valueBox = receiveBox()
+        defer { _ = runtimeReleaseObject(valueBox) }
+        #expect(__kk_channel_result_status(valueBox) == kChannelResultSuccess)
+        #expect(__kk_channel_result_value_or_null(valueBox) == 17)
+        #expect(__kk_channel_result_cause(valueBox) == runtimeNullSentinelInt)
+
+        if cancelled {
+            #expect(__kk_channel_cancel_with_cause(channel, cause) == 1)
+        } else {
+            #expect(kk_channel_close_cause(channel, cause) == 1)
+        }
+        let closedBox = receiveBox()
+        defer { _ = runtimeReleaseObject(closedBox) }
+        #expect(__kk_channel_result_status(closedBox) == (catching && cancelled ? kChannelResultCancelled : kChannelResultClosed))
+        #expect(__kk_channel_result_value_or_null(closedBox) == runtimeNullSentinelInt)
+        #expect(__kk_channel_result_cause(closedBox) == cause)
+    }
+}
+
+@Suite(.serialized)
 struct RuntimeChannelJobCancellationTests {
     @Test(arguments: [false, true], [(buffered: false, select: false), (buffered: false, select: true), (buffered: true, select: false), (buffered: true, select: true)])
     func availableReceiveClaimsPendingSender(blocking: Bool, mode: (buffered: Bool, select: Bool)) throws {

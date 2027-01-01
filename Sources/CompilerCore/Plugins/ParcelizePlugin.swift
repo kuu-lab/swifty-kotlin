@@ -7,17 +7,12 @@ struct ParcelizePlugin: CompilerPlugin {
     ]
 
     func applyPostInheritanceSemaTransform(_ context: CompilerPluginSemaContext) {
-        var triggers = defaultTriggers
-        let additional = context.pluginConfig.optionValues(for: id, key: "additionalAnnotation")
-        for ann in additional {
-            triggers.insert(ann)
-        }
-
+        let triggers = defaultTriggers.union(context.pluginConfig.optionValues(for: id, key: "additionalAnnotation"))
         let symbols = context.symbols
         let interner = context.interner
 
         for symbol in symbols.allSymbols() {
-            guard hasTriggerAnnotation(symbol.id, triggers: triggers, symbols: symbols)
+            guard context.hasAnnotation(symbol.id, in: triggers)
             else { continue }
 
             switch leanParcelizeEligibility(for: symbol, symbols: symbols, interner: interner) {
@@ -47,14 +42,6 @@ struct ParcelizePlugin: CompilerPlugin {
                 preconditionFailure("Lean Parcelize eligibility returned unknown action \(decision)")
             }
         }
-    }
-
-    private func hasTriggerAnnotation(
-        _ symbolID: SymbolID,
-        triggers: Set<String>,
-        symbols: SymbolTable
-    ) -> Bool {
-        symbols.annotations(for: symbolID).contains { triggers.contains($0.annotationFQName) }
     }
 
     private func leanParcelizeEligibility(
@@ -101,14 +88,14 @@ struct ParcelizePlugin: CompilerPlugin {
 
         let describeContentsName = interner.intern("describeContents")
         var describeContentsSymbol: SymbolID? = nil
-        let existingDescribeContents = symbols.lookupAll(
+        let hasDescribeContents = symbols.lookupAll(
             fqName: classSymbol.fqName + [describeContentsName]
-        ).filter {
+        ).contains {
             symbols.symbol($0)?.kind == .function
                 && symbols.parentSymbol(for: $0) == classID
                 && symbols.functionSignature(for: $0)?.parameterTypes.isEmpty == true
         }
-        if existingDescribeContents.isEmpty {
+        if !hasDescribeContents {
             let descSym = symbols.defineSynthetic(
                 .function, describeContentsName, fqName: classSymbol.fqName + [describeContentsName],
                 parent: classID
@@ -129,14 +116,14 @@ struct ParcelizePlugin: CompilerPlugin {
 
         let writeToParcelName = interner.intern("writeToParcel")
         var writeToParcelSymbol: SymbolID? = nil
-        let existingWriteToParcel = symbols.lookupAll(
+        let hasWriteToParcel = symbols.lookupAll(
             fqName: classSymbol.fqName + [writeToParcelName]
-        ).filter {
+        ).contains {
             symbols.symbol($0)?.kind == .function
                 && symbols.parentSymbol(for: $0) == classID
                 && symbols.functionSignature(for: $0)?.parameterTypes.count == 2
         }
-        if existingWriteToParcel.isEmpty {
+        if !hasWriteToParcel {
             let writeSym = symbols.defineSynthetic(
                 .function, writeToParcelName, fqName: classSymbol.fqName + [writeToParcelName],
                 parent: classID
@@ -307,29 +294,10 @@ struct ParcelizePlugin: CompilerPlugin {
         types: TypeSystem,
         interner: StringInterner
     ) -> (TypeID, SymbolID?) {
-        let parcelFQName = [
-            interner.intern("android"),
-            interner.intern("os"),
-            interner.intern("Parcel"),
-        ]
-        if let parcelSym = symbols.lookup(fqName: parcelFQName) {
-            return (types.make(.classType(ClassType(
-                classSymbol: parcelSym,
-                args: [],
-                nullability: .nonNull
-            ))), parcelSym)
-        }
-        if let parcelSym = symbols.lookup(fqName: [interner.intern("Parcel")]) {
-            return (types.make(.classType(ClassType(
-                classSymbol: parcelSym,
-                args: [],
-                nullability: .nonNull
-            ))), parcelSym)
-        }
-        if let parcelSym = symbols.lookupByShortName(interner.intern("Parcel")).first(where: {
-            let k = symbols.symbol($0)?.kind
-            return k == .interface || k == .class
-        }) {
+        if let parcelSym = CompilerPluginSemaContext.resolveExistingLibraryClass(
+            fqName: ["android", "os", "Parcel"], shortName: "Parcel",
+            symbols: symbols, interner: interner
+        ) {
             return (types.make(.classType(ClassType(
                 classSymbol: parcelSym,
                 args: [],

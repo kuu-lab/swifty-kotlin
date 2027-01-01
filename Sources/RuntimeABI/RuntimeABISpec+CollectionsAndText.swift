@@ -53,6 +53,7 @@ public extension RuntimeABISpec {
         collectionABI.nt("kk_list_iterator_hasNext", "iterRaw"),
         collectionABI.nt("__kk_mutable_list_listIterator", "listRaw"),
         collectionABI.nt("__kk_list_listIterator", "listRaw"),
+        collectionABI.th("__kk_list_listIterator_checked", "listRaw outThrown"),
         listIteratorNextSpec,
         collectionABI.nt("kk_indexing_iterable_iterator", "iterableRaw"),
         collectionABI.nt("kk_indexing_iterable_hasNext", "iterRaw"),
@@ -74,6 +75,10 @@ public extension RuntimeABISpec {
 }
 
 private let collectionArrayABI = RuntimeABISectionBuilder("Collection")
+private let collectionPrimitiveArrayABIStems = [
+    "int", "long", "byte", "short", "uInt", "uLong",
+    "double", "float", "boolean", "char", "uByte", "uShort",
+]
 
 public extension RuntimeABISpec {
     static let collectionArrayFunctions: [RuntimeABIFunctionSpec] = [
@@ -86,18 +91,9 @@ public extension RuntimeABISpec {
         collectionArrayABI.th("__kk_array_contentDeepHashCode", "arrayRaw outThrown"),
         collectionArrayABI.nt("__kk_array_toList", "arrayRaw"),
         collectionArrayABI.nt("kk_array_toMutableList", "arrayRaw"),
-        collectionArrayABI.nt("__kk_intArray_toList", "arrayRaw"),
-        collectionArrayABI.nt("__kk_longArray_toList", "arrayRaw"),
-        collectionArrayABI.nt("__kk_byteArray_toList", "arrayRaw"),
-        collectionArrayABI.nt("__kk_shortArray_toList", "arrayRaw"),
-        collectionArrayABI.nt("__kk_uIntArray_toList", "arrayRaw"),
-        collectionArrayABI.nt("__kk_uLongArray_toList", "arrayRaw"),
-        collectionArrayABI.nt("__kk_doubleArray_toList", "arrayRaw"),
-        collectionArrayABI.nt("__kk_floatArray_toList", "arrayRaw"),
-        collectionArrayABI.nt("__kk_booleanArray_toList", "arrayRaw"),
-        collectionArrayABI.nt("__kk_charArray_toList", "arrayRaw"),
-        collectionArrayABI.nt("__kk_uByteArray_toList", "arrayRaw"),
-        collectionArrayABI.nt("__kk_uShortArray_toList", "arrayRaw"),
+    ] + collectionPrimitiveArrayABIStems.map { kind in
+        collectionArrayABI.nt("__kk_\(kind)Array_toList", "arrayRaw")
+    } + [
         collectionArrayABI.nt("__kk_byteArray_asUByteArray", "arrayRaw"),
         collectionArrayABI.nt("__kk_shortArray_asUShortArray", "arrayRaw"),
         collectionArrayABI.nt("__kk_intArray_asUIntArray", "arrayRaw"),
@@ -119,18 +115,9 @@ public extension RuntimeABISpec {
         collectionArrayABI.nt("__kk_uShortArray_asShortArray", "arrayRaw"),
         collectionArrayABI.nt("__kk_uIntArray_asIntArray", "arrayRaw"),
         collectionArrayABI.nt("__kk_uLongArray_asLongArray", "arrayRaw"),
-        collectionArrayABI.nt("__kk_intArray_size", "arrayRaw"),
-        collectionArrayABI.nt("__kk_longArray_size", "arrayRaw"),
-        collectionArrayABI.nt("__kk_byteArray_size", "arrayRaw"),
-        collectionArrayABI.nt("__kk_shortArray_size", "arrayRaw"),
-        collectionArrayABI.nt("__kk_uIntArray_size", "arrayRaw"),
-        collectionArrayABI.nt("__kk_uLongArray_size", "arrayRaw"),
-        collectionArrayABI.nt("__kk_doubleArray_size", "arrayRaw"),
-        collectionArrayABI.nt("__kk_floatArray_size", "arrayRaw"),
-        collectionArrayABI.nt("__kk_booleanArray_size", "arrayRaw"),
-        collectionArrayABI.nt("__kk_charArray_size", "arrayRaw"),
-        collectionArrayABI.nt("__kk_uByteArray_size", "arrayRaw"),
-        collectionArrayABI.nt("__kk_uShortArray_size", "arrayRaw"),
+    ] + collectionPrimitiveArrayABIStems.map { kind in
+        collectionArrayABI.nt("__kk_\(kind)Array_size", "arrayRaw")
+    } + [
         collectionArrayABI.nt("__kk_array_copyOf", "arrayRaw"),
         collectionArrayABI.nt("kk_array_fill", "arrayRaw element"),
         collectionArrayABI.nt("kk_list_asSequence", "listRaw"),
@@ -309,6 +296,7 @@ public extension RuntimeABISpec {
         collectionSetABI.nt("__kk_collection_size", "collRaw"),
         collectionSetABI.th("__kk_collection_size_checked", "collRaw outThrown"),
         collectionSetABI.nt("__kk_collection_isEmpty", "collRaw"),
+        collectionSetABI.th("__kk_collection_isEmpty_checked", "collRaw outThrown"),
         collectionSetABI.nt("__kk_collection_containsAll", "collRaw elementsRaw"),
         collectionSetABI.th("__kk_collection_containsAll_checked", "collRaw elementsRaw outThrown"),
     ]
@@ -500,6 +488,7 @@ public extension RuntimeABISpec {
 // swiftlint:disable file_length
 
 private let stringABI = RuntimeABISectionBuilder("String")
+private let flatStringABIInputParameters = "data:nullableConstUInt8Pointer length byteCount hash"
 private let byteArrayABI = RuntimeABISectionBuilder("ByteArray")
 private let collectionsABI = RuntimeABISectionBuilder("Collections")
 private let enumABI = RuntimeABISectionBuilder("Enum")
@@ -518,7 +507,7 @@ public extension RuntimeABISpec {
 
     static let stringReplaceFlatSpec: RuntimeABIFunctionSpec = stringABI.nt(
         "kk_string_replace_flat",
-        "data:nullableConstUInt8Pointer length byteCount hash oldData:nullableConstUInt8Pointer oldLength "
+        flatStringABIInputParameters + " oldData:nullableConstUInt8Pointer oldLength "
             + "oldByteCount oldHash newData:nullableConstUInt8Pointer newLength newByteCount newHash "
             + "outLength:nullableIntptrPointer outByteCount:nullableIntptrPointer outHash:nullableIntptrPointer",
         ret: .nullableUInt8Pointer
@@ -526,7 +515,7 @@ public extension RuntimeABISpec {
 
     static let stringReplaceFirstFlatSpec: RuntimeABIFunctionSpec = stringABI.nt(
         "kk_string_replaceFirst_flat",
-        "data:nullableConstUInt8Pointer length byteCount hash oldData:nullableConstUInt8Pointer oldLength "
+        flatStringABIInputParameters + " oldData:nullableConstUInt8Pointer oldLength "
             + "oldByteCount oldHash newData:nullableConstUInt8Pointer newLength newByteCount newHash "
             + "outLength:nullableIntptrPointer outByteCount:nullableIntptrPointer outHash:nullableIntptrPointer",
         ret: .nullableUInt8Pointer
@@ -536,7 +525,7 @@ public extension RuntimeABISpec {
 
     static let bridgeStringFormatFlatSpec: RuntimeABIFunctionSpec = stringABI.th(
         "__kk_string_format_flat",
-        "data:nullableConstUInt8Pointer length byteCount hash argsArrayRaw outLength:nullableIntptrPointer "
+        flatStringABIInputParameters + " argsArrayRaw outLength:nullableIntptrPointer "
             + "outByteCount:nullableIntptrPointer outHash:nullableIntptrPointer outThrown",
         ret: .nullableUInt8Pointer
     )
@@ -551,14 +540,14 @@ public extension RuntimeABISpec {
 
     static let stringIfBlankFlatSpec: RuntimeABIFunctionSpec = stringABI.th(
         "kk_string_ifBlank_flat",
-        "data:nullableConstUInt8Pointer length byteCount hash fnPtr closureRaw outLength:nullableIntptrPointer "
+        flatStringABIInputParameters + " fnPtr closureRaw outLength:nullableIntptrPointer "
             + "outByteCount:nullableIntptrPointer outHash:nullableIntptrPointer outThrown",
         ret: .nullableUInt8Pointer
     )
 
     static let stringIfEmptyFlatSpec: RuntimeABIFunctionSpec = stringABI.th(
         "kk_string_ifEmpty_flat",
-        "data:nullableConstUInt8Pointer length byteCount hash fnPtr closureRaw outLength:nullableIntptrPointer "
+        flatStringABIInputParameters + " fnPtr closureRaw outLength:nullableIntptrPointer "
             + "outByteCount:nullableIntptrPointer outHash:nullableIntptrPointer outThrown",
         ret: .nullableUInt8Pointer
     )
@@ -568,31 +557,31 @@ public extension RuntimeABISpec {
     static let stringFunctions: [RuntimeABIFunctionSpec] = [
         stringABI.nt("__kk_string_literal_from_utf8", "pointer:constUInt8Pointer count"),
         stringFromUtf8Spec,
-        stringABI.nt("kk_string_from_flat", "data:nullableConstUInt8Pointer length byteCount hash"),
+        stringABI.nt("kk_string_from_flat", flatStringABIInputParameters),
         stringABI.nt("kk_string_to_flat", "raw outLength:nullableIntptrPointer outByteCount:nullableIntptrPointer outHash:nullableIntptrPointer", ret: .nullableUInt8Pointer),
         bridgeStringConcatFlatSpec,
         stringABI.nt(
             "kk_string_lowercase_flat",
-            "data:nullableConstUInt8Pointer length byteCount hash outLength:nullableIntptrPointer "
+            flatStringABIInputParameters + " outLength:nullableIntptrPointer "
                 + "outByteCount:nullableIntptrPointer outHash:nullableIntptrPointer",
             ret: .nullableUInt8Pointer
         ),
         stringABI.nt(
             "kk_string_uppercase_flat",
-            "data:nullableConstUInt8Pointer length byteCount hash outLength:nullableIntptrPointer "
+            flatStringABIInputParameters + " outLength:nullableIntptrPointer "
                 + "outByteCount:nullableIntptrPointer outHash:nullableIntptrPointer",
             ret: .nullableUInt8Pointer
         ),
         stringReplaceFlatSpec,
         stringReplaceFirstFlatSpec,
         stringABI.nt("kk_string_compareTo_flat", "lhsData:nullableConstUInt8Pointer lhsLength lhsByteCount lhsHash rhsData:nullableConstUInt8Pointer rhsLength rhsByteCount rhsHash"),
-        stringABI.nt("__kk_string_equals_flat", "data:nullableConstUInt8Pointer length byteCount hash otherData:nullableConstUInt8Pointer otherLength otherByteCount otherHash"),
-        stringABI.th("__kk_string_first_flat", "data:nullableConstUInt8Pointer length byteCount hash outThrown"),
-        stringABI.th("__kk_string_last_flat", "data:nullableConstUInt8Pointer length byteCount hash outThrown"),
-        stringABI.th("__kk_string_single_flat", "data:nullableConstUInt8Pointer length byteCount hash outThrown"),
-        stringABI.nt("__kk_string_firstOrNull_flat", "data:nullableConstUInt8Pointer length byteCount hash"),
-        stringABI.nt("__kk_string_lastOrNull_flat", "data:nullableConstUInt8Pointer length byteCount hash"),
-        stringABI.nt("__kk_string_singleOrNull_flat", "data:nullableConstUInt8Pointer length byteCount hash"),
+        stringABI.nt("__kk_string_equals_flat", flatStringABIInputParameters + " otherData:nullableConstUInt8Pointer otherLength otherByteCount otherHash"),
+        stringABI.th("__kk_string_first_flat", flatStringABIInputParameters + " outThrown"),
+        stringABI.th("__kk_string_last_flat", flatStringABIInputParameters + " outThrown"),
+        stringABI.th("__kk_string_single_flat", flatStringABIInputParameters + " outThrown"),
+        stringABI.nt("__kk_string_firstOrNull_flat", flatStringABIInputParameters),
+        stringABI.nt("__kk_string_lastOrNull_flat", flatStringABIInputParameters),
+        stringABI.nt("__kk_string_singleOrNull_flat", flatStringABIInputParameters),
         stringABI.nt("kk_compare_any", "lhs rhs"),
         charSequenceLengthSpec,
         stringABI.th("kk_char_sequence_get", "sequenceRaw indexRaw outThrown"),
@@ -610,13 +599,13 @@ public extension RuntimeABISpec {
         ),
         stringABI.nt(
             "__kk_lowercase_locale_flat",
-            "data:nullableConstUInt8Pointer length byteCount hash localeRaw outLength:nullableIntptrPointer "
+            flatStringABIInputParameters + " localeRaw outLength:nullableIntptrPointer "
                 + "outByteCount:nullableIntptrPointer outHash:nullableIntptrPointer",
             ret: .nullableUInt8Pointer
         ),
         stringABI.nt(
             "__kk_uppercase_locale_flat",
-            "data:nullableConstUInt8Pointer length byteCount hash localeRaw outLength:nullableIntptrPointer "
+            flatStringABIInputParameters + " localeRaw outLength:nullableIntptrPointer "
                 + "outByteCount:nullableIntptrPointer outHash:nullableIntptrPointer",
             ret: .nullableUInt8Pointer
         ),
@@ -645,32 +634,36 @@ public extension RuntimeABISpec {
         stringABI.nt("__kk_string_toDoubleOrNull", "strRaw"),
         stringABI.th("__kk_string_toFloat", "strRaw outThrown"),
         stringABI.nt("__kk_string_toFloatOrNull", "strRaw"),
-        stringABI.th("__kk_string_toInt_flat", "data:nullableConstUInt8Pointer length byteCount hash outThrown"),
-        stringABI.th("__kk_string_toInt_radix_flat", "data:nullableConstUInt8Pointer length byteCount hash radix outThrown"),
-        stringABI.nt("__kk_string_toIntOrNull_flat", "data:nullableConstUInt8Pointer length byteCount hash"),
-        stringABI.th("__kk_string_toIntOrNull_radix_flat", "data:nullableConstUInt8Pointer length byteCount hash radix outThrown"),
-        stringABI.th("__kk_string_toUByteOrNull_radix_flat", "data:nullableConstUInt8Pointer length byteCount hash radix outThrown"),
-        stringABI.th("__kk_string_toUShortOrNull_radix_flat", "data:nullableConstUInt8Pointer length byteCount hash radix outThrown"),
-        stringABI.th("__kk_string_toUIntOrNull_radix_flat", "data:nullableConstUInt8Pointer length byteCount hash radix outThrown"),
-        stringABI.th("__kk_string_toULongOrNull_radix_flat", "data:nullableConstUInt8Pointer length byteCount hash radix outThrown"),
-        stringABI.th("__kk_string_toDouble_flat", "data:nullableConstUInt8Pointer length byteCount hash outThrown"),
-        stringABI.nt("__kk_string_toDoubleOrNull_flat", "data:nullableConstUInt8Pointer length byteCount hash"),
-        stringABI.th("__kk_string_toLong_flat", "data:nullableConstUInt8Pointer length byteCount hash outThrown"),
-        stringABI.nt("__kk_string_toLongOrNull_flat", "data:nullableConstUInt8Pointer length byteCount hash"),
-        stringABI.th("__kk_string_toFloat_flat", "data:nullableConstUInt8Pointer length byteCount hash outThrown"),
-        stringABI.nt("__kk_string_toFloatOrNull_flat", "data:nullableConstUInt8Pointer length byteCount hash"),
+        stringABI.th("__kk_string_toInt_flat", flatStringABIInputParameters + " outThrown"),
+        stringABI.th("__kk_string_toInt_radix_flat", flatStringABIInputParameters + " radix outThrown"),
+        stringABI.nt("__kk_string_toIntOrNull_flat", flatStringABIInputParameters),
+        stringABI.th("__kk_string_toIntOrNull_radix_flat", flatStringABIInputParameters + " radix outThrown"),
+        stringABI.th("__kk_string_toUByteOrNull_radix_flat", flatStringABIInputParameters + " radix outThrown"),
+        stringABI.th("__kk_string_toUShortOrNull_radix_flat", flatStringABIInputParameters + " radix outThrown"),
+        stringABI.th("__kk_string_toUIntOrNull_radix_flat", flatStringABIInputParameters + " radix outThrown"),
+        stringABI.th("__kk_string_toULongOrNull_radix_flat", flatStringABIInputParameters + " radix outThrown"),
+        stringABI.th("__kk_string_toDouble_flat", flatStringABIInputParameters + " outThrown"),
+        stringABI.nt("__kk_string_toDoubleOrNull_flat", flatStringABIInputParameters),
+        stringABI.th("__kk_string_toLong_flat", flatStringABIInputParameters + " outThrown"),
+        stringABI.nt("__kk_string_toLongOrNull_flat", flatStringABIInputParameters),
+        stringABI.th("__kk_string_toFloat_flat", flatStringABIInputParameters + " outThrown"),
+        stringABI.nt("__kk_string_toFloatOrNull_flat", flatStringABIInputParameters),
         stringABI.th("__kk_string_get_flat", "data:nullableConstUInt8Pointer length byteCount hash indexRaw outThrown"),
+        stringABI.nt(
+            "__kk_string_search_flat",
+            "data:nullableConstUInt8Pointer length byteCount hash needleData:nullableConstUInt8Pointer needleLength needleByteCount needleHash startIndex backwardsRaw"
+        ),
         exceptionABI.th("kk_enum_valueOf_throw", "nameRaw outThrown"),
-        enumABI.nt("kk_enum_make_values_array", "valuesRaw count classID"),
-        enumABI.nt("kk_enum_register_values", "typeToken valuesRaw count"),
-        enumABI.nt("kk_enum_values_for_token", "typeToken"),
-        enumABI.nt("kk_enum_make_entries_list", "valuesRaw count"),
-        enumABI.nt("kk_enum_make_entries_list_cached", "valuesRaw count classID"),
+        enumABI.nt("__kk_enum_make_values_array", "valuesRaw count classID"),
+        enumABI.nt("__kk_enum_register_values", "typeToken valuesRaw count"),
+        enumABI.nt("__kk_enum_values_for_token", "typeToken"),
+        enumABI.nt("__kk_enum_make_entries_list", "valuesRaw count"),
+        enumABI.nt("__kk_enum_make_entries_list_cached", "valuesRaw count classID"),
         enumABI.nt("__kk_enum_entries_from_array", "valuesRaw"),
         enumABI.nt("kk_enum_box_ordinal", "ordinal namePtr classID"),
         enumABI.nt("__kk_enum_name", "valueRaw"),
-        stringABI.nt("__kk_string_toByteArray_flat", "data:nullableConstUInt8Pointer length byteCount hash"),
-        stringABI.nt("__kk_string_toByteArray_charset_flat", "data:nullableConstUInt8Pointer length byteCount hash charsetTag"),
+        stringABI.nt("__kk_string_toByteArray_flat", flatStringABIInputParameters),
+        stringABI.nt("__kk_string_toByteArray_charset_flat", flatStringABIInputParameters + " charsetTag"),
         stringABI.nt("__kk_charset_utf_8"),
         stringABI.nt("__kk_charset_iso_8859_1"),
         stringABI.nt("__kk_charset_us_ascii"),
@@ -681,9 +674,9 @@ public extension RuntimeABISpec {
         stringABI.nt("__kk_charset_utf_32be"),
         stringABI.nt("__kk_charset_utf_32le"),
         stringABI.nt("__kk_charset_name", "charsetTag"),
-        stringABI.nt("__kk_string_encodeToByteArray_flat", "data:nullableConstUInt8Pointer length byteCount hash"),
-        stringABI.nt("__kk_string_encodeToByteArray_range_flat", "data:nullableConstUInt8Pointer length byteCount hash startIndex endIndex"),
-        stringABI.nt("__kk_string_encodeToByteArray_charset_flat", "data:nullableConstUInt8Pointer length byteCount hash charsetID"),
+        stringABI.nt("__kk_string_encodeToByteArray_flat", flatStringABIInputParameters),
+        stringABI.nt("__kk_string_encodeToByteArray_range_flat", flatStringABIInputParameters + " startIndex endIndex"),
+        stringABI.nt("__kk_string_encodeToByteArray_charset_flat", flatStringABIInputParameters + " charsetID"),
         byteArrayABI.nt("__kk_bytearray_decodeToString", "arrRaw"),
         byteArrayABI.nt("__kk_bytearray_decodeToString_charset", "arrRaw charsetId"),
         byteArrayABI.th("__kk_bytearray_decodeToString_range", "arrRaw startIndex endIndex outThrown"),
@@ -707,7 +700,7 @@ public extension RuntimeABISpec {
 
         stringIfBlankFlatSpec,
         stringIfEmptyFlatSpec,
-        stringABI.th("__kk_string_toBigDecimal_flat", "data:nullableConstUInt8Pointer length byteCount hash outThrown"),
+        stringABI.th("__kk_string_toBigDecimal_flat", flatStringABIInputParameters + " outThrown"),
         stringABI.nt("__kk_bignum_toString", "numRaw"),
         stringABI.nt("__kk_bignum_compareTo", "lhsRaw rhsRaw"),
         stringABI.th("__kk_bignum_add", "lhsRaw rhsRaw outThrown"),
@@ -743,7 +736,7 @@ public extension RuntimeABISpec {
     /// Lombok `toString()` bodies. `kotlin.text.StringBuilder` itself is a
     /// pure-Kotlin stdlib class and has no runtime bridge.
     static let stringBuilderFunctions: [RuntimeABIFunctionSpec] = [
-        stringBuilderABI.nt("__kk_string_builder_new_from_string_flat", "data:nullableConstUInt8Pointer length byteCount hash"),
+        stringBuilderABI.nt("__kk_string_builder_new_from_string_flat", flatStringABIInputParameters),
         stringBuilderABI.nt("__kk_string_builder_append_obj", "sbRaw valueRaw"),
         stringBuilderABI.nt("__kk_string_builder_append_obj_flat", "sbRaw data:nullableConstUInt8Pointer length byteCount hash"),
         stringBuilderABI.nt("__kk_string_builder_toString", "sbRaw"),
@@ -776,22 +769,22 @@ private let regexABI = RuntimeABISectionBuilder("Regex")
 
 public extension RuntimeABISpec {
     static let regexFunctions: [RuntimeABIFunctionSpec] = [
-        regexABI.th("__kk_regex_create_flat", "data:nullableConstUInt8Pointer length byteCount hash outThrown"),
-        regexABI.nt("__kk_string_matches_regex_flat", "data:nullableConstUInt8Pointer length byteCount hash regex"),
-        regexABI.nt("__kk_string_contains_regex_flat", "data:nullableConstUInt8Pointer length byteCount hash regex"),
+        regexABI.th("__kk_regex_create_flat", flatStringABIInputParameters + " outThrown"),
+        regexABI.nt("__kk_string_matches_regex_flat", flatStringABIInputParameters + " regex"),
+        regexABI.nt("__kk_string_contains_regex_flat", flatStringABIInputParameters + " regex"),
         regexABI.nt("__kk_regex_find_flat", "regexRaw data:nullableConstUInt8Pointer length byteCount hash startIndex"),
         regexABI.nt("__kk_regex_findAll_flat", "regexRaw data:nullableConstUInt8Pointer length byteCount hash"),
         regexABI.th("__kk_string_replace_regex", "str regex replacement outThrown"),
-        regexABI.nt("__kk_string_split_regex_flat", "data:nullableConstUInt8Pointer length byteCount hash regexRaw"),
-        regexABI.th("__kk_string_toRegex_with_option_flat", "data:nullableConstUInt8Pointer length byteCount hash optionRaw outThrown"),
-        regexABI.th("__kk_string_toRegex_with_options_flat", "data:nullableConstUInt8Pointer length byteCount hash optionsRaw outThrown"),
-        regexABI.th("__kk_string_toRegex_flat", "data:nullableConstUInt8Pointer length byteCount hash outThrown"),
+        regexABI.nt("__kk_string_split_regex_flat", flatStringABIInputParameters + " regexRaw"),
+        regexABI.th("__kk_string_toRegex_with_option_flat", flatStringABIInputParameters + " optionRaw outThrown"),
+        regexABI.th("__kk_string_toRegex_with_options_flat", flatStringABIInputParameters + " optionsRaw outThrown"),
+        regexABI.th("__kk_string_toRegex_flat", flatStringABIInputParameters + " outThrown"),
         regexABI.nt("__kk_regex_pattern", "regex"),
         regexABI.nt("__kk_regex_option_mask", "regex"),
         regexABI.th("__kk_regex_replace_lambda", "regexRaw strRaw fnPtr closureRaw outThrown"),
         regexABI.nt("__kk_regex_matchEntire_flat", "regexRaw data:nullableConstUInt8Pointer length byteCount hash"),
-        regexABI.th("__kk_regex_create_with_option_flat", "data:nullableConstUInt8Pointer length byteCount hash optionRaw outThrown"),
-        regexABI.th("__kk_regex_create_with_options_flat", "data:nullableConstUInt8Pointer length byteCount hash optionsSetRaw outThrown"),
+        regexABI.th("__kk_regex_create_with_option_flat", flatStringABIInputParameters + " optionRaw outThrown"),
+        regexABI.th("__kk_regex_create_with_options_flat", flatStringABIInputParameters + " optionsSetRaw outThrown"),
         regexABI.nt("__kk_regex_containsMatchIn_flat", "regexRaw data:nullableConstUInt8Pointer length byteCount hash"),
         regexABI.nt("__kk_regex_matches_flat", "regexRaw data:nullableConstUInt8Pointer length byteCount hash"),
         regexABI.nt("__kk_match_result_group_count", "matchRaw"),

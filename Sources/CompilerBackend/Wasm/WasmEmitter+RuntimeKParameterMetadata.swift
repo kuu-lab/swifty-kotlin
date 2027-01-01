@@ -1,5 +1,6 @@
 import CompilerCore
 import Foundation
+import RuntimeABI
 
 extension WasmRuntimeHelpers {
   static let kparameterMetadataGetters: Set<String> = [
@@ -14,7 +15,7 @@ extension WasmRuntimeHelpers {
     let missing: Int64
     switch name {
     case "__kk_kparameter_get_index", "__kk_kparameter_get_name": missing = L.nullSentinel
-    case "__kk_kparameter_get_kind": missing = 3  // Native defaults to VALUE.
+    case "__kk_kparameter_get_kind": missing = Int64(RuntimeKParameterKind.value.declarationOrdinal)
     default: missing = 0
     }
     // Mirror the existing reflected-type accessor, using the full typed
@@ -53,18 +54,16 @@ extension WasmRuntimeHelpers {
       code.i64Truthy()
       code.i64ExtendFromComparison()
     case "__kk_kparameter_get_kind":
-      // Internal INSTANCE/EXTENSION_RECEIVER/VALUE/CONTEXT encoding
-      // differs from the Kotlin declaration's ordinal sequence.
-      for (kind, ordinal): (Int64, Int64) in [(0, 0), (1, 2), (3, 1)] {
+      for kind in RuntimeKParameterKind.allCases where kind != .value {
         emitLoadAt(&code, baseLocal: 0, byteOffset: 48)
-        code.i64Const(kind)
+        code.i64Const(Int64(kind.rawValue))
         code.op(WasmOpcode.i64Eq)
         code.openIf()
-        code.i64Const(ordinal)
+        code.i64Const(Int64(kind.declarationOrdinal))
         code.op(WasmOpcode.return)
         code.end()
       }
-      code.i64Const(3)
+      code.i64Const(Int64(RuntimeKParameterKind.value.declarationOrdinal))
     case "__kk_kparameter_is_runtime":
       code.i64Const(1)
     default:

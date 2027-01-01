@@ -72,6 +72,12 @@ extension DataFlowSemaPhase {
         kotlinPkg: [InternedString]
     ) {
         let owner = ensureClassSymbol(named: "Char", in: kotlinPkg, symbols: symbols, interner: interner)
+        types.charClassSymbol = owner
+        if let kotlinSymbol = symbols.lookup(fqName: kotlinPkg) {
+            symbols.setParentSymbol(kotlinSymbol, for: owner)
+        }
+        _ = ensureStringCompanionSymbol(ownerSymbol: owner, symbols: symbols, interner: interner)
+
         for (name, operand, result, link) in [
             ("plus", types.intType, types.charType, "kk_op_add"),
             ("minus", types.intType, types.charType, "kk_op_sub"),
@@ -138,6 +144,56 @@ extension DataFlowSemaPhase {
         // authority, not a new lexical owner. Preserve the actual package
         // parent, FQName, body/ABI link and annotations for code generation.
         symbols.insertFlags(.compilerDefinedMember, for: symbol)
+    }
+
+    enum MarkedPrimitiveMemberOrigin {
+        case authoredBundledSource
+        case validatedOwnStdlibImport
+    }
+
+    /// Adopt the explicit source/metadata declaration contract, preserving its
+    /// actual package FQName and link. Callers must establish authored bundled
+    /// or validated imported stdlib origin before entering this function.
+    func adoptMarkedPrimitiveMemberAuthority(
+        _ symbol: SymbolID, signature: FunctionSignature,
+        origin: MarkedPrimitiveMemberOrigin,
+        annotations: [MetadataAnnotationRecord], externalLinkName: String?,
+        symbols: SymbolTable, types: TypeSystem, interner: StringInterner
+    ) {
+        let markers = annotations.filter {
+            $0.annotationFQName == KnownCompilerAnnotation.ksPrimitiveMember.qualifiedName
+        }
+        let links = annotations.filter {
+            $0.annotationFQName == KnownCompilerAnnotation.ksSymbolName.qualifiedName
+        }
+        guard markers.count == 1, let marker = markers.first,
+              links.count == 1, let link = links.first,
+              link.arguments.count == 1, link.useSiteTarget == nil,
+              let argument = link.arguments.first,
+              marker.arguments.isEmpty, marker.useSiteTarget == nil,
+              let info = symbols.symbol(symbol), info.kind == .function, info.visibility == .public,
+              info.fqName.count == 2, info.fqName.first == interner.intern("kotlin"),
+              info.flags.intersection([.memberExtension, .localFunction]).isEmpty,
+              let receiver = signature.receiverType, case .primitive(_, .nonNull) = types.kind(of: receiver),
+              case .primitive(_, .nonNull) = types.kind(of: signature.returnType),
+              signature.parameterTypes.isEmpty, signature.typeParameterSymbols.isEmpty,
+              signature.classTypeParameterCount == 0, signature.contextReceiverTypes.isEmpty,
+              signature.contextParameterTypes.isEmpty, !signature.isSuspend, !signature.canThrow,
+              let externalLinkName, !externalLinkName.isEmpty,
+              Self.annotationStringArgumentValue(argument) == externalLinkName
+        else { return }
+        switch origin {
+        case .authoredBundledSource:
+            // Preserve the producer's original authored-source condition.
+            guard !info.flags.contains(.synthetic) else { return }
+        case .validatedOwnStdlibImport:
+            // Every compiled metadata shell is represented as synthetic by the
+            // importer. Distinguish that representation from a synthetic
+            // source stub only after the caller established artifact authority.
+            guard info.declSite == nil, info.flags.contains(.importedLibrary)
+            else { return }
+        }
+        markAuthoredPrimitiveMemberAuthority(symbol, symbols: symbols)
     }
 
     // The source header already contains the genuine body and metadata. Match
@@ -579,30 +635,6 @@ extension DataFlowSemaPhase {
 }
 
 extension DataFlowSemaPhase {
-    func registerSyntheticDurationStubs(
-        symbols: SymbolTable,
-        interner: StringInterner
-    ) {
-        // Intern both names before the first indexed lookup, as before.
-        let kotlinTimePkg = ensureSyntheticPackageHierarchy(
-            fqName: ["kotlin", "time"].map(interner.intern), symbols: symbols
-        )
-
-        let durationSymbol = ensureClassSymbol(
-            named: "Duration",
-            in: kotlinTimePkg,
-            symbols: symbols,
-            interner: interner
-        )
-        _ = ensureSyntheticCompanionSymbol(
-            ownerSymbol: durationSymbol,
-            symbols: symbols,
-            interner: interner
-        )
-    }
-}
-
-extension DataFlowSemaPhase {
     func registerSyntheticExceptionStubs(
         symbols: SymbolTable,
         types: TypeSystem,
@@ -718,16 +750,6 @@ extension DataFlowSemaPhase {
         interner: StringInterner
     ) {
         registerSyntheticCInteropStubs(
-            symbols: symbols,
-            types: types,
-            interner: interner
-        )
-        registerSyntheticNativeIdentityHashCodeStub(
-            symbols: symbols,
-            types: types,
-            interner: interner
-        )
-        registerSyntheticNativeByteArrayAccessorStubs(
             symbols: symbols,
             types: types,
             interner: interner
@@ -967,6 +989,53 @@ extension DataFlowSemaPhase {
             flags: [.synthetic, .operatorFunction],
             types: types, symbols: symbols, interner: interner
         )
+    }
+
+    /// A scoped compilation may supply unrelated bundled source but omit
+    /// the canonical String operator. Check actual headers before restoring
+    /// the existing ordinary bootstrap declaration, never an unbound result.
+    func registerMissingPartialSourceStringComparison(
+        symbols: SymbolTable, types: TypeSystem, interner: StringInterner,
+        bundledIndex: BundledDeclarationIndex, sourceManager: SourceManager
+    ) {
+        let names = KnownCompilerNames(interner: interner)
+        guard let stringClass = types.stringClassSymbol,
+              let owner = symbols.symbol(stringClass), owner.kind == .class
+        else { return }
+
+        // The registration helper can update an existing signature's
+        // external link. Never call it for an existing matching nominal slot.
+        guard !symbols.lookupAll(fqName: owner.fqName + [names.compareTo]).contains(where: { candidate in
+            guard let signature = symbols.functionSignature(for: candidate) else { return false }
+            return signature.receiverType == types.stringType
+                && signature.parameterTypes == [types.stringType]
+        }) else { return }
+
+        let hasCanonicalExtension = symbols.lookupAll(fqName: names.kotlinTextPackage + [names.compareTo])
+            .contains { candidate in
+                guard let declaration = symbols.symbol(candidate), declaration.kind == .function,
+                      !symbols.isSyntheticStubSymbol(candidate),
+                      symbols.isImportedStdlibSymbol(candidate)
+                          || declaration.declSite.map({
+                              sourceManager.hasBundledDeclarationAuthority(for: $0.start.file)
+                          }) == true,
+                      let signature = symbols.functionSignature(for: candidate)
+                else { return false }
+                return signature.receiverType == types.stringType
+                    && signature.parameterTypes == [types.stringType]
+                    && signature.returnType == types.intType
+                    && signature.typeParameterSymbols.isEmpty
+                    && signature.contextReceiverTypes.isEmpty
+                    && signature.contextParameterTypes.isEmpty
+                    && !signature.isSuspend
+                    && !signature.valueParameterIsVararg.contains(true)
+            }
+        // The coarse index cannot prove canonical ownership, but its
+        // absence conservatively avoids an ambiguous same-arity overlap.
+        guard !hasCanonicalExtension,
+              !bundledIndex.contains(ownerFQName: owner.fqName, name: names.compareTo, arity: 1)
+        else { return }
+        registerBootstrapStringComparison(symbols: symbols, types: types, interner: interner)
     }
 
     private func ensureKotlinTextPackage(

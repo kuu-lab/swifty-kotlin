@@ -85,6 +85,54 @@ struct PropertyCallableReferenceDefaultTypeTests {
         }
     }
 
+    @Test(arguments: [0, 1, 2], [false, true])
+    func bootstrapPropertyFunctionSupertypesSkipMissingPairs(missingArity: Int, missingProperty: Bool) {
+        let interner = StringInterner()
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        let phase = DataFlowSemaPhase()
+        func define(_ path: [String], kind: SymbolKind = .interface) -> SymbolID {
+            let fqName = path.map(interner.intern)
+            return symbols.define(
+                kind: kind, name: fqName[fqName.count - 1], fqName: fqName,
+                declSite: nil, visibility: .public
+            )
+        }
+        var rows: [(property: SymbolID?, function: SymbolID?, parameters: [SymbolID])] = []
+        for arity in 0...2 {
+            let name = "KProperty\(arity)"
+            let property = arity == missingArity && missingProperty ? nil : define(["kotlin", "reflect", name])
+            let function = arity == missingArity && !missingProperty ? nil : define(["kotlin", "Function", "Function\(arity)"])
+            let parameters: [SymbolID] = property.map { property in
+                let ids = (0...arity).map { define(["kotlin", "reflect", name, "T\($0)"], kind: .typeParameter) }
+                types.setNominalTypeParameterSymbols(ids, for: property)
+                return ids
+            } ?? []
+            rows.append((property, function, parameters))
+        }
+        phase.patchKPropertyFunctionSupertypes(symbols: symbols, types: types, interner: interner)
+        for (arity, row) in rows.enumerated() {
+            guard let property = row.property else {
+                #expect(symbols.lookup(fqName: ["kotlin", "reflect", "KProperty\(arity)"].map(interner.intern)) == nil)
+                continue
+            }
+            guard let function = row.function else {
+                #expect(symbols.directSupertypes(for: property).isEmpty)
+                #expect(types.directNominalSupertypes(for: property).isEmpty)
+                #expect(symbols.lookup(fqName: ["kotlin", "Function", "Function\(arity)"].map(interner.intern)) == nil)
+                continue
+            }
+            let arguments = row.parameters.map {
+                types.make(.typeParam(TypeParamType(symbol: $0, nullability: .nonNull)))
+            }
+            let expected: [TypeArg] = arguments.dropLast().map { .in($0) } + [.out(arguments[arity])]
+            #expect(symbols.directSupertypes(for: property) == [function])
+            #expect(types.directNominalSupertypes(for: property) == [function])
+            #expect(symbols.supertypeTypeArgs(for: property, supertype: function) == expected)
+            #expect(types.nominalSupertypeTypeArgs(for: property, supertype: function) == expected)
+        }
+    }
+
     @Test func mutablePropertyReferencesUseInheritedFunctionContractsWithoutStdlib() throws {
         let ctx = try kirContext(from: """
         import kotlin.reflect.KMutableProperty0
@@ -158,7 +206,7 @@ struct PropertyCallableReferenceDefaultTypeTests {
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let genericReference = try #require(firstExprID(in: ast) { _, expr in
+        let genericReference = try #require(firstUserExprID(in: ctx) { _, expr in
             guard case let .callableRef(_, member, _) = expr else { return false }
             return member == ctx.interner.intern("bar")
         })
@@ -195,7 +243,7 @@ struct PropertyCallableReferenceDefaultTypeTests {
 
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let callableRefExprID = try #require(firstExprID(in: ast) { _, expr in
+        let callableRefExprID = try #require(firstUserExprID(in: ctx) { _, expr in
             if case .callableRef = expr { return true }
             return false
         })
@@ -225,7 +273,7 @@ struct PropertyCallableReferenceDefaultTypeTests {
 
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let reference = try #require(firstExprID(in: ast) { _, expr in
+        let reference = try #require(firstUserExprID(in: ctx) { _, expr in
             if case .callableRef = expr { return true }
             return false
         })
@@ -263,7 +311,7 @@ struct PropertyCallableReferenceDefaultTypeTests {
         try #require(errors.isEmpty, "Unexpected diagnostics: \(errors)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let ref = try #require(firstExprID(in: ast) { _, expr in
+        let ref = try #require(firstUserExprID(in: ctx) { _, expr in
             if case .callableRef = expr { return true }
             return false
         })
@@ -292,7 +340,7 @@ struct PropertyCallableReferenceDefaultTypeTests {
 
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let callableRefExprID = try #require(firstExprID(in: ast) { _, expr in
+        let callableRefExprID = try #require(firstUserExprID(in: ctx) { _, expr in
             if case .callableRef = expr { return true }
             return false
         })
@@ -384,7 +432,7 @@ struct PropertyCallableReferenceDefaultTypeTests {
 
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let callableRefExprID = try #require(firstExprID(in: ast) { _, expr in
+        let callableRefExprID = try #require(firstUserExprID(in: ctx) { _, expr in
             if case .callableRef = expr { return true }
             return false
         })
@@ -407,7 +455,7 @@ struct PropertyCallableReferenceDefaultTypeTests {
 
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let callableRefExprID = try #require(firstExprID(in: ast) { _, expr in
+        let callableRefExprID = try #require(firstUserExprID(in: ctx) { _, expr in
             if case .callableRef = expr { return true }
             return false
         })
@@ -441,7 +489,7 @@ struct PropertyCallableReferenceDefaultTypeTests {
 
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let callableRefExprID = try #require(firstExprID(in: ast) { _, expr in
+        let callableRefExprID = try #require(firstUserExprID(in: ctx) { _, expr in
             if case .callableRef = expr { return true }
             return false
         })
@@ -470,7 +518,7 @@ struct PropertyCallableReferenceDefaultTypeTests {
 
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let callableRefExprID = try #require(firstExprID(in: ast) { _, expr in
+        let callableRefExprID = try #require(firstUserExprID(in: ctx) { _, expr in
             if case .callableRef = expr { return true }
             return false
         })

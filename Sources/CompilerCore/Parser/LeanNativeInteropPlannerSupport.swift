@@ -1,8 +1,40 @@
 import Foundation
 
 public struct LeanNativeAssignmentTargetPlan: Sendable {
-    public let targetsByInstruction: [[KIRExprID]]
+    // Lean instruction rows contain at most two ordered targets. Keep those
+    // inline for Native liveness rather than allocating an array per row.
+    fileprivate enum Row: Sendable {
+        case none
+        case one(KIRExprID)
+        case two(KIRExprID, KIRExprID)
+
+        func forEach(_ visit: (KIRExprID) -> Void) {
+            switch self {
+            case .none: break
+            case let .one(first): visit(first)
+            case let .two(first, second):
+                visit(first)
+                visit(second)
+            }
+        }
+    }
+
+    fileprivate let rows: [Row]
     public let firstSeenTargets: [KIRExprID]
+
+    public var targetsByInstruction: [[KIRExprID]] {
+        rows.map { row in
+            switch row {
+            case .none: []
+            case let .one(first): [first]
+            case let .two(first, second): [first, second]
+            }
+        }
+    }
+
+    package func forEachTarget(at index: Int, _ visit: (KIRExprID) -> Void) {
+        rows[index].forEach(visit)
+    }
 }
 
 public enum LeanNativeAssignmentTargetPlanner {
@@ -60,8 +92,8 @@ public enum LeanNativeAssignmentTargetPlanner {
         }
 
         var offset = 1
-        var targetsByInstruction: [[KIRExprID]] = []
-        targetsByInstruction.reserveCapacity(body.count)
+        var rows: [LeanNativeAssignmentTargetPlan.Row] = []
+        rows.reserveCapacity(body.count)
         for _ in body {
             guard offset < output.count else {
                 preconditionFailure("Lean native assignment-target plan ended inside its instruction table")
@@ -71,11 +103,21 @@ public enum LeanNativeAssignmentTargetPlanner {
             guard count <= 2, count <= output.count - offset else {
                 preconditionFailure("Lean native assignment-target plan has an invalid instruction row")
             }
-            let row = output[offset ..< offset + count].compactMap(decode)
-            guard row.count == count else {
-                preconditionFailure("Lean native assignment-target plan contains an invalid expression ID")
+            if count == 0 {
+                rows.append(.none)
+            } else {
+                guard let first = decode(output[offset]) else {
+                    preconditionFailure("Lean native assignment-target plan contains an invalid expression ID")
+                }
+                if count == 1 {
+                    rows.append(.one(first))
+                } else {
+                    guard let second = decode(output[offset + 1]) else {
+                        preconditionFailure("Lean native assignment-target plan contains an invalid expression ID")
+                    }
+                    rows.append(.two(first, second))
+                }
             }
-            targetsByInstruction.append(row)
             offset += count
         }
 
@@ -92,7 +134,7 @@ public enum LeanNativeAssignmentTargetPlanner {
             preconditionFailure("Lean native assignment-target plan has trailing or invalid words")
         }
         return LeanNativeAssignmentTargetPlan(
-            targetsByInstruction: targetsByInstruction,
+            rows: rows,
             firstSeenTargets: firstSeenTargets
         )
     }

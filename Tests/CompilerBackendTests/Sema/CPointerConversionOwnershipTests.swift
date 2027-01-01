@@ -32,22 +32,27 @@ struct CPointerConversionOwnershipTests {
         _ = ctx.sourceManager.addFile(path: conversion.path, contents: contents, origin: .bundledStdlib)
     }
 
+    private func makeLibraryIfNeeded(in directory: URL, mode: Mode) throws -> String? {
+        guard mode.importsArtifact else { return nil }
+        let library = directory.appendingPathComponent("PointerConversions.kklib")
+        let producer = makeCompilationContext(inputs: [], moduleName: "PointerConversions", emit: .library,
+                                               outputPath: library.path, includeStdlib: false, stdlibOnly: true)
+        try addSources(to: producer, mode: mode)
+        try runToLowering(producer)
+        try #require(!producer.diagnostics.hasError, "\(producer.diagnostics.diagnostics)")
+        try CodegenPhase().run(producer)
+        try #require(!producer.diagnostics.hasError, "\(producer.diagnostics.diagnostics)")
+        return library.path
+    }
+
     @Test(arguments: Mode.allCases, [false, true])
     func narrowerNullableConversionDoesNotClaimAllPointedTypes(mode: Mode, singleImport: Bool) throws {
         let directory = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
-        let library = directory.appendingPathComponent("PointerConversions.kklib")
-        if mode.importsArtifact {
-            let producer = makeCompilationContext(inputs: [], moduleName: "PointerConversions", emit: .library,
-                                                   outputPath: library.path, includeStdlib: false, stdlibOnly: true)
-            try addSources(to: producer, mode: mode)
-            try runToLowering(producer)
-            try #require(!producer.diagnostics.hasError, "\(producer.diagnostics.diagnostics)")
-            try CodegenPhase().run(producer)
-        }
+        let library = try makeLibraryIfNeeded(in: directory, mode: mode)
         let path = "/virtual/nullable-address-conversion.kt"
         let ctx = makeCompilationContext(inputs: [path], includeStdlib: false,
-                                         stdlibLibraryPath: mode.importsArtifact ? library.path : nil)
+                                         stdlibLibraryPath: library)
         let imports = singleImport ? """
             import kotlinx.cinterop.CPointed
             import kotlinx.cinterop.CPointer
@@ -88,6 +93,8 @@ struct CPointerConversionOwnershipTests {
         #expect(!ctx.diagnostics.diagnostics.contains {
             $0.code == "KSWIFTK-SEMA-0102" && $0.message.contains("kotlinx.cinterop.CPointer") && $0.message.contains("'toLong'")
         })
+        let member = ["kotlinx", "cinterop", "CPointer", "toLong"].map(ctx.interner.intern)
+        #expect(sema.symbols.lookupAll(fqName: member).isEmpty)
         let wideID = try #require(wide.first?.0)
         let narrowID = narrow.first?.0 ?? wideID
         let expected: [String: SymbolID] = [
@@ -106,21 +113,8 @@ struct CPointerConversionOwnershipTests {
                 let signature = sema.symbols.functionSignature(for: value)
                 return "id=\(value.rawValue) fq=\(name) flags=\(symbol.flags.rawValue) link=\(String(describing: sema.symbols.externalLinkName(for: value))) bounds=\(String(describing: signature?.typeParameterUpperBoundsList)) receiver=\(String(describing: signature?.receiverType))"
             }
-            // Existing source-built member aliases intentionally share their
-            // authored declaration's exact signature and runtime link. They
-            // do not prove a broader or different generic contract; explicit
-            // alias imports must still bind the lexical declaration itself.
             let functionName = ctx.interner.resolve(function.name)
-            let allowsMemberAlias = !functionName.contains("Alias")
-                && (mode == .source || mode == .partialSource)
-            let exactMemberAlias = chosen.map { candidate in
-                allowsMemberAlias
-                    && sema.symbols.symbol(candidate)?.flags.contains(.extensionMemberAlias) == true
-                    && sema.symbols.symbol(candidate)?.fqName == ["kotlinx", "cinterop", "CPointer", "toLong"].map(ctx.interner.intern)
-                    && sema.symbols.externalLinkName(for: candidate) == "kk_cpointer_toLong"
-                    && sema.symbols.functionSignature(for: candidate) == sema.symbols.functionSignature(for: id)
-            } ?? false
-            #expect(chosen == id || exactMemberAlias,
+            #expect(chosen == id,
                     "Wrong bound for \(functionName); chosen \(details(chosen)); expected \(details(id))")
             checked += 1
         }
@@ -142,5 +136,47 @@ struct CPointerConversionOwnershipTests {
             #expect(sema.symbols.isSourceBackedSymbol(source))
             #expect(!sema.symbols.isSyntheticStubSymbol(source))
         }
+    }
+
+    @Test(arguments: [Mode.source, .artifact, .bare, .legacyArtifact])
+    func nullableAddressExtensionUsesItsImportedName(mode: Mode) throws {
+        let directory = try makeBackendTestTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let library = try makeLibraryIfNeeded(in: directory, mode: mode)
+        let path = "/virtual/nullable-address-alias.kt"
+        let ctx = makeCompilationContext(inputs: [path], includeStdlib: false, stdlibLibraryPath: library)
+        _ = ctx.sourceManager.addFile(path: path, contents: Data("""
+            @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+            package client
+            import kotlinx.cinterop.CPointer
+            import kotlinx.cinterop.IntVar
+            import kotlinx.cinterop.toLong as address
+            fun aliased(x: CPointer<IntVar>?): Long = x.address()
+            fun unimported(x: CPointer<IntVar>?): Long = x.toLong()
+            class Item { fun toLong(): String = "member" }
+            fun ordinary(x: Item): String = x.toLong()
+            """.utf8))
+        if !mode.importsArtifact { try addSources(to: ctx, mode: mode) }
+        try runSema(ctx)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let conversion = try #require(ctx.symbol("kotlinx.cinterop.toLong"))
+        let member = try #require(ctx.symbol("client.Item.toLong"))
+        let expected: [String: SymbolID?] = [
+            "aliased": conversion,
+            "unimported": mode.hasAuthoredSource ? nil : conversion,
+            "ordinary": member,
+        ]
+        var checked = 0
+        for decl in ast.sortedFiles.flatMap(\.topLevelDecls) {
+            guard case let .funDecl(function) = ast.arena.decl(decl),
+                  let symbol = expected[ctx.interner.resolve(function.name)],
+                  case let .expr(body, _) = function.body else { continue }
+            #expect(sema.bindings.callBinding(for: body)?.chosenCallee == symbol)
+            checked += 1
+        }
+        #expect(checked == expected.count)
+        #expect(errors.map(\.code) == (mode.hasAuthoredSource ? ["KSWIFTK-SEMA-0024"] : []))
     }
 }

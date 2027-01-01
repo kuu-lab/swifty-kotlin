@@ -244,14 +244,12 @@ extension ExprLowerer {
                     instructions.append(.storeGlobal(value: storedValueID, symbol: symbol))
                 } else {
                     let propType = sema.symbols.propertyType(for: symbol) ?? sema.types.anyType
-                    let globalRef = arena.appendExpr(.symbolRef(symbol), type: propType)
-                    instructions.append(.constValue(result: globalRef, value: .symbolRef(symbol)))
+                    let globalRef = emitConstant(.symbolRef(symbol), type: propType, arena: arena, into: &instructions)
                     instructions.append(.copy(from: valueID, to: globalRef))
                 }
             } else if let slotSymbol = driver.ctx.enumEntryStorageSlots[symbol] {
                 let propType = sema.symbols.propertyType(for: symbol) ?? sema.types.anyType
-                let slotRef = arena.appendExpr(.symbolRef(slotSymbol), type: propType)
-                instructions.append(.constValue(result: slotRef, value: .symbolRef(slotSymbol)))
+                let slotRef = emitConstant(.symbolRef(slotSymbol), type: propType, arena: arena, into: &instructions)
                 instructions.append(.copy(from: valueID, to: slotRef))
             } else if sema.symbols.symbol(symbol)?.kind == .property,
                       !driver.callLowerer.memberPropertyUsesSetterAccessor(symbol, ast: ast, sema: sema),
@@ -335,8 +333,7 @@ extension ExprLowerer {
                     interner: interner,
                     instructions: &instructions
                 ) ?? receiverExprID
-                let offsetExpr = arena.appendExpr(.intLiteral(Int64(fieldOffset)), type: sema.types.intType)
-                instructions.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(fieldOffset))))
+                let offsetExpr = emitConstant(.intLiteral(Int64(fieldOffset)), type: sema.types.intType, arena: arena, into: &instructions)
                 let storedValueID = normalizedValueForNullablePrimitiveSlot(
                     valueID,
                     slotType: sema.symbols.propertyType(for: symbol) ?? sema.types.anyType,
@@ -485,8 +482,6 @@ extension ExprLowerer {
                 }
             }
         }
-        let unit = arena.appendExpr(.unit, type: sema.types.unitType)
-        instructions.append(.constValue(result: unit, value: .unit))
-        return unit
+        return emitConstant(.unit, type: sema.types.unitType, arena: arena, into: &instructions)
     }
 }

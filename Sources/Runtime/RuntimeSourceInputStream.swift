@@ -1,4 +1,5 @@
 import Foundation
+import RuntimeABI
 
 /// Ordinary generated Kotlin subclasses carry per-object vtable registrations,
 /// not a Swift stream storage box. A direct bridge call implements the base
@@ -14,8 +15,8 @@ struct RuntimeSourceInputStream {
               object.classID != inputType,
               runtimeIsAssignable(sourceTypeID: object.classID, targetTypeID: inputType),
               let entries = runtimeStorage.withMetadataLock({ $0.objectVtableMethods[UInt(bitPattern: raw)] }),
-              let read = entries[RuntimeIoStreamVTableSlot.inputRead], read != 0,
-              let range = entries[RuntimeIoStreamVTableSlot.inputReadRange], range != 0
+              let read = entries[RuntimeInputStreamVTableSlot.read.rawValue], read != 0,
+              let range = entries[RuntimeInputStreamVTableSlot.readRange.rawValue], range != 0
         else { return nil }
         self.raw = raw
         readEntry = read

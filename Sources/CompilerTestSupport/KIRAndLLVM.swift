@@ -81,7 +81,10 @@ func firstExprID(
     for index in ast.arena.exprs.indices {
         let exprID = ExprID(rawValue: Int32(index))
         guard let expr = ast.arena.expr(exprID) else { continue }
-        if predicate(exprID, expr) { return exprID }
+        if predicate(exprID, expr) {
+            reportUncheckedMatches([exprID], in: ast)
+            return exprID
+        }
     }
     return nil
 }

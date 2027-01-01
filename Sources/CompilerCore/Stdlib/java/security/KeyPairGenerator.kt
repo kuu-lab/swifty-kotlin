@@ -50,18 +50,12 @@ public class KeyPairGenerator private constructor(
         }
 
         public fun getInstance(algorithm: String, provider: String): KeyPairGenerator {
-            if (!provider.equals(bundledJcaProvider.name, ignoreCase = true)) {
-                throw NoSuchProviderException(provider)
-            }
+            requireBundledProvider(provider)
             return getInstance(algorithm)
         }
 
-        public fun getInstance(algorithm: String, provider: Provider): KeyPairGenerator {
-            if (!provider.name.equals(bundledJcaProvider.name, ignoreCase = true)) {
-                throw NoSuchProviderException(provider.name)
-            }
-            return getInstance(algorithm)
-        }
+        public fun getInstance(algorithm: String, provider: Provider): KeyPairGenerator =
+            getInstance(algorithm, provider.name)
     }
 }
 

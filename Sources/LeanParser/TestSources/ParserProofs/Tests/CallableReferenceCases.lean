@@ -415,6 +415,22 @@ private def eligibilityQuery (eligible : Nat) : ByteArray :=
 #guard (run ⟨pushU64LE ByteArray.empty 0⟩).valid == 0
 #guard (run ⟨eligibilityQuery 1 ++ ByteArray.mk #[0xFF]⟩).valid == 0
 
+private def regexLibraryQuery (adaptation : Nat) (owner : String) : ByteArray :=
+  let bytes := pushU64LE (pushU64LE ByteArray.empty 1) adaptation
+  let bytes := pushU64LE (pushU64LE (pushU64LE (pushU64LE bytes 1) 1) 0) 0
+  let bytes := pushU64LE (pushStringFrame (pushStringFrame bytes owner) "split") 0
+  bytes ++ (eligibilityQuery 0).extract 8 (eligibilityQuery 0).size
+
+#guard encodeDecision .regexExtension == (4, 0)
+#guard encodeDecision .none == (0, 0)
+#guard encodeDecision .charIteratorNext == (1, 0)
+#guard encodeDecision .facade == (2, 0)
+#guard encodeDecision (.operation 7) == (3, 8)
+#guard (run ⟨regexLibraryQuery 3 "kotlin/text/StringsKt"⟩).valid == 1
+#guard (run ⟨regexLibraryQuery 3 "kotlin/text/StringsKt"⟩).decision == 4
+#guard (run ⟨regexLibraryQuery 2 "kotlin/text/StringsKt"⟩).decision == 0
+#guard (run ⟨regexLibraryQuery 3 "kotlin/text/Namesake"⟩).decision == 0
+
 end ParserProofs.Tests.TextReferenceSelectionWire
 
 end
