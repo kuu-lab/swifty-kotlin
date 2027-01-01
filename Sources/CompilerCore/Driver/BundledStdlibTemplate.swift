@@ -38,7 +38,8 @@ internal enum BundledStdlibTemplate {
     /// per-line roles and condition snapshots. Stamping uses the plan.
     private static func leanExpand(
         sourceLines: [String],
-        path: String
+        path: String,
+        forWasmTarget: Bool
     ) throws -> [(relativePath: String, contents: Data)] {
         // Intern type names to bit positions as they first appear.
         var typePositions: [String: Int] = [:]
@@ -165,8 +166,17 @@ internal enum BundledStdlibTemplate {
         }
         let directory = (path as NSString).deletingLastPathComponent
         let headerText = header.map { $0 + "\n" }.joined()
-        let result = outputs.map { output -> (relativePath: String, contents: Data) in
-            let bodies = output.types.map { type -> String in
+        let result = try outputs.map { output -> (relativePath: String, contents: Data) in
+            var selected = output.types
+            if output.types.contains(where: { $0.name.hasPrefix("@") }) {
+                guard output.types.count == 2, Set(output.types.map(\.name)) == ["@native", "@wasm"] else {
+                    throw BundledStdlib.LoadError.templateExpansionFailed(
+                        path: path, reason: "target selection requires exactly @native and @wasm"
+                    )
+                }
+                selected = output.types.filter { $0.name == (forWasmTarget ? "@wasm" : "@native") }
+            }
+            let bodies = selected.map { type -> String in
                 let typePos = type.position
                 var lines = bodyLines.compactMap { entry -> String? in
                     if entry.mask != 0 {
@@ -190,13 +200,14 @@ internal enum BundledStdlibTemplate {
 
     static func expand(
         _ template: Data,
-        at path: String
+        at path: String,
+        forWasmTarget: Bool = false
     ) throws -> [(relativePath: String, contents: Data)] {
         guard let text = String(data: template, encoding: .utf8) else {
             throw BundledStdlib.LoadError.templateExpansionFailed(path: path, reason: "not valid UTF-8")
         }
         var sourceLines = text.components(separatedBy: "\n")
         if sourceLines.last == "" { sourceLines.removeLast() }
-        return try leanExpand(sourceLines: sourceLines, path: path)
+        return try leanExpand(sourceLines: sourceLines, path: path, forWasmTarget: forWasmTarget)
     }
 }

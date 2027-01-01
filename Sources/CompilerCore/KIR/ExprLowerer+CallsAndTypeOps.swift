@@ -195,13 +195,9 @@ extension ExprLowerer {
         arena: KIRArena,
         instructions: inout [KIRInstruction]
     ) -> KIRExprID {
-        let token: KIRExprID
-        if let local = driver.ctx.localValue(for: tokenSymbol) {
-            token = local
-        } else {
-            token = arena.appendExpr(.symbolRef(tokenSymbol), type: sema.types.intType)
-            instructions.append(.constValue(result: token, value: .symbolRef(tokenSymbol)))
-        }
+        let token = driver.ctx.lowerCapturedOrSymbolReifiedToken(
+            tokenSymbol, tokenType: sema.types.intType, arena: arena, instructions: &instructions
+        )
         guard nullable else { return token }
         return RuntimeTypeCheckToken.emitNullableToken(
             token, sema: sema, interner: interner, arena: arena, instructions: &instructions

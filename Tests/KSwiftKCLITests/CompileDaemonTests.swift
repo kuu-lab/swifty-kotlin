@@ -256,10 +256,11 @@ struct CompileDaemonTests {
         ) { _, testSocket in testSocket }
         daemonProcess.standardOutput = FileHandle.nullDevice
         daemonProcess.standardError = FileHandle.nullDevice
+        let exited = DispatchSemaphore(value: 0)
+        daemonProcess.terminationHandler = { _ in exited.signal() }
         try CommandRunner.withProcessLaunchLock { try daemonProcess.run() }
         defer {
-            if daemonProcess.isRunning { daemonProcess.terminate() }
-            daemonProcess.waitUntilExit()
+            #expect(CommandRunner.terminateAndWait(daemonProcess, exitSignal: exited))
         }
 
         let source = root.appendingPathComponent("output.kt")

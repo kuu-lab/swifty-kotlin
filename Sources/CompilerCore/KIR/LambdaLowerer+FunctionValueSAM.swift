@@ -88,9 +88,7 @@ extension LambdaLowerer {
         // context receivers first, then the extension receiver, then value
         // params — which is also the order `invoke` expects on the captured
         // context function value.
-        let samInputTypes = samFunction.contextReceivers
-            + (samFunction.receiver.map { [$0] } ?? [])
-            + samFunction.params
+        let samInputTypes = samFunction.inputTypes
         let params = samInputTypes.enumerated().map { index, type in
             KIRParameter(symbol: syntheticLambdaParamSymbol(lambdaExprID: exprID, paramIndex: index), type: type)
         }
@@ -99,9 +97,7 @@ extension LambdaLowerer {
             let value = emitConstant(.symbolRef(param.symbol), type: param.type, arena: arena, into: &body)
             return value
         }
-        let sourceParams = functionType.contextReceivers
-            + (functionType.receiver.map { [$0] } ?? [])
-            + functionType.params
+        let sourceParams = functionType.inputTypes
         for (index, type) in sourceParams.enumerated() {
             let adapted = arena.appendTemporary(type: type)
             body.append(.copy(from: arguments[index + 1], to: adapted))

@@ -152,6 +152,7 @@ extension NativeEmitter {
             "__kk_string_lastOrNull_flat",
             "__kk_string_singleOrNull_flat",
             "__kk_string_get_flat",
+            "__kk_string_search_flat",
             "__kk_string_toInt_flat",
             "__kk_string_toInt_radix_flat",
             "__kk_string_toIntOrNull_flat",

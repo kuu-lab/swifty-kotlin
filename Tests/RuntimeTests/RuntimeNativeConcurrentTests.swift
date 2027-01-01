@@ -5,23 +5,23 @@ import Testing
 
 // MARK: - kotlin.native.concurrent API Inventory Coverage (STDLIB-NATIVE-CONCURRENT-001)
 //
-// This file tests the runtime backing for kotlin.native.concurrent APIs that are
+// These Runtime suites test the runtime backing for kotlin.native.concurrent APIs that are
 // implemented in RuntimeNativeAPI.swift, RuntimeAtomic.swift, and RuntimeThreadLocal.swift.
 //
-// Implemented APIs (tested here):
+// Implemented APIs (tested here unless noted):
 //   - Worker: kk_worker_new / kk_worker_execute / kk_worker_request_termination /
 //             kk_worker_is_terminated / kk_worker_name / kk_worker_process_queue /
 //             kk_worker_park / kk_worker_platform_thread_id / kk_worker_as_cpointer
 //   - Worker.id: kk_worker_id (STDLIB-NATIVE-CONCURRENT-ABI-001)
 //   - Future<T>: kk_future_new / kk_future_complete / kk_future_result / kk_future_consume /
 //               kk_future_is_ready / kk_future_getState (STDLIB-NATIVE-CONCURRENT-ABI-002)
-//   - TransferMode: kk_transfer_object (STDLIB-NATIVE-CONCURRENT-ABI-003)
+//   - TransferMode: kk_transfer_object (STDLIB-NATIVE-CONCURRENT-ABI-003) — NativeObjectLifetime suites
 //   - Worker.executeAfter: kk_worker_execute_after (STDLIB-NATIVE-CONCURRENT-ABI-005)
-//   - freeze() / isFrozen: runtimeFreezeObject / kk_is_frozen
+//   - freeze() / isFrozen: runtimeFreezeObject / kk_is_frozen — NativeObjectLifetime suites
 //   - AtomicInt (legacy kotlin.native.concurrent.AtomicInt / unified kotlin.concurrent.AtomicInt):
 //             compareAndSet semantics — already tested in isolation via AtomicInt cdecl wrappers
 //   - AtomicLong: compareAndSet semantics — ditto
-//   - AtomicReference: compareAndExchange semantics — the public compareAndSet
+//   - AtomicReference: compareAndExchange semantics — AtomicManagedPayload suites; the public compareAndSet
 //             wrapper is covered by the compiler-backed atomic integration tests
 //   - Java ThreadLocal<T> storage is tested separately in RuntimeThreadLocalTests.
 //
@@ -33,14 +33,6 @@ import Testing
 // MARK: - Helpers
 // ---------------------------------------------------------------------------
 
-
-
-// A simple sentinel object registered in the runtime heap so freeze/isFrozen
-// can operate on a valid managed handle.
-private func makeRawHandleForFreezeTest() -> Int {
-    // Reuse AtomicIntBox as a conveniently allocated managed object.
-    return kk_atomic_int_create(42)
-}
 
 private let workerExecuteProducerThunk: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { _, outThrown in
     outThrown?.pointee = 0
@@ -104,7 +96,8 @@ struct RuntimeWorkerTests {
         let handle = kk_worker_new(0)
         let futureHandle = kk_worker_request_termination(handle, 1)
         #expect(futureHandle != 0)
-        #expect(kk_future_result(futureHandle) == 1)
+        #expect(kk_future_result(futureHandle) == kk_box_unit(0))
+        #expect(kk_future_consume(futureHandle) == kk_box_unit(0))
         #expect(kk_worker_is_terminated(handle) == 1)
     }
 
@@ -195,51 +188,6 @@ struct RuntimeWorkerTests {
                 "Terminating worker A must not affect worker B")
     }
 
-}
-
-// ---------------------------------------------------------------------------
-// MARK: - freeze() / isFrozen Tests
-// ---------------------------------------------------------------------------
-
-@Suite(.runtimeIsolation(.gcAndThreadLocal))
-struct RuntimeFreezeTests {
-
-    @Test func freezeObjectReturnsSameHandle() {
-        let handle = makeRawHandleForFreezeTest()
-        let result = runtimeFreezeObject(handle)
-        #expect(result == handle)
-    }
-
-    @Test func isFrozenReturnsFalseBeforeFreeze() {
-        let handle = makeRawHandleForFreezeTest()
-        #expect(kk_is_frozen(handle) == 0)
-    }
-
-    @Test func freezeIsIdempotent() {
-        let handle = makeRawHandleForFreezeTest()
-        runtimeFreezeObject(handle)
-        runtimeFreezeObject(handle) // second call must not crash
-        #expect(kk_is_frozen(handle) == 1)
-    }
-
-    @Test func freezeNullHandleIsNoOp() {
-        // freeze(0) must not crash.
-        let result = runtimeFreezeObject(0)
-        #expect(result == 0)
-    }
-
-    @Test func isFrozenForNullHandleReturnsFalse() {
-        #expect(kk_is_frozen(0) == 0)
-    }
-
-    @Test func distinctObjectsHaveIndependentFreezeState() {
-        let handleA = makeRawHandleForFreezeTest()
-        let handleB = makeRawHandleForFreezeTest()
-        runtimeFreezeObject(handleA)
-        #expect(kk_is_frozen(handleA) == 1)
-        #expect(kk_is_frozen(handleB) == 0,
-                "Freezing object A must not affect object B")
-    }
 }
 
 // ---------------------------------------------------------------------------
@@ -341,180 +289,6 @@ struct RuntimeAtomicLongNativeConcurrentTests {
         let old = __kk_atomic_long_fetchAndDecrement(handle)
         #expect(old == 10)
         #expect(__kk_atomic_long_load(handle) == 9)
-    }
-}
-
-// ---------------------------------------------------------------------------
-// MARK: - AtomicReference compareAndExchange semantics
-// ---------------------------------------------------------------------------
-
-@Suite(.runtimeIsolation(.gcOnly))
-struct RuntimeAtomicReferenceNativeConcurrentTests {
-
-    @Test func compareAndExchangeReturnsOldReference() {
-        let refA = kk_atomic_int_create(10)
-        let refB = kk_atomic_int_create(20)
-        let atomicRef = kk_atomic_ref_create(refA)
-        let old = __kk_atomic_ref_compareAndExchange(atomicRef, refA, refB)
-        #expect(old == refA)
-        #expect(__kk_atomic_ref_load(atomicRef) == refB)
-    }
-
-    @Test func compareAndExchangeFailsAndRetainsCurrentReference() {
-        let refA = kk_atomic_int_create(10)
-        let refB = kk_atomic_int_create(20)
-        let refC = kk_atomic_int_create(30)
-        let atomicRef = kk_atomic_ref_create(refA)
-        let old = __kk_atomic_ref_compareAndExchange(atomicRef, refC, refB)
-        #expect(old == refA)
-        #expect(__kk_atomic_ref_load(atomicRef) == refA,
-                "A failed compareAndExchange must retain the current reference")
-    }
-
-    @Test func compareAndExchangeUsesReferenceIdentity() {
-        let current = kk_atomic_int_create(10)
-        let equalButDistinct = kk_atomic_int_create(10)
-        let replacement = kk_atomic_int_create(20)
-        let atomicRef = kk_atomic_ref_create(current)
-        let old = __kk_atomic_ref_compareAndExchange(atomicRef, equalButDistinct, replacement)
-        #expect(old == current)
-        #expect(__kk_atomic_ref_load(atomicRef) == current,
-                "Equal but distinct references must not satisfy the CAS expectation")
-    }
-
-    // KUU-858: one logical value reaches the cell through different marshal
-    // paths — a bare Int payload at construction vs a fresh (possibly tagged)
-    // Int box at the erased-T CAS boundary. CAS must compare decoded payloads.
-    @Test func compareAndExchangeMatchesStoredRawIntAgainstFreshBox() {
-        let atomicRef = kk_atomic_ref_create(41)
-        let expect = kk_box_int_static(41)
-        let update = kk_box_int_static(42)
-        let old = __kk_atomic_ref_compareAndExchange(atomicRef, expect, update)
-        #expect(old == expect,
-                "On success the caller's expect word is returned so the Kotlin-level `===` sees a match")
-        #expect(__kk_atomic_ref_load(atomicRef) == update)
-    }
-
-    @Test func compareAndExchangeMatchesBoxedIntAgainstFreshBox() {
-        let current = kk_box_int(41)
-        let expect = kk_box_int_static(41)
-        let update = kk_box_int_static(42)
-        let atomicRef = kk_atomic_ref_create(current)
-        let old = __kk_atomic_ref_compareAndExchange(atomicRef, expect, update)
-        #expect(old == expect)
-        #expect(__kk_atomic_ref_load(atomicRef) == update)
-    }
-
-    @Test func compareAndExchangeRejectsMismatchedValueBox() {
-        let atomicRef = kk_atomic_ref_create(41)
-        let expect = kk_box_int_static(99)
-        let update = kk_box_int_static(42)
-        let old = __kk_atomic_ref_compareAndExchange(atomicRef, expect, update)
-        #expect(old == 41, "On failure compareAndExchange must return the stored word")
-        #expect(__kk_atomic_ref_load(atomicRef) == 41,
-                "A failed compareAndExchange must retain the stored value")
-    }
-
-    // A stored zero payload reads as the null representation at the raw-word
-    // level; CAS must still match it against a box carrying payload zero.
-    @Test func compareAndExchangeMatchesStoredRawZeroAgainstFreshBox() {
-        let atomicRef = kk_atomic_ref_create(0)
-        let expect = kk_box_int_static(0)
-        let update = kk_box_int_static(1)
-        let old = __kk_atomic_ref_compareAndExchange(atomicRef, expect, update)
-        #expect(old == expect)
-        #expect(__kk_atomic_ref_load(atomicRef) == update)
-    }
-
-    @Test func compareAndExchangeMatchesSameStringHandle() {
-        let current = registerRuntimeObject(RuntimeStringBox("aaa"))
-        let update = registerRuntimeObject(RuntimeStringBox("bbb"))
-        let atomicRef = kk_atomic_ref_create(current)
-        let old = __kk_atomic_ref_compareAndExchange(atomicRef, current, update)
-        #expect(old == current)
-        #expect(__kk_atomic_ref_load(atomicRef) == update)
-    }
-
-    @Test func compareAndExchangeRejectsEqualButDistinctStringHandles() {
-        let current = registerRuntimeObject(RuntimeStringBox("aaa"))
-        let equalButDistinct = registerRuntimeObject(RuntimeStringBox("aaa"))
-        let replacement = registerRuntimeObject(RuntimeStringBox("bbb"))
-        #expect(equalButDistinct != current)
-        let atomicRef = kk_atomic_ref_create(current)
-        let old = __kk_atomic_ref_compareAndExchange(atomicRef, equalButDistinct, replacement)
-        #expect(old == current)
-        #expect(__kk_atomic_ref_load(atomicRef) == current,
-                "Equal but distinct strings must not satisfy AtomicReference CAS")
-    }
-
-    @Test func nullReferenceRoundTrip() {
-        let atomicRef = kk_atomic_ref_create(0)
-        #expect(__kk_atomic_ref_load(atomicRef) == 0)
-    }
-
-    @Test func exchangeReturnsOldReference() {
-        let refA = kk_atomic_int_create(1)
-        let refB = kk_atomic_int_create(2)
-        let atomicRef = kk_atomic_ref_create(refA)
-        let old = __kk_atomic_ref_exchange(atomicRef, refB)
-        #expect(old == refA)
-        #expect(__kk_atomic_ref_load(atomicRef) == refB)
-    }
-
-    @Test func concurrentCompareAndExchangeOnlyOneSucceeds() {
-        let iterations = 32
-        for _ in 0..<50 {
-            let initial = registerRuntimeObject(RuntimeStringBox("initial"))
-            let atomicRef = kk_atomic_ref_create(initial)
-            let candidates = (0..<iterations).map { i in
-                registerRuntimeObject(RuntimeStringBox("candidate-\(i)"))
-            }
-            let lock = NSLock()
-            nonisolated(unsafe) var successCount = 0
-            nonisolated(unsafe) var failureCount = 0
-
-            DispatchQueue.concurrentPerform(iterations: iterations) { i in
-                let candidate = candidates[i]
-                let old = __kk_atomic_ref_compareAndExchange(atomicRef, initial, candidate)
-                lock.lock()
-                if old == initial {
-                    successCount += 1
-                } else {
-                    failureCount += 1
-                }
-                lock.unlock()
-            }
-
-            #expect(successCount == 1, "Exactly one thread must succeed in CAS with the initial value")
-            #expect(failureCount == iterations - 1, "All other threads must fail the CAS")
-            let finalVal = __kk_atomic_ref_load(atomicRef)
-            #expect(finalVal != initial)
-            #expect(candidates.contains(finalVal))
-        }
-    }
-
-    @Test func concurrentExchangeReturnsUniqueOldValues() {
-        let iterations = 32
-        let initial = registerRuntimeObject(RuntimeStringBox("start"))
-        let atomicRef = kk_atomic_ref_create(initial)
-        let candidates = (0..<iterations).map { i in
-            registerRuntimeObject(RuntimeStringBox("exchange-\(i)"))
-        }
-        let lock = NSLock()
-        nonisolated(unsafe) var returnedOldValues = [Int]()
-
-        DispatchQueue.concurrentPerform(iterations: iterations) { i in
-            let candidate = candidates[i]
-            let old = __kk_atomic_ref_exchange(atomicRef, candidate)
-            lock.lock()
-            returnedOldValues.append(old)
-            lock.unlock()
-        }
-
-        #expect(returnedOldValues.count == iterations)
-        let uniqueReturned = Set(returnedOldValues)
-        #expect(uniqueReturned.count == iterations, "Every exchange must return a unique previous reference without duplicates")
-        #expect(uniqueReturned.contains(initial), "The initial reference must be observed by exactly one exchange")
     }
 }
 
@@ -672,38 +446,6 @@ struct RuntimeFutureTests {
         _ = kk_worker_request_termination(workerHandle, 1)
         let result = kk_worker_execute(workerHandle, 0, 0, 0, 0, 0)
         #expect(result == 0, "Terminated worker returns 0 (no future)")
-    }
-}
-
-// ---------------------------------------------------------------------------
-// MARK: - TransferMode Tests (STDLIB-NATIVE-CONCURRENT-ABI-003)
-// ---------------------------------------------------------------------------
-
-@Suite(.runtimeIsolation(.gcAndThreadLocal))
-struct RuntimeTransferModeTests {
-
-    @Test func transferSafeModeReturnsSameHandle() {
-        let handle = kk_atomic_int_create(10)
-        let result = kk_transfer_object(handle, 0) // SAFE = 0
-        #expect(result == handle)
-    }
-
-    @Test func transferUnsafeModeReturnsSameHandle() {
-        let handle = kk_atomic_int_create(20)
-        let result = kk_transfer_object(handle, 1) // UNSAFE = 1
-        #expect(result == handle)
-    }
-
-    @Test func transferSafeModeFreezesObject() {
-        let handle = kk_atomic_int_create(30)
-        #expect(kk_is_frozen(handle) == 0, "Object must not be frozen before transfer")
-        kk_transfer_object(handle, 0) // SAFE transfer
-        #expect(kk_is_frozen(handle) == 1, "SAFE transfer must freeze the object")
-    }
-
-    @Test func transferNullHandleIsNoOp() {
-        let result = kk_transfer_object(0, 0)
-        #expect(result == 0)
     }
 }
 

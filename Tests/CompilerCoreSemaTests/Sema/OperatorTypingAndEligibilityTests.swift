@@ -497,6 +497,7 @@ struct IncrementDecrementInferenceTests {
             input--
         }
         """, expecting: [
+            .error("KSWIFTK-SEMA-OPERATOR-RESULT-TYPE", containing: "receiver must be a supertype of the return type"),
             .error("KSWIFTK-SEMA-0002", containing: "No viable overload found for operator 'inc'."),
             .error("KSWIFTK-SEMA-0303", containing: "Operator 'dec' result type must be assignable"),
         ], includeStdlib: false)
