@@ -9065,6 +9065,40 @@ private class TrackedMutableList : AbstractMutableList<Int>() {
     override fun subList(fromIndex: Int, toIndex: Int): MutableList<Int> { calls += "u"; return backing.subList(fromIndex, toIndex) }
 }
 
+private fun <T> exerciseListMutations(
+    list: MutableList<T>,
+    group: Collection<T>,
+    array: Array<T>,
+    sequence: Sequence<T>,
+    predicate: (T) -> Boolean
+) {
+    println(list.removeAll(elements = group))
+    println(list)
+    println(list.retainAll(array))
+    println(list)
+    println(list.removeAll(sequence))
+    println(list)
+    println(list.retainAll(predicate = predicate))
+    println(list)
+}
+
+private fun caseMutableListOverloadOwnership() {
+    val values = mutableListOf<Int?>(1, null, 2, 3, 2, 4)
+    exerciseListMutations(values, listOf(4), arrayOf(null, 2, 3), sequenceOf(3, 8)) { value ->
+        println(value)
+        value != null
+    }
+    val more = mutableListOf<Int?>(1, null, 2, 3, 2, 4)
+    println(more.retainAll(elements = listOf(1, null, 2, 4)))
+    println(more.removeAll(elements = arrayOf(1, 4)))
+    println(more.retainAll(sequenceOf(null, 2)))
+    println(more.removeAll { value ->
+        println(value)
+        value == null
+    })
+    println(more)
+}
+
 @Suppress("DEPRECATION_ERROR")
 private fun caseMutableListMutationDispatch() {
     val concrete = TrackedMutableList()
@@ -12200,6 +12234,7 @@ fun main() {
     caseListMembersDispatchToKotlinImplementation()
     println("[mutable_list_mutation_dispatch]")
     caseMutableListMutationDispatch()
+    caseMutableListOverloadOwnership()
     println("[stdlib_kotlin_collections_n_List_interface]")
     case_stdlib_kotlin_collections_n_List_interface()
     println("[MutableCollectionEdgeCases]")

@@ -465,15 +465,6 @@ package struct BundledDeclarationIndex: Sendable {
             ) {
                 continue
             }
-            if Self.isSyntheticMutableListCollectionOverload(
-                symbol.id,
-                key: key,
-                symbols: symbols,
-                types: types,
-                interner: interner
-            ) {
-                continue
-            }
             guard reported.insert(key).inserted else { continue }
 
             let ownerDisplay = key.ownerFQName.map { interner.resolve($0) }.joined(separator: ".")
@@ -1200,36 +1191,6 @@ package struct BundledDeclarationIndex: Sendable {
             }
             return false
         }
-    }
-
-    private static func isSyntheticMutableListCollectionOverload(
-        _ symbolID: SymbolID,
-        key: BundledMemberKey,
-        symbols: SymbolTable,
-        types: TypeSystem,
-        interner: StringInterner
-    ) -> Bool {
-        let mutableListFQName = [
-            interner.intern("kotlin"),
-            interner.intern("collections"),
-            interner.intern("MutableList"),
-        ]
-        guard key.ownerFQName == mutableListFQName,
-              key.arity == 1,
-              interner.resolve(key.name) == "removeAll" || interner.resolve(key.name) == "retainAll",
-              let signature = symbols.functionSignature(for: symbolID),
-              let parameterType = signature.parameterTypes.first,
-              case let .classType(parameterClass) = types.kind(of: types.makeNonNullable(parameterType)),
-              let parameterSymbol = symbols.symbol(parameterClass.classSymbol)
-        else {
-            return false
-        }
-        let collectionFQName = [
-            interner.intern("kotlin"),
-            interner.intern("collections"),
-            interner.intern("Collection"),
-        ]
-        return parameterSymbol.fqName == collectionFQName
     }
 
     private static func buildKeys(
