@@ -842,6 +842,7 @@ final class DataFlowSemaPhase: CompilerPhase {
             )
         }
         canonicalizeDeclarationAnnotations(ast: ast, bindings: bindings, symbols: symbols, types: types, interner: ctx.interner)
+        resolveCallbackReceiverDslMarkers(ast: ast, bindings: bindings, symbols: symbols, types: types, interner: ctx.interner)
         sema.jvmClasspathStubFiles = ctx.jvmSemaImports?.importedSourceFileIDs ?? []
         withSubPhaseTiming("compilerPluginTransforms", timer: ctx.phaseTimer) {
             runCompilerPluginTransforms(
