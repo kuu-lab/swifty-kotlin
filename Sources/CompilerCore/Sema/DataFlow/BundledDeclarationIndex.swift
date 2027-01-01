@@ -421,9 +421,6 @@ package struct BundledDeclarationIndex: Sendable {
             ) {
                 continue
             }
-            if Self.isSyntheticJoinToTransformOverload(symbol.id, key: key, symbols: symbols, types: types, interner: interner) {
-                continue
-            }
             if hasOnlyDistinctLinkedGenericExtensionOverloads(symbol.id, symbols: symbols, types: types, sourceManager: sourceManager) {
                 continue
             }
@@ -1168,28 +1165,6 @@ package struct BundledDeclarationIndex: Sendable {
                 return false
             }
             return candidateKey == key
-        }
-    }
-
-    private static func isSyntheticJoinToTransformOverload(
-        _ symbolID: SymbolID,
-        key: BundledMemberKey,
-        symbols: SymbolTable,
-        types: TypeSystem,
-        interner: StringInterner
-    ) -> Bool {
-        let name = interner.resolve(key.name)
-        guard name == "joinTo" || name == "joinToString" else {
-            return false
-        }
-        guard let signature = symbols.functionSignature(for: symbolID) else {
-            return false
-        }
-        return signature.parameterTypes.contains { paramType in
-            if case .functionType = types.kind(of: types.makeNonNullable(paramType)) {
-                return true
-            }
-            return false
         }
     }
 
