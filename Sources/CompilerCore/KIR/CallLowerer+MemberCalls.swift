@@ -8,7 +8,7 @@ extension CallLowerer {
     //   `declaredMember`-prefixed variants exist upstream); diff cases rely
     //   on freely shadowing it with a real user-declared extension.
     static let kclassMembers: Set<String> = [
-        "findAssociatedObject", "properties", "objectInstance", "sealedSubclasses", "constructors",
+        "findAssociatedObject", "properties", "objectInstance", "sealedSubclasses",
         "simpleName", "qualifiedName", "isInstance",
         "isFinal", "isOpen", "isAbstract", "isSealed", "isData",
         "isInner", "isCompanion", "isFun", "isValue",
@@ -394,8 +394,7 @@ extension CallLowerer {
                 emit: &instructions
             )
             let transformTag = RuntimeFlowTag.transform.rawValue
-            let tagExpr = arena.appendExpr(.intLiteral(transformTag), type: sema.types.intType)
-            instructions.append(.constValue(result: tagExpr, value: .intLiteral(transformTag)))
+            let tagExpr = emitConstant(.intLiteral(transformTag), type: sema.types.intType, arena: arena, into: &instructions)
             instructions.append(.call(
                 callee: interner.intern("kk_flow_emit"),
                 arguments: [loweredReceiver, loweredLambda, tagExpr],

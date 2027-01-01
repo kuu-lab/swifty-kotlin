@@ -1,4 +1,5 @@
 import Foundation
+import RuntimeABI
 @testable import Runtime
 import Testing
 
@@ -200,7 +201,7 @@ struct RuntimeBufferedInputStreamContractTests {
         #expect(__kk_input_stream_buffered(buffered, 0, &thrown) == buffered && thrown == 0)
         #expect(__kk_input_stream_buffered_default(buffered, &thrown) == buffered && thrown == 0)
 
-        let readEntry = kk_vtable_lookup(buffered, RuntimeIoStreamVTableSlot.inputRead)
+        let readEntry = kk_vtable_lookup(buffered, RuntimeInputStreamVTableSlot.read.rawValue)
         try #require(readEntry != 0)
         let read = unsafeBitCast(readEntry, to: (@convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int).self)
         #expect(read(buffered, &thrown) == 65 && thrown == 0)

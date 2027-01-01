@@ -1,9 +1,12 @@
 import Std.Data.HashSet.Basic
+import ParserProofs.AndroidXActivityToContext
 
 set_option warningAsError true
 
 
 namespace ParserProofs.HiltViewModel
+
+open ParserProofs.AndroidXClasspath
 
 /-- Binary owners and descriptors of the AndroidX Hilt navigation-compose ABI.
     The keyed shape is the post-1.1 public shape. It is classified so an
@@ -47,13 +50,6 @@ inductive Version where
   | keyed
   deriving Repr, DecidableEq
 
-inductive FacadeStatus where
-  | missing
-  | nonKotlin
-  | kotlinNonFile
-  | kotlinFile
-  deriving Repr, DecidableEq
-
 inductive Rejection where
   | none
   | noComposeRuntime
@@ -67,35 +63,12 @@ inductive Rejection where
   | missingViewModel
   deriving Repr, DecidableEq
 
-structure MethodRow where
-  name : String
-  descriptor : String
-  isStatic : Bool
-  isProtected : Bool
-  isPackagePrivate : Bool
-  deriving Repr, DecidableEq
-
-structure ClassInput where
-  present : Bool
-  status : FacadeStatus
-  owner : String
-  methods : List MethodRow
-  deriving Repr
-
 structure ClasspathFacts where
   hasComposeRuntime : Bool
   hiltFacade : ClassInput
   localOwner : ClassInput
   viewModelFacade : ClassInput
   deriving Repr
-
-/-- The visibility predicate mirrors the production classpath lookup: rows
-    have already gone through classfile inclusion filtering, and the feature
-    lookup itself rejects only protected members. Package-private rows are
-    retained as an observation bit so malformed fixtures remain visible in
-    diagnostics. -/
-def accessible (method : MethodRow) : Bool :=
-  !method.isProtected
 
 def compatibleMethod (name descriptor : String) (static : Bool) (method : MethodRow) : Bool :=
   method.name == name &&
@@ -104,16 +77,7 @@ def compatibleMethod (name descriptor : String) (static : Bool) (method : Method
   accessible method
 
 def firstMatch (methods : List MethodRow) (name descriptor : String) (static : Bool) : Option Nat :=
-  match methods with
-  | [] => none
-  | method :: rest =>
-    if compatibleMethod name descriptor static method then
-      some 0
-    else
-      (firstMatch rest name descriptor static).map (· + 1)
-
-def anyMethod (methods : List MethodRow) (predicate : MethodRow → Bool) : Bool :=
-  methods.any predicate
+  methods.findIdx? (compatibleMethod name descriptor static)
 
 def exactReifiedShape (method : MethodRow) : Bool :=
   method.name == hiltViewModelName && method.descriptor == legacyReifiedDescriptor
@@ -122,22 +86,22 @@ def keyedReifiedShape (method : MethodRow) : Bool :=
   method.name == hiltViewModelName && method.descriptor == keyedReifiedDescriptor
 
 def reifiedWrongStaticness (methods : List MethodRow) : Bool :=
-  anyMethod methods fun method => exactReifiedShape method && method.isStatic != true
+  methods.any fun method => exactReifiedShape method && method.isStatic != true
 
 def reifiedInaccessible (methods : List MethodRow) : Bool :=
-  anyMethod methods fun method => exactReifiedShape method && !accessible method
+  methods.any fun method => exactReifiedShape method && !accessible method
 
 def keyedReifiedPresent (methods : List MethodRow) : Bool :=
-  anyMethod methods keyedReifiedShape
+  methods.any keyedReifiedShape
 
 def otherReifiedDescriptorPresent (methods : List MethodRow) : Bool :=
-  anyMethod methods fun method =>
+  methods.any fun method =>
     method.name == hiltViewModelName &&
     method.descriptor != legacyReifiedDescriptor &&
     method.descriptor != keyedReifiedDescriptor
 
 def packagePrivateCompatibleShapePresent (methods : List MethodRow) : Bool :=
-  anyMethod methods fun method => exactReifiedShape method && method.isPackagePrivate
+  methods.any fun method => exactReifiedShape method && method.isPackagePrivate
 
 def observationBits (methods : List MethodRow) : Nat :=
   (if reifiedWrongStaticness methods then 1 else 0) +
@@ -145,9 +109,6 @@ def observationBits (methods : List MethodRow) : Nat :=
   (if keyedReifiedPresent methods then 4 else 0) +
   (if otherReifiedDescriptorPresent methods then 8 else 0) +
   (if packagePrivateCompatibleShapePresent methods then 16 else 0)
-
-def ownerMatches (expected : String) (input : ClassInput) : Bool :=
-  input.present && input.owner == expected
 
 structure Selection where
   compatible : Bool

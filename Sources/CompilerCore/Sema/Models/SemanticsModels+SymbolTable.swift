@@ -634,6 +634,7 @@ public final class SymbolTable {
         precondition(lazyImportedMetadataLoader == nil)
         let worker = SymbolTable()
         worker.symbolsStorage = symbolsStorage
+        worker.rangeCarrierSymbols = rangeCarrierSymbols
         worker.byFQName = byFQName
         worker.byShortName = byShortName
         worker.byKind = byKind
@@ -2086,6 +2087,48 @@ public final class SymbolTable {
         classDelegationForwardingPropertyInfo[forwardingSymbol]
     }
 
+    private var rangeCarrierSymbols: [InternedString: SymbolID] = [:]
+
+    func rangeCarrierSymbol(named name: InternedString, knownNames: KnownCompilerNames, types: TypeSystem) -> SymbolID {
+        lock.lock()
+        defer { lock.unlock() }
+        if let symbol = rangeCarrierSymbols[name] { return symbol }
+        let id = SymbolID(rawValue: Int32(symbolsStorage.count))
+        symbolsStorage.append(SemanticSymbol(
+            id: id, kind: .class, name: name, fqName: knownNames.kotlinRangesPackage + [name],
+            declSite: nil, visibility: .private, flags: [.synthetic]
+        ))
+        rangeCarrierSymbols[name] = id
+
+        // A primitive range is a progression of the same element width.
+        // With neither declaration available, preserve this relationship
+        // between the internal carrier identities in both nominal graphs.
+        // Never invent an edge to a real (possibly user-owned) declaration.
+        let progressionName: InternedString? = switch name {
+        case knownNames.intRange: knownNames.intProgression
+        case knownNames.longRange: knownNames.longProgression
+        case knownNames.charRange: knownNames.charProgression
+        case knownNames.uintRange: knownNames.uintProgression
+        case knownNames.ulongRange: knownNames.ulongProgression
+        default: nil
+        }
+        if let progressionName,
+           lookupNominal(fqName: knownNames.kotlinRangesPackage + [progressionName])
+               .flatMap({ symbol($0)?.kind }) != .class
+        {
+            let parent = rangeCarrierSymbol(named: progressionName, knownNames: knownNames, types: types)
+            setDirectSupertypes([parent], for: id)
+            types.setNominalDirectSupertypes([parent], for: id)
+        }
+        return id
+    }
+
+    func isRangeCarrier(_ symbol: SymbolID) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return rangeCarrierSymbols.values.contains(symbol)
+    }
+
     public func setNominalLayout(_ layout: NominalLayout, for symbol: SymbolID) {
         nominalLayouts[symbol] = layout
     }
@@ -2860,14 +2903,45 @@ public final class SymbolTable {
     /// A runtime-spelled call can still name an ordinary Kotlin declaration.
     /// Do not treat imported, synthetic, suspend, or linked declarations as
     /// this narrow source-call case.
-    package func isUnlinkedOrdinaryTopLevelSourceFunction(_ symbolID: SymbolID, named name: InternedString) -> Bool {
+    package func isUnlinkedOrdinaryTopLevelSourceFunction(
+        _ symbolID: SymbolID, named name: InternedString,
+        allowNonReifiedGenericSignature: Bool = false
+    ) -> Bool {
         guard let declaration = symbol(symbolID), declaration.kind == .function,
               declaration.name == name, declaration.declSite != nil,
               declaration.flags.intersection([.synthetic, .importedLibrary, .localFunction, .suspendFunction, .expectDeclaration, .abstractType]).isEmpty,
               let signature = functionSignature(for: symbolID), !signature.isSuspend,
               signature.receiverType == nil, signature.contextReceiverTypes.isEmpty,
-              signature.contextParameterTypes.isEmpty, signature.typeParameterSymbols.isEmpty,
+              signature.contextParameterTypes.isEmpty,
+              (signature.typeParameterSymbols.isEmpty
+                  || (allowNonReifiedGenericSignature
+                      && signature.reifiedTypeParameterIndices.isEmpty
+                      && !declaration.flags.contains(.inlineFunction))),
               externalLinkName(for: symbolID)?.isEmpty ?? true
+        else { return false }
+        if let parent = parentSymbol(for: symbolID) {
+            return symbol(parent)?.kind == .package
+        }
+        return true
+    }
+
+    /// A current project provider and its producer-certified Kotlin body,
+    /// rather than a linkage spelling, authorize this imported FQN route.
+    func isOrdinaryImportedTopLevelFunction(_ symbolID: SymbolID, named name: InternedString) -> Bool {
+        guard let initial = symbol(symbolID), initial.kind == .function,
+              initial.name == name, initial.flags.contains(.importedLibrary),
+              importedProjectProvider(for: symbolID) != nil,
+              importedKotlinCallableBodyOrigin(for: symbolID) == .compiledSource,
+              let declaration = symbol(symbolID),
+              declaration.flags.intersection([.localFunction, .suspendFunction, .expectDeclaration, .abstractType, .inlineFunction, .memberExtension]).isEmpty,
+              let signature = functionSignatureIfKnown(for: symbolID), !signature.isSuspend,
+              signature.receiverType == nil, signature.contextReceiverTypes.isEmpty,
+              signature.contextParameterTypes.isEmpty,
+              signature.reifiedTypeParameterIndices.isEmpty, !signature.valueParameterIsVararg.contains(true),
+              let link = externalLinkNameIfKnown(for: symbolID), !link.isEmpty,
+              !annotations(for: symbolID).contains(where: {
+                  KnownCompilerAnnotation.ksSymbolName.matches($0.annotationFQName)
+              })
         else { return false }
         if let parent = parentSymbol(for: symbolID) {
             return symbol(parent)?.kind == .package

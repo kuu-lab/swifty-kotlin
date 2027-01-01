@@ -7,7 +7,7 @@ node kotlinFile f0:0..383
       tok symbol()) f0:17..18
     node block f0:19..129
       tok symbol({) f0:19..20
-      node callExpr f0:25..47
+      node callExpr f0:25..127
         tok identifier(outer) f0:25..30
         tok symbol(@) f0:30..31
         tok keyword(for) f0:32..35
@@ -54,7 +54,7 @@ node kotlinFile f0:0..383
       tok symbol()) f0:151..152
     node block f0:153..266
       tok symbol({) f0:153..154
-      node callExpr f0:159..181
+      node callExpr f0:159..264
         tok identifier(outer) f0:159..164
         tok symbol(@) f0:164..165
         tok keyword(for) f0:166..169
@@ -101,7 +101,7 @@ node kotlinFile f0:0..383
       tok symbol()) f0:286..287
     node block f0:288..383
       tok symbol({) f0:288..289
-      node callExpr f0:294..322
+      node callExpr f0:294..381
         tok identifier(listOf) f0:294..300
         tok symbol(() f0:300..301
         tok intLiteral(1) f0:301..302

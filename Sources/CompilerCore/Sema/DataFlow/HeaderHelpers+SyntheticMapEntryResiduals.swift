@@ -1,15 +1,22 @@
 extension DataFlowSemaPhase {
+    @discardableResult
     func registerSyntheticMapEntryResiduals(
         symbols: SymbolTable,
         types: TypeSystem,
         interner: StringInterner,
         kotlinCollectionsPkg: [InternedString],
         bundledIndex: BundledDeclarationIndex
-    ) {
+    ) -> (SymbolID, SymbolID)? {
         let mapName = interner.intern("Map")
         let mapFQName = kotlinCollectionsPkg + [mapName]
-        guard let mapSymbol = symbols.lookup(fqName: mapFQName) else { return }
+        guard let mapSymbol = symbols.lookup(fqName: mapFQName) else { return nil }
 
+        // Hydrate an ordinary imported owner before installing any legacy
+        // Map.K/V symbols. The nested Entry compatibility shell still uses
+        // those legacy binders, not the imported Map's own parameters.
+        let importedMapParameters = importedMapNominalTypeParameters(
+            owner: mapSymbol, symbols: symbols, types: types
+        )
         let mapKeySymbol = ensureSyntheticTypeParameterSymbol(
             named: "K",
             in: mapFQName,
@@ -22,8 +29,10 @@ extension DataFlowSemaPhase {
             symbols: symbols,
             interner: interner
         )
-        types.setNominalTypeParameterSymbols([mapKeySymbol, mapValueSymbol], for: mapSymbol)
-        types.setNominalTypeParameterVariances([.invariant, .out], for: mapSymbol)
+        if importedMapParameters == nil {
+            types.setNominalTypeParameterSymbols([mapKeySymbol, mapValueSymbol], for: mapSymbol)
+            types.setNominalTypeParameterVariances([.invariant, .out], for: mapSymbol)
+        }
 
         let entryName = interner.intern("Entry")
         let entryFQName = mapFQName + [entryName]
@@ -52,7 +61,7 @@ extension DataFlowSemaPhase {
            bundledIndex.containsSourceLinkedMemberProperty(
                owner: mutableMapFQName, name: entriesName, link: Self.sourceMapEntriesLink
            ) {
-            return
+            return importedMapParameters
         }
 
         let entrySymbol: SymbolID
@@ -69,10 +78,16 @@ extension DataFlowSemaPhase {
             )
         }
         symbols.setParentSymbol(mapSymbol, for: entrySymbol)
-        types.setNominalTypeParameterSymbols([mapKeySymbol, mapValueSymbol], for: entrySymbol)
-        types.setNominalTypeParameterVariances([.out, .out], for: entrySymbol)
+        let importedEntryParameters = importedMapNominalTypeParameters(
+            owner: entrySymbol, symbols: symbols, types: types
+        )
+        let (entryKeySymbol, entryValueSymbol) = importedEntryParameters ?? (mapKeySymbol, mapValueSymbol)
+        if importedEntryParameters == nil {
+            types.setNominalTypeParameterSymbols([entryKeySymbol, entryValueSymbol], for: entrySymbol)
+            types.setNominalTypeParameterVariances([.out, .out], for: entrySymbol)
+        }
 
-        guard let mutableMapSymbol = symbols.lookup(fqName: mutableMapFQName) else { return }
+        guard let mutableMapSymbol = symbols.lookup(fqName: mutableMapFQName) else { return importedMapParameters }
 
         let mutableEntrySymbol: SymbolID
         if let existing = symbols.lookup(fqName: mutableEntryFQName) {
@@ -89,35 +104,47 @@ extension DataFlowSemaPhase {
         }
         symbols.setParentSymbol(mutableMapSymbol, for: mutableEntrySymbol)
 
-        let mutableKeySymbol = ensureSyntheticTypeParameterSymbol(
-            named: "K",
-            in: mutableEntryFQName,
-            symbols: symbols,
-            interner: interner
+        let importedMutableEntryParameters = importedMapNominalTypeParameters(
+            owner: mutableEntrySymbol, symbols: symbols, types: types
         )
-        let mutableValueSymbol = ensureSyntheticTypeParameterSymbol(
-            named: "V",
-            in: mutableEntryFQName,
-            symbols: symbols,
-            interner: interner
-        )
-        types.setNominalTypeParameterSymbols([mutableKeySymbol, mutableValueSymbol], for: mutableEntrySymbol)
-        types.setNominalTypeParameterVariances([.invariant, .invariant], for: mutableEntrySymbol)
+        let (mutableKeySymbol, mutableValueSymbol): (SymbolID, SymbolID)
+        if let importedMutableEntryParameters {
+            (mutableKeySymbol, mutableValueSymbol) = importedMutableEntryParameters
+        } else {
+            mutableKeySymbol = ensureSyntheticTypeParameterSymbol(
+                named: "K",
+                in: mutableEntryFQName,
+                symbols: symbols,
+                interner: interner
+            )
+            mutableValueSymbol = ensureSyntheticTypeParameterSymbol(
+                named: "V",
+                in: mutableEntryFQName,
+                symbols: symbols,
+                interner: interner
+            )
+            types.setNominalTypeParameterSymbols([mutableKeySymbol, mutableValueSymbol], for: mutableEntrySymbol)
+            types.setNominalTypeParameterVariances([.invariant, .invariant], for: mutableEntrySymbol)
+        }
 
         let mutableKeyType = types.make(.typeParam(TypeParamType(symbol: mutableKeySymbol, nullability: .nonNull)))
         let mutableValueType = types.make(.typeParam(TypeParamType(symbol: mutableValueSymbol, nullability: .nonNull)))
         let entryTypeArgs: [TypeArg] = [.out(mutableKeyType), .out(mutableValueType)]
-        symbols.setDirectSupertypes([entrySymbol], for: mutableEntrySymbol)
-        types.setNominalDirectSupertypes([entrySymbol], for: mutableEntrySymbol)
-        symbols.setSupertypeTypeArgs(entryTypeArgs, for: mutableEntrySymbol, supertype: entrySymbol)
-        types.setNominalSupertypeTypeArgs(entryTypeArgs, for: mutableEntrySymbol, supertype: entrySymbol)
-
-        if hasBundledEntryProperties, hasBundledMutableEntry {
-            return
+        if importedMutableEntryParameters == nil
+            || types.nominalSupertypeTypeArgs(for: mutableEntrySymbol, supertype: entrySymbol).isEmpty
+        {
+            symbols.setDirectSupertypes([entrySymbol], for: mutableEntrySymbol)
+            types.setNominalDirectSupertypes([entrySymbol], for: mutableEntrySymbol)
+            symbols.setSupertypeTypeArgs(entryTypeArgs, for: mutableEntrySymbol, supertype: entrySymbol)
+            types.setNominalSupertypeTypeArgs(entryTypeArgs, for: mutableEntrySymbol, supertype: entrySymbol)
         }
 
-        let keyType = types.make(.typeParam(TypeParamType(symbol: mapKeySymbol, nullability: .nonNull)))
-        let valueType = types.make(.typeParam(TypeParamType(symbol: mapValueSymbol, nullability: .nonNull)))
+        if hasBundledEntryProperties, hasBundledMutableEntry {
+            return importedMapParameters
+        }
+
+        let keyType = types.make(.typeParam(TypeParamType(symbol: entryKeySymbol, nullability: .nonNull)))
+        let valueType = types.make(.typeParam(TypeParamType(symbol: entryValueSymbol, nullability: .nonNull)))
         let entryReceiverType = types.make(.classType(ClassType(
             classSymbol: entrySymbol,
             args: [.out(keyType), .out(valueType)],
@@ -133,7 +160,7 @@ extension DataFlowSemaPhase {
             name: "key",
             returnType: keyType,
             externalLinkName: "__kk_pair_first",
-            typeParameterSymbols: [mapKeySymbol, mapValueSymbol]
+            typeParameterSymbols: [entryKeySymbol, entryValueSymbol]
         )
         defineSyntheticMapEntryAccessor(
             symbols: symbols,
@@ -144,8 +171,9 @@ extension DataFlowSemaPhase {
             name: "value",
             returnType: valueType,
             externalLinkName: "__kk_pair_second",
-            typeParameterSymbols: [mapKeySymbol, mapValueSymbol]
+            typeParameterSymbols: [entryKeySymbol, entryValueSymbol]
         )
+        return importedMapParameters
     }
 
     private func defineSyntheticMapEntryAccessor(

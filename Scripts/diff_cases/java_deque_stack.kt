@@ -167,6 +167,32 @@ private fun caseArtifactJavaArrayDeque() {
     }
 }
 
+private class LinkedOccurrenceProbe(val value: Int) {
+    var calls = 0
+    override fun hashCode(): Int = value
+    override fun equals(other: Any?): Boolean {
+        calls++
+        return other is LinkedOccurrenceProbe && value == other.value
+    }
+}
+
+private fun caseLinkedListOccurrenceEqualityReceiver() {
+    for (needleValue in listOf(2, 3)) {
+        for (operation in listOf("firstOccurrence", "lastOccurrence")) {
+            val first = LinkedOccurrenceProbe(1)
+            val second = LinkedOccurrenceProbe(2)
+            val duplicate = LinkedOccurrenceProbe(2)
+            val needle = LinkedOccurrenceProbe(needleValue)
+            val items = listOf(first, second, duplicate)
+            val list = LinkedList(items)
+            val removed = if (operation == "firstOccurrence") list.removeFirstOccurrence(needle)
+                else list.removeLastOccurrence(needle)
+            val surviving = items.map { item -> list.any { it === item } }
+            println("linked|$operation|$needleValue|$removed|${needle.calls},${first.calls},${second.calls},${duplicate.calls}|${surviving.joinToString(",")}")
+        }
+    }
+}
+
 private fun caseLinkedListEndpointProperties() {
     val list = java.util.LinkedList<String?>()
     list.add(null)
@@ -432,6 +458,7 @@ fun main() {
     caseArtifactJavaArrayDeque()
     println("[linked_list_endpoint_properties]")
     caseLinkedListEndpointProperties()
+    caseLinkedListOccurrenceEqualityReceiver()
     println("[java_util_stack]")
     caseJavaUtilStack()
     println("[priority_queue_minimal]")

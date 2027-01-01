@@ -6,6 +6,13 @@ import Testing
 
 @Suite struct VirtualDispatchTests {
 
+    private func defineDispatchSymbol(
+        kind: SymbolKind, name: InternedString, fqName: [InternedString],
+        visibility: Visibility, in symbols: SymbolTable
+    ) -> SymbolID {
+        symbols.define(kind: kind, name: name, fqName: fqName, declSite: nil, visibility: visibility)
+    }
+
     func makeVtableFixture() -> (
         interner: StringInterner,
         arena: KIRArena,
@@ -25,37 +32,25 @@ import Testing
 
         let anyType = types.anyType
 
-        let classSym = symbols.define(
-            kind: .class,
-            name: interner.intern("Animal"),
-            fqName: [interner.intern("Animal")],
-            declSite: nil,
-            visibility: .public
+        let classSym = defineDispatchSymbol(
+            kind: .class, name: interner.intern("Animal"),
+            fqName: [interner.intern("Animal")], visibility: .public, in: symbols
         )
-        let subclassSym = symbols.define(
-            kind: .class,
-            name: interner.intern("Dog"),
-            fqName: [interner.intern("Dog")],
-            declSite: nil,
-            visibility: .public
+        let subclassSym = defineDispatchSymbol(
+            kind: .class, name: interner.intern("Dog"),
+            fqName: [interner.intern("Dog")], visibility: .public, in: symbols
         )
         symbols.setDirectSupertypes([classSym], for: subclassSym)
 
-        let methodSym = symbols.define(
-            kind: .function,
-            name: interner.intern("speak"),
-            fqName: [interner.intern("Animal"), interner.intern("speak")],
-            declSite: nil,
-            visibility: .public
+        let methodSym = defineDispatchSymbol(
+            kind: .function, name: interner.intern("speak"),
+            fqName: [interner.intern("Animal"), interner.intern("speak")], visibility: .public, in: symbols
         )
         symbols.setParentSymbol(classSym, for: methodSym)
 
-        let receiverParamSym = symbols.define(
-            kind: .local,
-            name: interner.intern("this"),
-            fqName: [interner.intern("Animal"), interner.intern("speak"), interner.intern("this")],
-            declSite: nil,
-            visibility: .internal
+        let receiverParamSym = defineDispatchSymbol(
+            kind: .local, name: interner.intern("this"),
+            fqName: [interner.intern("Animal"), interner.intern("speak"), interner.intern("this")], visibility: .internal, in: symbols
         )
 
         // Function signature for speak: () -> Unit. The receiver must stay
@@ -83,19 +78,13 @@ import Testing
             for: classSym
         )
 
-        let callerSym = symbols.define(
-            kind: .function,
-            name: interner.intern("callSpeak"),
-            fqName: [interner.intern("callSpeak")],
-            declSite: nil,
-            visibility: .public
+        let callerSym = defineDispatchSymbol(
+            kind: .function, name: interner.intern("callSpeak"),
+            fqName: [interner.intern("callSpeak")], visibility: .public, in: symbols
         )
-        let callerParamSym = symbols.define(
-            kind: .local,
-            name: interner.intern("animal"),
-            fqName: [interner.intern("callSpeak"), interner.intern("animal")],
-            declSite: nil,
-            visibility: .internal
+        let callerParamSym = defineDispatchSymbol(
+            kind: .local, name: interner.intern("animal"),
+            fqName: [interner.intern("callSpeak"), interner.intern("animal")], visibility: .internal, in: symbols
         )
 
         let receiverExpr = arena.appendExpr(.symbolRef(callerParamSym), type: anyType)
@@ -344,19 +333,13 @@ extension VirtualDispatchTests {
         let types = TypeSystem()
         let symbols = SymbolTable()
 
-        let classSym = symbols.define(
-            kind: .class,
-            name: interner.intern("FinalAnimal"),
-            fqName: [interner.intern("FinalAnimal")],
-            declSite: nil,
-            visibility: .public
+        let classSym = defineDispatchSymbol(
+            kind: .class, name: interner.intern("FinalAnimal"),
+            fqName: [interner.intern("FinalAnimal")], visibility: .public, in: symbols
         )
-        let methodSym = symbols.define(
-            kind: .function,
-            name: interner.intern("speak"),
-            fqName: [interner.intern("FinalAnimal"), interner.intern("speak")],
-            declSite: nil,
-            visibility: .public
+        let methodSym = defineDispatchSymbol(
+            kind: .function, name: interner.intern("speak"),
+            fqName: [interner.intern("FinalAnimal"), interner.intern("speak")], visibility: .public, in: symbols
         )
         symbols.setParentSymbol(classSym, for: methodSym)
         symbols.setNominalLayout(
@@ -426,35 +409,23 @@ extension VirtualDispatchTests {
         let types = TypeSystem()
         let symbols = SymbolTable()
 
-        let classSym = symbols.define(
-            kind: .class,
-            name: interner.intern("Shape"),
-            fqName: [interner.intern("Shape")],
-            declSite: nil,
-            visibility: .public
+        let classSym = defineDispatchSymbol(
+            kind: .class, name: interner.intern("Shape"),
+            fqName: [interner.intern("Shape")], visibility: .public, in: symbols
         )
-        let subclassSym = symbols.define(
-            kind: .class,
-            name: interner.intern("Circle"),
-            fqName: [interner.intern("Circle")],
-            declSite: nil,
-            visibility: .public
+        let subclassSym = defineDispatchSymbol(
+            kind: .class, name: interner.intern("Circle"),
+            fqName: [interner.intern("Circle")], visibility: .public, in: symbols
         )
         symbols.setDirectSupertypes([classSym], for: subclassSym)
 
-        let drawSym = symbols.define(
-            kind: .function,
-            name: interner.intern("draw"),
-            fqName: [interner.intern("Shape"), interner.intern("draw")],
-            declSite: nil,
-            visibility: .public
+        let drawSym = defineDispatchSymbol(
+            kind: .function, name: interner.intern("draw"),
+            fqName: [interner.intern("Shape"), interner.intern("draw")], visibility: .public, in: symbols
         )
-        let areaSym = symbols.define(
-            kind: .function,
-            name: interner.intern("area"),
-            fqName: [interner.intern("Shape"), interner.intern("area")],
-            declSite: nil,
-            visibility: .public
+        let areaSym = defineDispatchSymbol(
+            kind: .function, name: interner.intern("area"),
+            fqName: [interner.intern("Shape"), interner.intern("area")], visibility: .public, in: symbols
         )
         symbols.setParentSymbol(classSym, for: drawSym)
         symbols.setParentSymbol(classSym, for: areaSym)

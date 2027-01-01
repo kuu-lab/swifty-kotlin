@@ -252,12 +252,8 @@ enum MemberRuntimeDispatch {
             break
         }
 
-        if symbol.name == interner.intern("Iterable")
-            || symbol.fqName == [
-                interner.intern("kotlin"),
-                interner.intern("collections"),
-                interner.intern("Iterable"),
-            ]
+        if symbol.name == knownNames.iterable
+            || symbol.fqName == knownNames.kotlinCollectionsIterableFQName
         {
             return .iterable
         }

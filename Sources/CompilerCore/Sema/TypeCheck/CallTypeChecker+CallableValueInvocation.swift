@@ -70,21 +70,17 @@ extension CallTypeChecker {
         }
 
         if let externalLinkName = sema.symbols.externalLinkName(for: chosen) {
-            if externalLinkName == "__kk_uint_rangeTo"
-                || externalLinkName == "__kk_uint_progression_fromClosedRange"
-                || (externalLinkName == "__kk_op_rangeUntil" && returnType == sema.types.uintType)
-            {
+            switch externalLinkName {
+            case "__kk_uint_rangeTo", "__kk_uint_progression_fromClosedRange":
                 sema.bindings.markUIntRangeExpr(id)
-            }
-            if externalLinkName == "__kk_char_rangeTo" {
+            case "__kk_op_rangeUntil" where returnType == sema.types.uintType:
+                sema.bindings.markUIntRangeExpr(id)
+            case "__kk_char_rangeTo":
                 sema.bindings.markCharRangeExpr(id)
-            }
-            if externalLinkName == "__kk_ulong_rangeTo"
-                || externalLinkName == "__kk_ulong_progression_fromClosedRange"
-                || externalLinkName == "__kk_op_ulong_rangeUntil"
-                || externalLinkName == "__kk_ulong_rangeTo"
-            {
+            case "__kk_ulong_rangeTo", "__kk_ulong_progression_fromClosedRange", "__kk_op_ulong_rangeUntil":
                 sema.bindings.markULongRangeExpr(id)
+            default:
+                break
             }
         }
     }
@@ -138,7 +134,28 @@ extension CallTypeChecker {
            !validateReifiedTypeArguments(
                for: chosen, substitutedTypeArguments: resolved.substitutedTypeArguments,
                range: range, sema: sema
-           ) || !validateWasmEnumTypeArgument(chosen, resolved: resolved, range: range, sema: sema)
+           )
+        {
+            // Keep the receiver shape for later member lookup without binding the invalid call.
+            if let signature = sema.symbols.functionSignature(for: chosen),
+               case .classType = sema.types.kind(of: signature.returnType),
+               resolved.substitutedTypeArguments.values.contains(where: {
+                   if case .intersection = sema.types.kind(of: $0) { return true }
+                   return false
+               })
+            {
+                let recovery = sema.types.substituteTypeParameters(
+                    in: signature.returnType,
+                    substitution: resolved.substitutedTypeArguments,
+                    typeVarBySymbol: sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
+                )
+                sema.bindings.bindExprType(id, type: recovery)
+                return recovery
+            }
+            return driver.helpers.bindAndReturnErrorType(id, sema: sema)
+        }
+        if let range = driver.ast.arena.exprRange(id),
+           !validateWasmEnumTypeArgument(chosen, resolved: resolved, range: range, sema: sema)
         {
             return driver.helpers.bindAndReturnErrorType(id, sema: sema)
         }
@@ -484,37 +501,32 @@ extension CallTypeChecker {
                 sema.types.isSubtype($0.type, requiredReceiver)
             })?.symbol != nil
         }
-        func receiverOffset(for argumentCount: Int) -> Int? {
+        func allowsReceiverOffset(_ offset: Int) -> Bool {
             switch arityPolicy {
             case .receiverNeverExplicit:
-                return functionType.receiver == nil || hasImplicitReceiverValue() ? 0 : nil
+                return offset == 0 && (functionType.receiver == nil || hasImplicitReceiverValue())
             case .receiverOptionallyExplicit:
-                guard functionType.receiver != nil else { return 0 }
-                if argumentCount == functionType.params.count + 1 { return 1 }
-                if argumentCount == functionType.params.count {
-                    return hasImplicitReceiverValue() ? 0 : nil
-                }
-                return nil
+                guard functionType.receiver != nil else { return offset == 0 }
+                return offset == 1 || (offset == 0 && hasImplicitReceiverValue())
             case let .receiverExplicitOrMemberDispatch(dispatchReceiverType):
-                guard let functionReceiver = functionType.receiver else {
-                    return argumentCount == functionType.params.count ? 0 : nil
-                }
-                if argumentCount == functionType.params.count + 1 { return 1 }
-                guard argumentCount == functionType.params.count,
-                      sema.types.isSubtype(
-                          sema.types.makeNonNullable(dispatchReceiverType),
-                          functionReceiver
-                      )
-                else {
-                    return nil
-                }
-                return 0
+                guard let functionReceiver = functionType.receiver else { return offset == 0 }
+                return offset == 1 || (offset == 0 && sema.types.isSubtype(
+                    sema.types.makeNonNullable(dispatchReceiverType), functionReceiver
+                ))
             case .receiverRequiredExplicit:
-                return functionType.receiver == nil ? 0 : 1
+                return offset == (functionType.receiver == nil ? 0 : 1)
             case .receiverMustBePresent:
-                guard functionType.receiver != nil else { return nil }
-                return 1
+                return offset == 1 && functionType.receiver != nil
             }
+        }
+        func receiverOffset(for argumentCount: Int) -> Int? {
+            // Keep the implicit-receiver lookup even for a wrong arity;
+            // argumentsMatch rejects the count afterward.
+            if case .receiverNeverExplicit = arityPolicy {
+                return allowsReceiverOffset(0) ? 0 : nil
+            }
+            let offset = argumentCount - functionType.params.count
+            return allowsReceiverOffset(offset) ? offset : nil
         }
         func argumentsMatch(contextArgumentCount: Int, receiverOffset: Int) -> Bool {
             guard contextArgumentCount + receiverOffset + functionType.params.count == argTypes.count else {
@@ -558,26 +570,8 @@ extension CallTypeChecker {
             }
             return (0, offset)
         }()
-        func receiverOffsetCandidates() -> [Int] {
-            switch arityPolicy {
-            case .receiverNeverExplicit:
-                return functionType.receiver == nil || hasImplicitReceiverValue() ? [0] : []
-            case .receiverOptionallyExplicit:
-                guard functionType.receiver != nil else { return [0] }
-                return hasImplicitReceiverValue() ? [0, 1] : [1]
-            case let .receiverExplicitOrMemberDispatch(dispatchReceiverType):
-                guard let functionReceiver = functionType.receiver else { return [0] }
-                return sema.types.isSubtype(
-                    sema.types.makeNonNullable(dispatchReceiverType), functionReceiver
-                ) ? [0, 1] : [1]
-            case .receiverRequiredExplicit:
-                return functionType.receiver == nil ? [0] : [1]
-            case .receiverMustBePresent:
-                return functionType.receiver != nil ? [1] : []
-            }
-        }
         func missingCallableValueParameterName() -> String? {
-            let offsets = receiverOffsetCandidates()
+            let offsets = [0, 1].filter(allowsReceiverOffset)
             var interpretations: [(contextCount: Int, offset: Int)] = []
             if !contextTypes.isEmpty, argTypes.count >= contextTypes.count {
                 interpretations += offsets.map { (contextTypes.count, $0) }

@@ -290,11 +290,11 @@ extension JVMBackendTests {
     @Test
     func kuu4286LowPriorityCtorShimCompilesAndRuns() throws {
         let source = """
+        @file:Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
         import kotlin.internal.LowPriorityInOverloadResolution
 
         class LocalDate(val year: Int, val month: Int, val day: Int)
 
-        @Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
         @LowPriorityInOverloadResolution
         @Deprecated("shim", ReplaceWith("LocalDate(year, month, day)"), level = DeprecationLevel.WARNING)
         fun LocalDate(year: Int, monthNumber: Int, dayOfMonth: Int): LocalDate =

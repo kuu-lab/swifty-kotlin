@@ -5,6 +5,64 @@ import Testing
 extension EnumSelectedFunctionIdentityTests {
 
     @Test
+    func enumNameHelperDemandUsesUndefinedDirectCalleeIdentityOnly() throws {
+        let context = try kirContext(from: """
+        enum class Requested { A }
+        enum class Defined { A }
+        enum class VirtualOnly { A }
+        enum class Ordinary { A }
+        """, includeStdlib: false, allowDefaultStdlibLibrary: false)
+        let sema = try #require(context.sema)
+        let interner = context.interner
+        let types = sema.types
+        let symbols = sema.symbols
+        func owner(_ name: String) throws -> SemanticSymbol {
+            let id = try #require(symbols.lookup(fqName: [interner.intern(name)]))
+            #expect(symbols.isSourceBackedSymbol(id))
+            return try #require(symbols.symbol(id))
+        }
+        let requested = try owner("Requested"), defined = try owner("Defined")
+        let virtualOnly = try owner("VirtualOnly"), ordinary = try owner("Ordinary")
+        func helper(_ owner: SemanticSymbol) -> InternedString {
+            NameMangler.enumOrdinalToNameHelperName(for: owner, interner: interner)
+        }
+        let arena = KIRArena()
+        let receiver = arena.appendExpr(.intLiteral(0), type: types.intType)
+        let requestedName = helper(requested), definedName = helper(defined)
+        let virtualName = helper(virtualOnly)
+        let calls: [KIRInstruction] = [
+            .call(callee: requestedName, arguments: [receiver], result: nil, canThrow: false),
+            .call(callee: definedName, arguments: [receiver], result: nil, canThrow: false),
+            .call(callee: requestedName, arguments: [receiver], result: nil, canThrow: false),
+            .virtualCall(callee: virtualName, receiver: receiver, arguments: [], result: nil,
+                         canThrow: false, dispatch: .vtable(slot: 0)),
+            .call(callee: ordinary.name, arguments: [receiver], result: nil, canThrow: false),
+            .call(callee: InternedString(rawValue: Int32.max), arguments: [], result: nil, canThrow: false),
+            .returnUnit,
+        ]
+        _ = arena.appendDecl(.function(KIRFunction(
+            symbol: SymbolID(rawValue: 9000), name: interner.intern("caller"), params: [],
+            returnType: types.unitType, body: calls, isSuspend: false, isInline: false
+        )))
+        // A definition later in declaration order must cancel its earlier demand.
+        _ = arena.appendDecl(.function(KIRFunction(
+            symbol: SymbolID(rawValue: 9001), name: definedName, params: [],
+            returnType: types.unitType, body: [.returnUnit], isSuspend: false, isInline: false
+        )))
+        let module = KIRModule(files: [], arena: arena)
+        try DataEnumSealedSynthesisPass().run(module: module, ctx: makeKIRContext(interner: interner, sema: sema))
+        let owners = Set([requested.id, defined.id, virtualOnly.id, ordinary.id])
+        let appended = arena.declarations.compactMap { declaration -> SymbolID? in
+            guard case let .nominalType(nominal) = declaration, owners.contains(nominal.symbol) else {
+                return nil
+            }
+            return nominal.symbol
+        }
+        #expect(appended == [requested.id])
+    }
+
+
+    @Test
     func selectedEnumPropertyOwnerFallbackPreservesDirectAndVirtualAccessContracts() throws {
         let (sema, symbols, types, interner) = makeSemaModule()
         let enumName = interner.intern("E")
@@ -324,6 +382,11 @@ extension EnumSelectedFunctionIdentityTests {
         let direct = define("entries", kind: .property, parent: outer, flags: [.synthetic])
         let nested = define("entries", kind: .property, parent: companion, flags: [.synthetic])
         let foreign = define("entries", kind: .property, parent: other, flags: [.synthetic])
+        for (property, getter) in [(direct, outerGetter), (nested, innerGetter)] {
+            symbols.setPropertyType(types.anyType, for: property)
+            symbols.insertFlags([.synthetic, .static], for: getter)
+            symbols.setFunctionSignature(FunctionSignature(parameterTypes: [], returnType: types.anyType), for: getter)
+        }
         let producer = define("produce", kind: .function, parent: companion)
         let nonenumReturn = define("number", kind: .function, parent: companion)
         let enumReturn = define("otherEnum", kind: .function, parent: other)

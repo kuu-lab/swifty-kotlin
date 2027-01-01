@@ -396,15 +396,19 @@ public func kk_op_is(_ value: Int, _ typeToken: Int) -> Int {
             registerRangeTypeEdgesOnce()
             return assignable(from: runtimeRangeBoxNominalTypeID(rangeBox.kind))
         }
-        let isFloatingRangeBox = runtimeStorage.withGCLock { state in
-            state.objectPointers.contains(UInt(bitPattern: ptr))
-                ? tryCast(ptr, to: RuntimeDoubleRangeBox.self) != nil
-                    || tryCast(ptr, to: RuntimeFloatRangeBox.self) != nil
-                : false
+        let floatingRangeEndExclusive: Bool? = runtimeStorage.withGCLock { state in
+            guard state.objectPointers.contains(UInt(bitPattern: ptr)) else {
+                return nil
+            }
+            return tryCast(ptr, to: RuntimeDoubleRangeBox.self)?.endExclusive
+                ?? tryCast(ptr, to: RuntimeFloatRangeBox.self)?.endExclusive
         }
-        if isFloatingRangeBox {
+        if let endExclusive = floatingRangeEndExclusive {
             registerRangeTypeEdgesOnce()
-            return assignable(from: runtimeStableNominalTypeID(fqName: "kotlin.ranges.ClosedFloatingPointRange"))
+            let qualifiedName = endExclusive
+                ? "kotlin.ranges.OpenEndRange"
+                : "kotlin.ranges.ClosedFloatingPointRange"
+            return assignable(from: runtimeStableNominalTypeID(fqName: qualifiedName))
         }
         // Range iterator handles (`(1..5).iterator()`) are likewise registered
         // without object type metadata. They are typed `kotlin.collections.Iterator`
@@ -648,7 +652,8 @@ public func kk_op_contains(_ container: Int, _ element: Int) -> Int {
     // `runtimeArrayBox` would also match class instances (whose storage holds
     // fields, not elements) and wrongly answer `false` for `x in obj`.
     if let array = runtimeArrayBoxExcludingObjects(from: container) {
-        return array.values.contains(where: { runtimeLookupValuesEqual($0.legacyRawValue, element) }) ? 1 : 0
+        // Kotlin Array.contains invokes equality on the lookup value.
+        return array.values.contains(where: { runtimeLookupValuesEqual(element, $0.legacyRawValue) }) ? 1 : 0
     }
     return runtimeSourceInterfaceCall1(
         container,

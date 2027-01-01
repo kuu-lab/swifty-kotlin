@@ -133,13 +133,14 @@ struct StdlibArtifactParitySmokeTests {
         )
     }
 
-    @Test(arguments: [true], [0, 2])
-    func nullableCharArrayConcatPassesItsReceiver(fromArtifact: Bool, optimization: Int) throws {
+    // The cached library runs this fixture in strings_numbers.kt (caseKuu3702CharArrayConcatSafeCall).
+    @Test(arguments: [0, 2])
+    func nullableCharArrayConcatPassesItsReceiver(optimization: Int) throws {
         try compileAndRunKotlin(
             try CompilerTestSupport.diffCaseSource("chararray_concat_to_string_safe_call.kt", file: #filePath),
             expectedOutput: "hi\nnull\nok\ncustom\nnull\nx\n1\n🚀界\n\n",
             moduleName: "NullableCharArrayConcat",
-            allowDefaultStdlibLibrary: fromArtifact,
+            allowDefaultStdlibLibrary: false,
             optLevel: try #require(OptimizationLevel(rawValue: optimization)),
             expectedStderr: ""
         )
