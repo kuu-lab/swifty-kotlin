@@ -556,7 +556,7 @@ final class CompileDaemonServer: @unchecked Sendable {
         }
         defer { _ = FileManager.default.changeCurrentDirectoryPath(previousDirectory) }
         return CLIOutputCapture.run {
-            CLICompilerService.shared.run(args: request.arguments, reuseJVMClasspath: true, allowOperatorPluginOptIn: false)
+            CLICompilerService.shared.run(args: request.arguments, invocation: .daemon)
         }
     }
 }
@@ -615,27 +615,13 @@ enum CLIOutputCapture {
             if stderrFD >= 0 { close(stderrFD) }
             return CompileDaemonResponse(exitCode: 1, stdout: "", stderr: "Cannot open output capture files.\n")
         }
-        let savedStdout = dup(STDOUT_FILENO)
-        let savedStderr = dup(STDERR_FILENO)
-        guard savedStdout >= 0, savedStderr >= 0 else {
+        defer {
             close(stdoutFD)
             close(stderrFD)
-            if savedStdout >= 0 { close(savedStdout) }
-            if savedStderr >= 0 { close(savedStderr) }
+        }
+        guard let exitCode = withRedirectedCompilerOutput(outFD: stdoutFD, errFD: stderrFD, body) else {
             return CompileDaemonResponse(exitCode: 1, stdout: "", stderr: "Cannot redirect compiler output.\n")
         }
-
-        fflush(nil)
-        _ = dup2(stdoutFD, STDOUT_FILENO)
-        _ = dup2(stderrFD, STDERR_FILENO)
-        let exitCode = body()
-        fflush(nil)
-        _ = dup2(savedStdout, STDOUT_FILENO)
-        _ = dup2(savedStderr, STDERR_FILENO)
-        close(stdoutFD)
-        close(stderrFD)
-        close(savedStdout)
-        close(savedStderr)
 
         let stdout = (try? String(contentsOfFile: stdoutPath, encoding: .utf8)) ?? ""
         let stderr = (try? String(contentsOfFile: stderrPath, encoding: .utf8)) ?? ""

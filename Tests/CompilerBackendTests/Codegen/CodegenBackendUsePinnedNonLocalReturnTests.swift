@@ -76,6 +76,7 @@ struct CodegenBackendUsePinnedNonLocalReturnTests {
 
     private static let producer = """
     @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class, kotlin.native.runtime.NativeRuntimeApi::class)
+    @file:Suppress("INVISIBLE_REFERENCE", "INVISIBLE_MEMBER")
     package pinned2057
     import kotlinx.cinterop.Pinned
     import kotlinx.cinterop.usePinned

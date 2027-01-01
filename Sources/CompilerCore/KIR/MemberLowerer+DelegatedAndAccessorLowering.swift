@@ -1,32 +1,5 @@
 
 extension MemberLowerer {
-    func lowerMemberDecls(
-        memberFunctions: [DeclID],
-        memberProperties: [DeclID],
-        nestedClasses: [DeclID],
-        nestedObjects: [DeclID],
-        ast: ASTModule,
-        sema: SemaModule,
-        arena: KIRArena,
-        interner: StringInterner,
-        propertyConstantInitializers: [SymbolID: KIRExprKind],
-        compilationCtx: CompilationContext? = nil,
-        isInterfaceContext: Bool = false
-    ) -> (directMembers: [KIRDeclID], allDecls: [KIRDeclID]) {
-        lowerMemberDecls(
-            memberFunctions: memberFunctions,
-            memberProperties: memberProperties,
-            nestedClasses: nestedClasses,
-            nestedObjects: nestedObjects,
-            shared: KIRLoweringSharedContext(
-                ast: ast, sema: sema, arena: arena, interner: interner,
-                propertyConstantInitializers: propertyConstantInitializers
-            ),
-            compilationCtx: compilationCtx,
-            isInterfaceContext: isInterfaceContext
-        )
-    }
-
     func lowerDelegateAccessor(
         propertySymbol: SymbolID,
         propertyType: TypeID,
@@ -188,8 +161,7 @@ extension MemberLowerer {
             let valueParamSymbol = SyntheticSymbolScheme.setterValueParameterSymbol(for: propertySymbol)
             params.append(KIRParameter(symbol: valueParamSymbol, type: propertyType))
 
-            let valueExprID = arena.appendExpr(.symbolRef(valueParamSymbol), type: propertyType)
-            body.append(.constValue(result: valueExprID, value: .symbolRef(valueParamSymbol)))
+            let valueExprID = emitConstant(.symbolRef(valueParamSymbol), type: propertyType, arena: arena, into: &body)
             let delegateHandleExprID = loadDelegateHandle(
                 delegateStorageSymbol: delegateStorageSymbol,
                 propertySymbol: propertySymbol,
@@ -443,8 +415,7 @@ extension MemberLowerer {
         if let receiver = driver.ctx.activeImplicitReceiverExprID() {
             thisRefExprID = receiver
         } else {
-            thisRefExprID = arena.appendExpr(.null, type: sema.types.nullableAnyType)
-            body.append(.constValue(result: thisRefExprID, value: .null))
+            thisRefExprID = emitConstant(.null, type: sema.types.nullableAnyType, arena: arena, into: &body)
         }
         let kPropertyExprID = driver.emitKPropertyStubCreate(
             propertySymbol: propertySymbol,

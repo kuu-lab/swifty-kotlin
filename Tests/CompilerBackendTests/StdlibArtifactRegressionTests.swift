@@ -3,6 +3,7 @@
 @testable import CompilerTestSupport
 import Foundation
 import Testing
+import TestStdlibCache
 
 @Suite
 struct StdlibArtifactRegressionTests {
@@ -25,28 +26,7 @@ struct StdlibArtifactRegressionTests {
         if ProcessInfo.processInfo.environment["KSWIFTK_TEST_ARTIFACT_TMPDIR"] == nil {
             TestProcessArtifacts.shared.removeAtExit(artifactBase + ".kklib")
         }
-        let ctx = CompilerTestSupport.makeCompilationContext(
-            inputs: [],
-            moduleName: "KSwiftKStdlib",
-            emit: .library,
-            outputPath: artifactBase,
-            includeStdlib: true,
-            stdlibOnly: true,
-            allowDefaultStdlibLibrary: false
-        )
-        do {
-            try runToKIR(ctx)
-            try assertNoDiagnosticErrors(ctx)
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try assertNoDiagnosticErrors(ctx)
-        } catch {
-            throw CompilerPipelineError.invalidInput(
-                "Fresh stdlib artifact build failed: \(error); diagnostics: \(ctx.diagnostics.diagnostics)"
-            )
-        }
-
-        let artifactPath = artifactBase + ".kklib"
+        let artifactPath = try TestStdlibCache.buildFreshFixtureArtifact(outputBase: artifactBase)
         #expect(FileManager.default.fileExists(atPath: artifactPath), "stdlib artifact directory should be emitted")
         #expect(FileManager.default.fileExists(atPath: artifactPath + "/manifest.json"), "stdlib artifact should contain manifest.json")
         #expect(FileManager.default.fileExists(atPath: artifactPath + "/metadata.bin"), "stdlib artifact should contain metadata.bin")
@@ -55,6 +35,19 @@ struct StdlibArtifactRegressionTests {
 
         sharedArtifactPath = artifactPath
         return artifactPath
+    }
+
+    // Only ordinary output consumers opt into persistent reuse. Retain the
+    // explicitly requested fixture root and its existing fresh behavior.
+    static func ordinaryStdlibArtifact() throws -> String {
+        guard TestStdlibCache.shouldReuseOrdinaryFixture(environment: ProcessInfo.processInfo.environment) else {
+            return try buildStdlibArtifact()
+        }
+        sharedArtifactLock.lock()
+        let existingFresh = sharedArtifactPath
+        sharedArtifactLock.unlock()
+        if let existingFresh { return existingFresh }
+        return try TestStdlibCache.shared.ordinaryFixtureArtifact()
     }
 
     func runStdlibArtifact(

@@ -16,19 +16,8 @@ struct ComparatorKeyOrdinaryApplicabilityTests {
             try source.write(to: path, atomically: true, encoding: .utf8)
             return path.path
         }
-        func context(_ inputs: [String], emit: EmitMode = .kirDump,
-                     output: String = "/unused", search: [String] = []) throws -> CompilationContext {
-            let ctx = CompilationContext(options: CompilerOptions(moduleName: emit == .library ? "Provider" : "Consumer",
-                inputs: inputs, outputPath: output, emit: emit, searchPaths: search, target: .hostDefault(),
-                includeStdlib: false, allowDefaultStdlibLibrary: false),
-                sourceManager: SourceManager(), diagnostics: DiagnosticEngine(), interner: StringInterner())
-            for phase: CompilerPhase in [LoadSourcesPhase(), LexPhase(), ParsePhase(), BuildASTPhase(), SemaPhase()] {
-                try phase.run(ctx)
-            }
-            return ctx
-        }
         func produce(_ inputs: [String], output: String) throws {
-            let ctx = try context(inputs, emit: .library, output: output)
+            let ctx = try makeOrdinaryResolutionFixtureContext(inputs, emit: .library, output: output)
             try #require(!ctx.diagnostics.hasError)
             try BuildKIRPhase().run(ctx)
             try LoweringPhase().run(ctx)
@@ -98,7 +87,7 @@ struct ComparatorKeyOrdinaryApplicabilityTests {
         for row in rows {
             let source = "import kotlin.comparisons.*\nclass Row(val key: Int)\n" + row.declaration + "\n"
             let path = try write(row.name + ".kt", source)
-            let ctx = try context(search.isEmpty ? providers + [path] : [path], search: search)
+            let ctx = try makeOrdinaryResolutionFixtureContext(search.isEmpty ? providers + [path] : [path], search: search)
             let diagnostics = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
             print("KEY_MATRIX", mode, row.name, "expectedValid", row.valid, "diagnostics",
                   diagnostics.map { "\($0.code):\($0.primaryRange?.start.offset ?? -1)-\($0.primaryRange?.end.offset ?? -1)" })

@@ -22,6 +22,9 @@ if "--no-stdlib" in args:
     pathlib.Path(os.environ["KSWIFTK_STDLIB_CACHE_DIR"]).mkdir()
     pathlib.Path(args[args.index("-o") + 1]).write_text("KIR")
     stage = "no-stdlib"
+elif "--stdlib-only" in args and args[args.index("--emit") + 1] == "jar":
+    assert not any(arg.endswith(".kt") for arg in args)
+    stage = "jvm-stdlib"
 else:
     stage = ("source" if "--stdlib-from-source" in args else
              "stdlib" if "--stdlib-only" in args else "artifact")
@@ -44,7 +47,7 @@ sys.exit(1 if mode in ("missing", "artifact-file", "cache-manifest") else int(mo
 """)
     mock.chmod(0o755)
     script = sys.argv[1]
-    stages = ["no-stdlib", "source", "stdlib", "artifact"]
+    stages = ["no-stdlib", "source", "stdlib", "jvm-stdlib", "artifact"]
     def run(stage="", status="1"):
         trace.write_text("")
         env = {**os.environ, "KSWIFTC": str(mock), "TRACE": str(trace),
@@ -60,8 +63,8 @@ sys.exit(1 if mode in ("missing", "artifact-file", "cache-manifest") else int(mo
         assert success.returncode == 1 and "Expected compiler to reject guarded invocation" in success.stderr, success
         missing, _ = run(stage, "missing")
         assert missing.returncode == 1 and "Missing guard diagnostic" in missing.stderr, missing
-    for mode in ("artifact-file", "cache-manifest"):
-        invalid_output, _ = run("source", mode)
+    for stage, mode in [("source", "artifact-file"), ("source", "cache-manifest"), ("jvm-stdlib", "artifact-file")]:
+        invalid_output, _ = run(stage, mode)
         assert invalid_output.returncode == 1 and "Stdlib-free compilation passed" not in invalid_output.stdout, invalid_output
     failures = []
     for stage in stages[1:]:

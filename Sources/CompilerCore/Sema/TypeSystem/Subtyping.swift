@@ -1,7 +1,12 @@
 extension TypeSystem {
     public func isSubtype(_ subtype: TypeID, _ supertype: TypeID) -> Bool {
         attribution?.increment(.subtypeChecks)
+        let sameInput = subtype == supertype
         let (subtype, lhs) = normalizedBuiltinDisguisedClassTypeAndKind(subtype)
+        // Preserve the first normalization (including any canonical type
+        // interning). A second normalization of the identical raw TypeID
+        // cannot change its canonical identity within this TypeSystem.
+        if sameInput { return true }
         let (supertype, rhs) = normalizedBuiltinDisguisedClassTypeAndKind(supertype)
         if subtype == supertype {
             return true
@@ -13,6 +18,7 @@ extension TypeSystem {
            capture.isSameProjectedCapture(as: rightCapture)
         {
             return nullabilitySubtype(left.nullability, right.nullability)
+                && (!left.isMarkedNullableCapture || right.isMarkedNullableCapture || canHoldNull(capture.lower))
         }
         if case let .typeParam(parameter) = rhs, let capture = parameter.capture {
             // The opened parameter inherits the upper bound's nullability
@@ -26,10 +32,8 @@ extension TypeSystem {
                }) {
                 return true
             }
-            let lower = capture.isDeclarationBoundProjection
-                ? capture.lower : withNullability(parameter.nullability, for: capture.lower)
             return nullabilitySubtype(nullability(of: subtype), parameter.nullability)
-                && isSubtype(subtype, lower)
+                && isSubtype(subtype, capturedWritableLowerBound(of: supertype))
         }
         if case let .typeParam(parameter) = lhs, let capture = parameter.capture {
             return isSubtype(withNullability(parameter.nullability, for: capture.upper), supertype)
@@ -278,7 +282,10 @@ extension TypeSystem {
                 let lhsProjection: Projection
                 if case .star = leftArguments[index] {
                     let bounds = typeParameterSymbols.indices.contains(index)
-                        ? declaredUpperBounds(for: typeParameterSymbols[index]) : []
+                        ? declaredUpperBounds(
+                            forNominal: nominalOwner, parameter: typeParameterSymbols[index],
+                            parameterIndex: index, includeEnclosingParameters: true
+                        ) : []
                     let variables = makeTypeVarBySymbol(typeParameterSymbols)
                     var substitution: [TypeVarID: TypeID] = [:]
                     var unresolvedStars: [SymbolID: TypeVarID] = [:]

@@ -287,8 +287,7 @@ extension KIRLoweringDriver {
 
         if propertyDecl.initializer == nil, propertyDecl.modifiers.contains(.lateinit) {
             let nullExpr = emitConstant(.null, type: propType, arena: arena, into: &allTopLevelInitInstructions)
-            let globalRef = arena.appendExpr(.symbolRef(symbol), type: propType)
-            allTopLevelInitInstructions.append(.constValue(result: globalRef, value: .symbolRef(symbol)))
+            let globalRef = emitConstant(.symbolRef(symbol), type: propType, arena: arena, into: &allTopLevelInitInstructions)
             allTopLevelInitInstructions.append(.copy(from: nullExpr, to: globalRef))
             return
         }
@@ -310,9 +309,9 @@ extension KIRLoweringDriver {
             ctx.topLevelPropertyCallableReferenceInitializerExprID = previousInitializerExprID
         }
         let initValue = lowerExpr(initializer, shared: shared, emit: &initInstructions)
-        let globalRef = arena.appendExpr(.symbolRef(symbol), type: propType)
-        initInstructions.append(.constValue(result: globalRef, value: .symbolRef(symbol)))
-        initInstructions.append(.copy(from: initValue, to: globalRef))
+        let storedValue = arena.appendTemporary(type: propType)
+        initInstructions.append(.copy(from: initValue, to: storedValue))
+        initInstructions.append(.storeGlobal(value: storedValue, symbol: symbol))
         // When the property also has a backing field (a custom getter and/or
         // setter forced one to be materialized), `field` references inside
         // those accessors read/write the backing field's own global — a

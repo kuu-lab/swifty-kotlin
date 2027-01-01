@@ -441,6 +441,48 @@ extension LoweringPassRegressionTests {
 
 extension LoweringPassRegressionTests {
     @Test
+    func testCoroutineSpillPlanNeedsOnlyReachableSuspensionTransitions() {
+        let arena = KIRArena()
+        let module = KIRModule(files: [], arena: arena)
+        let retained = arena.appendExpr(.intLiteral(7))
+        let result = arena.appendTemporary()
+        let callee = StringInterner().intern("suspendCall")
+        let value = KIRInstruction.constValue(result: retained, value: .intLiteral(7))
+        let call = KIRInstruction.call(callee: callee, arguments: [], result: result, canThrow: false)
+        let pass = CoroutineLoweringPass()
+        func plan(_ body: [KIRInstruction]) -> CoroutineLoweringPass.SuspendLoweringPlan {
+            pass.analyzeSuspendLoweringPlan(
+                originalBody: body, module: module,
+                suspendFunctionSymbols: [], suspendFunctionNames: [], runtimeSuspendCallNames: [callee]
+            )
+        }
+        let ordinary: [KIRInstruction] = [value, .returnValue(retained)]
+        let dead: [KIRInstruction] = [
+            value, .jump(20), .label(10), call, .returnValue(result),
+            .label(20), .returnValue(retained),
+        ]
+        for body in [[], ordinary, dead] {
+            let analyzed = plan(body)
+            #expect(analyzed.transitionsByResumeLabel.isEmpty)
+            #expect(analyzed.spillPlan.slotByExpr.isEmpty)
+            #expect(analyzed.spillPlan.exprsByTransitionSource.isEmpty)
+            #expect(!analyzed.stateBlocks.isEmpty)
+            #expect(!analyzed.stateBlocks.flatMap(\.instructions).contains { $0.instruction == call })
+        }
+        let terminal = plan([value, call])
+        #expect(terminal.transitionsByResumeLabel.isEmpty)
+        #expect(terminal.spillPlan.slotByExpr.isEmpty)
+        #expect(terminal.stateBlocks.flatMap(\.instructions).map(\.instruction) == [value, call])
+
+        let reachable = [value, call, KIRInstruction.returnValue(retained)]
+        let analyzed = plan(reachable)
+        #expect(analyzed.transitionsByResumeLabel.count == 1)
+        #expect(analyzed.spillPlan.exprsByTransitionSource == [1: [retained]])
+        #expect(analyzed.spillPlan.slotByExpr == [retained: 0])
+        #expect(!analyzed.spillPlan.slotByExpr.keys.contains(result))
+    }
+
+    @Test
     func testCoroutineSpillRowsExcludeOwnResultButKeepEarlierResults() {
         let first = KIRExprID(rawValue: 9)
         let second = KIRExprID(rawValue: 2)

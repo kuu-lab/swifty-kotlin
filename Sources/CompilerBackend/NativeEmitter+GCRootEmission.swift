@@ -140,17 +140,19 @@ extension NativeEmitter.FunctionEmissionContext {
 
         var useBits = Array(repeating: [Int](), count: count)
         var defBits = Array(repeating: [Int](), count: count)
-        for (index, instruction) in body.enumerated() {
-            defBits[index] = assignmentTargetPlan.targetsByInstruction[index]
-                .compactMap { bitIndexByRawValue[$0.rawValue] }
-            useBits[index] = useExpressions(for: instruction)
-                .compactMap { bitIndexByRawValue[$0.rawValue] }
-        }
-
         var labelBlockIndex: [Int32: Int] = [:]
         var blockStart: [Int] = []
         blockStart.reserveCapacity(count / 8 + 1)
+        // Collect uses/defs and CFG leaders in the same immutable body walk.
+        // Only tracked roots are materialized into the Lean liveness rows.
         for (index, instruction) in body.enumerated() {
+            defBits[index] = assignmentTargetPlan.targetsByInstruction[index]
+                .compactMap { bitIndexByRawValue[$0.rawValue] }
+            forEachUseExpression(for: instruction) { expression in
+                if let bit = bitIndexByRawValue[expression.rawValue] {
+                    useBits[index].append(bit)
+                }
+            }
             var leader = index == 0
             if !leader {
                 switch instruction {
@@ -245,7 +247,6 @@ extension NativeEmitter.FunctionEmissionContext {
         // clearance plan (including slot validation and candidate order).
         func filterDeadExpressions(_ deadBits: [Int]) -> [KIRExprID] {
             guard !deadBits.isEmpty else { return [] }
-            let dead = deadBits.map { trackedByRawValue[$0] }
             var candidates: [Int32] = []
             var slots: [Int32: Int] = [:]
             for (index, bit) in deadBits.enumerated() {
@@ -259,7 +260,7 @@ extension NativeEmitter.FunctionEmissionContext {
                 slots: slots,
                 rootCount: clearanceRootCount
             ))
-            return plan.map { dead[Int($0)] }
+            return plan.map { trackedByRawValue[deadBits[Int($0)]] }
         }
 
         var deadAfterInstruction = Array(repeating: [KIRExprID](), count: count)
@@ -356,12 +357,16 @@ extension NativeEmitter.FunctionEmissionContext {
         )
     }
 
-    func useExpressions(for instruction: KIRInstruction) -> [KIRExprID] {
+    /// Visit the same ordered application uses, including duplicate operands.
+    /// Call arguments are already stored in the instruction; avoid copying
+    /// scalar operands or receiver-plus-argument arrays before filtering.
+    func forEachUseExpression(for instruction: KIRInstruction, _ visit: (KIRExprID) -> Void) {
         switch instruction {
         case let .binary(_, lhs, rhs, _),
              let .jumpIfEqual(lhs, rhs, _),
              let .returnIfEqual(lhs, rhs):
-            return [lhs, rhs]
+            visit(lhs)
+            visit(rhs)
         case let .unary(_, operand, _),
              let .nullAssert(operand, _),
              let .jumpIfNotNull(operand, _),
@@ -371,17 +376,18 @@ extension NativeEmitter.FunctionEmissionContext {
              let .returnValue(operand),
              let .resumeNonLocalReturn(operand),
              let .beginNonLocalReturnScope(value: operand, _, _):
-            return [operand]
+            visit(operand)
         case let .nonLocalReturn(value, _):
-            return value.map { [$0] } ?? []
+            if let value { visit(value) }
         case let .call(_, _, arguments, _, _, _, _, _):
-            return arguments
+            arguments.forEach(visit)
         case let .virtualCall(_, _, receiver, arguments, _, _, _, _):
-            return [receiver] + arguments
+            visit(receiver)
+            arguments.forEach(visit)
         case .nop, .beginBlock, .endBlock, .label, .jump, .constValue, .loadGlobal,
              .returnUnit, .endNonLocalReturnScope, .beginFinallyGuard, .endFinallyGuard,
              .beginFinallyCleanup, .endFinallyCleanup:
-            return []
+            break
         }
     }
 

@@ -258,7 +258,7 @@ extension CallTypeChecker {
             isSuspend: function.isSuspend,
             isCallableReference: function.isCallableReference,
             nullability: function.nullability,
-            throws: function.throws
+            throws: function.throws, receiverDslMarkers: function.receiverDslMarkers
         )))
     }
 
@@ -1925,7 +1925,7 @@ extension CallTypeChecker {
             params: functionType.params,
             returnType: bodyType,
             isSuspend: functionType.isSuspend,
-            nullability: functionType.nullability
+            nullability: functionType.nullability, receiverDslMarkers: functionType.receiverDslMarkers
         )))
     }
 
@@ -2106,7 +2106,8 @@ extension CallTypeChecker {
         return sema.types.make(.functionType(FunctionType(
             contextReceivers: function.contextReceivers, receiver: function.receiver, params: function.params,
             returnType: returnParameter.nullability == .nullable ? sema.types.makeNullable(contextualResult) : contextualResult,
-            isSuspend: function.isSuspend, nullability: function.nullability, throws: function.throws
+            isSuspend: function.isSuspend, nullability: function.nullability,
+            throws: function.throws, receiverDslMarkers: function.receiverDslMarkers
         )))
     }
 
@@ -2185,7 +2186,7 @@ extension CallTypeChecker {
             isSuspend: function.isSuspend,
             isCallableReference: function.isCallableReference,
             nullability: function.nullability,
-            throws: function.throws
+            throws: function.throws, receiverDslMarkers: function.receiverDslMarkers
         )))
     }
 

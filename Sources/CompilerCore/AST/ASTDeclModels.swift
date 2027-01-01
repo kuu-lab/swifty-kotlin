@@ -114,10 +114,6 @@ public struct SuperTypeEntry: Equatable, Codable {
         self.range = range
     }
 
-    private enum CodingKeys: String, CodingKey {
-        case typeRef, delegateExpression, constructorArgs, hasConstructorCallSyntax, range
-    }
-
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         typeRef = try container.decode(TypeRefID.self, forKey: .typeRef)
@@ -260,13 +256,6 @@ public struct InterfaceDecl: Codable {
         self.nestedObjects = nestedObjects
         self.companionObject = companionObject
         self.companionBlockObject = companionBlockObject
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case range, name, modifiers, annotations, isFunInterface, typeParams
-        case superTypes, superTypeEntries, nestedTypeAliases
-        case memberFunctions, memberProperties, nestedClasses, nestedObjects
-        case companionObject, companionBlockObject
     }
 
     public init(from decoder: Decoder) throws {
@@ -448,10 +437,6 @@ public struct ContextReceiverDecl: Codable {
         self.isNoinline = isNoinline
     }
 
-    private enum CodingKeys: String, CodingKey {
-        case name, type, isContextParameter, isCrossinline, isNoinline
-    }
-
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         name = try container.decodeIfPresent(InternedString.self, forKey: .name)
@@ -587,13 +572,6 @@ public struct PropertyDecl: Codable {
         self.declarationKeywordRange = declarationKeywordRange
     }
 
-    private enum CodingKeys: String, CodingKey {
-        case range, name, modifiers, annotations, typeParams, type, isVar, initializer
-        case getter, setter, delegateExpression, delegateBody, delegateBodyParams
-        case receiverType, contextReceivers, isSynthesizedPrimaryConstructorProperty
-        case explicitBackingField, overrideKeywordRange, declarationKeywordRange
-    }
-
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         range = try container.decode(SourceRange.self, forKey: .range)
@@ -687,20 +665,6 @@ public struct EnumEntryDecl: Codable {
         self.nestedClasses = nestedClasses
     }
 
-    private enum CodingKeys: String, CodingKey {
-        case range
-        case name
-        case annotations
-        case constructorArgs
-        case hasConstructorCallSyntax
-        case hasBody
-        case initBlocks
-        case classBodyInitOrder
-        case memberFunctions
-        case memberProperties
-        case nestedClasses
-    }
-
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         range = try container.decode(SourceRange.self, forKey: .range)
@@ -725,13 +689,6 @@ public struct ImportDecl: Sendable, Codable {
     public let alias: InternedString?
     public let isWildcard: Bool
 
-    private enum CodingKeys: String, CodingKey {
-        case range
-        case path
-        case alias
-        case isWildcard
-    }
-
     public init(
         range: SourceRange,
         path: [InternedString],
@@ -751,14 +708,6 @@ public struct ImportDecl: Sendable, Codable {
         alias = try container.decodeIfPresent(InternedString.self, forKey: .alias)
         // Older frontend caches did not record whether an import was wildcard.
         isWildcard = try container.decodeIfPresent(Bool.self, forKey: .isWildcard) ?? false
-    }
-
-    public func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(range, forKey: .range)
-        try container.encode(path, forKey: .path)
-        try container.encodeIfPresent(alias, forKey: .alias)
-        try container.encode(isWildcard, forKey: .isWildcard)
     }
 }
 
@@ -781,10 +730,6 @@ public struct TypeParamDecl: Equatable, Codable {
         self.isReified = isReified
         self.upperBounds = upperBounds
         self.annotations = annotations
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case name, variance, isReified, upperBounds, annotations
     }
 
     public init(from decoder: Decoder) throws {
@@ -848,12 +793,6 @@ public struct ValueParamDecl: Equatable, Codable {
         self.isNoinline = isNoinline
         self.defaultValue = defaultValue
         self.annotations = annotations
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case name, type, isProperty, isMutableProperty, isOverrideProperty, isOpenProperty
-        case isActualProperty, propertyVisibilityModifiers, hasDefaultValue, isVararg
-        case varargRange, isCrossinline, isNoinline, defaultValue, annotations
     }
 
     public init(from decoder: Decoder) throws {

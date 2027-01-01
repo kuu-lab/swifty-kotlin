@@ -92,11 +92,27 @@ extension CallTypeChecker {
         locals: LocalBindings,
         dispatchMatches: () -> Bool = { false }
     ) -> Bool {
+        callableValueAcceptsArgumentShape(
+            function, site: site, args: request.args, hasTypeArguments: !request.explicitTypeArgs.isEmpty,
+            argTypes: argTypes, locals: locals, ctx: request.ctx, dispatchMatches: dispatchMatches
+        )
+    }
+
+    func callableValueAcceptsArgumentShape(
+        _ function: FunctionType,
+        site: LeanParser.FunctionCallableSite,
+        args: [CallArgument],
+        hasTypeArguments: Bool,
+        argTypes: [TypeID],
+        locals: LocalBindings,
+        ctx: TypeInferenceContext,
+        dispatchMatches: () -> Bool = { false }
+    ) -> Bool {
         LeanParser.functionCallableAcceptsArgumentShape(
             site: site, hasReceiver: function.receiver != nil, isNonNull: function.nullability == .nonNull,
-            hasTypeArguments: !request.explicitTypeArgs.isEmpty, hasLabels: request.args.contains { $0.label != nil },
-            hasSpread: request.args.contains { $0.isSpread }, parameterCount: function.params.count,
-            inferredCount: argTypes.count, argumentCount: request.args.count,
+            hasTypeArguments: hasTypeArguments, hasLabels: args.contains { $0.label != nil },
+            hasSpread: args.contains { $0.isSpread }, parameterCount: function.params.count,
+            inferredCount: argTypes.count, argumentCount: args.count,
             dispatchMatches: dispatchMatches
         ) { index, receiverIsExplicit in
             let parameter: TypeID
@@ -105,24 +121,24 @@ extension CallTypeChecker {
             } else {
                 parameter = function.params[index - (receiverIsExplicit ? 1 : 0)]
             }
-            let expression = request.args[index].expr
-            let types = request.sema.types
-            switch request.ctx.ast.arena.expr(expression) {
+            let expression = args[index].expr
+            let types = ctx.sema.types
+            switch ctx.ast.arena.expr(expression) {
             case let .lambdaLiteral(params, _, _, _):
-                if let callback = callableArgumentFunctionType(parameter, ctx: request.ctx) {
+                if let callback = callableArgumentFunctionType(parameter, ctx: ctx) {
                     return .lambdaArity(actual: params.count, expected: callback.params.count)
                 }
                 if case .typeParam = types.kind(of: parameter) { return .typeParameter }
-                return callableArgumentAcceptsUnknownArity(parameter, isReference: false, ctx: request.ctx)
+                return callableArgumentAcceptsUnknownArity(parameter, isReference: false, ctx: ctx)
                     ? .acceptsUnknownLambdaArity : .incompatible
             case .callableRef:
-                return callableReferenceAcceptsArgumentType(expression, parameter: parameter, ctx: request.ctx, locals: locals)
+                return callableReferenceAcceptsArgumentType(expression, parameter: parameter, ctx: ctx, locals: locals)
                     ? .compatibleCallableReference : .incompatible
             default:
                 if case .typeParam = types.kind(of: parameter) { return .typeParameter }
                 if types.isSubtype(argTypes[index], parameter) { return .subtype }
                 guard let primitive = types.primitiveTypeForIntegerLiteralContext(parameter) else { return .incompatible }
-                let literal = integerLiteralValues(expression, ast: request.ctx.ast)
+                let literal = integerLiteralValues(expression, ast: ctx.ast)
                 if let value = literal.signed { return .signedIntegerLiteral(value, parameter: primitive) }
                 if let value = literal.unsigned { return .unsignedIntegerLiteral(value, parameter: primitive) }
                 return .incompatible

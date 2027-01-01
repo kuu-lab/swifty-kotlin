@@ -25,10 +25,10 @@ expr e@30:36 string(Right) type=String
 expr e@34:36 super<LeftSuper> type=golden.sema.LeftSuper
 expr e@34:36#1 memberCall recv=e@34:36 callee=greet args=[] type=String call=golden.sema.LeftSuper.greet[kind=fun;recv=golden.sema.LeftSuper;params=;ret=String;origin=fixture]
 expr e@34:63 string( and ) type=String
-expr e@34:36#2 binary(add) lhs=e@34:36#1 rhs=e@34:63 type=String
+expr e@34:36#2 binary(add) lhs=e@34:36#1 rhs=e@34:63 type=String call=kotlin.String.plus[kind=fun;recv=String;params=Any?;ret=String;names=[other]]
 expr e@34:73 super<RightSuper> type=golden.sema.RightSuper
 expr e@34:73#1 memberCall recv=e@34:73 callee=greet args=[] type=String call=golden.sema.RightSuper.greet[kind=fun;recv=golden.sema.RightSuper;params=;ret=String;origin=fixture]
-expr e@34:36#3 binary(add) lhs=e@34:36#2 rhs=e@34:73#1 type=String
+expr e@34:36#3 binary(add) lhs=e@34:36#2 rhs=e@34:73#1 type=String call=kotlin.String.plus[kind=fun;recv=String;params=Any?;ret=String;names=[other]]
 expr e@39:24 string(test) type=String
 expr e@40:32 string(helper) type=String
 expr e@47:42 string(done) type=String
