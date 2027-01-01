@@ -54,6 +54,8 @@ if [[ -n "${DIFF_NATIVE_EXPECT_STDOUT:-}" ]]; then
   exit 0
 fi
 printf '1.0\n1.0\n1.0\n[1, s, 1.0]\n'
+printf '%s' "${MOCK_EXTRA_OUTPUT:-}"
+exit "${MOCK_EXIT:-0}"
 PROGRAM
     chmod +x "$2"; exit 0
   fi
@@ -111,6 +113,33 @@ for opt in O0 O2; do
   no_trace 'producer '; no_trace ' --stdlib-library '; no_trace ' --no-stdlib '; no_trace 'curl '
   echo "PASS explicit source $opt exact BUG-214 fixture and module, no producer"
 done
+domain="$tmp/repo/Scripts/diff_source_cases"
+mkdir "$domain"
+cp "$fixture" "$domain/probe.kt"
+run 'domain without source' 1 'requires DIFF_NATIVE_STDLIB_MODE=source' "$domain/probe.kt"
+test ! -s "$TRACE"
+run 'missing domain oracle' 1 'missing fixed Native source stdout' "$domain/probe.kt" DIFF_NATIVE_STDLIB_MODE=source
+test ! -s "$TRACE"
+printf 'wrong\n' > "$domain/probe.out"
+run 'both producers disagree with domain oracle' 1 'differs from fixed Native source stdout' "$domain/probe.kt" \
+  DIFF_NATIVE_STDLIB_MODE=source
+printf '1.0\n1.0\n1.0\n[1, s, 1.0]\n' > "$domain/probe.out"
+for opt in O0 O2; do
+  run "domain $opt" 0 'Summary: total=1 failed=0 passed=1' "$domain/probe.kt" \
+    DIFF_NATIVE_STDLIB_MODE=source DIFF_KSWIFTC_FLAGS="-$opt --no-incremental"
+  trace_line "candidate --stdlib-from-source -$opt --no-incremental $domain/probe.kt"
+  no_trace 'producer '; no_trace ' --stdlib-library '; no_trace ' --no-stdlib '
+done
+run 'candidate adds a carriage return' 1 'differs from fixed Native source stdout' "$domain/probe.kt" \
+  DIFF_NATIVE_STDLIB_MODE=source MOCK_EXTRA_OUTPUT=$'\r'
+run 'candidate exits nonzero' 1 'kswiftc=1 expected=0' "$domain/probe.kt" \
+  DIFF_NATIVE_STDLIB_MODE=source MOCK_EXIT=1
+for marker in 'XFAIL: mismatch' 'DIFF_EXPECT_EXIT: 23'; do
+  printf '// %s\nfun main() {}\n' "$marker" > "$domain/probe.kt"
+  run "reject $marker" 1 'Native source domains require zero exit' "$domain/probe.kt" DIFF_NATIVE_STDLIB_MODE=source
+  test ! -s "$TRACE"
+done
+echo 'PASS source domains require explicit source mode, exact output and successful execution'
 run 'default artifact' 0 'Summary: total=1 failed=0 passed=1' "$fixture"
 trace_line 'producer --stdlib-only --emit library'
 trace_line 'candidate --no-stdlib --stdlib-library'
