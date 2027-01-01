@@ -6,19 +6,6 @@ import Testing
 
 @Suite(.serialized)
 struct ImplicitImportedNumericLiteralTierTests {
-    private func context(_ inputs: [String], emit: EmitMode = .kirDump,
-                         output: String = "/unused", search: [String] = []) throws -> CompilationContext {
-        let ctx = CompilationContext(
-            options: CompilerOptions(moduleName: emit == .library ? "Provider" : "Consumer",
-                inputs: inputs, outputPath: output, emit: emit, searchPaths: search,
-                target: .hostDefault(), includeStdlib: false, allowDefaultStdlibLibrary: false),
-            sourceManager: SourceManager(), diagnostics: DiagnosticEngine(), interner: StringInterner()
-        )
-        for phase: CompilerPhase in [LoadSourcesPhase(), LexPhase(), ParsePhase(), BuildASTPhase(), SemaPhase()] {
-            try phase.run(ctx)
-        }
-        return ctx
-    }
 
     private func withFixture(_ definitions: [String], imported: Bool,
                              body: ([String], [String], URL) throws -> Void) throws {
@@ -32,7 +19,7 @@ struct ImplicitImportedNumericLiteralTierTests {
         }
         if imported {
             let artifact = directory.appendingPathComponent("Provider.kklib").path
-            let producer = try context(providers, emit: .library, output: artifact)
+            let producer = try makeOrdinaryResolutionFixtureContext(providers, emit: .library, output: artifact)
             try #require(!producer.diagnostics.hasError)
             try BuildKIRPhase().run(producer)
             try LoweringPhase().run(producer)
@@ -49,7 +36,7 @@ struct ImplicitImportedNumericLiteralTierTests {
         throws -> (CompilationContext, [ExprID]) {
         let file = directory.appendingPathComponent("Consumer.kt")
         try source.write(to: file, atomically: true, encoding: .utf8)
-        let ctx = try context(providers + [file.path], search: search)
+        let ctx = try makeOrdinaryResolutionFixtureContext(providers + [file.path], search: search)
         let ast = try #require(ctx.ast)
         let names: Set<String> = ["pick", "bounded", "wide", "alias"]
         let calls = ast.arena.exprs.indices.compactMap { index -> (ExprID, Int)? in
