@@ -192,13 +192,6 @@ struct RuntimeStringEqualsTests {
 @Suite
 struct RuntimeStringInternTests {
 
-    private func makeRaw(_ value: String) -> Int {
-        value.withCString { cstr in
-            cstr.withMemoryRebound(to: UInt8.self, capacity: max(1, value.utf8.count)) { ptr in
-                Int(bitPattern: kk_string_from_utf8(ptr, Int32(value.utf8.count)))
-            }
-        }
-    }
 
     private func stringFromRaw(_ raw: Int) -> String {
         guard let ptr = UnsafeMutableRawPointer(bitPattern: raw),
@@ -208,14 +201,14 @@ struct RuntimeStringInternTests {
 
     @Test
     func testInternReturnsEquivalentString() {
-        let raw = makeRaw("hello")
+        let raw = runtimeTestStringRawWithNonemptyBuffer("hello")
         let interned = __kk_string_intern(raw)
         #expect(stringFromRaw(interned) == "hello")
     }
 
     @Test
     func testInternOfEmptyString() {
-        let raw = makeRaw("")
+        let raw = runtimeTestStringRawWithNonemptyBuffer("")
         let interned = __kk_string_intern(raw)
         #expect(stringFromRaw(interned) == "")
     }
@@ -248,7 +241,7 @@ struct RuntimeStringInternTests {
 
     @Test
     func testInternIsIdempotent() {
-        let raw = makeRaw("idempotent")
+        let raw = runtimeTestStringRawWithNonemptyBuffer("idempotent")
         let interned1 = __kk_string_intern(raw)
         let interned2 = __kk_string_intern(interned1)
         #expect(interned1 == interned2)
