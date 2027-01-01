@@ -944,6 +944,13 @@ extension LeanParser {
             // compiler-owned flooring declaration.
             calleePath = .other
         }
+        if operation == .toDouble, calleePath == .kotlinText, receiverType == types.charType,
+           let callee,
+           symbols.isImportedStdlibSymbol(callee)
+               || symbol?.declSite.flatMap({ sourceManager?.origin(of: $0.start.file) })?.isBundledStdlib == true
+        {
+            calleePath = .kotlin
+        }
         guard let decision = constMemberFoldBinding?.call(ConstMemberFoldInput(
             operation: operation,
             receiver: constMemberType(receiverType, in: types),
