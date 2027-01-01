@@ -8,6 +8,10 @@ inputs:
     description: Record inode-based CAS disk telemetry in separate step timings.
     default: "false"
     required: false
+  capture-cache-diagnostics:
+    description: Record the complete existing native test bundle discovery in a separate step.
+    default: "false"
+    required: false
 outputs:
   selection:
     description: Exact selected source JSON SHA256
@@ -18,6 +22,12 @@ outputs:
   bundled_stdlib:
     description: Whether bundled stdlib check is required
     value: ${{ steps.test_sources.outputs.bundled_stdlib }}
+  discovery:
+    description: Optional sorted full test discovery SHA256
+    value: ${{ steps.discovery.outputs.sha }}
+  discovery_count:
+    description: Optional count of discovered test IDs, retaining duplicates
+    value: ${{ steps.discovery.outputs.count }}
 
 runs:
   using: composite
@@ -114,6 +124,29 @@ runs:
       env:
         ARM_MODE: ${{ inputs.mode }}
       run: python3 Scripts/ci_cas_experiment.py before-tests "$ARM_MODE"
+    - name: Record actual test discovery (diagnostics only)
+      id: discovery
+      if: inputs.capture-cache-diagnostics == 'true'
+      shell: bash
+      env:
+        KSWIFTK_FORBID_STDLIB_BUILD_IN_TESTS: "1"
+      run: |
+        discovered="$(bash Scripts/swift_test.sh --skip-build --list-tests $SWIFT_XSWIFTC_FLAGS)"
+        [[ -n "$discovered" ]] || { echo "::error::Empty actual test discovery"; exit 1; }
+        # Preserve all IDs and duplicates. Reject unrecognized stdout rather
+        # than silently comparing a filtered subset of the test bundle.
+        while IFS= read -r id; do
+          [[ "$id" =~ ^[A-Za-z_][A-Za-z0-9_]*\.[^/]+/.+ ]] ||
+            { echo "::error::Unexpected actual test discovery output"; exit 1; }
+          printf 'CAS-PAIR discovered %s\n' "$id"
+        done <<< "$discovered"
+        canonical="$(printf '%s\n' "$discovered" | LC_ALL=C sort)"
+        digest="$(printf '%s\n' "$canonical" | shasum -a 256)"
+        count="$(printf '%s\n' "$canonical" | wc -l | tr -d '[:space:]')"
+        {
+          echo "sha=${digest%% *}"
+          echo "count=$count"
+        } >> "$GITHUB_OUTPUT"
     - name: Verify stdlib-free compiler guard
       shell: bash
       run: timeout 120s bash Scripts/check_stdlib_free_ci.sh
