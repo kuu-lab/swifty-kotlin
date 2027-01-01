@@ -782,6 +782,7 @@ enum WasmRuntimeHelpers {
         "kk_assertions_set_enabled": 1,
         "__kk_kclass_create_array": 3,
         "__kk_kclass_isInstance": 2,
+        "__kk_kclass_is_runtime": 1,
         "__kk_kclass_object_instance": 1,
         "__kk_enum_entries_from_array": 1,
     ].merging(charsetTags.mapValues { _ in 0 }) { _, new in new }
@@ -2360,6 +2361,13 @@ enum WasmRuntimeHelpers {
             }
             extraLocals = 3
             emitKClassCreateArrayBody(&code, ctx: ctx)
+        case "__kk_kclass_is_runtime":
+            extraLocals = 0
+            // Only genuine runtime KClass boxes use the reflection metadata
+            // fast path. Nominal source KClass implementations must dispatch
+            // their own members, not be mistaken for a runtime descriptor.
+            emitBoxReceiverGuard(&code, ctx: ctx, typeID: L.kclassTypeID, minimumWords: 11, missing: 0)
+            code.i64Const(1)
         case "__kk_kclass_isInstance":
             guard argumentCount == 2 else {
                 failureReason = .invalidArity
