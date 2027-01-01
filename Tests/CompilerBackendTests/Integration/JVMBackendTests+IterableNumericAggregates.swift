@@ -199,5 +199,24 @@ extension JVMBackendTests {
             outputShouldBeAbsent: true
         )
     }
+
+    @Test
+    func iterableUnsignedSumsRejectNullableAndUnrelatedTypes() throws {
+        try assertJVMDiagnostics(
+            """
+            class Other
+            fun nullableReceiver(values: Iterable<UInt>?): UInt = values.sum()
+            fun nullableElements(values: Iterable<UInt?>): UInt = values.sum()
+            fun otherElements(values: Iterable<Other>): UInt = values.sum()
+            fun unrelated(value: Other): UInt = value.sum()
+            """,
+            expectedDiagnostics: [
+                .error("KSWIFTK-SEMA-0002"),
+                .error("KSWIFTK-SEMA-0024", containing: "'sum'", count: 3),
+            ],
+            forbidICE: true,
+            outputShouldBeAbsent: true
+        )
+    }
 }
 #endif
