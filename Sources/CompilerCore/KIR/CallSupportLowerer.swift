@@ -303,8 +303,8 @@ final class CallSupportLowerer {
         propertyConstantInitializers: [SymbolID: KIRExprKind],
         captures: [DefaultStubCapture] = []
     ) -> KIRDeclID {
-        let intType = sema.types.make(.primitive(.int, .nonNull))
-        let maskType = sema.types.make(.primitive(.long, .nonNull))
+        let intType = sema.types.intType
+        let maskType = sema.types.longType
         let paramCount = signature.parameterTypes.count
 
         let scopeSnapshot = driver.ctx.saveScope()
@@ -824,7 +824,7 @@ final class CallSupportLowerer {
                 return NormalizedCallResult(arguments: providedArguments, defaultMask: 0)
             }
 
-            let intType = sema.types.make(.primitive(.int, .nonNull))
+            let intType = sema.types.intType
             let packed = packVarargArguments(
                 argIndices: argIndices,
                 providedArguments: providedArguments,
@@ -964,8 +964,7 @@ final class CallSupportLowerer {
                     into: &instructions
                 )
             } else {
-                countExpr = arena.appendExpr(.intLiteral(Int64(argIndices.count)), type: intType)
-                instructions.append(.constValue(result: countExpr, value: .intLiteral(Int64(argIndices.count))))
+                countExpr = emitConstant(.intLiteral(Int64(argIndices.count)), type: intType, arena: arena, into: &instructions)
             }
             let typedPackedArray = appendRuntimeArrayComponentTag(
                 packedArray, arrayType: concreteArrayType, context: driver.ctx, sema: sema, arena: arena,
@@ -991,7 +990,7 @@ final class CallSupportLowerer {
         }
         var normalized: [KIRExprID] = []
         normalized.reserveCapacity(parameterCount)
-        let intType = sema.types.make(.primitive(.int, .nonNull))
+        let intType = sema.types.intType
         var defaultMask = DefaultArgumentMask(parameterCount: parameterCount)
 
         for paramIndex in 0 ..< parameterCount {

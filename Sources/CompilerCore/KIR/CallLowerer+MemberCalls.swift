@@ -4,11 +4,8 @@ extension CallLowerer {
     // - findAssociatedObject takes a reified type argument,
     //   which this compiler only supports via a small special-cased
     //   allowlist (like typeOf<T>()).
-    // - properties is not a real kotlin-stdlib name (only the `member`/
-    //   `declaredMember`-prefixed variants exist upstream); diff cases rely
-    //   on freely shadowing it with a real user-declared extension.
     static let kclassMembers: Set<String> = [
-        "findAssociatedObject", "properties", "objectInstance", "sealedSubclasses",
+        "findAssociatedObject", "objectInstance", "sealedSubclasses",
         "simpleName", "qualifiedName", "isInstance",
         "isFinal", "isOpen", "isAbstract", "isSealed", "isData",
         "isInner", "isCompanion", "isFun", "isValue",
@@ -62,8 +59,7 @@ extension CallLowerer {
 
         if let entrySymbol = sema.bindings.enumEntryInvokeReceiverSymbol(for: exprID) {
             let receiverType = sema.symbols.propertyType(for: entrySymbol) ?? sema.types.anyType
-            let entryValue = arena.appendExpr(.symbolRef(entrySymbol), type: receiverType)
-            instructions.instructions.append(.constValue(result: entryValue, value: .symbolRef(entrySymbol)))
+            let entryValue = emitConstant(.symbolRef(entrySymbol), type: receiverType, arena: arena, into: &instructions.instructions)
             return lowerMemberLikeCallExpr(
                 exprID,
                 receiverExpr: receiverExpr,

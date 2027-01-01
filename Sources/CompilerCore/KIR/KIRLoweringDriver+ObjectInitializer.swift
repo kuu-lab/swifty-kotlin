@@ -376,7 +376,8 @@ extension KIRLoweringDriver {
         }
 
         var declIDs: [KIRDeclID] = []
-        for symbolInfo in sema.symbols.allSymbols() where symbolInfo.kind == .object {
+        // Preserve the declaration-ordered object snapshot while avoiding unrelated symbol rows.
+        for symbolInfo in sema.symbols.symbolRecords(ofKind: .object) {
             let objectSymbol = symbolInfo.id
             guard let ownerSymbol = sema.symbols.parentSymbolIfKnown(for: objectSymbol),
                   sema.symbols.companionObjectSymbolIfKnown(for: ownerSymbol) == objectSymbol

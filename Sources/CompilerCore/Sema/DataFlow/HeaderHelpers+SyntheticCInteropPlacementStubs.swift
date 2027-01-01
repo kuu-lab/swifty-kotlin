@@ -254,7 +254,7 @@ extension DataFlowSemaPhase {
                constructorIndex.contains(ownerFQName: fqn, name: interner.intern("<init>"), arity: 0) {
                 continue
             }
-            registerNativeConcurrentConstructor(
+            registerSyntheticCInteropConstructor(
                 ownerSymbol: owner, ownerType: ownerType, externalLinkName: link,
                 parameters: [], defaultValues: [], symbols: symbols, interner: interner
             )

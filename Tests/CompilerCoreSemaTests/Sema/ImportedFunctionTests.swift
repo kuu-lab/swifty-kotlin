@@ -425,6 +425,7 @@ struct ImportedImplicitReceiverExtensionTests {
 
     @Test(arguments: ["writePacket(Source())", "this.writePacket(Source())"])
     func unimportedExtensionRemainsUnavailable(call: String) throws {
+        let expectedDiagnostic = call.hasPrefix("this.") ? "KSWIFTK-SEMA-0024" : "KSWIFTK-SEMA-0002"
         let ctx = try semaContext(from: [
             """
             package lib
@@ -442,8 +443,7 @@ struct ImportedImplicitReceiverExtensionTests {
             fun BWC.writePacket(p: Source): Int = 9
             fun use(): Int = buildP { \(call) }
             """,
-        ], includeStdlib: true)
-        let expectedDiagnostic = call.hasPrefix("this.") ? "KSWIFTK-SEMA-0024" : "KSWIFTK-SEMA-0002"
+        ], expecting: [.error(expectedDiagnostic)], includeStdlib: true)
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == expectedDiagnostic }, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let imported = try #require(ctx.symbol("lib.writePacket"))

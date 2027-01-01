@@ -220,7 +220,15 @@ final class LambdaLowerer {
 
         let lambdaName = syntheticLambdaName(for: exprID, interner: interner)
         let isSamConversion = sema.bindings.isSamConversion(exprID)
-        let lambdaSymbol: SymbolID = if isSamConversion {
+        let emission = isSamConversion ? nil : driver.ctx.beginSyntheticLambdaEmission(for: exprID)
+        defer {
+            if let emission {
+                driver.ctx.endSyntheticLambdaEmission(for: exprID, previous: emission.previous)
+            }
+        }
+        let lambdaSymbol: SymbolID = if let emission {
+            emission.symbol
+        } else {
             sema.symbols.define(
                 kind: .function,
                 name: lambdaName,
@@ -229,8 +237,6 @@ final class LambdaLowerer {
                 visibility: .private,
                 flags: [.synthetic]
             )
-        } else {
-            driver.ctx.syntheticLambdaSymbol(for: exprID)
         }
 
         // A receiver lambda always takes its own receiver parameter, even when the
@@ -289,6 +295,7 @@ final class LambdaLowerer {
         if isNonCapturingLambda {
             return lowerNonCapturingLambda(
                 exprID: exprID,
+                lambdaSymbol: isSamConversion ? driver.ctx.syntheticLambdaSymbol(for: exprID) : lambdaSymbol,
                 params: params,
                 bodyExpr: bodyExpr,
                 allowsNonLocalReturn: allowsNonLocalReturn,
@@ -797,6 +804,7 @@ final class LambdaLowerer {
 
     private func lowerNonCapturingLambda(
         exprID: ExprID,
+        lambdaSymbol: SymbolID,
         params: [InternedString],
         bodyExpr: ExprID,
         allowsNonLocalReturn: Bool,
@@ -818,7 +826,6 @@ final class LambdaLowerer {
         instructions: inout [KIRInstruction]
     ) -> KIRExprID {
         let lambdaName = syntheticLambdaName(for: exprID, interner: interner)
-        let lambdaSymbol = driver.ctx.syntheticLambdaSymbol(for: exprID)
         let contextParameterTypes = functionType?.contextReceivers ?? []
         let contextParameterCount = contextParameterTypes.count
 

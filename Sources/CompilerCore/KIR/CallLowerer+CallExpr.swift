@@ -240,8 +240,7 @@ extension CallLowerer {
                 )
             }
             let boundType = sema.bindings.exprTypes[exprID] ?? sema.types.anyType
-            let id = arena.appendExpr(.symbolRef(qualifierSymbol), type: boundType)
-            instructions.append(.constValue(result: id, value: .symbolRef(qualifierSymbol)))
+            let id = emitConstant(.symbolRef(qualifierSymbol), type: boundType, arena: arena, into: &instructions)
             return id
         }
 

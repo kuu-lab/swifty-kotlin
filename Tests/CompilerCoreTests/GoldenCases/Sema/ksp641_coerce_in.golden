@@ -39,12 +39,12 @@ expr e@8:5 call callee=e@8:5#1 args=[_:e@8:13#3] type=Unit call=kotlin.io.printl
 expr e@9:13 double(9.9) type=Double
 expr e@9:26 double(1.0) type=Double
 expr e@9:31 double(10.0) type=Double
-expr e@9:26#1 binary(rangeTo) lhs=e@9:26 rhs=e@9:31 type=Int
+expr e@9:26#1 binary(rangeTo) lhs=e@9:26 rhs=e@9:31 type=kotlin.ranges.ClosedFloatingPointRange<Double>
 expr e@9:13#1 memberCall recv=e@9:13 callee=coerceIn args=[_:e@9:26#1] type=Double call=kotlin.ranges.coerceIn[kind=fun;recv=T0;params=kotlin.ranges.ClosedFloatingPointRange<T0>;ret=T0;gen=1;bounds=[kotlin.Comparable<T0>];names=[range]] targs=[Double]
 expr e@9:5 call callee=e@9:5#1 args=[_:e@9:13#1] type=Unit call=kotlin.io.println[kind=fun;params=Double;ret=Unit;names=[message]]
 expr e@10:13 float(0.0) type=Float
 expr e@10:27 float(1.0) type=Float
 expr e@10:33 float(10.0) type=Float
-expr e@10:27#1 binary(rangeTo) lhs=e@10:27 rhs=e@10:33 type=Int
+expr e@10:27#1 binary(rangeTo) lhs=e@10:27 rhs=e@10:33 type=kotlin.ranges.ClosedFloatingPointRange<Float>
 expr e@10:13#1 memberCall recv=e@10:13 callee=coerceIn args=[_:e@10:27#1] type=Float call=kotlin.ranges.coerceIn[kind=fun;recv=T0;params=kotlin.ranges.ClosedFloatingPointRange<T0>;ret=T0;gen=1;bounds=[kotlin.Comparable<T0>];names=[range]] targs=[Float]
 expr e@10:5 call callee=e@10:5#1 args=[_:e@10:13#1] type=Unit call=kotlin.io.println[kind=fun;params=Float;ret=Unit;names=[message]]

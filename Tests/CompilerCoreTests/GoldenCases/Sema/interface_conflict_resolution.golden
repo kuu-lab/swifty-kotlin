@@ -28,10 +28,10 @@ expr e@19:37 string(Override) type=String
 expr e@24:37 super<Left> type=golden.sema.Left
 expr e@24:37#1 memberCall recv=e@24:37 callee=method args=[] type=String call=golden.sema.Left.method[kind=fun;recv=golden.sema.Left;params=;ret=String;origin=fixture]
 expr e@24:60 string(+) type=String
-expr e@24:37#2 binary(add) lhs=e@24:37#1 rhs=e@24:60 type=String
+expr e@24:37#2 binary(add) lhs=e@24:37#1 rhs=e@24:60 type=String call=kotlin.String.plus[kind=fun;recv=String;params=Any?;ret=String;names=[other]]
 expr e@24:66 super<Right> type=golden.sema.Right
 expr e@24:66#1 memberCall recv=e@24:66 callee=method args=[] type=String call=golden.sema.Right.method[kind=fun;recv=golden.sema.Right;params=;ret=String;origin=fixture]
-expr e@24:37#3 binary(add) lhs=e@24:37#2 rhs=e@24:66#1 type=String
+expr e@24:37#3 binary(add) lhs=e@24:37#2 rhs=e@24:66#1 type=String call=kotlin.String.plus[kind=fun;recv=String;params=Any?;ret=String;names=[other]]
 expr e@29:27 string(A) type=String
 expr e@33:36 string(B) type=String
 expr e@34:27 string(BOnly) type=String
@@ -41,4 +41,4 @@ expr e@44:36 super<B> type=golden.sema.B
 expr e@44:36#1 memberCall recv=e@44:36 callee=greet args=[] type=String call=golden.sema.B.greet[kind=fun;recv=golden.sema.B;params=;ret=String;origin=fixture]
 expr e@44:55 super<C> type=golden.sema.C
 expr e@44:55#1 memberCall recv=e@44:55 callee=greet args=[] type=String call=golden.sema.C.greet[kind=fun;recv=golden.sema.C;params=;ret=String;origin=fixture]
-expr e@44:36#2 binary(add) lhs=e@44:36#1 rhs=e@44:55#1 type=String
+expr e@44:36#2 binary(add) lhs=e@44:36#1 rhs=e@44:55#1 type=String call=kotlin.String.plus[kind=fun;recv=String;params=Any?;ret=String;names=[other]]

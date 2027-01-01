@@ -152,6 +152,45 @@ struct CoroutineReachabilityTests {
     }
 
     @Test
+    func onlyClassifiedSuspensionsWithAFollowingReachableStateBecomeTransitions() throws {
+        let interner = StringInterner()
+        let callee = interner.intern("suspendFixture")
+        let ordinary = SymbolID(rawValue: 17)
+        let arena = KIRArena()
+        let module = KIRModule(files: [], arena: arena)
+        let pass = CoroutineLoweringPass()
+        let policy = SuspendCallIdentityPolicy(ordinaryFunctionSymbols: [ordinary])
+        let ordinaryCall = KIRInstruction.call(symbol: ordinary, callee: callee, arguments: [], result: nil, canThrow: false)
+        let suspension = KIRInstruction.call(callee: callee, arguments: [], result: nil, canThrow: false)
+        func plan(_ body: [KIRInstruction]) -> CoroutineLoweringPass.SuspendLoweringPlan {
+            pass.analyzeSuspendLoweringPlan(
+                originalBody: body, module: module, suspendFunctionSymbols: [],
+                suspendFunctionNames: [callee], runtimeSuspendCallNames: [], identityPolicy: policy
+            )
+        }
+        let terminal = plan([suspension])
+        #expect(terminal.stateBlocks.count == 1)
+        #expect(terminal.transitionsByResumeLabel.isEmpty)
+        #expect(terminal.spillPlan.exprsByTransitionSource.isEmpty)
+
+        let body: [KIRInstruction] = [
+            ordinaryCall, .label(1), suspension, .returnUnit,
+            .label(2), suspension, .returnUnit,
+        ]
+        let mixed = plan(body)
+        let blocks = pass.buildSuspendStateBlocks(
+            originalBody: body, suspendFunctionSymbols: [], suspendFunctionNames: [callee],
+            runtimeSuspendCallNames: [], identityPolicy: policy
+        )
+        #expect(mixed.stateBlocks.map(\.resumeLabel) == blocks.map(\.resumeLabel))
+        #expect(mixed.stateBlocks.map { $0.instructions.map(\.sourceIndex) } == [[0], [1, 2], [3]])
+        #expect(mixed.transitionsByResumeLabel.count == 1)
+        let transition = try #require(mixed.transitionsByResumeLabel[2])
+        #expect(transition.sourceInstructionIndex == 2)
+        #expect(transition.suspendingInstructionCallInfo.originalInstruction == suspension)
+    }
+
+    @Test
     func resumeLabelsFollowSourceOrderAndSkipUnreachableBlocks() {
         let callee = StringInterner().intern("suspendPoint")
         let suspendPoint = KIRInstruction.call(callee: callee, arguments: [], result: nil, canThrow: false)
@@ -492,6 +531,41 @@ struct SafeCoroutineOrdinaryFallbackTests {
 
 @Suite
 struct CoroutineSymbolPropagationOrderTests {
+    @Test
+    func ordinaryBuilderNamesKeepCallsWithoutLocalSuspendTargets() throws {
+        let interner = StringInterner()
+        let arena = KIRArena()
+        let target = SymbolID(rawValue: 101)
+        let source = arena.appendExpr(.symbolRef(target))
+        let alias = arena.appendTemporary()
+        let result = arena.appendTemporary()
+        let builderNames = [
+            "__kk_sequence_builder_build",
+            "__kk_iterator_builder_build",
+            "__kk_deep_recursive_function_new",
+        ]
+        let calls = builderNames.map { name in
+            KIRInstruction.call(callee: interner.intern(name), arguments: [alias], result: result, canThrow: false)
+        }
+        let body: [KIRInstruction] = [
+            .constValue(result: source, value: .symbolRef(target)),
+            .copy(from: source, to: alias),
+        ] + calls + [.returnUnit]
+        let owner = SymbolID(rawValue: 100)
+        _ = arena.appendDecl(.function(KIRFunction(
+            symbol: owner, name: interner.intern("probe"), params: [],
+            returnType: .invalid, body: body, isSuspend: false, isInline: false
+        )))
+        let module = KIRModule(files: [], arena: arena)
+        let pass = CoroutineLoweringPass()
+        try pass.run(module: module, ctx: makeKIRContext(interner: interner))
+        let function = try #require(arena.function(for: owner))
+        #expect(function.body == body)
+        #expect(function.instructionLocations.count == body.count)
+        #expect(interner.snapshotValues().contains("kk_callable_ref_tag_kfunction"))
+        #expect(module.arena.declarations.compactMap(\.function).count == 1)
+    }
+
     @Test
     func reverseOrderEdgesAndAmbiguityReachTheSameFixedPoint() {
         let interner = StringInterner()
