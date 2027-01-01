@@ -34,6 +34,54 @@ extension WasmRuntimeHelpers {
     code.localGet(0)
   }
 
+  static func emitKCallableRuntimePredicateBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
+    let entry = 1
+    // Native's callableRefMetadata map is keyed by the exact callable
+    // value, not nominal KCallable conformance or ancillary registration.
+    code.localGet(0)
+    emitHelperCall(&code, ctx: ctx, "$__kk_wasm_token_record_get", 1)
+    code.localTee(entry)
+    code.i64Truthy()
+    code.openIf()
+    emitLoadAt(&code, baseLocal: entry, byteOffset: L.regHeadOffset)
+    code.localSet(entry)
+    emitBeginReglistLoop(&code, entryLocal: entry)
+    emitLoadAt(&code, baseLocal: entry, byteOffset: 16)
+    code.i64Const(functionModifierRegistrationKind)
+    code.op(WasmOpcode.i64Eq)
+    emitLoadAt(&code, baseLocal: entry, byteOffset: 16)
+    code.i64Const(propertyModifierRegistrationKind)
+    code.op(WasmOpcode.i64Eq)
+    code.op(WasmOpcode.i32Or)
+    code.returnIf(1)
+    emitEndReglistLoop(&code, entryLocal: entry)
+    code.end()
+
+    // The three explicit box carriers have distinct extents. A source
+    // nominal implementation and an untagged function value are neither.
+    emitBoxReceiverGuard(
+      &code, ctx: ctx, typeIDs: [L.kpropertyStubTypeID, L.kfunctionTypeID, L.kconstructorTypeID],
+      minimumWords: 4
+    ) { code in
+      code.i64Const(0)
+      code.op(WasmOpcode.return)
+    }
+    emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
+    code.i64Const(L.kpropertyStubTypeID)
+    code.op(WasmOpcode.i64Eq)
+    code.returnIf(1)
+    emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
+    code.i64Const(L.kfunctionTypeID)
+    code.op(WasmOpcode.i64Eq)
+    code.openIf()
+    emitBoxReceiverGuard(&code, ctx: ctx, typeID: L.kfunctionTypeID, minimumWords: 8, missing: 0)
+    code.i64Const(1)
+    code.op(WasmOpcode.return)
+    code.end()
+    emitBoxReceiverGuard(&code, ctx: ctx, typeID: L.kconstructorTypeID, minimumWords: 11, missing: 0)
+    code.i64Const(1)
+  }
+
   static func emitKFunctionModifierFlagBody(
     _ code: inout WasmCode, ctx: WasmModuleContext, mask: Int64
   ) {
