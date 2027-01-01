@@ -47,31 +47,130 @@ struct ArrayToListCompatibilityTests {
 
 @Suite
 struct ArrayToMutableListCompatibilityTests {
-    @Test(arguments: [
+    static let shapes = [
         ("IntArray", "array.toMutableList()"),
         ("LongArray", "array.toMutableList()"),
         ("Array<String?>", "array.toMutableList()"),
         ("LongArray?", "array?.toMutableList()"),
-    ])
-    func ordinaryLoweringRetainsReceiverOnlyFallback(arrayType: String, expression: String) throws {
-        let ctx = try kirContext(
+    ]
+
+    // Ordinary source requires a declaration (#19259); the binding-free KIR
+    // bridge from #18791 is a separate compatibility contract.
+    @Test(arguments: Self.shapes)
+    func missingDeclarationsAreDiagnosedBeforeLowering(arrayType: String, expression: String) throws {
+        _ = try semaContext(
             from: "fun copyArrayAsMutableList(array: \(arrayType)) = \(expression)",
+            expecting: [.error("KSWIFTK-SEMA-0024", containing: "'toMutableList'")],
             includeStdlib: false
         )
-        let body = try findKIRFunctionBody(named: "copyArrayAsMutableList", in: try #require(ctx.kir), interner: ctx.interner)
-        let calls = body.filter { instruction in
+    }
+
+    @Test(arguments: [0, 1, 2, 3])
+    func unresolvedKIRRetainsReceiverOnlyRuntimeCall(shape: Int) throws {
+        let fixture = makeKIRDirectLoweringFixture()
+        let interner = fixture.interner
+        let types = fixture.types
+        let range = makeRange()
+        let isSafe = shape == 3
+        let arrayName = ["IntArray", "LongArray", "Array", "LongArray"][shape]
+        let array = defineSemanticSymbol(in: fixture, kind: .class, fqName: ["kotlin", arrayName])
+        let element = shape == 0 ? types.intType : shape == 2 ? types.makeNullable(types.stringType) : types.longType
+        let receiverType = types.make(.classType(ClassType(
+            classSymbol: array, args: shape == 2 ? [.invariant(element)] : [],
+            nullability: isSafe ? .nullable : .nonNull
+        )))
+        let receiverExpr = appendTypedExpr(.nullLiteral(range), type: receiverType, fixture: fixture)
+        let loweredReceiver = fixture.kirArena.appendTemporary(type: receiverType)
+        let member = interner.intern("toMutableList")
+        let mutableList = defineSemanticSymbol(in: fixture, kind: .interface, fqName: ["kotlin", "collections", "MutableList"])
+        let resultType = types.make(.classType(ClassType(
+            classSymbol: mutableList, args: [.invariant(element)], nullability: isSafe ? .nullable : .nonNull
+        )))
+        let call = appendTypedExpr(
+            isSafe
+                ? .safeMemberCall(receiver: receiverExpr, callee: member, typeArgs: [], args: [], range: range)
+                : .memberCall(receiver: receiverExpr, callee: member, typeArgs: [], args: [], range: range),
+            type: resultType, fixture: fixture
+        )
+        var instructions: [KIRInstruction] = []
+        let result: KIRExprID
+        if isSafe {
+            var emit = KIRLoweringEmitContext()
+            result = fixture.driver.callLowerer.lowerSafeMemberCallExpr(
+                call, receiverExpr: receiverExpr, calleeName: member, args: [],
+                shared: fixture.makeShared(), emit: &emit, precomputedReceiverID: loweredReceiver
+            )
+            instructions = emit.instructions
+        } else {
+            result = fixture.driver.callLowerer.lowerMemberLikeCallExpr(
+                call, receiverExpr: receiverExpr, calleeName: member, args: [], ast: fixture.ast,
+                sema: fixture.sema, arena: fixture.kirArena, interner: interner,
+                propertyConstantInitializers: [:], requireNonNullableReceiverForConstFold: false,
+                prependReceiverForUnresolvedCollectionCall: true, instructions: &instructions,
+                loweredReceiverOverride: loweredReceiver
+            )
+        }
+        let calls = instructions.filter { instruction in
             guard case let .call(_, name, _, _, _, _, _, _) = instruction else { return false }
-            return ctx.interner.resolve(name) == "kk_array_toMutableList"
+            return interner.resolve(name) == "kk_array_toMutableList"
         }
         try #require(calls.count == 1)
-        guard case let .call(symbol, _, arguments, _, canThrow, thrown, _, _) = calls[0] else {
+        guard case let .call(symbol, _, arguments, returned, canThrow, thrown, _, _) = calls[0] else {
             Issue.record("Expected a receiver-only array toMutableList runtime call")
             return
         }
         #expect(symbol == nil)
         #expect(arguments.count == 1)
+        #expect(arguments == [loweredReceiver])
+        #expect(returned == result)
         #expect(!canThrow)
         #expect(thrown == nil)
+        if isSafe {
+            guard case let .jumpIfNotNull(value, target) = try #require(instructions.first) else {
+                Issue.record("Expected the safe receiver guard")
+                return
+            }
+            #expect(value == loweredReceiver)
+            let callIndex = try #require(instructions.firstIndex(of: calls[0]))
+            let labelIndex = try #require(instructions.firstIndex(of: .label(target)))
+            #expect(labelIndex < callIndex)
+            #expect(instructions[..<labelIndex].contains { instruction in
+                if case let .copy(from, to) = instruction {
+                    return to == result && fixture.kirArena.expr(from) == .null
+                }
+                return false
+            })
+        }
+    }
+
+    @Test
+    func ordinaryLexicalDeclarationsOwnAllFourShapes() throws {
+        let ctx = try kirContext(from: """
+        package witness
+        fun IntArray.toMutableList(): Int = 71
+        fun LongArray.toMutableList(): Int = 72
+        fun <T> Array<out T>.toMutableList(): Int = 73
+        fun directInt(array: IntArray): Int = array.toMutableList()
+        fun directLong(array: LongArray): Int = array.toMutableList()
+        fun directGeneric(array: Array<String?>): Int = array.toMutableList()
+        fun safeLong(array: LongArray?): Int? = array?.toMutableList()
+        """, includeStdlib: false)
+        let module = try #require(ctx.kir)
+        let sema = try #require(ctx.sema)
+        let expected = ["witness", "toMutableList"].map(ctx.interner.intern)
+        for function in ["directInt", "directLong", "directGeneric", "safeLong"] {
+            let body = try findKIRFunctionBody(named: function, in: module, interner: ctx.interner)
+            let calls = kirCalls(in: body)
+            #expect(!calls.contains { ctx.interner.resolve($0.callee) == "kk_array_toMutableList" })
+            let selected = calls.compactMap { call -> SymbolID? in
+                guard let symbol = call.symbol,
+                      sema.symbols.symbol(symbol)?.fqName == expected else { return nil }
+                #expect(call.arguments.count == 1)
+                return symbol
+            }
+            try #require(selected.count == 1)
+            #expect(sema.symbols.isSourceBackedSymbol(selected[0]))
+        }
     }
 }
 

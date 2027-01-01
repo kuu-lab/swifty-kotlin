@@ -55,11 +55,7 @@ extension KIRLoweringDriver {
            })
         {
             var fullStorageMap = delegateStorageSymbolByPropertySymbol
-            for symbol in sema.symbols.allSymbols() where symbol.kind == .property {
-                if let storageSymbol = sema.symbols.delegateStorageSymbol(for: symbol.id) {
-                    fullStorageMap[symbol.id] = storageSymbol
-                }
-            }
+            sema.symbols.mergeDelegateStorageSymbols(into: &fullStorageMap)
             delegateStorage = (fullStorageMap, Set(fullStorageMap.values))
         } else {
             delegateStorage = nil
@@ -171,8 +167,7 @@ extension KIRLoweringDriver {
                 symbol: symbol, callee: callee, arguments: arguments,
                 result: callResult, canThrow: true, thrownResult: context.exceptionSlot
             ))
-            let unknownTypeToken = arena.appendExpr(.intLiteral(0), type: intType)
-            result.append(.constValue(result: unknownTypeToken, value: .intLiteral(0)))
+            let unknownTypeToken = emitConstant(.intLiteral(0), type: intType, arena: arena, into: &result)
             result.append(.copy(from: unknownTypeToken, to: context.exceptionTypeSlot))
             result.append(.jumpIfNotNull(value: context.exceptionSlot, target: context.thrownTarget))
         }
@@ -437,8 +432,7 @@ extension KIRLoweringDriver {
 
         var lambdaBody: KIRLoweringEmitContext = [.beginBlock]
         if let receiverParam {
-            let receiverExpr = arena.appendExpr(.symbolRef(receiverParam.symbol), type: receiverParam.type)
-            lambdaBody.append(.constValue(result: receiverExpr, value: .symbolRef(receiverParam.symbol)))
+            let receiverExpr = emitConstant(.symbolRef(receiverParam.symbol), type: receiverParam.type, arena: arena, into: &lambdaBody)
             ctx.setLocalValue(receiverExpr, for: receiverParam.symbol)
             // Bare-name instance-field references inside this body must resolve
             // against the captured receiver, not the enclosing constructor's —
@@ -446,8 +440,7 @@ extension KIRLoweringDriver {
             ctx.setImplicitReceiver(symbol: receiverParam.symbol, exprID: receiverExpr)
         }
         for (capture, param) in zip(capturedValues, capturedParams) {
-            let captureExpr = arena.appendExpr(.symbolRef(param.symbol), type: param.type)
-            lambdaBody.append(.constValue(result: captureExpr, value: .symbolRef(param.symbol)))
+            let captureExpr = emitConstant(.symbolRef(param.symbol), type: param.type, arena: arena, into: &lambdaBody)
             ctx.setLocalValue(captureExpr, for: capture.symbol)
         }
         objectLiteralLowerer.restoreObjectLiteralCaptures(
@@ -459,8 +452,7 @@ extension KIRLoweringDriver {
         )
         let underscore = interner.intern("_")
         for (index, param) in numberedParams.enumerated() {
-            let paramExpr = arena.appendExpr(.symbolRef(param.symbol), type: param.type)
-            lambdaBody.append(.constValue(result: paramExpr, value: .symbolRef(param.symbol)))
+            let paramExpr = emitConstant(.symbolRef(param.symbol), type: param.type, arena: arena, into: &lambdaBody)
             ctx.setLocalValue(paramExpr, for: param.symbol)
             guard index < delegateBodyParams.count else { continue }
             let name = delegateBodyParams[index]
@@ -532,8 +524,7 @@ extension KIRLoweringDriver {
             arena: arena,
             interner: interner
         )
-        let lambdaRefExpr = arena.appendExpr(.symbolRef(adapterSymbol), type: sema.types.anyType)
-        instructions.append(.constValue(result: lambdaRefExpr, value: .symbolRef(adapterSymbol)))
+        let lambdaRefExpr = emitConstant(.symbolRef(adapterSymbol), type: sema.types.anyType, arena: arena, into: &instructions)
         return boxDelegateLambdaAsClosure(
             lambdaRefExpr: lambdaRefExpr,
             paramCount: paramCount,
@@ -590,8 +581,7 @@ extension KIRLoweringDriver {
         var body: KIRLoweringEmitContext = [.beginBlock]
         var forwardedArgs: [KIRExprID] = []
         for param in adapterNumberedParams {
-            let paramExpr = arena.appendExpr(.symbolRef(param.symbol), type: param.type)
-            body.append(.constValue(result: paramExpr, value: .symbolRef(param.symbol)))
+            let paramExpr = emitConstant(.symbolRef(param.symbol), type: param.type, arena: arena, into: &body)
             forwardedArgs.append(paramExpr)
         }
         let callResult = arena.appendTemporary(type: sema.types.anyType)
@@ -627,8 +617,7 @@ extension KIRLoweringDriver {
         interner: StringInterner,
         instructions: inout KIRLoweringEmitContext
     ) -> KIRExprID {
-        let zeroClosureExpr = arena.appendExpr(.intLiteral(0), type: sema.types.intType)
-        instructions.append(.constValue(result: zeroClosureExpr, value: .intLiteral(0)))
+        let zeroClosureExpr = emitConstant(.intLiteral(0), type: sema.types.intType, arena: arena, into: &instructions)
         let createCallee = delegateLambdaCreateCallee(paramCount, interner: interner)
         let materializedExpr = arena.appendTemporary(type: sema.types.anyType)
         instructions.append(.call(callee: createCallee, arguments: [lambdaRefExpr, zeroClosureExpr], result: materializedExpr, canThrow: false))
@@ -657,16 +646,14 @@ extension KIRLoweringDriver {
         let adapterParams = [closureParam] + adapterNumberedParams
 
         var body: KIRLoweringEmitContext = [.beginBlock]
-        let closureExpr = arena.appendExpr(.symbolRef(closureParam.symbol), type: closureParam.type)
-        body.append(.constValue(result: closureExpr, value: .symbolRef(closureParam.symbol)))
+        let closureExpr = emitConstant(.symbolRef(closureParam.symbol), type: closureParam.type, arena: arena, into: &body)
 
         let captureTypes = (receiverExpr.map { [arena.exprType($0) ?? sema.types.anyType] } ?? [])
             + capturedValues.map { $0.type }
         var forwardedArgs: [KIRExprID] = []
         for (index, captureType) in captureTypes.enumerated() {
             let offset = firstCaptureOffset + Int64(index)
-            let offsetExpr = arena.appendExpr(.intLiteral(offset), type: sema.types.intType)
-            body.append(.constValue(result: offsetExpr, value: .intLiteral(offset)))
+            let offsetExpr = emitConstant(.intLiteral(offset), type: sema.types.intType, arena: arena, into: &body)
             let loadedCapture = arena.appendTemporary(type: captureType)
             body.append(.call(
                 callee: interner.intern("kk_array_get_inbounds"),
@@ -677,8 +664,7 @@ extension KIRLoweringDriver {
             forwardedArgs.append(loadedCapture)
         }
         for param in adapterNumberedParams {
-            let paramExpr = arena.appendExpr(.symbolRef(param.symbol), type: param.type)
-            body.append(.constValue(result: paramExpr, value: .symbolRef(param.symbol)))
+            let paramExpr = emitConstant(.symbolRef(param.symbol), type: param.type, arena: arena, into: &body)
             forwardedArgs.append(paramExpr)
         }
 
@@ -695,10 +681,8 @@ extension KIRLoweringDriver {
 
         let captureValues = (receiverExpr.map { [$0] } ?? []) + capturedValues.map { $0.value }
         let slotCount = Int64(2 + captureValues.count)
-        let slotCountExpr = arena.appendExpr(.intLiteral(slotCount), type: sema.types.intType)
-        instructions.append(.constValue(result: slotCountExpr, value: .intLiteral(slotCount)))
-        let classIDExpr = arena.appendExpr(.intLiteral(0), type: sema.types.intType)
-        instructions.append(.constValue(result: classIDExpr, value: .intLiteral(0)))
+        let slotCountExpr = emitConstant(.intLiteral(slotCount), type: sema.types.intType, arena: arena, into: &instructions)
+        let classIDExpr = emitConstant(.intLiteral(0), type: sema.types.intType, arena: arena, into: &instructions)
         let closureObj = arena.appendTemporary(type: sema.types.intType)
         instructions.append(.call(
             callee: interner.intern("kk_object_new"),
@@ -708,8 +692,7 @@ extension KIRLoweringDriver {
         ))
         for (index, captureValue) in captureValues.enumerated() {
             let offset = firstCaptureOffset + Int64(index)
-            let storeOffsetExpr = arena.appendExpr(.intLiteral(offset), type: sema.types.intType)
-            instructions.append(.constValue(result: storeOffsetExpr, value: .intLiteral(offset)))
+            let storeOffsetExpr = emitConstant(.intLiteral(offset), type: sema.types.intType, arena: arena, into: &instructions)
             let setResult = arena.appendTemporary(type: sema.types.anyType)
             instructions.append(.call(
                 callee: interner.intern("kk_array_set"),
@@ -719,8 +702,7 @@ extension KIRLoweringDriver {
             ))
         }
 
-        let adapterExpr = arena.appendExpr(.symbolRef(adapterSymbol), type: sema.types.intType)
-        instructions.append(.constValue(result: adapterExpr, value: .symbolRef(adapterSymbol)))
+        let adapterExpr = emitConstant(.symbolRef(adapterSymbol), type: sema.types.intType, arena: arena, into: &instructions)
         let materializedExpr = arena.appendTemporary(type: sema.types.anyType)
         let createCallee = delegateLambdaCreateCallee(adapterNumberedParams.count, interner: interner)
         instructions.append(.call(callee: createCallee, arguments: [adapterExpr, closureObj], result: materializedExpr, canThrow: false))

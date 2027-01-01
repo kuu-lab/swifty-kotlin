@@ -29,40 +29,38 @@ public fun String.dropLast(n: Int): String {
 }
 
 public inline fun String.takeWhile(predicate: (Char) -> Boolean): String {
-    val chars = this.toString().toList()
+    val size = this.length
     var index = 0
-    while (index < chars.size) {
-        if (!predicate(chars[index])) return this.substring(0, index)
+    while (index < size) {
+        if (!predicate(this[index])) return this.substring(0, index)
         index++
     }
     return this
 }
 
 public inline fun String.takeLastWhile(predicate: (Char) -> Boolean): String {
-    val chars = this.toString().toList()
-    var index = chars.size - 1
+    var index = this.length - 1
     while (index >= 0) {
-        if (!predicate(chars[index])) return this.substring(index + 1)
+        if (!predicate(this[index])) return this.substring(index + 1)
         index--
     }
     return this
 }
 
 public inline fun String.dropWhile(predicate: (Char) -> Boolean): String {
-    val chars = this.toString().toList()
+    val size = this.length
     var index = 0
-    while (index < chars.size) {
-        if (!predicate(chars[index])) return this.substring(index)
+    while (index < size) {
+        if (!predicate(this[index])) return this.substring(index)
         index++
     }
     return ""
 }
 
 public inline fun String.dropLastWhile(predicate: (Char) -> Boolean): String {
-    val chars = this.toString().toList()
-    var index = chars.size - 1
+    var index = this.length - 1
     while (index >= 0) {
-        if (!predicate(chars[index])) return this.substring(0, index + 1)
+        if (!predicate(this[index])) return this.substring(0, index + 1)
         index--
     }
     return ""

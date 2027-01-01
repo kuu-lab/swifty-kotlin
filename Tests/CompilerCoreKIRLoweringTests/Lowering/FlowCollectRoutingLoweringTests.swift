@@ -109,7 +109,7 @@ struct FlowCollectRoutingLoweringTests {
         )))
         let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [declaration])], arena: arena)
         let function = try #require(arena.decl(declaration)?.function)
-        let names = flowLoweringNames(interner: interner)
+        let names = FlowLoweringNames(interner: interner)
         var flowHandles: Set<Int32> = [
             directCollectHandle, directLatestHandle, bridgeCollectHandle, bridgeCollectLatestHandle,
             memberCollectHandle, memberLatestHandle, unsupportedHandle,
@@ -126,40 +126,35 @@ struct FlowCollectRoutingLoweringTests {
             guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction else { return nil }
             return (callee, arguments)
         }
-        func call(with callee: InternedString, firstArgument: KIRExprID) throws -> [KIRExprID] {
-            try #require(calls.first { $0.0 == callee && $0.1.first == firstArgument }?.1)
+        func call(with callee: InternedString, firstArgument: KIRExprID, closure: KIRExprID? = nil, location: Testing.SourceLocation = #_sourceLocation) throws -> [KIRExprID] {
+            let arguments = try #require(calls.first { $0.0 == callee && $0.1.first == firstArgument }?.1)
+            if let closure {
+                #expect(arguments.count == 3, sourceLocation: location)
+                #expect(arguments[1] == closure, sourceLocation: location)
+            }
+            return arguments
         }
 
-        let directCollectArguments = try call(with: names.kkFlowCollect, firstArgument: directCollectHandle)
-        #expect(directCollectArguments.count == 3)
-        #expect(directCollectArguments[1] == directCollectClosure)
+        let directCollectArguments = try call(with: names.kkFlowCollect, firstArgument: directCollectHandle, closure: directCollectClosure)
 
         let directLatestArguments = try call(with: names.kkFlowCollectLatest, firstArgument: directLatestHandle)
         #expect(directLatestArguments == [directLatestHandle, directLatestClosure, directLatestEnvironment])
 
-        let bridgeCollectArguments = try call(with: names.kkFlowCollect, firstArgument: bridgeCollectHandle)
-        #expect(bridgeCollectArguments.count == 3)
-        #expect(bridgeCollectArguments[1] == bridgeCollectClosure)
+        let bridgeCollectArguments = try call(with: names.kkFlowCollect, firstArgument: bridgeCollectHandle, closure: bridgeCollectClosure)
         let bridgeCollectWithEnvironment = try #require(calls.first {
             $0.0 == names.kkFlowCollect && $0.1 == [bridgeCollectHandle, bridgeCollectClosure, bridgeCollectEnvironment]
         }?.1)
         #expect(bridgeCollectWithEnvironment == [bridgeCollectHandle, bridgeCollectClosure, bridgeCollectEnvironment])
 
-        let bridgeLatestArguments = try call(with: names.kkFlowCollectLatest, firstArgument: bridgeCollectLatestHandle)
-        #expect(bridgeLatestArguments.count == 3)
-        #expect(bridgeLatestArguments[1] == bridgeCollectLatestClosure)
+        let bridgeLatestArguments = try call(with: names.kkFlowCollectLatest, firstArgument: bridgeCollectLatestHandle, closure: bridgeCollectLatestClosure)
         let bridgeLatestWithEnvironment = try #require(calls.first {
             $0.0 == names.kkFlowCollectLatest && $0.1 == [bridgeCollectLatestHandle, bridgeCollectLatestClosure, bridgeCollectLatestEnvironment]
         }?.1)
         #expect(bridgeLatestWithEnvironment == [bridgeCollectLatestHandle, bridgeCollectLatestClosure, bridgeCollectLatestEnvironment])
 
-        let memberCollectArguments = try call(with: names.kkFlowCollect, firstArgument: memberCollectHandle)
-        #expect(memberCollectArguments.count == 3)
-        #expect(memberCollectArguments[1] == memberCollectClosure)
+        let memberCollectArguments = try call(with: names.kkFlowCollect, firstArgument: memberCollectHandle, closure: memberCollectClosure)
 
-        let memberLatestArguments = try call(with: names.kkFlowCollectLatest, firstArgument: memberLatestHandle)
-        #expect(memberLatestArguments.count == 3)
-        #expect(memberLatestArguments[1] == memberLatestClosure)
+        let memberLatestArguments = try call(with: names.kkFlowCollectLatest, firstArgument: memberLatestHandle, closure: memberLatestClosure)
 
         let zeroConstants = Set(rewritten.instructions.compactMap { instruction -> KIRExprID? in
             guard case let .constValue(result, .intLiteral(value)) = instruction, value == 0 else { return nil }
@@ -182,7 +177,7 @@ struct FlowCollectRoutingLoweringTests {
         let fixture = makeKIRDirectLoweringFixture()
         let interner = fixture.interner
         let arena = fixture.kirArena
-        let names = flowLoweringNames(interner: interner)
+        let names = FlowLoweringNames(interner: interner)
         let source = interner.intern(route.0)
         let runtime = route.0 == "toList" ? names.kkFlowToList
             : route.0 == "first" ? names.kkFlowFirst : names.kkFlowSingle
@@ -281,7 +276,7 @@ struct FlowCollectRoutingLoweringTests {
     func directAndMemberOperatorsRetainTheirGuardAndOperandContracts(member: Bool) throws {
         let fixture = makeKIRDirectLoweringFixture()
         let interner = fixture.interner, arena = fixture.kirArena
-        let names = flowLoweringNames(interner: interner)
+        let names = FlowLoweringNames(interner: interner)
         let declared = defineSemanticSymbol(in: fixture, kind: .function, fqName: ["fixture", "operator"])
         let handle = arena.appendExpr(.symbolRef(declared)), result = arena.appendTemporary()
         let operands = [arena.appendExpr(.intLiteral(41)), arena.appendExpr(.intLiteral(82))]
@@ -352,32 +347,6 @@ struct FlowCollectRoutingLoweringTests {
             #expect(rewrite(malformed).0 == [malformed])
             #expect(rewrite(original, tracked: false).0 == [original])
         }
-    }
-
-    private func flowLoweringNames(interner: StringInterner) -> FlowLoweringNames {
-        FlowLoweringNames(
-            flow: interner.intern("flow"), emit: interner.intern("emit"),
-            collect: interner.intern("collect"), collectLatest: interner.intern("collectLatest"),
-            map: interner.intern("map"), filter: interner.intern("filter"),
-            take: interner.intern("take"), transform: interner.intern("transform"),
-            single: interner.intern("single"), takeWhile: interner.intern("takeWhile"),
-            dropWhile: interner.intern("dropWhile"), flatMapConcat: interner.intern("flatMapConcat"),
-            flatMapMerge: interner.intern("flatMapMerge"), flatMapLatest: interner.intern("flatMapLatest"),
-            combine: interner.intern("combine"), zip: interner.intern("zip"), merge: interner.intern("merge"),
-            buffer: interner.intern("buffer"), conflate: interner.intern("conflate"), flowOn: interner.intern("flowOn"),
-            debounce: interner.intern("debounce"), sample: interner.intern("sample"),
-            catchHandler: interner.intern("catch"), retry: interner.intern("retry"), retryWhen: interner.intern("retryWhen"),
-            toList: interner.intern("toList"), first: interner.intern("first"),
-            kkFlowCreate: interner.intern("kk_flow_create"), kkFlowEmit: interner.intern("kk_flow_emit"),
-            kkFlowCollect: interner.intern("kk_flow_collect"), kkFlowCollectLatest: interner.intern("__kk_flow_collectLatest"),
-            kkFlowRetain: interner.intern("__kk_flow_retain"), kkFlowRelease: interner.intern("__kk_flow_release"),
-            kkFlowToList: interner.intern("__kk_flow_to_list"), kkFlowFirst: interner.intern("__kk_flow_first"),
-            kkFlowSingle: interner.intern("__kk_flow_single"), kkFlowZip: interner.intern("__kk_flow_zip"),
-            kkFlowCombine: interner.intern("__kk_flow_combine"), kkFlowMerge: interner.intern("__kk_flow_merge"),
-            kkFlowFlatMapConcat: interner.intern("__kk_flow_flat_map_concat"),
-            kkFlowFlatMapMerge: interner.intern("__kk_flow_flat_map_merge"),
-            kkFlowFlatMapLatest: interner.intern("__kk_flow_flat_map_latest")
-        )
     }
 
     @Test(arguments: [false, true])

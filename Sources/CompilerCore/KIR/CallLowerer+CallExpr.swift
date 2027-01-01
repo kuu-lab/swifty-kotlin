@@ -76,7 +76,8 @@ extension CallLowerer {
         callBinding: CallBinding?, chosen: SymbolID?, freezesMutableOperands: Bool,
         ast: ASTModule, sema: SemaModule, arena: KIRArena, interner: StringInterner,
         propertyConstantInitializers: [SymbolID: KIRExprKind],
-        instructions: inout [KIRInstruction]
+        instructions: inout [KIRInstruction],
+        canFreezeOperand: (_ argumentIndex: Int, _ raw: KIRExprID) -> Bool = { _, _ in true }
     ) -> [KIRExprID] {
         var lastMutatingArgumentIndex: Int?
         return args.enumerated().map { argumentIndex, argument in
@@ -116,6 +117,7 @@ extension CallLowerer {
                     after: argumentIndex, args: args, ast: ast,
                     lastMutatingArgumentIndex: &lastMutatingArgumentIndex
                 )
+                && canFreezeOperand(argumentIndex, rawArgID)
                 ? freezeEvaluationOrderOperand(rawArgID, arena: arena, instructions: &instructions)
                 : rawArgID
         }
@@ -146,8 +148,7 @@ extension CallLowerer {
         // (including enum references such as InvocationKind.EXACTLY_ONCE)
         // with no runtime meaning and potentially undefined link symbols.
         if sema.bindings.stdlibSpecialCallKind(for: exprID) == .contract {
-            let unit = arena.appendExpr(.unit, type: sema.types.unitType)
-            instructions.append(.constValue(result: unit, value: .unit))
+            let unit = emitConstant(.unit, type: sema.types.unitType, arena: arena, into: &instructions)
             return unit
         }
 
@@ -158,8 +159,7 @@ extension CallLowerer {
         if driver.ctx.assertionsMode == .alwaysDisable,
            isStdlibAssertCall(exprID, sema: sema, interner: interner)
         {
-            let unit = arena.appendExpr(.unit, type: sema.types.unitType)
-            instructions.append(.constValue(result: unit, value: .unit))
+            let unit = emitConstant(.unit, type: sema.types.unitType, arena: arena, into: &instructions)
             return unit
         }
 
@@ -240,8 +240,7 @@ extension CallLowerer {
                 )
             }
             let boundType = sema.bindings.exprTypes[exprID] ?? sema.types.anyType
-            let id = arena.appendExpr(.symbolRef(qualifierSymbol), type: boundType)
-            instructions.append(.constValue(result: id, value: .symbolRef(qualifierSymbol)))
+            let id = emitConstant(.symbolRef(qualifierSymbol), type: boundType, arena: arena, into: &instructions)
             return id
         }
 
@@ -414,8 +413,7 @@ extension CallLowerer {
             if let contextValue = driver.ctx.contextReceiverValue(matching: boundType, sema: sema) {
                 return contextValue
             }
-            let fallback = arena.appendExpr(.unit, type: boundType)
-            instructions.append(.constValue(result: fallback, value: .unit))
+            let fallback = emitConstant(.unit, type: boundType, arena: arena, into: &instructions)
             return fallback
         }
 

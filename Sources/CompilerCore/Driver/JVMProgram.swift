@@ -25,6 +25,9 @@ public enum JVMInstruction {
     case unary(UnaryOp, JVMValue, JVMValue)
     case call(JVMFunctionReference, [JVMValue], JVMValue?)
     case invokeDynamic(name: String, descriptor: String, captures: [JVMValue], samDescriptor: String, implementation: JVMFunctionReference, instantiatedDescriptor: String, result: JVMValue)
+    /// A generated default lambda's constructor and assignment are one
+    /// physical bytecode region recognized by the Kotlin inliner.
+    case inlineDefaultLambdaConstruction(JVMForeignMethod, captures: [JVMValue], destination: JVMValue)
     case allocate(String, JVMValue)
     case initializeClass(String)
     case abandonAllocations([JVMValue])
@@ -104,6 +107,17 @@ public struct JVMFunction {
     public var parameterVarargTypes: [JVMKotlinType?] = []
 }
 
+private enum JVMProgramAttachment: CompilationAttachmentKey {
+    typealias Value = JVMProgram
+}
+
+extension CompilationContext {
+    public internal(set) var jvmProgram: JVMProgram? {
+        get { self[attachment: JVMProgramAttachment.self] }
+        set { self[attachment: JVMProgramAttachment.self] = newValue }
+    }
+}
+
 public struct JVMProgram {
     public static let launcherDescriptor = "([Ljava/lang/String;)V"
 
@@ -124,21 +138,20 @@ public struct JVMProgram {
     public var typeAliases: [JVMTypeAlias] = []
 }
 
-extension JVMForeignMethod {
-    var sourceName: String { kotlinFunction?.name ?? kotlinSuspendFunction?.name ?? kotlinCollisionSourceName ?? name }
-
-    static func constructor(of owner: String, parameters: [JVMValueType] = []) -> JVMForeignMethod {
-        JVMForeignMethod(owner: owner, name: "<init>", descriptor: "(" + parameters.map(\.descriptor).joined() + ")V",
-                         parameters: parameters, result: .reference(owner, nullable: false), isStatic: false,
-                         isInterface: false, isAbstract: false)
+extension JVMAnnotation {
+    var hasHiddenDeprecationLevel: Bool {
+        values.contains { name, value in
+            if name == "level", case .enumEntry("Lkotlin/DeprecationLevel;", "HIDDEN") = value { return true }
+            return false
+        }
     }
+}
+
+extension JVMForeignMethod {
     var isHiddenByDeprecation: Bool {
         annotations.contains { annotation in
             guard annotation.descriptor == "Lkotlin/Deprecated;" else { return false }
-            return annotation.values.contains { name, value in
-                if name == "level", case .enumEntry("Lkotlin/DeprecationLevel;", "HIDDEN") = value { return true }
-                return false
-            }
+            return annotation.hasHiddenDeprecationLevel
         }
     }
 }
@@ -167,8 +180,12 @@ public struct JVMProperty {
     public var isGetterInline: Bool = false
     public var isSetterInline: Bool = false
     var accessesForeignField = false
-    var usesAuthoredFieldAccess = false
+    package internal(set) var usesAuthoredFieldAccess = false
     var usesPrivateBackingField = false
+
+    package var isAccessorlessMemberField: Bool {
+        usesAuthoredFieldAccess && !getter.isStatic
+    }
 }
 
 public struct JVMClass {

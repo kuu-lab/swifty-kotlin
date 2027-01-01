@@ -53,8 +53,6 @@ private func delegateStubRegistryEntries() -> [SyntheticDelegateStubRegistryEntr
                 symbols: symbols, types: types, interner: interner, bundledIndex: context.bundledIndex
             )
         },
-        SyntheticDelegateStubRegistryEntry(name: "KTypeParameterUpperBoundsPatch") { phase, symbols, types, interner, _ in
-        },
         SyntheticDelegateStubRegistryEntry(name: "Comparable") { phase, symbols, types, interner, _ in
             if types.comparableInterfaceSymbol == nil {
                 phase.registerSyntheticComparableStub(symbols: symbols, types: types, interner: interner)
@@ -62,9 +60,6 @@ private func delegateStubRegistryEntries() -> [SyntheticDelegateStubRegistryEntr
         },
         SyntheticDelegateStubRegistryEntry(name: "String") { phase, symbols, types, interner, context in
             phase.registerSyntheticStringStubs(symbols: symbols, types: types, interner: interner, isJVMTarget: context.isJVMTarget)
-        },
-        SyntheticDelegateStubRegistryEntry(name: "Char") { phase, symbols, types, interner, _ in
-            phase.registerSyntheticCharStubs(symbols: symbols, types: types, interner: interner)
         },
         SyntheticDelegateStubRegistryEntry(name: "PrimitiveCompanionAnchors") { phase, symbols, types, interner, _ in
             phase.registerSyntheticPrimitiveCompanionAnchors(symbols: symbols, interner: interner)
@@ -89,25 +84,6 @@ private func delegateStubRegistryEntries() -> [SyntheticDelegateStubRegistryEntr
                 nativeSourceIndex: context.nativeSourceIndex
             )
         },
-        SyntheticDelegateStubRegistryEntry(name: "Duration") { phase, symbols, types, interner, _ in
-            phase.registerSyntheticDurationStubs(symbols: symbols, interner: interner)
-        },
-        SyntheticDelegateStubRegistryEntry(name: "InstantRuntimeBridges") { phase, symbols, types, interner, _ in
-            phase.registerSyntheticInstantStubs(
-                symbols: symbols, types: types, interner: interner
-            )
-        },
-        SyntheticDelegateStubRegistryEntry(name: "ExperimentalTimeAnchors") { phase, symbols, types, interner, context in
-            phase.registerSyntheticExperimentalTimeStubs(symbols: symbols, types: types, interner: interner, bundledIndex: context.bundledIndex)
-        },
-        SyntheticDelegateStubRegistryEntry(name: "NativePlatformFallbacks") { phase, symbols, types, interner, context in
-            phase.registerSyntheticNativePlatformStubs(
-                symbols: symbols,
-                types: types,
-                interner: interner,
-                bundledIndex: context.bundledIndex
-            )
-        },
         SyntheticDelegateStubRegistryEntry(name: "FunctionTypes") { phase, symbols, types, interner, _ in
             phase.registerSyntheticFunctionTypes(symbols: symbols, types: types, interner: interner)
         },
@@ -123,7 +99,7 @@ private func delegateStubRegistryEntries() -> [SyntheticDelegateStubRegistryEntr
             phase.registerSyntheticJavaIOStreamStubs(
                 symbols: symbols, types: types, interner: interner,
                 isJVMTarget: context.isJVMTarget, isWasmTarget: context.isWasmTarget,
-                bundledIndex: context.bundledIndex
+                bundledIndex: context.bundledIndex, jvmImports: context.jvmImports
             )
         },
         SyntheticDelegateStubRegistryEntry(name: "Coercion") { phase, symbols, types, interner, context in
@@ -131,7 +107,8 @@ private func delegateStubRegistryEntries() -> [SyntheticDelegateStubRegistryEntr
                 symbols: symbols,
                 types: types,
                 interner: interner,
-                nativeSourceIndex: context.nativeSourceIndex
+                nativeSourceIndex: context.nativeSourceIndex,
+                jvmSourceIndex: context.isJVMTarget ? context.bundledIndex : .empty
             )
         },
         SyntheticDelegateStubRegistryEntry(name: "ExtendedStdlibBuckets") { phase, symbols, types, interner, context in
@@ -148,20 +125,8 @@ private func extendedStdlibRegistryEntries(isJVMTarget: Bool) -> [SyntheticStubR
         SyntheticStubRegistryEntry(name: "Atomic") { phase, symbols, types, interner in
             phase.registerSyntheticAtomicResidualStubs(symbols: symbols, types: types, interner: interner, isJVMTarget: isJVMTarget)
         },
-        SyntheticStubRegistryEntry(name: "KotlinAnnotation") { phase, symbols, types, interner in
-            phase.registerSyntheticKotlinAnnotationStubs(symbols: symbols, types: types, interner: interner)
-        },
         SyntheticStubRegistryEntry(name: "NativeInterop") { phase, symbols, types, interner in
             phase.registerSyntheticNativeInteropStubs(symbols: symbols, types: types, interner: interner)
-        },
-        SyntheticStubRegistryEntry(name: "NativeRefRuntime") { phase, symbols, types, interner in
-            phase.registerSyntheticNativeRefRuntimeStubs(symbols: symbols, types: types, interner: interner)
-        },
-        SyntheticStubRegistryEntry(name: "NativeConcurrent") { phase, symbols, types, interner in
-            phase.registerSyntheticNativeConcurrentStubs(symbols: symbols, types: types, interner: interner)
-        },
-        SyntheticStubRegistryEntry(name: "ExperimentalMarker") { phase, symbols, _, interner in
-            phase.registerSyntheticExperimentalMarkerStubs(symbols: symbols, interner: interner)
         },
     ]
 }
@@ -198,14 +163,6 @@ extension DataFlowSemaPhase {
             }
             entry.register(self, symbols, types, interner)
         }
-        if stubTrace {
-            FileHandle.standardError.write(Data("STUBENTRY ext.MemoryModelEnumMembers\n".utf8))
-        }
-        registerSyntheticMemoryModelEnumMembers(
-            symbols: symbols,
-            types: types,
-            interner: interner
-        )
         if stubTrace {
             FileHandle.standardError.write(Data("STUBEND ext\n".utf8))
         }

@@ -32,6 +32,39 @@ struct RuntimeResultTypeArgumentToken: Equatable, Sendable {
     }
 }
 
+struct RuntimePointerConversion: Equatable, Sendable {
+    enum Operand: String, Sendable {
+        case value, handle
+    }
+
+    let operand: Operand
+    let token: RuntimeResultTypeArgumentToken
+
+    func receiverType(pointer: SymbolID, types: TypeSystem) -> TypeID {
+        switch operand {
+        case .value: types.longType
+        case .handle: types.make(.classType(ClassType(classSymbol: pointer, args: [.star])))
+        }
+    }
+
+    func resultType(pointer: SymbolID, binder: SymbolID, types: TypeSystem) -> TypeID {
+        let element = types.make(.typeParam(TypeParamType(symbol: binder, nullability: .nonNull)))
+        return types.make(.classType(ClassType(
+            classSymbol: pointer, args: [.invariant(element)], nullability: operand == .value ? .nullable : .nonNull
+        )))
+    }
+
+    func matches(_ signature: FunctionSignature, pointer: SymbolID, types: TypeSystem) -> Bool {
+        guard signature.receiverType == receiverType(pointer: pointer, types: types),
+              signature.parameterTypes.isEmpty, signature.classTypeParameterCount == 0,
+              signature.typeParameterSymbols.count == 1, signature.reifiedTypeParameterIndices.isEmpty,
+              signature.contextReceiverTypes.isEmpty, signature.contextParameterTypes.isEmpty,
+              !signature.isSuspend, !signature.canThrow
+        else { return false }
+        return signature.returnType == resultType(pointer: pointer, binder: signature.typeParameterSymbols[0], types: types)
+    }
+}
+
 extension RuntimeABIFunctionSpec {
     private func pointerResultTypeToken(firstOperand: String, setter: String?) -> RuntimeResultTypeArgumentToken? {
         // The explicit terminal ABI role is shared by pointer-producing
@@ -55,8 +88,11 @@ extension RuntimeABIFunctionSpec {
         pointerResultTypeToken(firstOperand: "varHandle", setter: "kk_cvar_cpointer_store")
     }
 
-    var functionResultTypeToken: RuntimeResultTypeArgumentToken? {
-        pointerResultTypeToken(firstOperand: "value", setter: nil)
+    var functionResultTypeToken: RuntimePointerConversion? {
+        guard let first = parameters.first, let operand = RuntimePointerConversion.Operand(rawValue: first.name),
+              let token = pointerResultTypeToken(firstOperand: operand.rawValue, setter: nil)
+        else { return nil }
+        return RuntimePointerConversion(operand: operand, token: token)
     }
 }
 
@@ -68,27 +104,18 @@ func instantiatedRuntimeCallResultTypeToken(
     guard let signature = sema.symbols.functionSignature(for: target),
           let link = sema.symbols.externalLinkNameIfKnown(for: target),
           let descriptor = RuntimeABISpec.byName[link]?.functionResultTypeToken,
-          signature.receiverType == sema.types.longType, signature.parameterTypes.isEmpty,
-          signature.classTypeParameterCount == 0, signature.typeParameterSymbols.count == 1,
-          signature.reifiedTypeParameterIndices.isEmpty,
-          signature.contextReceiverTypes.isEmpty, signature.contextParameterTypes.isEmpty,
-          !signature.isSuspend, !signature.canThrow,
-          let resultArgs = descriptor.nominalArguments(of: signature.returnType,
-              symbols: sema.symbols, types: sema.types, interner: interner),
-          sema.types.nullability(of: signature.returnType) == .nullable,
-          case let .invariant(declared) = resultArgs[descriptor.argumentIndex],
-          case let .typeParam(parameter) = sema.types.kind(of: declared),
-          parameter.nullability == .nonNull, parameter.capture == nil,
-          let index = signature.typeParameterSymbols.firstIndex(of: parameter.symbol),
+          let pointer = sema.symbols.lookupNominal(fqName: descriptor.token.nominalFQName.map(interner.intern)),
+          descriptor.matches(signature, pointer: pointer, types: sema.types),
           let binding, binding.chosenCallee == target,
-          binding.substitutedTypeArguments.indices.contains(index)
+          binding.substitutedTypeArguments.count == 1
     else { return nil }
-    return binding.substitutedTypeArguments[index]
+    return binding.substitutedTypeArguments[0]
 }
 
 func requiresRuntimeCallResultTypeToken(target: SymbolID, sema: SemaModule) -> Bool {
     guard let link = sema.symbols.externalLinkNameIfKnown(for: target) else { return false }
     return RuntimeABISpec.byName[link]?.functionResultTypeToken != nil
+        && sema.symbols.functionSignature(for: target)?.reifiedTypeParameterIndices.isEmpty == true
 }
 
 /// Resolve a property token using the actual result type and the ordinary
@@ -237,14 +264,6 @@ func boxValueForAnySlot<C: RangeReplaceableCollection>(
     into instructions: inout C
 ) -> KIRExprID where C.Element == KIRInstruction {
     let rawKind = types.kind(of: sourceType)
-    // A nullable-underlying value class has no primitive box callee; its `Any`
-    // representation is the nominal `kk_value_class_box` box (KUU-3115).
-    // A reference payload needs the same nominal wrapper: the underlying
-    // object may be shared outside the value class, so it cannot be tagged
-    // in place. `boxingCallee` emits the `kk_value_class_box` marker for
-    // these at reference boundaries; an erased `Any` slot needs it too, or
-    // `V(obj)` would arrive as the bare `obj` handle and compare equal to it
-    // (KUU-3616).
     if let symbols,
        let vcSymbol = nullableUnderlyingValueClassSymbol(of: rawKind, types: types, symbols: symbols)
            ?? referenceBackedValueClassSymbol(of: rawKind, types: types, symbols: symbols)
@@ -259,13 +278,13 @@ func boxValueForAnySlot<C: RangeReplaceableCollection>(
     }
     let resolvedKind = resolveValueClassKind(rawKind, types: types, symbols: symbols)
     let table = boxingCalleeTable ?? BoxingCalleeTable.forLowering(interner: interner, arena: arena)
-    guard let boxCallee = table.boxCallee(for: resolvedKind, requireNonNull: requireNonNull) else {
+    guard let boxPlan = table.boxingPlan(for: resolvedKind, requireNonNull: requireNonNull) else {
         return value
     }
     let effectiveResultType = resultType ?? types.anyType
     let boxedResult = arena.appendTemporary(type: effectiveResultType)
     emitBoxCallWithValueClassTag(
-        boxCallee: boxCallee,
+        boxPlan: boxPlan,
         value: value,
         rawSourceKind: rawKind,
         result: boxedResult,
@@ -476,7 +495,7 @@ func boxEnumOperandForEquality<C: RangeReplaceableCollection>(
     }
     let boxed = arena.appendTemporary(type: sema.types.anyType)
     emitBoxCallWithValueClassTag(
-        boxCallee: ABILoweringPass.primitiveBoxingCallee(for: .int, interner: interner),
+        boxPlan: BoxingPlan(ABILoweringPass.primitiveBoxingCallee(for: .int, interner: interner)),
         value: exprID,
         rawSourceKind: sema.types.kind(of: staticType),
         result: boxed,
@@ -512,20 +531,18 @@ func normalizeEnumEqualityOperands<C: RangeReplaceableCollection>(
         )
         return (ordinalLhs, ordinalRhs)
     }
-    var effectiveLhsID = lhsID
-    var effectiveRhsID = rhsID
-    if lhsEnumSymbol != nil {
-        effectiveLhsID = boxEnumOperandForEquality(
+    let effectiveLhsID = lhsEnumSymbol != nil
+        ? boxEnumOperandForEquality(
             lhsID, staticType: lhsType, sema: sema, arena: arena,
             interner: interner, into: &instructions
         )
-    }
-    if rhsEnumSymbol != nil {
-        effectiveRhsID = boxEnumOperandForEquality(
+        : lhsID
+    let effectiveRhsID = rhsEnumSymbol != nil
+        ? boxEnumOperandForEquality(
             rhsID, staticType: rhsType, sema: sema, arena: arena,
             interner: interner, into: &instructions
         )
-    }
+        : rhsID
     return (effectiveLhsID, effectiveRhsID)
 }
 
@@ -784,7 +801,7 @@ func unboxedValueClassReceiverExpr<C: RangeReplaceableCollection>(
 /// primitive box path cannot keep a null payload apart from a null wrapper,
 /// so they box through `kk_value_class_box` instead of `kk_box_*` + tag.
 func emitBoxCallWithValueClassTag<C: RangeReplaceableCollection>(
-    boxCallee: InternedString,
+    boxPlan: BoxingPlan,
     value: KIRExprID,
     rawSourceKind: TypeKind,
     result: KIRExprID,
@@ -798,7 +815,7 @@ func emitBoxCallWithValueClassTag<C: RangeReplaceableCollection>(
     into instructions: inout C
 ) where C.Element == KIRInstruction {
     func emitPlainBoxCall() {
-        instructions.append(.call(callee: boxCallee, arguments: [value], result: result, canThrow: false))
+        instructions.append(.call(callee: boxPlan.callee, arguments: [value], result: result, canThrow: false))
     }
     guard case let .classType(classType) = rawSourceKind,
           classType.nullability == .nonNull,
@@ -838,13 +855,7 @@ func emitBoxCallWithValueClassTag<C: RangeReplaceableCollection>(
         emitPlainBoxCall()
         return
     }
-    let primitiveBoxCallees: Set<InternedString> = [
-        interner.intern("kk_box_long_nonnull"),
-        interner.intern("kk_box_long_nonnull_static"),
-        interner.intern("kk_box_ulong_nonnull"),
-        interner.intern("kk_box_ulong_nonnull_static"),
-    ]
-    if primitiveBoxCallees.contains(boxCallee) {
+    if case let .nonNullLong(isUnsigned, isStatic) = boxPlan.valueClassStorage {
         let classID = RuntimeTypeCheckToken.stableNominalTypeID(
             symbol: classType.classSymbol, symbols: symbols, interner: interner
         )
@@ -854,10 +865,6 @@ func emitBoxCallWithValueClassTag<C: RangeReplaceableCollection>(
         }
         let intType = types.make(.primitive(.int, .nonNull))
         let classIDExpr = emitConstant(.intLiteral(classID), type: intType, arena: arena, into: &instructions)
-        let isUnsigned = boxCallee == interner.intern("kk_box_ulong_nonnull")
-            || boxCallee == interner.intern("kk_box_ulong_nonnull_static")
-        let isStatic = boxCallee == interner.intern("kk_box_long_nonnull_static")
-            || boxCallee == interner.intern("kk_box_ulong_nonnull_static")
         let isUnsignedExpr = emitConstant(.intLiteral(isUnsigned ? 1 : 0), type: intType, arena: arena, into: &instructions)
         let isStaticExpr = emitConstant(.intLiteral(isStatic ? 1 : 0), type: intType, arena: arena, into: &instructions)
         instructions.append(.call(
@@ -871,7 +878,7 @@ func emitBoxCallWithValueClassTag<C: RangeReplaceableCollection>(
     // A nullable payload needs a nominal wrapper to distinguish `V(null)`
     // from null. A reference payload also needs a wrapper rather than tagging
     // the original object, which may be shared outside the value class.
-    if boxCallee == interner.intern("kk_value_class_box")
+    if boxPlan.valueClassStorage == .nominal
         || nullableUnderlyingValueClassSymbol(of: rawSourceKind, types: types, symbols: symbols) != nil
     {
         emitValueClassBoxCall(
@@ -888,7 +895,7 @@ func emitBoxCallWithValueClassTag<C: RangeReplaceableCollection>(
         return
     }
     let boxedTemp = arena.appendTemporary(type: resultType)
-    instructions.append(.call(callee: boxCallee, arguments: [value], result: boxedTemp, canThrow: false))
+    instructions.append(.call(callee: boxPlan.callee, arguments: [value], result: boxedTemp, canThrow: false))
     let intType = types.make(.primitive(.int, .nonNull))
     let classIDExpr = emitConstant(.intLiteral(classID), type: intType, arena: arena, into: &instructions)
     let tagCallee = interner.intern("kk_tag_value_class_box")

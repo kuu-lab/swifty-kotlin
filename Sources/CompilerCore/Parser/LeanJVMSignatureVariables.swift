@@ -1,5 +1,5 @@
-enum LeanJVMSignatureVariables {
-    static func decode(
+package enum LeanJVMSignatureVariables {
+    package static func decode(
         _ signature: String?, parameterCount: Int
     ) -> (parameters: [Int: String], result: String?)? {
         guard let signature, let count = UInt64(exactly: parameterCount) else { return nil }

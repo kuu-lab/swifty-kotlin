@@ -286,10 +286,8 @@ extension KIRLoweringDriver {
         let propertyConstantInitializers = shared.propertyConstantInitializers
 
         if propertyDecl.initializer == nil, propertyDecl.modifiers.contains(.lateinit) {
-            let nullExpr = arena.appendExpr(.null, type: propType)
-            allTopLevelInitInstructions.append(.constValue(result: nullExpr, value: .null))
-            let globalRef = arena.appendExpr(.symbolRef(symbol), type: propType)
-            allTopLevelInitInstructions.append(.constValue(result: globalRef, value: .symbolRef(symbol)))
+            let nullExpr = emitConstant(.null, type: propType, arena: arena, into: &allTopLevelInitInstructions)
+            let globalRef = emitConstant(.symbolRef(symbol), type: propType, arena: arena, into: &allTopLevelInitInstructions)
             allTopLevelInitInstructions.append(.copy(from: nullExpr, to: globalRef))
             return
         }
@@ -311,9 +309,9 @@ extension KIRLoweringDriver {
             ctx.topLevelPropertyCallableReferenceInitializerExprID = previousInitializerExprID
         }
         let initValue = lowerExpr(initializer, shared: shared, emit: &initInstructions)
-        let globalRef = arena.appendExpr(.symbolRef(symbol), type: propType)
-        initInstructions.append(.constValue(result: globalRef, value: .symbolRef(symbol)))
-        initInstructions.append(.copy(from: initValue, to: globalRef))
+        let storedValue = arena.appendTemporary(type: propType)
+        initInstructions.append(.copy(from: initValue, to: storedValue))
+        initInstructions.append(.storeGlobal(value: storedValue, symbol: symbol))
         // When the property also has a backing field (a custom getter and/or
         // setter forced one to be materialized), `field` references inside
         // those accessors read/write the backing field's own global — a
@@ -609,14 +607,12 @@ extension KIRLoweringDriver {
         )
         for superSymbol in sema.symbols.directSupertypes(for: ownerSymbol) {
             let parentTypeID = RuntimeTypeCheckToken.stableNominalTypeID(symbol: superSymbol, sema: sema, interner: interner)
-            let childExpr = arena.appendExpr(.intLiteral(classIDValue), type: intType)
-            instructions.append(.constValue(result: childExpr, value: .intLiteral(classIDValue)))
-            let parentExpr = arena.appendExpr(.intLiteral(parentTypeID), type: intType)
-            instructions.append(.constValue(result: parentExpr, value: .intLiteral(parentTypeID)))
+            let childExpr = emitConstant(.intLiteral(classIDValue), type: intType, arena: arena, into: &instructions)
+            let parentExpr = emitConstant(.intLiteral(parentTypeID), type: intType, arena: arena, into: &instructions)
             let registerResult = arena.appendTemporary(type: intType)
             let registerCallee = sema.symbols.symbol(superSymbol)?.kind == .interface
-                ? interner.intern("kk_type_register_iface")
-                : interner.intern("kk_type_register_super")
+                ? interner.intern("__kk_type_register_iface")
+                : interner.intern("__kk_type_register_super")
             instructions.append(.call(callee: registerCallee, arguments: [childExpr, parentExpr], result: registerResult, canThrow: false))
         }
         appendObjectItableMethodRegistrations(

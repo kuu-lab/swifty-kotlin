@@ -4,13 +4,22 @@ extension LambdaLowerer {
         targetSymbol: SymbolID?,
         sema: SemaModule
     ) -> Int64 {
-        var flags = initialFlags
-        if let targetSymbol, let target = sema.symbols.symbol(targetSymbol) {
-            if target.flags.contains(.inlineFunction) { flags |= 1 << 1 }
-            if target.flags.contains(.operatorFunction) { flags |= 1 << 2 }
-            if target.flags.contains(.infixFunction) { flags |= 1 << 3 }
-            if sema.symbols.externalLinkName(for: targetSymbol) != nil { flags |= 1 << 4 }
+        guard let targetSymbol, let target = sema.symbols.symbol(targetSymbol) else {
+            return initialFlags
         }
+        return callableModifierFlags(
+            initialFlags: initialFlags, target: target, targetSymbol: targetSymbol, sema: sema
+        )
+    }
+
+    func callableModifierFlags(
+        initialFlags: Int64, target: SemanticSymbol, targetSymbol: SymbolID, sema: SemaModule
+    ) -> Int64 {
+        var flags = initialFlags
+        if target.flags.contains(.inlineFunction) { flags |= 1 << 1 }
+        if target.flags.contains(.operatorFunction) { flags |= 1 << 2 }
+        if target.flags.contains(.infixFunction) { flags |= 1 << 3 }
+        if sema.symbols.externalLinkName(for: targetSymbol) != nil { flags |= 1 << 4 }
         return flags
     }
 
@@ -32,9 +41,7 @@ extension LambdaLowerer {
         let callableSymbol = driver.ctx.syntheticLambdaSymbol(for: exprID)
         let callableName = syntheticLambdaName(for: exprID, interner: interner)
         let contextInputCount = functionType.contextReceivers.count
-        let inputTypes = functionType.contextReceivers
-            + (functionType.receiver.map { [$0] } ?? [])
-            + functionType.params
+        let inputTypes = functionType.inputTypes
         let closureParam = needsHOFWrapper ? KIRParameter(
             symbol: syntheticLambdaClosureParamSymbol(lambdaExprID: exprID),
             type: sema.types.intType
@@ -346,22 +353,10 @@ extension LambdaLowerer {
                 + (sema.symbols.memberExtensionOwnerSymbol(for: targetSymbol) == nil ? 0 : 1)
         } ?? (samMethodReceiverType == nil ? 0 : 1)
         let valueReceiverCount = max(0, targetReceiverCount - captureRefExprs.count)
-        var receiverArguments: [KIRExprID] = []
-        var contextArguments: [KIRExprID] = []
-        var valueArguments: [KIRExprID] = []
-        for (index, valueRef) in valueRefExprs.enumerated() {
-            if index < targetContextCount {
-                contextArguments.append(valueRef)
-            } else if index < targetContextCount + valueReceiverCount {
-                receiverArguments.append(valueRef)
-            } else {
-                valueArguments.append(valueRef)
-            }
-        }
         var callArguments: [KIRExprID] = captureRefExprs
-        callArguments.append(contentsOf: receiverArguments)
-        callArguments.append(contentsOf: contextArguments)
-        callArguments.append(contentsOf: valueArguments)
+        callArguments.append(contentsOf: valueRefExprs.dropFirst(targetContextCount).prefix(valueReceiverCount))
+        callArguments.append(contentsOf: valueRefExprs.prefix(targetContextCount))
+        callArguments.append(contentsOf: valueRefExprs.dropFirst(targetContextCount + valueReceiverCount))
         let callResult = arena.appendTemporary(type: returnType)
         let callee = targetName ?? callableTargetName(for: targetSymbol, sema: sema, interner: interner)
         thunk.emit { body in
@@ -452,8 +447,7 @@ extension LambdaLowerer {
             guard case let .functionType(functionType) = sema.types.kind(of: type) else { return nil }
             return functionType
         } ?? samFunctionType
-        let arity = Int64(functionType.contextReceivers.count
-            + (functionType.receiver == nil ? 0 : 1) + functionType.params.count)
+        let arity = Int64(functionType.inputCount)
         // Same packing as emitCallableRefTypeTag: bit0=suspend, bit1=inline,
         // bit2=operator, bit3=infix, bit4=external.
         let flags = callableModifierFlags(
@@ -1254,9 +1248,7 @@ extension LambdaLowerer {
             // (`receiver + contextParams + valueParams`). Keep both orders:
             // invocation order for the wrapper's parameter list, callee order
             // for the forwarded call arguments.
-            let invocationParamTypes = (functionType?.contextReceivers ?? [])
-                + (functionType?.receiver.map { [$0] } ?? [])
-                + (functionType?.params ?? [])
+            let invocationParamTypes = functionType?.inputTypes ?? []
             let contextReceiverCount = functionType?.contextReceivers.count ?? 0
             let returnType = functionType?.returnType ?? sema.types.anyType
 
@@ -1395,12 +1387,10 @@ extension LambdaLowerer {
                 case .unit, .nothing(.nonNull):
                     body.append(.returnUnit)
                 case .nothing(.nullable), .nothing(.platformType):
-                    let nullValue = arena.appendExpr(.null, type: fallbackReturnType)
-                    body.append(.constValue(result: nullValue, value: .null))
+                    let nullValue = emitConstant(.null, type: fallbackReturnType, arena: arena, into: &body)
                     body.append(.returnValue(nullValue))
                 default:
-                    let zero = arena.appendExpr(.intLiteral(0), type: fallbackReturnType)
-                    body.append(.constValue(result: zero, value: .intLiteral(0)))
+                    let zero = emitConstant(.intLiteral(0), type: fallbackReturnType, arena: arena, into: &body)
                     body.append(.returnValue(zero))
                 }
             }
@@ -1630,19 +1620,12 @@ extension LambdaLowerer {
         let operandType = functionType?.params.first ?? sema.types.anyType
         let returnType = sema.types.stringType
 
-        let closureParam = needsHOFWrapper ? KIRParameter(
-            symbol: syntheticLambdaClosureParamSymbol(lambdaExprID: exprID),
-            type: sema.types.intType
-        ) : nil
-        let valueParam = KIRParameter(
-            symbol: syntheticLambdaParamSymbol(lambdaExprID: exprID, paramIndex: 0),
-            type: operandType
+        var thunk = makeCallableRefThunkBuilder(
+            exprID, symbol: callableSymbol, name: callableName, hasClosureParam: needsHOFWrapper,
+            captureArguments: [], valueParamTypes: [operandType], returnType: returnType,
+            isSuspend: false, sema: sema, arena: arena
         )
-        var thunk = CallableRefThunkBuilder(
-            symbol: callableSymbol, name: callableName, closureParam: closureParam,
-            captureParams: [], valueParams: [valueParam], returnType: returnType,
-            isSuspend: false, arena: arena
-        )
+        let valueParam = thunk.valueParams[0]
         let paramExpr = thunk.loadParameter(valueParam)
         let stringResult = thunk.emit { body in
             let operand = needsHOFWrapper
@@ -1722,23 +1705,13 @@ extension LambdaLowerer {
         let operandType = functionType?.params.first ?? sema.types.intType
         let returnType = functionType?.returnType ?? operandType
 
-        let closureParam = needsHOFWrapper ? KIRParameter(
-            symbol: syntheticLambdaClosureParamSymbol(lambdaExprID: exprID),
-            type: sema.types.intType
-        ) : nil
-        let lhsParam = KIRParameter(
-            symbol: syntheticLambdaParamSymbol(lambdaExprID: exprID, paramIndex: 0),
-            type: operandType
+        var thunk = makeCallableRefThunkBuilder(
+            exprID, symbol: callableSymbol, name: callableName, hasClosureParam: needsHOFWrapper,
+            captureArguments: [], valueParamTypes: [operandType, operandType], returnType: returnType,
+            isSuspend: false, sema: sema, arena: arena
         )
-        let rhsParam = KIRParameter(
-            symbol: syntheticLambdaParamSymbol(lambdaExprID: exprID, paramIndex: 1),
-            type: operandType
-        )
-        var thunk = CallableRefThunkBuilder(
-            symbol: callableSymbol, name: callableName, closureParam: closureParam,
-            captureParams: [], valueParams: [lhsParam, rhsParam], returnType: returnType,
-            isSuspend: false, arena: arena
-        )
+        let lhsParam = thunk.valueParams[0]
+        let rhsParam = thunk.valueParams[1]
         let lhsExpr = thunk.loadParameter(lhsParam)
         let rhsExpr = thunk.loadParameter(rhsParam)
         let opResult = thunk.emit { body in
@@ -1803,19 +1776,12 @@ extension LambdaLowerer {
         let operandType = functionType?.params.first ?? sema.types.booleanType
         let returnType = functionType?.returnType ?? sema.types.booleanType
 
-        let closureParam = needsHOFWrapper ? KIRParameter(
-            symbol: syntheticLambdaClosureParamSymbol(lambdaExprID: exprID),
-            type: sema.types.intType
-        ) : nil
-        let valueParam = KIRParameter(
-            symbol: syntheticLambdaParamSymbol(lambdaExprID: exprID, paramIndex: 0),
-            type: operandType
+        var thunk = makeCallableRefThunkBuilder(
+            exprID, symbol: callableSymbol, name: callableName, hasClosureParam: needsHOFWrapper,
+            captureArguments: [], valueParamTypes: [operandType], returnType: returnType,
+            isSuspend: false, sema: sema, arena: arena
         )
-        var thunk = CallableRefThunkBuilder(
-            symbol: callableSymbol, name: callableName, closureParam: closureParam,
-            captureParams: [], valueParams: [valueParam], returnType: returnType,
-            isSuspend: false, arena: arena
-        )
+        let valueParam = thunk.valueParams[0]
         let operandExpr = thunk.loadParameter(valueParam)
         let opResult = thunk.emit { body in
             let operand = normalizeHOFPrimitiveParameter(
@@ -1855,8 +1821,7 @@ extension LambdaLowerer {
         instructions: inout [KIRInstruction]
     ) -> KIRExprID {
         let callableType = boundType ?? sema.types.anyType
-        let callableExpr = arena.appendExpr(.symbolRef(callableSymbol), type: callableType)
-        instructions.append(.constValue(result: callableExpr, value: .symbolRef(callableSymbol)))
+        let callableExpr = emitConstant(.symbolRef(callableSymbol), type: callableType, arena: arena, into: &instructions)
         driver.ctx.registerCallableValue(
             callableExpr,
             symbol: callableSymbol,
@@ -1917,8 +1882,7 @@ extension LambdaLowerer {
         let capturesExpr = emitIdentityCaptureList(
             captures, sema: sema, arena: arena, interner: interner, instructions: &instructions
         )
-        let arity = Int64(functionType.contextReceivers.count
-            + (functionType.receiver == nil ? 0 : 1) + functionType.params.count)
+        let arity = Int64(functionType.inputCount)
         let arityExpr = emitConstant(.intLiteral(arity), type: intType, arena: arena, into: &instructions)
 
         let flags = callableModifierFlags(
@@ -1956,8 +1920,7 @@ extension LambdaLowerer {
         let arity: Int64
         let isSuspendFlag: Int64
         if case let .functionType(functionType) = sema.types.kind(of: callableType) {
-            arity = Int64(functionType.contextReceivers.count
-                + (functionType.receiver == nil ? 0 : 1) + functionType.params.count)
+            arity = Int64(functionType.inputCount)
             isSuspendFlag = functionType.isSuspend ? 1 : 0
         } else {
             arity = 0
@@ -1970,11 +1933,7 @@ extension LambdaLowerer {
         let metadataName = targetSymbol.flatMap { sema.symbols.symbol($0)?.kind } == .constructor
             ? interner.intern("<init>")
             : memberName
-        let nameExpr = arena.appendExpr(
-            .stringLiteral(metadataName),
-            type: sema.types.stringType
-        )
-        instructions.append(.constValue(result: nameExpr, value: .stringLiteral(metadataName)))
+        let nameExpr = emitConstant(.stringLiteral(metadataName), type: sema.types.stringType, arena: arena, into: &instructions)
 
         let fallbackReturnType: TypeID = if case let .functionType(functionType) = sema.types.kind(of: callableType) {
             functionType.returnType
@@ -1985,14 +1944,7 @@ extension LambdaLowerer {
         let returnTypeName = interner.intern(
             sema.types.displayName(of: returnType, symbols: sema.symbols, interner: interner)
         )
-        let returnTypeExpr = arena.appendExpr(
-            .stringLiteral(returnTypeName),
-            type: sema.types.stringType
-        )
-        instructions.append(.constValue(
-            result: returnTypeExpr,
-            value: .stringLiteral(returnTypeName)
-        ))
+        let returnTypeExpr = emitConstant(.stringLiteral(returnTypeName), type: sema.types.stringType, arena: arena, into: &instructions)
 
         let arityExpr = emitConstant(.intLiteral(arity), type: sema.types.intType, arena: arena, into: &instructions)
 

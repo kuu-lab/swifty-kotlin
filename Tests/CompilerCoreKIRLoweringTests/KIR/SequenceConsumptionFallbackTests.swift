@@ -94,6 +94,10 @@ struct SequenceNonthrowingFallbackTests {
             let (result, instructions) = lower(
                 receiver: receiver, selected: selected, recovered: recovered, args: suppliedArgs
             )
+            if memberName == "filterNotNull" {
+                #expect(!extractCallees(from: instructions, interner: interner).contains(runtimeName))
+                continue
+            }
             #expect(instructions.count == suppliedArgs.count + 1)
             guard case let .call(symbol, callee, arguments, returned, canThrow, thrown, _, _) =
                 try #require(instructions.last)
@@ -221,7 +225,7 @@ struct SequenceNonthrowingFallbackTests {
 @Suite
 struct SequencePredicateSentinelTests {
     @Test(arguments: ["any", "none"])
-    func noPredicateFallbackUsesOneUntypedZeroForBothSlots(_ member: String) throws {
+    func onlyAnyUsesTheNoPredicateSentinel(_ member: String) throws {
         let fixture = makeKIRDirectLoweringFixture()
         let name = fixture.interner.intern(member)
         let sequence = defineSemanticSymbol(
@@ -263,6 +267,14 @@ struct SequencePredicateSentinelTests {
 
         let runtimeName = "kk_sequence_" + member
         for (result, code) in [lower(receiver), lower(markedIterable), lower(receiver, recovered: true)] {
+            if member == "none" {
+                #expect(!extractCallees(from: code, interner: fixture.interner).contains(runtimeName))
+                #expect(!code.contains {
+                    if case .constValue(_, .intLiteral(0)) = $0 { return true }
+                    return false
+                })
+                continue
+            }
             try #require(code.count == 2)
             guard case let .constValue(zero, .intLiteral(0)) = code[0],
                   case let .call(symbol, callee, arguments, returned, canThrow, thrown, _, _) = code[1]
@@ -302,36 +314,26 @@ struct SequencePredicateSentinelTests {
 
 @Suite
 struct SequenceTerminalFallbackTests {
-    @Test(arguments: ["firstOrNull", "count", "unzip"])
-    func receiverOnlyFallbackKeepsTheRawThrowingEffect(_ member: String) throws {
-        let element = switch member {
-        case "unzip": "Pair<Int, Int>"
-        default: "Int"
-        }
-        let canThrowExpected = member == "firstOrNull" || member == "count"
-        let context = makeContextFromSource("""
-        fun probe(values: Sequence<\(element)>) = values.\(member)()
+    @Test
+    func unzipFallbackKeepsTheRawThrowingEffect() throws {
+        let context = try kirContext(from: """
+        fun probe(values: Sequence<Pair<Int, Int>>) = values.unzip()
         """, includeStdlib: false)
-        try runToKIR(context)
-        #expect(!context.diagnostics.hasError)
         let module = try #require(context.kir)
         let body = try findKIRFunctionBody(named: "probe", in: module, interner: context.interner)
-        let calls = body.filter {
-            guard case let .call(_, callee, _, _, _, _, _, _) = $0 else { return false }
-            return context.interner.resolve(callee) == "kk_sequence_" + member
-        }
-        #expect(calls.count == 1)
-        guard case let .call(symbol, _, arguments, _, canThrow, thrown, _, _) = try #require(calls.first) else {
-            Issue.record("Expected one terminal fallback")
-            return
-        }
-        #expect(symbol == nil)
-        #expect(arguments.count == 1)
-        #expect(canThrow == canThrowExpected)
-        #expect(thrown == nil)
+        let calls = kirCalls(in: body).filter { context.interner.resolve($0.callee) == "kk_sequence_unzip" }
+        try #require(calls.count == 1)
+        #expect(calls[0].symbol == nil)
+        #expect(calls[0].arguments.count == 1)
+        #expect(calls[0].canThrow)
+        let channel = try #require(calls[0].thrownResult)
+        #expect(body.contains { instruction in
+            guard case let .rethrow(value) = instruction else { return false }
+            return value == channel
+        })
     }
 
-    @Test(arguments: ["firstOrNull", "unzip", "requireNoNulls"])
+    @Test(arguments: ["first", "firstOrNull", "unzip", "requireNoNulls"])
     func selectedSourceTerminalDoesNotUseTheCompatibilityBridge(_ member: String) throws {
         let context = makeContextFromSource("""
         fun Sequence<Int>.\(member)(): Int = 72

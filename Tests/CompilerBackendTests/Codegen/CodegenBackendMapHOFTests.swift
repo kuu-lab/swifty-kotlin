@@ -216,6 +216,139 @@ struct CanonicalMapEntryFallbackOwnershipTests {
         }
     }
 
+    @Test(arguments: [true, false])
+    func importedNestedMapEntriesKeepIndependentBinders(hasGenerics: Bool) throws {
+        let directory = try makeBackendTestTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let library = directory.appendingPathComponent("NestedMapOwners.kklib")
+        let providerPath = "/virtual/nested-map-owner.kt", clientPath = "/virtual/nested-map-client.kt"
+        let provider = hasGenerics ? """
+            package kotlin.collections
+            interface Map<Key, out Value> {
+                interface Entry<out EntryKey, out EntryValue> {
+                    val key: EntryKey
+                    val value: EntryValue
+                }
+                fun ownEntry(): Entry<Key, Value>
+            }
+            interface MutableMap<Key, Value> : Map<Key, Value> {
+                interface MutableEntry<EntryKey, EntryValue> : Map.Entry<EntryKey, EntryValue> {
+                    fun setValue(value: EntryValue): EntryValue
+                }
+                fun ownMutableEntry(): MutableEntry<Key, Value>
+            }
+            """ : """
+            package kotlin.collections
+            interface Map<Key, out Value> {
+                interface Entry { val key: Int; val value: String }
+                fun ownEntry(): Entry
+            }
+            interface MutableMap<Key, Value> : Map<Key, Value> {
+                interface MutableEntry : Map.Entry {
+                    fun setValue(value: String): String
+                }
+                fun ownMutableEntry(): MutableEntry
+            }
+            """
+        let suffix = hasGenerics ? "<Int,String>" : ""
+        let positive = """
+            package client
+            fun getKey(e: Map.Entry\(suffix)): Int = e.key
+            fun getValue(e: Map.Entry\(suffix)): String = e.value
+            fun change(e: MutableMap.MutableEntry\(suffix)): String = e.setValue("new")
+            fun inherited(e: MutableMap.MutableEntry\(suffix)): Int = e.key
+            fun nested(m: Map<Int,String>): Int = m.ownEntry().key
+            """
+        let negative = """
+            package client
+            fun bad(e: MutableMap.MutableEntry\(suffix)): String = e.setValue(1)
+            """
+        let producer = CompilerTestSupport.makeCompilationContext(
+            inputs: [providerPath], moduleName: "NestedMapOwners", emit: .library,
+            outputPath: library.path, includeStdlib: false, allowDefaultStdlibLibrary: false
+        )
+        _ = producer.sourceManager.addFile(path: providerPath, contents: Data(provider.utf8))
+        try CompilerTestSupport.runToLowering(producer)
+        try #require(!producer.diagnostics.hasError, "\(producer.diagnostics.diagnostics)")
+        try CodegenPhase().run(producer)
+        try #require(!producer.diagnostics.hasError)
+        func context(_ source: String, imported: Bool) -> CompilationContext {
+            let ctx = CompilerTestSupport.makeCompilationContext(
+                inputs: imported ? [clientPath] : [providerPath, clientPath],
+                searchPaths: imported ? [library.path] : [],
+                includeStdlib: false, allowDefaultStdlibLibrary: false
+            )
+            if !imported { _ = ctx.sourceManager.addFile(path: providerPath, contents: Data(provider.utf8)) }
+            _ = ctx.sourceManager.addFile(path: clientPath, contents: Data(source.utf8))
+            return ctx
+        }
+        for imported in [false, true] {
+            let ctx = context(positive, imported: imported)
+            try CompilerTestSupport.runSema(ctx)
+            try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+            let sema = try #require(ctx.sema)
+            let pkg = ["kotlin", "collections"].map(ctx.interner.intern)
+            let mapPath = pkg + [ctx.interner.intern("Map")]
+            let mutableMapPath = pkg + [ctx.interner.intern("MutableMap")]
+            let entryPath = mapPath + [ctx.interner.intern("Entry")]
+            let mutableEntryPath = mutableMapPath + [ctx.interner.intern("MutableEntry")]
+            let map = try #require(sema.symbols.lookupNominal(fqName: mapPath))
+            let mutableMap = try #require(sema.symbols.lookupNominal(fqName: mutableMapPath))
+            let entry = try #require(sema.symbols.lookupNominal(fqName: entryPath))
+            let mutableEntry = try #require(sema.symbols.lookupNominal(fqName: mutableEntryPath))
+            let entryParams = sema.types.nominalTypeParameterSymbols(for: entry)
+            let mutableParams = sema.types.nominalTypeParameterSymbols(for: mutableEntry)
+            #expect(sema.symbols.parentSymbol(for: entry) == map)
+            #expect(sema.symbols.parentSymbol(for: mutableEntry) == mutableMap)
+            let setValue = try #require(sema.symbols.lookup(fqName: mutableEntryPath + [ctx.interner.intern("setValue")]))
+            let signature = try #require(sema.symbols.functionSignature(for: setValue))
+            if hasGenerics {
+                let allBinders = sema.types.nominalTypeParameterSymbols(for: map)
+                    + sema.types.nominalTypeParameterSymbols(for: mutableMap) + entryParams + mutableParams
+                #expect(allBinders.count == 8 && Set(allBinders).count == 8)
+                #expect(sema.types.nominalTypeParameterVariances(for: entry) == [.out, .out])
+                #expect(sema.types.nominalTypeParameterVariances(for: mutableEntry) == [.invariant, .invariant])
+                #expect(entryParams.allSatisfy { sema.types.nominalOwner(ofTypeParameter: $0) == entry })
+                #expect(mutableParams.allSatisfy { sema.types.nominalOwner(ofTypeParameter: $0) == mutableEntry })
+                try #require(entryParams.count == 2 && mutableParams.count == 2)
+                for (name, binder) in zip(["key", "value"], entryParams) {
+                    let property = try #require(sema.symbols.lookup(fqName: entryPath + [ctx.interner.intern(name)]))
+                    let type = try #require(sema.symbols.propertyType(for: property))
+                    #expect(sema.types.kind(of: type) == .typeParam(TypeParamType(symbol: binder, nullability: .nonNull)))
+                }
+                #expect(signature.typeParameterSymbols == mutableParams)
+                #expect(signature.classTypeParameterCount == 2)
+                let expected: [TypeArg] = mutableParams.map {
+                    .invariant(sema.types.make(.typeParam(TypeParamType(symbol: $0, nullability: .nonNull))))
+                }
+                #expect(sema.types.nominalSupertypeTypeArgs(for: mutableEntry, supertype: entry) == expected)
+                #expect(sema.symbols.supertypeTypeArgs(for: mutableEntry, supertype: entry) == expected)
+            } else {
+                #expect(signature.typeParameterSymbols.isEmpty && signature.classTypeParameterCount == 0)
+                if imported {
+                    let legacy = ["K", "V"].compactMap { sema.symbols.lookup(fqName: mapPath + [ctx.interner.intern($0)]) }
+                    #expect(legacy.count == 2 && entryParams == legacy)
+                    #expect(mutableParams.compactMap { sema.symbols.symbol($0)?.name }.map(ctx.interner.resolve) == ["K", "V"])
+                    let expected: [TypeArg] = mutableParams.map {
+                        .out(sema.types.make(.typeParam(TypeParamType(symbol: $0, nullability: .nonNull))))
+                    }
+                    #expect(sema.types.nominalSupertypeTypeArgs(for: mutableEntry, supertype: entry) == expected)
+                    #expect(sema.symbols.supertypeTypeArgs(for: mutableEntry, supertype: entry) == expected)
+                } else {
+                    #expect(entryParams.isEmpty && mutableParams.isEmpty)
+                }
+            }
+            let invalid = context(negative, imported: imported)
+            try CompilerTestSupport.runSema(invalid)
+            #expect(invalid.diagnostics.diagnostics.contains { $0.severity == .error })
+            if imported {
+                #expect(invalid.diagnostics.diagnostics.contains {
+                    $0.code == (hasGenerics ? "KSWIFTK-TYPE-0001" : "KSWIFTK-SEMA-0473")
+                })
+            }
+        }
+    }
+
     @Test(arguments: ["factorySource", "factoryArtifact", "canonicalSource", "canonicalArtifact",
                       "foreignSource", "foreignArtifact"])
     func fallbackElementOwnersMustBeActualCanonicalEntryInterfaces(mode: String) throws {

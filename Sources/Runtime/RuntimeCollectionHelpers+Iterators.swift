@@ -147,8 +147,7 @@ func registerIteratorItable(
     raw: Int,
     hasNext: @convention(c) @escaping (Int, UnsafeMutablePointer<Int>?) -> Int,
     next: @convention(c) @escaping (Int, UnsafeMutablePointer<Int>?) -> Int,
-    remove: (@convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int)? = nil,
-    mutableIterator: Bool = false
+    remove: (@convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int)? = nil
 ) {
     _ = kk_object_register_itable_iface(raw, Int(runtimeIteratorInterfaceTypeID), 0)
     let hasNextPtr = unsafeBitCast(hasNext, to: Int.self)
@@ -158,10 +157,8 @@ func registerIteratorItable(
     if let remove {
         let removePtr = unsafeBitCast(remove, to: Int.self)
         _ = kk_object_register_itable_method(raw, 0, 2, removePtr)
-        if mutableIterator {
-            _ = kk_object_register_itable_iface(raw, Int(runtimeMutableIteratorInterfaceTypeID), 1)
-            _ = kk_object_register_itable_method(raw, 1, 0, removePtr)
-        }
+        _ = kk_object_register_itable_iface(raw, Int(runtimeMutableIteratorInterfaceTypeID), 1)
+        _ = kk_object_register_itable_method(raw, 1, 0, removePtr)
     }
 }
 
@@ -420,8 +417,7 @@ private func registerRuntimeCollectionBoxIdentity(raw: Int, box: AnyObject) {
             raw: raw,
             hasNext: runtimeMutableMapIteratorHasNextThunk,
             next: runtimeMutableMapIteratorNextThunk,
-            remove: runtimeMutableMapIteratorRemoveThunk,
-            mutableIterator: true
+            remove: runtimeMutableMapIteratorRemoveThunk
         )
     case is RuntimeSequenceIteratorBox:
         typeID = runtimeIteratorInterfaceTypeID

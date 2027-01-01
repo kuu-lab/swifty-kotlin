@@ -201,6 +201,32 @@ struct RuntimeMetadataAPITests {
         #expect(metadata.annotations.map(\.className) == ["sample.Inject"])
     }
 
+    @Test func parameterKindKeepsRuntimeEncodingAndCodableNames() throws {
+        let cases: [(Int, Int, KmValueParameter.Kind, String)] = [
+            (Int.min, 3, .value, "value"), (-1, 3, .value, "value"),
+            (0, 0, .instance, "instance"), (1, 2, .extensionReceiver, "extensionReceiver"),
+            (2, 3, .value, "value"), (3, 1, .context, "context"),
+            (4, 3, .value, "value"), (Int.max, 3, .value, "value"),
+        ]
+        let name = makeRuntimeString("parameter")
+        let type = makeRuntimeString("kotlin.Int")
+        for (rawKind, ordinal, expected, encodedName) in cases {
+            let raw = __kk_kparameter_create_typed(0, name, type, 0, rawKind, 0)
+            let box = try #require(runtimeKParameterBox(from: raw))
+            #expect(box.kind == rawKind)
+            #expect(__kk_kparameter_get_kind(raw) == ordinal)
+            let metadata = KmValueParameter(box)
+            #expect(metadata.kind == expected)
+            let data = try JSONEncoder().encode(metadata.kind)
+            #expect(String(decoding: data, as: UTF8.self) == "\"\(encodedName)\"")
+            #expect(try JSONDecoder().decode(KmValueParameter.Kind.self, from: data) == expected)
+        }
+        let wrongKind = registerRuntimeObject(RuntimeListBox(elements: []))
+        for invalid in [0, runtimeNullSentinelInt, wrongKind] {
+            #expect(__kk_kparameter_get_kind(invalid) == 3)
+        }
+    }
+
     @Test func metadataStringsPreserveNullAndMissingDeclaringClassFallback() {
         let unicode = makeRuntimeString("sample.人🧪")
         let empty = makeRuntimeString("")

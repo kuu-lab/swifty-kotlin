@@ -227,7 +227,7 @@ struct BundledStdlibDiagnosticsTests {
         fun cast(value: Any): List<Int> = value as List<Int>
         fun main() {}
         """
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-UNCHECKED-CAST", atLeast: true)], includeStdlib: true)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-UNCHECKED-CAST", atLeast: true)], includeStdlib: true, checkBundledBodies: true)
 
         let uncheckedCastWarnings = ctx.diagnostics.diagnostics.filter {
             $0.code == "KSWIFTK-SEMA-UNCHECKED-CAST" && $0.severity == .warning
@@ -403,6 +403,36 @@ struct BundledStdlibDiagnosticsTests {
                 "\(label).scanReduce must be unresolved like kotlinc: \(ctx.diagnostics.diagnostics.map(\.code))"
             )
         }
+    }
+}
+
+@Suite
+struct StdlibSourceInjectionGuardTests {
+    @Test(
+        .enabled(if: ProcessInfo.processInfo.environment["KSWIFTK_FORBID_STDLIB_BUILD_IN_TESTS"] == "1"),
+        arguments: [EmitMode.jvmJar, .jvmClass, .library]
+    )
+    func directSourceInjectionRejectsBeforeAddingSources(emit: EmitMode) throws {
+        let options = CompilerOptions(moduleName: "GuardProbe", inputs: [],
+            outputPath: "probe", emit: emit, target: .hostDefault(),
+            includeStdlib: emit == .library, stdlibOnly: true, allowDefaultStdlibLibrary: false)
+        let context = CompilationContext(options: options, sourceManager: SourceManager(),
+            diagnostics: DiagnosticEngine(), interner: StringInterner())
+        do {
+            if emit == .library {
+                try LoadSourcesPhase().injectBundledStdlib(into: context)
+            } else {
+                try JVMPreparationPhase().injectJVMStdlibSources(context)
+            }
+            Issue.record("Expected the no-stock guard to reject source injection")
+        } catch CompilerPipelineError.loadError {
+            // The expected failure is a load error with a specific diagnostic.
+        }
+        #expect(context.sourceManager.fileIDs().isEmpty)
+        #expect(context.jvmStdlibProducerFacades.isEmpty)
+        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.map(\.code) == ["KSWIFTK-SOURCE-0104"])
+        #expect(errors.first?.message.contains("KSWIFTK_FORBID_STDLIB_BUILD_IN_TESTS=1") == true)
     }
 }
 #endif

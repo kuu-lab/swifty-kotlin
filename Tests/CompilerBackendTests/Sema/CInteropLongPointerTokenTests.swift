@@ -171,7 +171,10 @@ struct CInteropLongPointerTokenTests {
         #expect(function.propertyGetterResultTypeToken == nil)
         #expect(property.functionResultTypeToken == nil)
         #expect(property.propertyGetterResultTypeToken?.setterLinkName == "kk_cvar_cpointer_store")
-        #expect(RuntimeABISpec.allFunctions.filter { $0.functionResultTypeToken != nil }.map(\.name) == [function.name])
+        let conversion = try #require(RuntimeABISpec.byName["kk_cpointer_reinterpret"])
+        #expect(conversion.functionResultTypeToken?.operand == .handle)
+        #expect(function.functionResultTypeToken?.operand == .value)
+        #expect(Set(RuntimeABISpec.allFunctions.filter { $0.functionResultTypeToken != nil }.map(\.name)) == [function.name, conversion.name])
         #expect(RuntimeABISpec.allFunctions.filter { $0.propertyGetterResultTypeToken != nil }.map(\.name) == [property.name])
         #expect(RuntimeABISpec.byName["kk_op_safe_cast"]?.functionResultTypeToken == nil)
         let renamed = RuntimeABIFunctionSpec(name: "arbitrary", parameters: function.parameters,

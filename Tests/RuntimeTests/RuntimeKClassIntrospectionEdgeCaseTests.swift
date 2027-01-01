@@ -6,13 +6,6 @@ struct RuntimeKClassIntrospectionEdgeCaseTests {
 
     // MARK: - Helpers
 
-    private func makeStr(_ s: String) -> Int {
-        s.withCString { cStr in
-            cStr.withMemoryRebound(to: UInt8.self, capacity: max(1, s.utf8.count)) { ptr in
-                Int(bitPattern: kk_string_from_utf8(ptr, Int32(s.utf8.count)))
-            }
-        }
-    }
 
     private func strValue(from raw: Int) -> String? {
         extractString(from: UnsafeMutableRawPointer(bitPattern: raw))
@@ -27,13 +20,24 @@ struct RuntimeKClassIntrospectionEdgeCaseTests {
         memberCount: Int = 0,
         constructorCount: Int = 0
     ) -> Int {
-        let qRaw = makeStr(qualifiedName)
-        let sRaw = makeStr(simpleName)
+        let qRaw = runtimeTestStringRawWithNonemptyBuffer(qualifiedName)
+        let sRaw = runtimeTestStringRawWithNonemptyBuffer(simpleName)
         _ = __kk_kclass_register_metadata(
             typeToken, qRaw, sRaw, 0, flags,
             fieldCount, memberCount, constructorCount
         )
         return __kk_kclass_create(typeToken, sRaw)
+    }
+
+    private func registerMetadataV2Class(
+        typeToken: Int, qualifiedName: String, simpleName: String,
+        visibility: String, typeParameterCount: Int
+    ) -> Int {
+        _ = __kk_kclass_register_metadata_v2(
+            typeToken, runtimeTestStringRawWithNonemptyBuffer(qualifiedName), runtimeTestStringRawWithNonemptyBuffer(simpleName),
+            0, 0, 0, 0, 0, runtimeTestStringRawWithNonemptyBuffer(visibility), typeParameterCount
+        )
+        return __kk_kclass_create(typeToken, 0)
     }
 
     private func runtimeListElements(from raw: Int) -> [Int] {
@@ -51,7 +55,7 @@ struct RuntimeKClassIntrospectionEdgeCaseTests {
     func testIsInstanceReturnsFalseForUnregisteredTypeToken() {
         // A completely unknown typeToken — isInstance must not crash and must return 0.
         let kclass = __kk_kclass_create(99999, 0)
-        let someValue = makeStr("hello")
+        let someValue = runtimeTestStringRawWithNonemptyBuffer("hello")
         let result = __kk_kclass_isInstance(kclass, someValue)
         #expect(result == 0, "isInstance with unknown type should return false")
     }
@@ -79,7 +83,7 @@ struct RuntimeKClassIntrospectionEdgeCaseTests {
     @Test
     func testIsInstanceInvalidHandleReturnsFalse() {
         // Completely invalid kclassRaw.
-        let result = __kk_kclass_isInstance(runtimeNullSentinelInt, makeStr("anything"))
+        let result = __kk_kclass_isInstance(runtimeNullSentinelInt, runtimeTestStringRawWithNonemptyBuffer("anything"))
         #expect(result == 0, "isInstance with invalid KClass handle must return false")
     }
 
@@ -109,8 +113,8 @@ struct RuntimeKClassIntrospectionEdgeCaseTests {
         // because runtime tokens do not encode generic arguments.
         // We model this by registering with the same token.
         let erasedToken = 5001
-        let listIntKClass = __kk_kclass_create(erasedToken, makeStr("List"))
-        let listStringKClass = __kk_kclass_create(erasedToken, makeStr("List"))
+        let listIntKClass = __kk_kclass_create(erasedToken, runtimeTestStringRawWithNonemptyBuffer("List"))
+        let listStringKClass = __kk_kclass_create(erasedToken, runtimeTestStringRawWithNonemptyBuffer("List"))
         #expect(
             listIntKClass == listStringKClass,
             "KClass handles for same erased token must be identical regardless of type arguments"
@@ -122,8 +126,8 @@ struct RuntimeKClassIntrospectionEdgeCaseTests {
         // Map and List have different tokens.
         let listToken = 5002
         let mapToken = 5003
-        let listKClass = __kk_kclass_create(listToken, makeStr("List"))
-        let mapKClass = __kk_kclass_create(mapToken, makeStr("Map"))
+        let listKClass = __kk_kclass_create(listToken, runtimeTestStringRawWithNonemptyBuffer("List"))
+        let mapKClass = __kk_kclass_create(mapToken, runtimeTestStringRawWithNonemptyBuffer("Map"))
         #expect(listKClass != mapKClass)
     }
 
@@ -206,7 +210,7 @@ struct RuntimeKClassIntrospectionEdgeCaseTests {
             fieldCount: 2,
             memberCount: 4
         )
-        let prop = kk_kproperty_stub_create(makeStr("x"), makeStr("kotlin.Int"))
+        let prop = kk_kproperty_stub_create(runtimeTestStringRawWithNonemptyBuffer("x"), runtimeTestStringRawWithNonemptyBuffer("kotlin.Int"))
         _ = __kk_kclass_register_member(kclass, prop)
 
         #expect(runtimeListElements(from: __kk_kclass_properties(kclass)) == [prop])
@@ -241,12 +245,12 @@ struct RuntimeKClassIntrospectionEdgeCaseTests {
             constructorCount: 1
         )
         let constructor = __kk_kconstructor_create(
-            makeStr("<init>"),
+            runtimeTestStringRawWithNonemptyBuffer("<init>"),
             0,
-            makeStr("test.RealWidget"),
+            runtimeTestStringRawWithNonemptyBuffer("test.RealWidget"),
             0,
             1,
-            makeStr("PUBLIC"),
+            runtimeTestStringRawWithNonemptyBuffer("PUBLIC"),
             kclass
         )
 
@@ -290,15 +294,10 @@ struct RuntimeKClassIntrospectionEdgeCaseTests {
     @Test
     func testVisibilityPublic() {
         let token = 10004
-        _ = __kk_kclass_register_metadata_v2(
-            token,
-            makeStr("test.PubClass"),
-            makeStr("PubClass"),
-            0, 0, 0, 0, 0,
-            makeStr("PUBLIC"),
-            0
+        let kclass = registerMetadataV2Class(
+            typeToken: token, qualifiedName: "test.PubClass", simpleName: "PubClass",
+            visibility: "PUBLIC", typeParameterCount: 0
         )
-        let kclass = __kk_kclass_create(token, 0)
         // `__kk_kclass_visibility` returns a kotlin.reflect.KVisibility enum
         // box — the same kk_enum_box_ordinal contract
         // `__kk_kcallable_get_metadata` uses for callable visibility — not a
@@ -313,15 +312,10 @@ struct RuntimeKClassIntrospectionEdgeCaseTests {
     @Test
     func testVisibilityInternal() {
         let token = 10005
-        _ = __kk_kclass_register_metadata_v2(
-            token,
-            makeStr("test.InternalClass"),
-            makeStr("InternalClass"),
-            0, 0, 0, 0, 0,
-            makeStr("INTERNAL"),
-            0
+        let kclass = registerMetadataV2Class(
+            typeToken: token, qualifiedName: "test.InternalClass", simpleName: "InternalClass",
+            visibility: "INTERNAL", typeParameterCount: 0
         )
-        let kclass = __kk_kclass_create(token, 0)
         let visRaw = __kk_kclass_visibility(kclass)
         #expect(strValue(from: kk_enum_name(visRaw)) == "INTERNAL")
         #expect(kk_unbox_int(visRaw) == 2) // KVisibility.INTERNAL ordinal
@@ -342,15 +336,10 @@ struct RuntimeKClassIntrospectionEdgeCaseTests {
     @Test
     func testTypeParametersCountReturnsCorrectList() {
         let token = 12001
-        _ = __kk_kclass_register_metadata_v2(
-            token,
-            makeStr("test.Container"),
-            makeStr("Container"),
-            0, 0, 0, 0, 0,
-            makeStr("PUBLIC"),
-            2 // 2 type parameters
+        let kclass = registerMetadataV2Class(
+            typeToken: token, qualifiedName: "test.Container", simpleName: "Container",
+            visibility: "PUBLIC", typeParameterCount: 2 // 2 type parameters
         )
-        let kclass = __kk_kclass_create(token, 0)
         let tpList = runtimeListElements(from: __kk_kclass_type_parameters(kclass))
         #expect(tpList.count == 2, "Generic class with 2 type params should expose 2 entries")
     }
@@ -368,15 +357,10 @@ struct RuntimeKClassIntrospectionEdgeCaseTests {
     @Test
     func testArityFromMetadata() {
         let token = 12003
-        _ = __kk_kclass_register_metadata_v2(
-            token,
-            makeStr("test.Triple"),
-            makeStr("Triple"),
-            0, 0, 0, 0, 0,
-            makeStr("PUBLIC"),
-            3
+        let kclass = registerMetadataV2Class(
+            typeToken: token, qualifiedName: "test.Triple", simpleName: "Triple",
+            visibility: "PUBLIC", typeParameterCount: 3
         )
-        let kclass = __kk_kclass_create(token, 0)
         #expect(__kk_kclass_get_arity(kclass) == 3, "arity should equal the registered typeParameterCount")
     }
 
@@ -419,7 +403,7 @@ struct RuntimeKClassIntrospectionEdgeCaseTests {
             fieldCount: 1,
             memberCount: 5
         )
-        let fn = __kk_kfunction_create(makeStr("run"), 0, makeStr("kotlin.Unit"), 0, 0, 0)
+        let fn = __kk_kfunction_create(runtimeTestStringRawWithNonemptyBuffer("run"), 0, runtimeTestStringRawWithNonemptyBuffer("kotlin.Unit"), 0, 0, 0)
         _ = __kk_kclass_register_member(kclass, fn)
 
         #expect(runtimeListElements(from: __kk_kclass_functions(kclass)) == [fn])

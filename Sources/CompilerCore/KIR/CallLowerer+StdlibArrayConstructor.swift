@@ -23,8 +23,7 @@ extension CallLowerer {
         // kk_empty_array returns a fresh box today, but it carries no element
         // descriptor. Allocate at the typed call site so erased and reified
         // Array components can be attached before reflective callBy checks it.
-        let zero = arena.appendExpr(.intLiteral(0), type: sema.types.intType)
-        instructions.append(.constValue(result: zero, value: .intLiteral(0)))
+        let zero = emitConstant(.intLiteral(0), type: sema.types.intType, arena: arena, into: &instructions)
         let array = arena.appendTemporary(type: arrayType)
         instructions.append(.call(callee: interner.intern("kk_array_new"), arguments: [zero], result: array, canThrow: false))
         return appendRuntimeArrayComponentTag(
@@ -96,8 +95,7 @@ extension CallLowerer {
         var arrayExpr = arena.appendTemporary(type: anyType)
         instructions.append(.call(callee: arrayNewCallee, arguments: [sizeExpr], result: arrayExpr, canThrow: true))
         if let arrayTypeID {
-            let typeIDExpr = arena.appendExpr(.intLiteral(arrayTypeID), type: intType)
-            instructions.append(.constValue(result: typeIDExpr, value: .intLiteral(arrayTypeID)))
+            let typeIDExpr = emitConstant(.intLiteral(arrayTypeID), type: intType, arena: arena, into: &instructions)
             let taggedArrayExpr = arena.appendTemporary(type: anyType)
             instructions.append(.call(
                 callee: interner.intern("kk_array_tag_type"),
@@ -127,7 +125,7 @@ extension CallLowerer {
         )
         let indexExpr = loop.index
 
-        var lambdaResultExpr: KIRExprID?
+        let lambdaResult: KIRExprID
         var deferredResultHasDeclaredOrdinalABI = false
         if plan.deferInitializer {
             guard case let .lambdaLiteral(_, bodyExpr, _, _) = ast.arena.expr(args[initializerIndex].expr) else {
@@ -149,7 +147,7 @@ extension CallLowerer {
                 propertyConstantInitializers: propertyConstantInitializers,
                 instructions: &instructions
             )
-            lambdaResultExpr = bodyResult
+            lambdaResult = bodyResult
             // A nominal expression alone is not a raw ordinal: casts and
             // already-erased flows can preserve a boxed handle.
             if let resultType = arena.exprType(bodyResult),
@@ -172,43 +170,41 @@ extension CallLowerer {
             }
         } else {
             guard let actionExpr = evaluated[initializerIndex] else { return nil }
-            lambdaResultExpr = emitIndexedFunctionValueCall(
+            lambdaResult = emitIndexedFunctionValueCall(
                 actionExpr, index: indexExpr, indexType: intType, resultType: anyType,
                 sema: sema, arena: arena, interner: interner, instructions: &instructions
             )
         }
 
-        if let lambdaResult = lambdaResultExpr {
-            let storedValue: KIRExprID
-            if deferredResultHasDeclaredOrdinalABI,
-               let component = referenceArrayElementType(
-                   sema.bindings.exprTypes[exprID], sema: sema, interner: interner
-               ),
-               case .any = sema.types.kind(of: component),
-               let resultType = arena.exprType(lambdaResult),
-               case let .classType(enumType) = sema.types.kind(of: resultType),
-               enumType.nullability == .nonNull,
-               let enumSymbol = sema.symbols.symbol(enumType.classSymbol),
-               enumSymbol.kind == .enumClass,
-               enumBoxingHasOrdinalNameHelper(enumSymbol, symbols: sema.symbols, interner: interner)
-            {
-                // A deferred expression is lowered at its concrete type.
-                // Array<Any?> stores an erased object, not that enum's
-                // ordinal. Opaque callback results use their own invoke ABI.
-                storedValue = boxValueForAnySlot(
-                    lambdaResult, sourceType: resultType, types: sema.types,
-                    symbols: sema.symbols, interner: interner, arena: arena,
-                    sema: sema, into: &instructions
-                )
-            } else {
-                storedValue = UnsignedElementStore.convert(
-                    lambdaResult, arrayType: sema.bindings.exprTypes[exprID],
-                    sema: sema, arena: arena, interner: interner, instructions: &instructions
-                )
-            }
-            let setResult = arena.appendTemporary(type: anyType)
-            instructions.append(.call(callee: arraySetCallee, arguments: [arrayExpr, indexExpr, storedValue], result: setResult, canThrow: false))
+        let storedValue: KIRExprID
+        if deferredResultHasDeclaredOrdinalABI,
+           let component = referenceArrayElementType(
+               sema.bindings.exprTypes[exprID], sema: sema, interner: interner
+           ),
+           case .any = sema.types.kind(of: component),
+           let resultType = arena.exprType(lambdaResult),
+           case let .classType(enumType) = sema.types.kind(of: resultType),
+           enumType.nullability == .nonNull,
+           let enumSymbol = sema.symbols.symbol(enumType.classSymbol),
+           enumSymbol.kind == .enumClass,
+           enumBoxingHasOrdinalNameHelper(enumSymbol, symbols: sema.symbols, interner: interner)
+        {
+            // A deferred expression is lowered at its concrete type.
+            // Array<Any?> stores an erased object, not that enum's
+            // ordinal. Opaque callback results use their own invoke ABI.
+            storedValue = boxValueForAnySlot(
+                lambdaResult, sourceType: resultType, types: sema.types,
+                symbols: sema.symbols, interner: interner, arena: arena,
+                sema: sema, into: &instructions
+            )
+        } else {
+            storedValue = UnsignedElementStore.convert(
+                lambdaResult, arrayType: sema.bindings.exprTypes[exprID],
+                sema: sema, arena: arena, interner: interner, instructions: &instructions
+            )
         }
+        let setResult = arena.appendTemporary(type: anyType)
+        instructions.append(.call(callee: arraySetCallee, arguments: [arrayExpr, indexExpr, storedValue], result: setResult, canThrow: false))
 
         finishIntCountedLoop(
             loop, addCallee: addCallee, unboxIntCallee: unboxIntCallee,

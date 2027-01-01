@@ -1,4 +1,5 @@
 import Foundation
+import RuntimeABI
 
 public struct KmAnnotation: Codable, Equatable, Sendable {
     public let className: String
@@ -18,15 +19,11 @@ public struct KmValueParameter: Codable, Equatable, Sendable {
         case context
 
         init(runtimeKind: Int) {
-            switch runtimeKind {
-            case 0:
-                self = .instance
-            case 1:
-                self = .extensionReceiver
-            case 3:
-                self = .context
-            default:
-                self = .value
+            switch RuntimeKParameterKind(runtimeKind: runtimeKind) {
+            case .instance: self = .instance
+            case .extensionReceiver: self = .extensionReceiver
+            case .value: self = .value
+            case .context: self = .context
             }
         }
     }

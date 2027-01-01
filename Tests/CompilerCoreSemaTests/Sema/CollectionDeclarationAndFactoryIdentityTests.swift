@@ -394,6 +394,7 @@ struct AbstractCollectionFactoryNominalAuthorityTests {
             if order == .factoryThenClass { defineClass() }
         }
 
+        var priorConstructors: [String: SymbolID] = [:]
         for _ in 0 ..< 2 {
             phase.registerSyntheticCollectionStubs(
                 symbols: symbols, types: types, interner: interner, bundledIndex: .empty
@@ -421,7 +422,28 @@ struct AbstractCollectionFactoryNominalAuthorityTests {
                 #expect(symbols.parentSymbol(for: factoryParameter) == factory)
                 #expect(symbols.children(of: factory) == [factoryParameter])
                 let constructors = symbols.lookupAll(fqName: path + [interner.intern("<init>")])
-                #expect(constructors.contains { symbols.parentSymbol(for: $0) == nominal })
+                try #require(constructors.count == 1)
+                let constructor = try #require(constructors.first)
+                let constructorInfo = try #require(symbols.symbol(constructor))
+                #expect(constructorInfo.kind == .constructor)
+                #expect(constructorInfo.flags == [.synthetic])
+                #expect(constructorInfo.visibility == .protected)
+                #expect(symbols.parentSymbol(for: constructor) == nominal)
+                let ownerType = try #require(symbols.propertyType(for: nominal))
+                #expect(symbols.functionSignature(for: constructor) == FunctionSignature(
+                    receiverType: nil,
+                    parameterTypes: [],
+                    returnType: ownerType,
+                    valueParameterSymbols: [],
+                    valueParameterHasDefaultValues: [],
+                    valueParameterIsVararg: [],
+                    typeParameterSymbols: parameters,
+                    classTypeParameterCount: 1
+                ))
+                if let prior = priorConstructors[name] {
+                    #expect(constructor == prior)
+                }
+                priorConstructors[name] = constructor
             }
             for (child, parent) in [
                 ("AbstractMutableCollection", "AbstractCollection"),

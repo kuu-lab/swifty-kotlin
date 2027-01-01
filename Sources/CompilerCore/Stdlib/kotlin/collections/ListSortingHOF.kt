@@ -11,7 +11,7 @@ public inline fun <T : Comparable<T>> List<T>.sorted(): List<T> {
 
 public inline fun <T, R : Comparable<R>> List<T>.sortedBy(crossinline selector: (T) -> R?): List<T> {
     val result = toMutableList()
-    result.stableSortBySelector({ value -> selector(value) }, false)
+    result.stableSortBySelector(selector, false)
     return result
 }
 

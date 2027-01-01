@@ -165,16 +165,6 @@ extension LLVMCAPIBindings {
         positionBuilderFn(builder, block)
     }
 
-    func positionBuilder(_ builder: LLVMBuilderRef?, before instruction: LLVMValueRef?) -> Bool {
-        guard let positionBuilderBeforeFn else { return false }
-        positionBuilderBeforeFn(builder, instruction)
-        return true
-    }
-
-    func firstInstruction(of block: LLVMBasicBlockRef?) -> LLVMValueRef? {
-        getFirstInstructionFn?(block)
-    }
-
     /// Slots emitted while a loop body is being lowered must not live in the loop
     /// block: a non-entry `alloca` is a dynamic stack allocation that grows the
     /// frame on every iteration and overflows the stack in long-running loops.
@@ -185,13 +175,11 @@ extension LLVMCAPIBindings {
         allocaBuilder: LLVMBuilderRef?,
         fallbackBuilder: LLVMBuilderRef?
     ) -> LLVMValueRef? {
-        guard let allocaBuilder, let entryBlock, getFirstInstructionFn != nil, positionBuilderBeforeFn != nil else {
+        guard let allocaBuilder, let entryBlock, let getFirstInstructionFn, let positionBuilderBeforeFn else {
             return buildAlloca(fallbackBuilder, type: type, name: name)
         }
-        if let firstInstruction = firstInstruction(of: entryBlock) {
-            guard positionBuilder(allocaBuilder, before: firstInstruction) else {
-                return buildAlloca(fallbackBuilder, type: type, name: name)
-            }
+        if let firstInstruction = getFirstInstructionFn(entryBlock) {
+            positionBuilderBeforeFn(allocaBuilder, firstInstruction)
         } else {
             positionBuilder(allocaBuilder, at: entryBlock)
         }

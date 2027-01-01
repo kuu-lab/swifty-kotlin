@@ -26,8 +26,8 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
            !isJVMSequencedCollectionMember,
            (!isMutableListPredicateName || hasMutableListPredicateArgument),
            [
-               knownNames.remove, knownNames.removeFirst, knownNames.removeFirstOrNull,
-               knownNames.removeLast, knownNames.removeLastOrNull, knownNames.removeAll, knownNames.retainAll,
+               knownNames.remove, knownNames.removeFirst,
+               knownNames.removeLast, knownNames.removeAll, knownNames.retainAll,
                knownNames.reverse,
            ].contains(calleeName)
         {
@@ -48,7 +48,8 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 // A declared index overload must undergo ordinary lexical
                 // selection, argument checking and deprecation diagnostics.
                 if hasDeclaredBundledExtensionForRecovery(
-                    locals: locals, requiredSingleParameterLabel: knownNames.indexLabel
+                    locals: locals, requiredSingleParameterLabel: knownNames.indexLabel,
+                    includesScopedOrdinaryImports: true
                 ) {
                     didReturnNil = true
                     return nil
@@ -65,16 +66,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                  knownNames.removeLast where args.isEmpty:
                 bound = bindMutableSource()
                 resultType = elementType
-            case knownNames.removeFirstOrNull where args.isEmpty,
-                 knownNames.removeLastOrNull where args.isEmpty:
-                if !safeCall, hasDeclaredBundledExtensionForRecovery(locals: locals) {
-                    // A real source extension belongs to the ordinary lexical
-                    // declaration tier, including same-named user extensions.
-                    didReturnNil = true
-                    return nil
-                }
-                bound = bindMutableSource()
-                resultType = sema.types.makeNullable(elementType)
             case knownNames.removeAll where args.count == 1,
                  knownNames.retainAll where args.count == 1:
                 let predicateType = sema.types.make(.functionType(FunctionType(
@@ -154,8 +145,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 didReturnNil = true
                 return nil
             }
-            if !safeCall,
-               receiverClassifier.isArrayLikeType(nonNullOtherType),
+            if receiverClassifier.isArrayLikeType(nonNullOtherType),
                hasDeclaredBundledExtensionForRecovery(locals: locals)
             {
                 // An actual declaration resolver distinguishes Array<out R>
@@ -352,7 +342,8 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
     /// ordinary scoped candidate discovery for the actual receiver; the
     /// general resolver remains responsible for arguments and diagnostics.
     private func hasDeclaredBundledExtensionForRecovery(
-        locals: LocalBindings, requiredSingleParameterLabel: InternedString? = nil
+        locals: LocalBindings, requiredSingleParameterLabel: InternedString? = nil,
+        includesScopedOrdinaryImports: Bool = false
     ) -> Bool {
         guard ctx.builderInference == nil else { return false }
         if case .superRef = ast.arena.expr(receiverID) { return false }
@@ -370,6 +361,18 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 else { return false }
             }
             if sema.symbols.isImportedStdlibSymbol(candidate) { return true }
+            // A real imported declaration with the matching stable source
+            // parameter contract also owns applicability and deprecation.
+            // Keep this decision in the existing lexical extension tier;
+            // do not treat arbitrary imported compatibility stubs as source.
+            if includesScopedOrdinaryImports,
+               ctx.cachedSymbol(candidate)?.flags.contains(.importedLibrary) == true,
+               sema.symbols.externalLinkName(for: candidate)?.isEmpty == false,
+               checker.isScopeExtensionCandidate(candidate, ctx: ctx),
+               ctx.scope.lookupMergingChain(calleeName).contains(candidate)
+            {
+                return true
+            }
             guard let file = ctx.cachedSymbol(candidate)?.declSite?.start.file else { return false }
             return driver.sourceManager?.origin(of: file)?.isBundledStdlib == true
         }

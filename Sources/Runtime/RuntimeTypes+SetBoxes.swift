@@ -1,6 +1,6 @@
 import Foundation
 
-final class RuntimeSetBox {
+final class RuntimeSetBox: RuntimeSortedBox {
     enum MapViewKind {
         case entries
         case keys
@@ -12,7 +12,7 @@ final class RuntimeSetBox {
     private let backingMapViewKind: MapViewKind
     private let viewParent: RuntimeSetBox?
     private let rangeView: RuntimeSortedRange?
-    private let rangeBounds: RuntimeSortedBounds?
+    let rangeBounds: RuntimeSortedBounds?
     private let isDescendingView: Bool
     private(set) var sorted: Bool
     private(set) var comparatorRaw: Int
@@ -57,34 +57,8 @@ final class RuntimeSetBox {
         return reversed
     }
 
-    func sortedCompare(_ lhs: Int, _ rhs: Int) -> Int {
-        let (first, second) = invertCompare ? (rhs, lhs) : (lhs, rhs)
-        return runtimeInvokeComparator(comparatorRaw, first, second)
-    }
-
-    func sortedCompareChecked(_ lhs: Int, _ rhs: Int) throws -> Int {
-        var thrown = 0
-        let (first, second) = invertCompare ? (rhs, lhs) : (lhs, rhs)
-        let result = runtimeInvokeComparator(comparatorRaw, first, second, outThrown: &thrown)
-        if thrown != 0 { throw RuntimeThrownHandle(thrown) }
-        return result
-    }
-
     private func sortedSearch(for rawValue: Int) -> (found: Bool, index: Int) {
-        var low = 0
-        var high = storage.count - 1
-        while low <= high {
-            let mid = low + (high - low) / 2
-            let comparison = sortedCompare(storage[mid].legacyRawValue, rawValue)
-            if comparison < 0 {
-                low = mid + 1
-            } else if comparison > 0 {
-                high = mid - 1
-            } else {
-                return (true, mid)
-            }
-        }
-        return (false, low)
+        sortedSearch(count: storage.count, for: rawValue) { storage[$0].legacyRawValue }
     }
 
     private func readValues(
@@ -494,6 +468,14 @@ final class RuntimeSetBox {
         insert(value: RuntimeValue(raw: rawValue))
     }
 
+    // Borrowing the dictionary subscript keeps the duplicate check and insertion
+    // in one lookup. Hashing an element may invoke the Kotlin hashCode override.
+    private static func recordIndexIfAbsent(_ offset: Int, in slot: inout Int?) -> Bool {
+        guard slot == nil else { return false }
+        slot = offset
+        return true
+    }
+
     @discardableResult
     func insert(value: RuntimeValue) -> Bool {
         if let viewParent {
@@ -511,12 +493,8 @@ final class RuntimeSetBox {
             return true
         }
         let key = RuntimeElementKey(runtimeValue: value)
-        guard index[key] == nil else {
-            return false
-        }
-        let newIndex = storage.count
+        guard Self.recordIndexIfAbsent(storage.count, in: &index[key]) else { return false }
         storage.append(value)
-        index[key] = newIndex
         directModCount += 1
         return true
     }
@@ -635,14 +613,6 @@ final class RuntimeSetBox {
             range, within: rangeBounds, using: sortedCompareChecked
         ) else { return nil }
         return RuntimeSetBox(rangeViewOf: self, range: range, validatedBounds: bounds)
-    }
-
-    func acceptsRangeView(_ range: RuntimeSortedRange) -> Bool {
-        if let lower = range.lowerBoundRaw, let upper = range.upperBoundRaw,
-           sortedCompare(lower, upper) > 0 {
-            return false
-        }
-        return rangeBounds?.acceptsRange(range, using: sortedCompare) ?? true
     }
 
     private func isWithinView(_ rawValue: Int) -> Bool {

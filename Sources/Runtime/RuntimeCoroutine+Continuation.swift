@@ -820,6 +820,26 @@ func runtimeStartLaunchedBody(
     )
 }
 
+/// Allocate and register only the launch job. Install the continuation in
+/// the caller so creation probes retain the original launch stack frames.
+func runtimeAllocateLaunchJob(debugName: String = "StandaloneCoroutine") -> (RuntimeJobHandle, Int) {
+    let job = RuntimeJobHandle()
+    job.debugName = debugName
+    let jobPtr = UnsafeMutableRawPointer(Unmanaged.passRetained(job).toOpaque())
+    runtimeStorage.withGCLock { state in
+        state.objectPointers.insert(UInt(bitPattern: jobPtr))
+    }
+    return (job, Int(bitPattern: jobPtr))
+}
+
+func runtimeRegisterLaunchWithCaller(_ handle: Int) -> (RuntimeCoroutineScope?, RuntimeJobHandle?) {
+    let scope = RuntimeCoroutineScope.current
+    scope?.registerChild(handle)
+    let parent = RuntimeJobHandle.current
+    if parent !== scope?.job { parent?.registerChild(handle) }
+    return (scope, parent)
+}
+
 /// Queue a fully registered eager launch. Creation probes are captured by the
 /// caller when installing the continuation, before this shared scheduling path.
 func runtimeEnqueueEagerLaunch(
@@ -873,33 +893,19 @@ func runtimeEnqueueEagerLaunch(
 
 @_cdecl("kk_kxmini_launch")
 public func kk_kxmini_launch(_ entryPointRaw: Int, _ functionID: Int) -> Int {
-    let job = RuntimeJobHandle()
-    job.debugName = "StandaloneCoroutine"
-    let jobPtr = UnsafeMutableRawPointer(Unmanaged.passRetained(job).toOpaque())
-    runtimeStorage.withGCLock { state in
-        state.objectPointers.insert(UInt(bitPattern: jobPtr))
-    }
+    let (job, handle) = runtimeAllocateLaunchJob()
     let continuation = kk_coroutine_continuation_new(functionID)
     if let state = runtimeContinuationState(from: continuation) {
         job.continuationState = state
         state.jobHandle = job
     }
 
-    let callerScope = RuntimeCoroutineScope.current
-    if let callerScope {
-        callerScope.registerChild(Int(bitPattern: jobPtr))
-    }
-    let callerJob = RuntimeJobHandle.current
-    if let callerJob {
-        callerJob.registerChild(Int(bitPattern: jobPtr))
-    }
-    if let contState = runtimeContinuationState(from: continuation) {
-        contState.scope = callerScope
-    }
+    let (callerScope, callerJob) = runtimeRegisterLaunchWithCaller(handle)
+    runtimeContinuationState(from: continuation)?.scope = callerScope
 
     runtimeEnqueueEagerLaunch(
         entryPointRaw: entryPointRaw, continuation: continuation,
         job: job, callerScope: callerScope, callerJob: callerJob
     )
-    return Int(bitPattern: jobPtr)
+    return handle
 }
