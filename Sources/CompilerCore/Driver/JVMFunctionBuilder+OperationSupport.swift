@@ -87,14 +87,14 @@ extension JVMFunctionBuilder {
 }
 
 extension JVMFunctionBuilder {
-    func stdlibBitIntrinsic(_ callee: SymbolID, args: [CallArgument]) throws -> LeanParser.JVMBitIntrinsic? {
+    func stdlibBitIntrinsic(_ callee: SymbolID, args: [CallArgument]) throws -> LeanJVMBitIntrinsicPlanner.Intrinsic? {
         let symbols = program.sema.symbols
         guard let symbol = symbols.symbol(callee),
               let declaredReceiver = symbols.functionSignature(for: callee)?.receiverType
         else { return nil }
 
         let file = symbol.declSite?.start.file
-        let origin: LeanParser.JVMBitIntrinsicOrigin
+        let origin: LeanJVMBitIntrinsicPlanner.Origin
         if let file, context.jvmImports?.declarationFiles.contains(file) == true {
             origin = .classpath
         } else {
@@ -107,7 +107,7 @@ extension JVMFunctionBuilder {
         }
 
         let types = program.sema.types
-        let receiver: LeanParser.JVMBitIntrinsicReceiver = switch types.kind(of: program.specialized(declaredReceiver)) {
+        let receiver: LeanJVMBitIntrinsicPlanner.Receiver = switch types.kind(of: program.specialized(declaredReceiver)) {
         case .primitive(.float, .nonNull): .float
         case .primitive(.double, .nonNull): .double
         default: .other
@@ -119,18 +119,18 @@ extension JVMFunctionBuilder {
         } else {
             companion = []
         }
-        return try LeanParser.jvmBitIntrinsic(
+        return try LeanJVMBitIntrinsicPlanner.select(
             callee: symbol.fqName.map(context.interner.resolve), origin: origin, receiver: receiver,
             companion: companion.map(context.interner.resolve), argumentCount: args.count, spread: args.first?.isSpread ?? false
         )
     }
 
-    func emitFromBits(_ intrinsic: LeanParser.JVMBitIntrinsic, argument: ExprID, receiver: ExprID?, id: ExprID) throws -> JVMValue? {
+    func emitFromBits(_ intrinsic: LeanJVMBitIntrinsicPlanner.Intrinsic, argument: ExprID, receiver: ExprID?, id: ExprID) throws -> JVMValue? {
         if let receiver { _ = try expression(receiver, discarded: true) }
         return try emitBitIntrinsic(intrinsic, operand: requireValue(argument), id: id)
     }
 
-    func emitBitIntrinsic(_ intrinsic: LeanParser.JVMBitIntrinsic, operand: JVMValue, id: ExprID) throws -> JVMValue? {
+    func emitBitIntrinsic(_ intrinsic: LeanJVMBitIntrinsicPlanner.Intrinsic, operand: JVMValue, id: ExprID) throws -> JVMValue? {
         let method = intrinsic.method
         return try jdkCall(
             method.owner, method.name, [method.parameter], method.result, arguments: [operand],
@@ -249,11 +249,11 @@ extension JVMFunctionBuilder {
         let start = boundary()
         activeRegions.append((start, []))
         var normal = false
-        func finishBranch(_ source: JVMValue?) throws {
+        func finishBranch(_ source: JVMValue?, from expression: ExprID) throws {
             if terminated { return }
             if let result {
                 guard let source else { throw fail("JVM try expression branch has no value.", id) }
-                instructions.append(.copy(try convert(source, to: type), result))
+                instructions.append(.copy(try convert(source, from: expression, to: type), result))
             }
             if let frame {
                 let saved = finalizers; finalizers.removeLast()
@@ -265,7 +265,7 @@ extension JVMFunctionBuilder {
         let source = try expression(body, discarded: discarded)
         closeRegion(depth)
         let bodyRegions = activeRegions.removeLast().segments
-        try finishBranch(source)
+        try finishBranch(source, from: body)
         var catchRegions: [(Int, Int)] = []
         for clause in catches {
             guard let binding = program.sema.bindings.catchClauseBinding(for: clause.body) else { throw fail("Missing JVM catch binding.", id) }
@@ -280,7 +280,7 @@ extension JVMFunctionBuilder {
             let source = try expression(clause.body, discarded: discarded)
             closeRegion(depth); catchRegions += activeRegions.removeLast().segments
             scopes.removeLast()
-            try finishBranch(source)
+            try finishBranch(source, from: clause.body)
         }
         if let frame {
             finalizers.removeLast()
@@ -310,6 +310,19 @@ extension JVMFunctionBuilder {
                   isBuiltinArraySizeProperty(binding.property)
         {
             raw = try textLength(object)
+        } else if let owner = program.sema.symbols.parentSymbol(for: binding.property),
+                  let ownerKind = program.sema.symbols.symbol(owner)?.kind,
+                  ownerKind == .class || ownerKind == .interface,
+                  program.sema.symbols.extensionPropertyReceiverType(for: binding.property) == nil,
+                  let property = resolvedPropertyBinding(for: binding.property),
+                  property.field == nil, !property.getter.isStatic,
+                  property.getter.parameters.isEmpty,
+                  context.jvmImports?.classes[property.getter.owner]?.methods.contains(where: {
+                      $0.name == property.getter.name && $0.descriptor == property.getter.descriptor && !$0.isStatic
+                  }) == true {
+            // Use the existing physical instance getter selected for the property;
+            // receiver and getter are evaluated once before the selected invoke.
+            raw = try readProperty(property, receiver: object, at: id, special: isSuper(receiver), superReceiver: receiver)
         } else {
             throw fail("Unsupported JVM callable property.", id)
         }

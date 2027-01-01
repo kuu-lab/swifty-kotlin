@@ -66,7 +66,7 @@ import Testing
         ("val f = Box<>?::read", false),
         ("val f = 1<String>?::read", false),
         ("val f = make()<String>?::read", false),
-        ("val f = Outer.Box<String>?::read", false),
+        ("val f = Outer.Box<String>?::read", true),
         ("val f = Box<String>?::read.", false),
     ])
     func validatesOuterNullableGenericMemberReferences(source: String, accepted: Bool) throws {

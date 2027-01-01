@@ -728,16 +728,6 @@ extension DataFlowSemaPhase {
             types: types,
             interner: interner
         )
-        registerSyntheticNativeIdentityHashCodeStub(
-            symbols: symbols,
-            types: types,
-            interner: interner
-        )
-        registerSyntheticNativeByteArrayAccessorStubs(
-            symbols: symbols,
-            types: types,
-            interner: interner
-        )
     }
 }
 
@@ -973,6 +963,53 @@ extension DataFlowSemaPhase {
             flags: [.synthetic, .operatorFunction],
             types: types, symbols: symbols, interner: interner
         )
+    }
+
+    /// A scoped compilation may supply unrelated bundled source but omit
+    /// the canonical String operator. Check actual headers before restoring
+    /// the existing ordinary bootstrap declaration, never an unbound result.
+    func registerMissingPartialSourceStringComparison(
+        symbols: SymbolTable, types: TypeSystem, interner: StringInterner,
+        bundledIndex: BundledDeclarationIndex, sourceManager: SourceManager
+    ) {
+        let names = KnownCompilerNames(interner: interner)
+        guard let stringClass = types.stringClassSymbol,
+              let owner = symbols.symbol(stringClass), owner.kind == .class
+        else { return }
+
+        // The registration helper can update an existing signature's
+        // external link. Never call it for an existing matching nominal slot.
+        guard !symbols.lookupAll(fqName: owner.fqName + [names.compareTo]).contains(where: { candidate in
+            guard let signature = symbols.functionSignature(for: candidate) else { return false }
+            return signature.receiverType == types.stringType
+                && signature.parameterTypes == [types.stringType]
+        }) else { return }
+
+        let hasCanonicalExtension = symbols.lookupAll(fqName: names.kotlinTextPackage + [names.compareTo])
+            .contains { candidate in
+                guard let declaration = symbols.symbol(candidate), declaration.kind == .function,
+                      !symbols.isSyntheticStubSymbol(candidate),
+                      symbols.isImportedStdlibSymbol(candidate)
+                          || declaration.declSite.map({
+                              sourceManager.hasBundledDeclarationAuthority(for: $0.start.file)
+                          }) == true,
+                      let signature = symbols.functionSignature(for: candidate)
+                else { return false }
+                return signature.receiverType == types.stringType
+                    && signature.parameterTypes == [types.stringType]
+                    && signature.returnType == types.intType
+                    && signature.typeParameterSymbols.isEmpty
+                    && signature.contextReceiverTypes.isEmpty
+                    && signature.contextParameterTypes.isEmpty
+                    && !signature.isSuspend
+                    && !signature.valueParameterIsVararg.contains(true)
+            }
+        // The coarse index cannot prove canonical ownership, but its
+        // absence conservatively avoids an ambiguous same-arity overlap.
+        guard !hasCanonicalExtension,
+              !bundledIndex.contains(ownerFQName: owner.fqName, name: names.compareTo, arity: 1)
+        else { return }
+        registerBootstrapStringComparison(symbols: symbols, types: types, interner: interner)
     }
 
     private func ensureKotlinTextPackage(

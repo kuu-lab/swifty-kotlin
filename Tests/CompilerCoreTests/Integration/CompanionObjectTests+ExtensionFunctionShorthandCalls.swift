@@ -192,17 +192,6 @@ extension CompanionObjectTests {
         }
     }
 
-
-
-    /// Mirrors the exact KSP-472 blocker scenario: a Kotlin-source extension
-    /// function declared on the bundled `kotlin.time.Instant` class's
-    /// synthetic `Companion` (registered in
-    /// `HeaderHelpers+SyntheticInstantStubs.swift`), invoked with the
-    /// shorthand call form. This is the concrete proof that KSP-CAP-003's
-    /// fix unblocks KSP-472's `kk_instant_now`/`kk_clock_system_now` wiring.
-
-
-
     @Test func testCompanionExtensionFunctionShorthandCallKIRLowering() throws {
         let source = """
         class MyClass {

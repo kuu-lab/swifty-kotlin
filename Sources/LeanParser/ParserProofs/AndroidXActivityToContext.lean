@@ -2,8 +2,45 @@ set_option warningAsError true
 
 -- Each source is wrapped in `section` so a top-level `open` stays inside that source.
 
+namespace ParserProofs.AndroidXClasspath
+
+inductive FacadeStatus where
+  | missing
+  | nonKotlin
+  | kotlinNonFile
+  | kotlinFile
+  deriving Repr, DecidableEq
+
+structure MethodRow where
+  name : String
+  descriptor : String
+  isStatic : Bool
+  isProtected : Bool
+  isPackagePrivate : Bool
+  deriving Repr, DecidableEq
+
+structure ClassInput where
+  present : Bool
+  status : FacadeStatus
+  owner : String
+  methods : List MethodRow
+  deriving Repr
+
+/-- Production treats only `protected` as invisible at this lookup point.
+    Package-private rows are normally filtered before indexing; if one reaches
+    this model it remains eligible and is reported through observation bits. -/
+def accessible (method : MethodRow) : Bool :=
+  !method.isProtected
+
+def ownerMatches (expected : String) (input : ClassInput) : Bool :=
+  input.present && input.owner == expected
+
+end ParserProofs.AndroidXClasspath
+
 section
 namespace ParserProofs.AndroidXActivityViewModel
+
+open ParserProofs.AndroidXClasspath
 
 /-- Binary owners and descriptors of the AndroidX activity `viewModels` overlay
     ABI. The compiler recognizes the reified inline facade entry on the Kotlin
@@ -35,13 +72,6 @@ def producerConstructorDescriptor :=
 def lazyConstructorDescriptor :=
   "(" ++ kClassType ++ functionType ++ functionType ++ ")V"
 
-inductive FacadeStatus where
-  | missing
-  | nonKotlin
-  | kotlinNonFile
-  | kotlinFile
-  deriving Repr, DecidableEq
-
 inductive Rejection where
   | none
   | incompleteFacade
@@ -50,21 +80,6 @@ inductive Rejection where
   | missingDefaultFactoryConstructor
   | missingLazyConstructor
   deriving Repr, DecidableEq
-
-structure MethodRow where
-  name : String
-  descriptor : String
-  isStatic : Bool
-  isProtected : Bool
-  isPackagePrivate : Bool
-  deriving Repr, DecidableEq
-
-structure ClassInput where
-  present : Bool
-  status : FacadeStatus
-  owner : String
-  methods : List MethodRow
-  deriving Repr
 
 structure ClasspathFacts where
   facade : ClassInput
@@ -141,9 +156,6 @@ def observationBits (facts : ClasspathFacts) : Nat :=
   (if !facts.storeProducer.present then 16 else 0) +
   (if !facts.defaultFactoryProducer.present then 32 else 0) +
   (if !facts.lazyModel.present then 64 else 0)
-
-def ownerMatches (expected : String) (input : ClassInput) : Bool :=
-  input.present && input.owner == expected
 
 def facadeCompatible (input : ClassInput) : Bool :=
   ownerMatches facadeOwner input && input.status == .kotlinFile
@@ -329,12 +341,13 @@ end
 section
 namespace ParserProofs.AndroidXContextService
 
+open ParserProofs.AndroidXClasspath
+
 /-- Binary owners and descriptors of the AndroidX Context service ABI.
     The compiler recognizes the Kotlin file-facade extension, but lowers it to
     the static two-argument `ContextCompat` implementation on the classpath. -/
 def facadeOwner := "androidx/core/content/ContextKt"
 def compatOwner := "androidx/core/content/ContextCompat"
-def contextOwner := "android/content/Context"
 def serviceName := "getSystemService"
 
 def contextType := "Landroid/content/Context;"
@@ -347,13 +360,6 @@ def entryDescriptor :=
 def compatDescriptor :=
   "(" ++ contextType ++ classType ++ ")" ++ objectType
 
-inductive FacadeStatus where
-  | missing
-  | nonKotlin
-  | kotlinNonFile
-  | kotlinFile
-  deriving Repr, DecidableEq
-
 inductive Rejection where
   | none
   | incompleteFacade
@@ -362,21 +368,6 @@ inductive Rejection where
   | missingCompatClass
   | missingCompatMethod
   deriving Repr, DecidableEq
-
-structure MethodRow where
-  name : String
-  descriptor : String
-  isStatic : Bool
-  isProtected : Bool
-  isPackagePrivate : Bool
-  deriving Repr, DecidableEq
-
-structure ClassInput where
-  present : Bool
-  status : FacadeStatus
-  owner : String
-  methods : List MethodRow
-  deriving Repr
 
 structure ClasspathFacts where
   facade : ClassInput
@@ -393,70 +384,29 @@ def entryShape (owner name descriptor : String) : Bool :=
 def staticEntryMethod (owner : String) (method : MethodRow) : Bool :=
   method.isStatic && entryShape owner method.name method.descriptor
 
-/-- Production treats only `protected` as invisible at this lookup point.
-    Package-private rows are normally filtered before indexing; if one reaches
-    this model it remains eligible and is reported through observation bits. -/
-def accessible (method : MethodRow) : Bool :=
-  !method.isProtected
-
 def compatMethod (method : MethodRow) : Bool :=
   method.isStatic && accessible method &&
     method.name == serviceName && method.descriptor == compatDescriptor
 
-def methodAt (methods : List MethodRow) (position : Nat)
-    (predicate : MethodRow → Bool) : Bool :=
-  match methods[position]? with
-  | some method => predicate method
-  | none => false
-
-def positions (methods : List MethodRow) : List Nat :=
-  List.range methods.length
-
-def entryAt (owner : String) (methods : List MethodRow) (position : Nat) : Bool :=
-  methodAt methods position (staticEntryMethod owner)
-
-def compatAt (methods : List MethodRow) (position : Nat) : Bool :=
-  methodAt methods position compatMethod
-
-private def fastEntryAt (methods : Array MethodRow) (owner : String) (position : Nat) : Bool :=
-  match methods[position]? with
-  | some method => staticEntryMethod owner method
-  | none => false
-
-private def fastCompatAt (methods : Array MethodRow) (position : Nat) : Bool :=
-  match methods[position]? with
-  | some method => compatMethod method
-  | none => false
-
 def selectEntry (owner : String) (methods : List MethodRow) : Option Nat :=
-  let methodArray := methods.toArray
-  (positions methods).find? (fastEntryAt methodArray owner)
+  methods.findIdx? (staticEntryMethod owner)
 
 def selectCompatMethod (methods : List MethodRow) : Option Nat :=
-  let methodArray := methods.toArray
-  (positions methods).find? (fastCompatAt methodArray)
+  methods.findIdx? compatMethod
 
-private theorem fastCompatAt_eq_compatAt (methods : List MethodRow) :
-    fastCompatAt methods.toArray = compatAt methods := by
-  funext position
-  simp [fastCompatAt, compatAt, methodAt, List.getElem?_toArray]
-
-/-- The selected index is the first compatible row in input order. The list
-    split comes directly from `List.find?`: every position in `before` was
-    examined and rejected before `position` was selected. -/
 theorem selectCompatMethod_iff (methods : List MethodRow) (position : Nat) :
     selectCompatMethod methods = some position ↔
-      compatAt methods position = true ∧
-        ∃ before after, positions methods = before ++ position :: after ∧
-          ∀ other ∈ before, compatAt methods other = false := by
-  simpa [selectCompatMethod, fastCompatAt_eq_compatAt] using
-    (List.find?_eq_some_iff_append (xs := positions methods)
-      (p := compatAt methods) (b := position))
+      ∃ h : position < methods.length, compatMethod methods[position] = true ∧
+        ∀ earlier (before : earlier < position),
+          compatMethod (methods[earlier]'(Nat.lt_trans before h)) = false := by
+  simpa [selectCompatMethod] using
+    (List.findIdx?_eq_some_iff_getElem (xs := methods) (p := compatMethod) (i := position))
 
 theorem selected_compat_method_is_compatible {methods : List MethodRow} {position : Nat}
     (selected : selectCompatMethod methods = some position) :
-    compatAt methods position = true :=
-  ((selectCompatMethod_iff methods position).mp selected).1
+    ∃ h : position < methods.length, compatMethod methods[position] = true := by
+  obtain ⟨h, compatible, _⟩ := (selectCompatMethod_iff methods position).mp selected
+  exact ⟨h, compatible⟩
 
 def exactCompatShape (method : MethodRow) : Bool :=
   method.name == serviceName && method.descriptor == compatDescriptor
@@ -474,8 +424,7 @@ def sameNameOtherDescriptorPresent (methods : List MethodRow) : Bool :=
   methods.any fun method => method.name == serviceName && method.descriptor != compatDescriptor
 
 def multipleEligiblePresent (methods : List MethodRow) : Bool :=
-  let methodArray := methods.toArray
-  ((positions methods).filter (fastCompatAt methodArray)).length ≥ 2
+  methods.countP compatMethod ≥ 2
 
 /-- Diagnostic observations do not change compatibility. They make the reason
     for skipping rows visible to focused tests without adding another
@@ -486,9 +435,6 @@ def observationBits (methods : List MethodRow) : Nat :=
   (if packagePrivateShapePresent methods then 4 else 0) +
   (if sameNameOtherDescriptorPresent methods then 8 else 0) +
   (if multipleEligiblePresent methods then 16 else 0)
-
-def ownerMatches (expected : String) (input : ClassInput) : Bool :=
-  input.present && input.owner == expected
 
 def facadeCompatible (input : ClassInput) : Bool :=
   ownerMatches facadeOwner input && input.status == .kotlinFile
@@ -622,7 +568,7 @@ theorem package_private_row_remains_visible_to_selection (method : MethodRow)
   have hCompat : compatMethod method = true :=
     (compatMethod_iff method).mpr ⟨hStatic, hNotProt, hName, hDesc⟩
   refine ⟨?_, ?_⟩
-  · simp [selectCompatMethod, positions, fastCompatAt, hCompat]
+  · simp [selectCompatMethod, hCompat]
   · simp [packagePrivateShapePresent, exactCompatShape, hName, hDesc, hPkgPriv]
 
 theorem classpath_requires_context (facts : ClasspathFacts) (entryIdx : Nat)

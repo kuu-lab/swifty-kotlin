@@ -525,8 +525,11 @@ struct HiddenDslNominalPropertyReadTests {
             }
         }
         if !imported {
-            let context = CompilerTestSupport.makeContextFromSource(declarations + "\n" + consumer, includeStdlib: false)
-            try runSema(context)
+            let context = try semaContext(
+                from: declarations + "\n" + consumer,
+                expecting: shouldReject ? [.error("KSWIFTK-SEMA-DSLMARKER", count: 3)] : [],
+                bundledStdlibFiles: ["kotlin/DslMarker.kt"]
+            )
             try check(context, prefix: [])
             return
         }
@@ -535,11 +538,15 @@ struct HiddenDslNominalPropertyReadTests {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let library = directory.appendingPathComponent("DslProperty.kklib")
         try withTemporaryFile(contents: "package adapters\n" + declarations) { input in
-            let options = CompilerOptions(moduleName: "DslProperty", inputs: [input],
-                outputPath: library.path, emit: .library, target: CompilerTestSupport.defaultTargetTriple(),
-                includeStdlib: false, allowDefaultStdlibLibrary: false)
-            let result = CompilerDriver(backendPhases: makeBackendPhases).runForTesting(options: options)
-            try #require(result.exitCode == 0, "\(result.diagnostics)")
+            let producer = CompilerTestSupport.makeCompilationContext(
+                inputs: [input], moduleName: "DslProperty", emit: .library, outputPath: library.path
+            )
+            let marker = try #require(BundledStdlib.bundledStdlibSources().first { $0.path == "__bundled_kotlin/DslMarker.kt" })
+            _ = producer.sourceManager.addFile(path: marker.path, contents: marker.contents, origin: .bundledStdlib)
+            try runToLowering(producer)
+            try #require(!producer.diagnostics.hasError, "\(producer.errorDiagnostics)")
+            try CodegenPhase().run(producer)
+            try #require(!producer.diagnostics.hasError, "\(producer.errorDiagnostics)")
         }
         try #require(FileManager.default.fileExists(atPath: library.appendingPathComponent("metadata.bin").path))
         try withTemporaryFile(contents: "package client\nimport adapters.*\n" + consumer) { input in
@@ -572,7 +579,7 @@ struct HiddenDslNominalPropertyReadTests {
             @Marker class Inner
             fun <T,R> use(receiver:T, block:T.()->R):R=receiver.block()
             fun Outer?.probe(x:Inner):Int=use(x){secret}
-            """, expecting: [.error("KSWIFTK-SEMA-0026")], includeStdlib: false)
+            """, expecting: [.error("KSWIFTK-SEMA-0026")], bundledStdlibFiles: ["kotlin/DslMarker.kt"])
     }
 
 }

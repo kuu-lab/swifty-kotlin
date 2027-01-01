@@ -385,6 +385,39 @@ example : catchParamScan { tokens := [1, 3, 0, 5, 4, 0, 2], annotationWidth := 2
       diagDeclare := false, diagExpectColon := false, diagExpectType := false,
       diagExpectClose := false, consumed := 7 } := by decide
 
+-- A single comma after a parsed type is a valid close boundary.
+example : catchParamScan { tokens := [1, 5, 4, 0, 6, 2, 0], annotationWidth := 0, typeWidth := 1, typeSuccess := true } =
+    { hasOpenParen := true, namePresent := true, colonPresent := true,
+      diagDeclare := false, diagExpectColon := false, diagExpectType := false,
+      diagExpectClose := false, consumed := 6 } := by decide
+example : catchParamScan { tokens := [1, 3, 0, 5, 4, 0, 6, 2], annotationWidth := 2, typeWidth := 1, typeSuccess := true } =
+    { hasOpenParen := true, namePresent := true, colonPresent := true,
+      diagDeclare := false, diagExpectColon := false, diagExpectType := false,
+      diagExpectClose := false, consumed := 8 } := by decide
+
+-- Double commas, a second parameter, missing close, or missing/failed type
+-- retain existing diagnostics and recovery width.
+example : catchParamScan { tokens := [1, 5, 4, 0, 6, 6, 2], annotationWidth := 0, typeWidth := 1, typeSuccess := true } =
+    { hasOpenParen := true, namePresent := true, colonPresent := true,
+      diagDeclare := false, diagExpectColon := false, diagExpectType := false,
+      diagExpectClose := true, consumed := 7 } := by decide
+example : catchParamScan { tokens := [1, 5, 4, 0, 6, 5, 4, 0, 2], annotationWidth := 0, typeWidth := 1, typeSuccess := true } =
+    { hasOpenParen := true, namePresent := true, colonPresent := true,
+      diagDeclare := false, diagExpectColon := false, diagExpectType := false,
+      diagExpectClose := true, consumed := 9 } := by decide
+example : catchParamScan { tokens := [1, 5, 4, 0, 6], annotationWidth := 0, typeWidth := 1, typeSuccess := true } =
+    { hasOpenParen := true, namePresent := true, colonPresent := true,
+      diagDeclare := false, diagExpectColon := false, diagExpectType := false,
+      diagExpectClose := true, consumed := 5 } := by decide
+example : catchParamScan { tokens := [1, 5, 4, 6, 2], annotationWidth := 0, typeWidth := 0, typeSuccess := false } =
+    { hasOpenParen := true, namePresent := true, colonPresent := true,
+      diagDeclare := false, diagExpectColon := false, diagExpectType := true,
+      diagExpectClose := true, consumed := 5 } := by decide
+example : catchParamScan { tokens := [1, 5, 6, 2], annotationWidth := 0, typeWidth := 0, typeSuccess := false } =
+    { hasOpenParen := true, namePresent := true, colonPresent := false,
+      diagDeclare := false, diagExpectColon := true, diagExpectType := false,
+      diagExpectClose := true, consumed := 4 } := by decide
+
 -- The skip consumes nested parens uniformly.
 example : cpSkipParens 1 [1, 1, 2, 2, 2] 0 = 5 := by decide
 

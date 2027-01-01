@@ -12,32 +12,29 @@ extension CallLowerer {
         switch memberName {
         case interner.intern("requireNoNulls"): interner.intern("kk_sequence_requireNoNulls")
         case interner.intern("firstOrNull"): interner.intern("kk_sequence_firstOrNull")
-        case interner.intern("count"): interner.intern("kk_sequence_count")
         case interner.intern("toSortedSet"): interner.intern("kk_sequence_toSortedSet")
         default: nil
         }
     }
 
-    /// These compatibility routes use the ordinary member emitter's ABI.
-    /// That emitter splits search callbacks and supplies the no-predicate
-    /// sentinel for any()/none(). Iterable-specific links remain separate.
     private func sequenceMemberCompatibilityRuntimeCallee(
         memberName: InternedString,
         sourceArgumentCount: Int,
+        isSequenceReceiver: @autoclosure () -> Bool,
         useIterableFallback: @autoclosure () -> Bool,
         interner: StringInterner
     ) -> InternedString? {
         switch sourceArgumentCount {
         case 0:
             return switch memberName {
+            case interner.intern("count") where useIterableFallback() && !isSequenceReceiver():
+                interner.intern("kk_sequence_count")
             case interner.intern("constrainOnce"): interner.intern("kk_sequence_constrainOnce")
             case interner.intern("sorted"): interner.intern("kk_sequence_sorted")
             case interner.intern("sortedDescending"): interner.intern("kk_sequence_sortedDescending")
-            case interner.intern("filterNotNull"): interner.intern("kk_sequence_filterNotNull")
             case interner.intern("toHashSet"): interner.intern("kk_sequence_toHashSet")
             case interner.intern("shuffled"): interner.intern("kk_sequence_shuffled")
             case interner.intern("any"): interner.intern("kk_sequence_any")
-            case interner.intern("none"): interner.intern("kk_sequence_none")
             case interner.intern("unzip"): interner.intern("kk_sequence_unzip")
             case interner.intern("toMutableList"):
                 interner.intern(useIterableFallback() ? "__kk_collection_toMutableList" : "kk_sequence_toMutableList")
@@ -102,7 +99,8 @@ extension CallLowerer {
         interner: StringInterner
     ) -> InternedString? {
         let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
-        if isSequenceLikeType(nonNullReceiverType, sema: sema, interner: interner),
+        let isSequence = isSequenceLikeType(nonNullReceiverType, sema: sema, interner: interner)
+        if isSequence,
            memberName == interner.intern("flatMap") || memberName == interner.intern("flatMapIndexed") {
             // No unresolved static Sequence fallback; preserve the selected declaration.
             // Iterable compatibility is intentionally unchanged.
@@ -115,12 +113,11 @@ extension CallLowerer {
         }
         guard let runtimeCallee = sequenceMemberCompatibilityRuntimeCallee(
             memberName: memberName, sourceArgumentCount: sourceArgumentCount,
-            useIterableFallback: useIterableFallback(sema.types.makeNonNullable(receiverType)),
+            isSequenceReceiver: isSequence || isSequenceBoundTypeParameterType(nonNullReceiverType, sema: sema, interner: interner),
+            useIterableFallback: useIterableFallback(nonNullReceiverType),
             interner: interner
         ) else { return nil }
-        let nonNullType = sema.types.makeNonNullable(receiverType)
-        let iterableFallback = useIterableFallback(nonNullType)
-        guard isSequenceLikeType(nonNullType, sema: sema, interner: interner) || iterableFallback
+        guard isSequence || useIterableFallback(nonNullReceiverType)
         else { return nil }
         return runtimeCallee
     }
@@ -715,6 +712,7 @@ extension CallLowerer {
         if useSequenceRuntimeForCollectionFallback || useIterableRuntimeForCollectionFallback {
             if let runtimeCallee = sequenceMemberCompatibilityRuntimeCallee(
                 memberName: memberName, sourceArgumentCount: argumentCount,
+                isSequenceReceiver: useSequenceRuntimeForCollectionFallback,
                 useIterableFallback: useIterableRuntimeForCollectionFallback, interner: interner
             ) ?? sequenceTerminalCompatibilityRuntimeCallee(
                 memberName: memberName, useIterableFallback: useIterableRuntimeForCollectionFallback, interner: interner
@@ -732,7 +730,7 @@ extension CallLowerer {
                 return nil
             case interner.intern("elementAt"):
                 return interner.intern("kk_sequence_elementAt")
-            case interner.intern("none"):
+            case interner.intern("none") where argumentCount == 1:
                 return interner.intern("kk_sequence_none")
             case interner.intern("filterNot"):
                 return interner.intern("kk_sequence_filterNot")
@@ -919,7 +917,7 @@ extension CallLowerer {
             case (isEmptyName, .list?):
                 return interner.intern("kk_list_is_empty")
             case (isEmptyName, .collection?):
-                return interner.intern("__kk_collection_isEmpty")
+                return interner.intern("__kk_collection_isEmpty_checked")
             default:
                 return nil
             }

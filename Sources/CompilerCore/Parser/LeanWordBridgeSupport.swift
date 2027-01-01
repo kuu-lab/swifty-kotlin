@@ -99,18 +99,34 @@ extension LeanParser {
         }
     }
 
-    private typealias TypedWordBatch = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+    static func appendFramed(_ payload: some Collection<UInt8>, to bytes: inout [UInt8]) {
+        appendUInt64LE(&bytes, UInt64(payload.count))
+        bytes.append(contentsOf: payload)
+    }
 
-    private static let typedWordBatchEntry = featureSymbol(
-        "kswiftk_typed_invoke", as: TypedWordBatch.self
-    )
+    static func readUInt64LE(_ bytes: [UInt8], at index: Int) -> UInt64? {
+        guard index >= 0, index <= bytes.count - 8 else { return nil }
+        var value: UInt64 = 0
+        for offset in 0 ..< 8 {
+            value |= UInt64(bytes[index + offset]) << UInt64(offset * 8)
+        }
+        return value
+    }
+
+    static func readFramedString(_ bytes: [UInt8], at index: Int) -> (String, Int)? {
+        guard let count = readUInt64LE(bytes, at: index) else { return nil }
+        let start = index + 8
+        guard count <= UInt64(bytes.count - start) else { return nil }
+        let end = start + Int(count)
+        return (String(decoding: bytes[start ..< end], as: UTF8.self), end)
+    }
 
     /// Runs one batch of rows of a single word-ABI operation through the
     /// generated typed dispatch. Returns nil when the binding or the
     /// operation is unavailable; individual rows are otherwise decoded in
     /// order.
     static func runWordBatch<Row: LeanWordRequest>(_ rows: [Row]) -> [Row.Result]? {
-        guard let batch = typedWordBatchEntry, !rows.isEmpty,
+        guard let batch = wordTransport?.invoke, !rows.isEmpty,
               Row.inputWidth >= 0, Row.outputWidth >= 0
         else { return nil }
         let (inputRows, inputRowsOverflow) = rows.count.multipliedReportingOverflow(by: Row.inputWidth)
@@ -222,7 +238,7 @@ extension LeanParser {
     /// `capacityBoost` covers outputs whose size depends on input values
     /// rather than input size (for example one pair per layout entry).
     static func runScan<Row: LeanScanRequest>(_ row: Row, capacityBoost: Int) -> Row.WordResult? {
-        guard let batch = typedWordBatchEntry else { return nil }
+        guard let batch = wordTransport?.invoke else { return nil }
         let input = row.encodeInvocationWords()
         // Variable-length outputs are bounded by the input word count plus
         // the fixed outputs and slack; an undersized buffer makes the Lean

@@ -238,8 +238,43 @@ public fun <T> Sequence<T>.toMutableSet(): MutableSet<T> {
     return result
 }
 
-public operator fun <T> Sequence<T>.plus(element: T): Sequence<T> =
-    sequenceOf<Sequence<T>>(this, sequenceOf<T>(element)).flatten()
+public operator fun <T> Sequence<T>.plus(element: T): Sequence<T> {
+    val source = this
+    return object : Sequence<T> {
+        override fun iterator(): Iterator<T> = object : Iterator<T> {
+            var sourceIterator: Iterator<T>? = null
+            var ready = false
+            var done = false
+
+            override fun hasNext(): Boolean {
+                if (done) return false
+                if (ready) return true
+                val current = sourceIterator
+                if (current == null) {
+                    // As in flatten, advance past the source before opening it on the first probe.
+                    ready = true
+                    val first = source.iterator()
+                    if (first.hasNext()) sourceIterator = first
+                } else {
+                    if (!current.hasNext()) sourceIterator = null
+                    ready = true
+                }
+                return true
+            }
+
+            override fun next(): T {
+                if (!hasNext()) throw NoSuchElementException()
+                val current = sourceIterator
+                if (current == null) {
+                    done = true
+                    return element
+                }
+                ready = false
+                return current.next()
+            }
+        }
+    }
+}
 
 public fun <T> Sequence<T>.plusElement(element: T): Sequence<T> = plus(element)
 

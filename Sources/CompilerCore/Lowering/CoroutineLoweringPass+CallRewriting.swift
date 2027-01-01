@@ -419,10 +419,14 @@ extension CoroutineLoweringPass {
         _ function: KIRFunction,
         using rewrite: SuspendRewriteContext
     ) -> KIRLoweringEmitContext {
-        let symbolByExprRaw = propagatedSymbolReferences(
+        let callableRefTagFunctionCallee = rewrite.ctx.interner.intern("kk_callable_ref_tag_kfunction")
+        // Both builder routes require a locally lowered suspend target. Keep
+        // their rewrite and interning order, but no propagated symbol can match
+        // when that target table is empty.
+        let symbolByExprRaw = rewrite.loweredBySymbol.isEmpty ? [:] : propagatedSymbolReferences(
             for: function,
             interner: rewrite.ctx.interner,
-            callableRefTagFunctionCallee: rewrite.ctx.interner.intern("kk_callable_ref_tag_kfunction")
+            callableRefTagFunctionCallee: callableRefTagFunctionCallee
         )
         var loweredBody = KIRLoweringEmitContext()
         loweredBody.instructions.reserveCapacity(function.body.count)

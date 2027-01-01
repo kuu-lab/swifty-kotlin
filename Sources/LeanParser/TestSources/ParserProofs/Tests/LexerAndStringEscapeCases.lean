@@ -25,6 +25,32 @@ section
 
 /- Original module: LexerBoundaryCases. -/
 
+namespace ParserProofs.Tests.LineCommentScan
+
+private def scan (source : String) (offset : Nat) : LexerTrivia.Scan :=
+  let bytes := source.toUTF8.toList
+  LexerTrivia.scan (fun i => bytes.getD i 0) bytes.length offset
+
+-- Comment and shebang leave the line break for the existing newline scanner.
+#guard decide ((scan "//a\rx" 0).kind = .lineComment)
+#guard (scan "//a\rx" 0).endOffset == 3
+#guard (scan "//a\rx" 3).endOffset == 4
+#guard (scan "//a\nx" 0).endOffset == 3
+#guard (scan "//a\nx" 3).endOffset == 4
+#guard (scan "//a\r\nx" 0).endOffset == 3
+#guard decide ((scan "//a\r\nx" 3).kind = .newline)
+#guard (scan "//a\r\nx" 3).endOffset == 5
+#guard decide ((scan "#!a\rx" 0).kind = .shebang)
+#guard (scan "#!a\rx" 0).endOffset == 3
+#guard (scan "#!a\nx" 0).endOffset == 3
+#guard (scan "#!a\r\nx" 0).endOffset == 3
+#guard (scan "#!a\r\nx" 3).endOffset == 5
+#guard (scan "//a" 0).endOffset == 3
+#guard (scan "#!a" 0).endOffset == 3
+#guard decide ((scan "//a" 3).kind = .stop)
+
+end ParserProofs.Tests.LineCommentScan
+
 namespace ParserProofs.Tests.BlockCommentScan
 
 open ParserProofs

@@ -402,6 +402,11 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
             var memberSymbols = Set(spec.ownMemberNames.flatMap { name in
                 sema.symbols.lookupAll(fqName: enumFQName + [interner.intern(name)])
             })
+            if let generated = sema.symbols.generatedEnumStaticFunction(
+                for: classSymbol, named: interner.intern("valueOf"), types: sema.types, interner: interner
+            ) {
+                memberSymbols.insert(generated)
+            }
             if let companionSymbol = sema.symbols.companionObjectSymbolIfKnown(for: classSymbol),
                let companion = sema.symbols.symbol(companionSymbol)
             {
@@ -584,7 +589,7 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
             existingFunctionSymbols: existingFunctionSymbols,
             interner: ctx.interner
         )
-        let valueOfOwner: SemanticSymbol = if let companionSymbol = sema.symbols.companionObjectSymbolIfKnown(for: nominalSymbol.id),
+        let entriesOwner: SemanticSymbol = if let companionSymbol = sema.symbols.companionObjectSymbolIfKnown(for: nominalSymbol.id),
                                               let companionSym = sema.symbols.symbol(companionSymbol)
         {
             companionSym
@@ -592,7 +597,7 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
             nominalSymbol
         }
         appendSyntheticEnumEntriesGetterIfNeeded(
-            owner: valueOfOwner,
+            owner: entriesOwner,
             enumSymbol: nominalSymbol,
             entries: entries,
             module: module,
@@ -602,7 +607,7 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
         )
         appendSyntheticEnumValueOfIfNeeded(
             name: ctx.interner.intern("valueOf"),
-            owner: valueOfOwner,
+            owner: nominalSymbol,
             enumName: nominalSymbol.fqName.map(ctx.interner.resolve).joined(separator: "."),
             enumType: sema.types.make(.classType(ClassType(
                 classSymbol: nominalSymbol.id,

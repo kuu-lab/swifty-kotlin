@@ -685,29 +685,79 @@ struct KIRInterfacePropertyDispatchTests {
         #expect(extractVirtualCallees(from: emit.instructions, interner: fixture.interner).isEmpty)
     }
 
-    @Test(arguments: [0, 1, 2, 3])
-    func contextCancelOnlyLowersExactlyOneCause(arity: Int) throws {
-        let fixture = makeKIRDirectLoweringFixture()
-        let owner = defineSemanticSymbol(in: fixture, kind: .interface, fqName: ["kotlin", "coroutines", "CoroutineContext"])
-        let type = fixture.types.make(.classType(ClassType(classSymbol: owner, nullability: .nonNull)))
-        let receiver = appendTypedExpr(.nullLiteral(makeRange()), type: type, fixture: fixture)
-        let args = (0..<arity).map { _ in
-            CallArgument(expr: appendTypedExpr(.nullLiteral(makeRange()), type: fixture.types.nullableAnyType, fixture: fixture))
+    @Test(arguments: [false, true])
+    func contextCancelRequiresApplicableDeclaration(hasDeclaration: Bool) throws {
+        let declaration = hasDeclaration ? "fun CoroutineContext.cancel(cause: Int? = null): Int = if (cause == null) 13 else cause" : ""
+        let arities = hasDeclaration ? [2, 3] : [0, 1, 2, 3]
+        let functions = arities.map { arity in
+            let args = Array(repeating: "null", count: arity).joined(separator: ", ")
+            return "fun invalid\(arity)(ctx: CoroutineContext) { ctx.cancel(\(args)) }"
+        }.joined(separator: "\n")
+        let ctx = makeContextFromSource("import kotlin.coroutines.CoroutineContext\n\(declaration)\n\(functions)",
+                                        includeStdlib: false, allowDefaultStdlibLibrary: false)
+        try runSema(ctx)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.count == arities.count)
+        var actualArities: [Int] = []
+        for (index, expr) in ast.arena.exprs.enumerated() {
+            guard case let .memberCall(_, callee, _, args, range) = expr,
+                  ctx.interner.resolve(callee) == "cancel" else { continue }
+            actualArities.append(args.count)
+            let id = ExprID(rawValue: Int32(index))
+            #expect(sema.bindings.callBinding(for: id) == nil)
+            #expect(sema.bindings.identifierSymbol(for: id) == nil)
+            let matches = errors.filter { $0.primaryRange == range }
+            #expect(matches.count == 1)
+            #expect(matches.first?.code == (hasDeclaration ? "KSWIFTK-SEMA-0002" : "KSWIFTK-SEMA-0024"))
         }
-        let callee = fixture.interner.intern("cancel")
-        let expr = appendTypedExpr(.memberCall(receiver: receiver, callee: callee, typeArgs: [], args: args, range: makeRange()),
-                                   type: fixture.types.unitType, fixture: fixture)
-        var emit = KIRLoweringEmitContext()
-        let result = fixture.driver.callLowerer.lowerMemberCallExpr(
-            expr, receiverExpr: receiver, calleeName: callee, args: args, shared: fixture.makeShared(), emit: &emit)
-        let arguments = try #require(emit.instructions.compactMap { instruction -> [KIRExprID]? in
-            if case let .call(_, _, arguments, callResult, false, _, _, _) = instruction, callResult == result { return arguments }
-            return nil
-        }.last)
-        #expect(arguments.count == (arity == 1 ? 2 : 1))
-        #expect(emit.instructions.filter {
-            if case .constValue(_, .null) = $0 { true } else { false }
-        }.count == arguments.count)
+        #expect(actualArities.sorted() == arities)
+    }
+
+    @Test
+    func contextCancelUsesSelectedReceiverAndCauseMask() throws {
+        let ctx = try kirContext(from: """
+        import kotlin.coroutines.CoroutineContext
+        fun CoroutineContext.cancel(cause: Int? = null): Int = if (cause == null) 13 else cause
+        fun ordinary(ctx: CoroutineContext): Int = ctx.cancel()
+        fun explicit(ctx: CoroutineContext): Int = ctx.cancel(19)
+        """, includeStdlib: false, allowDefaultStdlibLibrary: false)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let kir = try #require(ctx.kir)
+        let selected = try #require(sema.symbols.lookupAll(fqName: [ctx.interner.intern("cancel")]).first)
+        let signature = try #require(sema.symbols.functionSignature(for: selected))
+        #expect(signature.receiverType != nil && signature.valueParameterHasDefaultValues == [true])
+        var actualArities: [Int] = []
+        for (index, expr) in ast.arena.exprs.enumerated() {
+            guard case let .memberCall(_, callee, _, args, _) = expr,
+                  ctx.interner.resolve(callee) == "cancel" else { continue }
+            actualArities.append(args.count)
+            #expect(sema.bindings.callBinding(for: ExprID(rawValue: Int32(index)))?.chosenCallee == selected)
+        }
+        #expect(actualArities.sorted() == [0, 1])
+        for (name, expectedCallee, expectedArity) in [("ordinary", "cancel$default", 3), ("explicit", "cancel", 2)] {
+            let function = try findKIRFunction(named: name, in: kir, interner: ctx.interner)
+            let calls = function.body.compactMap { instruction -> [KIRExprID]? in
+                guard case let .call(symbol, callee, arguments, _, false, nil, _, _) = instruction,
+                      ctx.interner.resolve(callee) == expectedCallee,
+                      symbol == (name == "explicit" ? selected : SyntheticSymbolScheme.defaultStubSymbol(for: selected)) else { return nil }
+                return arguments
+            }
+            try #require(calls.count == 1)
+            let arguments = calls[0]
+            try #require(arguments.count == expectedArity)
+            #expect(kir.arena.expr(arguments[0]) == .symbolRef(function.params[0].symbol))
+            #expect(kir.arena.expr(arguments[1]) == .intLiteral(name == "explicit" ? 19 : 0))
+            #expect(kir.arena.exprType(arguments[0]) == signature.receiverType)
+            #expect(kir.arena.exprType(arguments[1]) == (name == "explicit" ? sema.types.intType : signature.parameterTypes[0]))
+            if name == "ordinary" {
+                #expect(kir.arena.expr(arguments[2]) == .intLiteral(1))
+                #expect(kir.arena.exprType(arguments[2]) == sema.types.make(.primitive(.long, .nonNull)))
+            }
+            #expect(!extractCallees(from: function.body, interner: ctx.interner).contains { $0.hasPrefix("kk_context_cancel") })
+        }
     }
 
     @Test func nominalCallsKeepVtableAndInterfaceCallsKeepDynamicItable() throws {

@@ -461,7 +461,14 @@ struct IntroducedAtVersionComparisonTests {
             @IntroducedAt("1") release: Int = 2,
         ): Int = value + unknown + release
         """
-        let ctx = try loweringContext(from: source, moduleName: "IntroducedAtVersionComparison", emit: .kirDump, includeStdlib: false)
+        let ctx = try withTemporaryFile(contents: source) { path in
+            let context = try makeCompilationContext(
+                inputs: [path], bundledStdlibFiles: ["kotlin/IntroducedAt.kt", "kotlin/ExperimentalVersionOverloading.kt"],
+                moduleName: "IntroducedAtVersionComparison"
+            )
+            try runToLowering(context)
+            return context
+        }
         #expect(!ctx.diagnostics.hasError)
         let module = try #require(ctx.kir)
 

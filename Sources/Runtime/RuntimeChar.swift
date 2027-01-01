@@ -41,9 +41,13 @@ func runtimeSimpleLowercaseValue(_ value: UInt32) -> UInt32? {
 }
 
 func runtimeCharsEqualIgnoringCase(_ lhs: UInt16, _ rhs: UInt16) -> Bool {
+    runtimeCodePointsEqualIgnoringCase(UInt32(lhs), UInt32(rhs))
+}
+
+func runtimeCodePointsEqualIgnoringCase(_ lhs: UInt32, _ rhs: UInt32) -> Bool {
     if lhs == rhs { return true }
-    let upperLhs = runtimeSimpleUppercaseValue(UInt32(lhs)) ?? UInt32(lhs)
-    let upperRhs = runtimeSimpleUppercaseValue(UInt32(rhs)) ?? UInt32(rhs)
+    let upperLhs = runtimeSimpleUppercaseValue(lhs) ?? lhs
+    let upperRhs = runtimeSimpleUppercaseValue(rhs) ?? rhs
     if upperLhs == upperRhs { return true }
     let lowerLhs = runtimeSimpleLowercaseValue(upperLhs) ?? upperLhs
     let lowerRhs = runtimeSimpleLowercaseValue(upperRhs) ?? upperRhs
