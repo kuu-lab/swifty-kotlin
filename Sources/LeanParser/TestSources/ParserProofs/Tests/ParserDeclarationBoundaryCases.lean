@@ -60,6 +60,23 @@ private def nestedParameter := declarationTokens [
       { kind := .assign }, { kind := .identifier }, { kind := .closeParen },
       { kind := .identifier }, { kind := .assign }, { kind := .identifier }]) 0 10 == some 8
 
+private def accessorTokens := declarationTokens [
+  { kind := .openParen }, { kind := .identifier }, { kind := .closeParen },
+  { kind := .closeParen }, { kind := .assign }
+]
+
+#guard accessorParameterEnd accessorTokens 0 1 4 == some 4
+#guard accessorParameterEnd accessorTokens 0 1 3 == none
+#guard accessorParameterEnd (declarationTokens [{ kind := .eof }, { kind := .closeParen }]) 0 1 2 == none
+
+#guard findWhereClauseStart (declarationTokens [
+  { kind := .openAngle }, { kind := .whereKeyword }, { kind := .closeAngle },
+  { kind := .whereKeyword }]) 0 {} 4 == some 3
+
+#guard whereClauseBoundEnd (declarationTokens [
+  { kind := .openAngle }, { kind := .openParen }, { kind := .comma }, { kind := .closeParen },
+  { kind := .comma }, { kind := .closeAngle }, { kind := .comma }]) 0 {} 7 == 6
+
 example : (genuineDeclarationAt (declarationTokens
     [{ kind := .modifier, valueModifier := true }, { kind := .classKeyword },
       { kind := .identifier }]) 0 4).verdict = .declaration := rfl
