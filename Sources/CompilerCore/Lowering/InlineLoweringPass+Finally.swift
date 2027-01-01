@@ -25,39 +25,22 @@ extension InlineLoweringPass {
         arena: KIRArena, unitType: TypeID?, returnType: TypeID? = nil,
         bareReturnValue: KIRExprID? = nil
     ) -> (body: [KIRInstruction], locations: [SourceRange?]) {
-        // No return/cleanup marker: the two routing passes and the label scan
-        // would only copy every instruction. Preserve location padding/truncation
-        // from KIRLoweringEmitContext even for direct callers with uneven arrays.
-        if !body.contains(where: { instruction in
-            switch instruction {
-            case .beginNonLocalReturnScope, .endNonLocalReturnScope,
-                 .beginFinallyCleanup, .endFinallyCleanup,
-                 .nonLocalReturn, .resumeNonLocalReturn:
-                return true
-            default:
-                return false
-            }
-        }) {
-            if locations.count == body.count { return (body, locations) }
-            if locations.count > body.count {
-                return (body, Array(locations.prefix(body.count)))
-            }
-            return (body, locations + Array(repeating: nil, count: body.count - locations.count))
-        }
-
         var scopes: [ReturnScope] = []
         var suspended: [[(Int, ReturnScope)]] = []
         var routes: [KIRExprID: ReturnRoutes] = [:]
         var discriminators: [KIRExprID: KIRExprID] = [:]
-        var labels = InlineLabelAllocator(callerBody: body)
+        var hasMarkers = false
 
         func updateScopes(_ instruction: KIRInstruction) {
             switch instruction {
             case let .beginNonLocalReturnScope(value, target, function):
+                hasMarkers = true
                 scopes.append(ReturnScope(value: value, target: target, function: function))
             case .endNonLocalReturnScope:
+                hasMarkers = true
                 _ = scopes.popLast()
             case let .beginFinallyCleanup(skipping):
+                hasMarkers = true
                 guard skipping > 0 else {
                     // Preserve the original suffix precondition for negative counts.
                     let indices = [Int]().suffix(skipping)
@@ -75,7 +58,10 @@ extension InlineLoweringPass {
                 suspended.append(removed)
                 for (index, _) in removed.reversed() { scopes.remove(at: index) }
             case .endFinallyCleanup:
+                hasMarkers = true
                 for (index, scope) in suspended.popLast() ?? [] { scopes.insert(scope, at: index) }
+            case .nonLocalReturn, .resumeNonLocalReturn:
+                hasMarkers = true
             default:
                 break
             }
@@ -109,6 +95,15 @@ extension InlineLoweringPass {
                 routes[scope.value, default: ReturnRoutes()].append(ReturnRoute(destination: dest, value: slot))
             }
         }
+        // The routing walk has already checked every marker kind. If none
+        // were present, preserve the instruction buffer and align locations
+        // exactly as KIRLoweringEmitContext would, without another body walk.
+        if !hasMarkers {
+            if locations.count == body.count { return (body, locations) }
+            if locations.count > body.count { return (body, Array(locations.prefix(body.count))) }
+            return (body, locations + Array(repeating: nil, count: body.count - locations.count))
+        }
+        var labels = InlineLabelAllocator(callerBody: body)
         for (slot, choices) in routes where choices.ordered.count > 1 {
             discriminators[slot] = arena.appendTemporary(type: nil)
         }
