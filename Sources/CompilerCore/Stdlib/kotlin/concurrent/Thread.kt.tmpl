@@ -1,13 +1,20 @@
+//@ file Thread @native @wasm
+//@ header
 package kotlin.concurrent
 
+//@ body
+//@ only @native
 import java.lang.ClassLoader
+//@ end
 import java.lang.Runnable
 import java.lang.Thread
 
 public fun thread(
     start: Boolean = true,
     isDaemon: Boolean = false,
+//@ only @native
     contextClassLoader: ClassLoader? = null,
+//@ end
     name: String? = null,
     priority: Int = -1,
     block: () -> Unit
@@ -16,7 +23,9 @@ public fun thread(
     if (isDaemon) result.isDaemon = true
     if (priority > 0) result.priority = priority
     if (name != null) result.name = name
+//@ only @native
     if (contextClassLoader != null) result.contextClassLoader = contextClassLoader
+//@ end
     if (start) result.start()
     return result
 }

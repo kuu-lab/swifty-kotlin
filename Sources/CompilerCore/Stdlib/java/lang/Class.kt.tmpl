@@ -1,5 +1,8 @@
+//@ file Class @native @wasm
+//@ header
 package java.lang
 
+//@ body
 import java.lang.reflect.Constructor
 import java.lang.reflect.Field
 import java.lang.reflect.Method
@@ -89,9 +92,11 @@ public class Class<T> {
     public val canonicalName: String?
         get() = __classCanonicalName(this)
 
+//@ only @native
     public val classLoader: ClassLoader?
         get() = getSystemClassLoader()
 
+//@ end
     /**
      * Returns the process-wide Native assertion policy used by kotlin.assert.
      * Assertions default to disabled. KK_ASSERTIONS_ENABLED takes precedence over
