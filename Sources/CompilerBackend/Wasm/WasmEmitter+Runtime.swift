@@ -83,7 +83,7 @@ enum WasmRuntimeHelpers {
         "__kk_array_asList": (.raw, true),
     ]
 
-    static let functionCalleeNames: Set<String> = [
+    static let functionCalleeNames: Set<String> = Set([
         "$__kk_wasm_monotonic_now",
         "$__kk_wasm_clock_timestamp",
         "$__kk_wasm_alloc",
@@ -415,12 +415,6 @@ enum WasmRuntimeHelpers {
         "__kk_list_last",
         "__kk_list_is_empty",
         "__kk_string_joinToString",
-        "kk_function_create_0", "kk_function_create_1", "kk_function_create_2",
-        "kk_function_create_3", "kk_function_create_4", "kk_function_create_5",
-        "kk_function_create_6",
-        "kk_function_invoke", "kk_function_invoke_0", "kk_function_invoke_2",
-        "kk_function_invoke_3", "kk_function_invoke_4", "kk_function_invoke_5",
-        "kk_function_invoke_6",
         "kk_function_value_fn_ptr", "kk_function_value_closure_raw",
         "kk_function_value_tag_arity",
         "__kk_function_set_description", "__kk_function_copy_description",
@@ -568,7 +562,7 @@ enum WasmRuntimeHelpers {
         "__kk_string_toFloat_flat", "__kk_string_toFloatOrNull_flat",
         "__kk_wasm_decimal_parse_exact",
         "__kk_wasm_error", "__kk_wasm_todo",
-    ]
+    ]).union(RuntimeFunctionInvocation.all.filter(\.supportsWasm).flatMap { [$0.spec.name, $0.factory.name] })
 
     // Charset is an ordinary source object. Only its private bridge uses
     // the Int tags (RuntimeStringEncoding.CharsetTag) and canonical names.
@@ -3049,15 +3043,10 @@ enum WasmRuntimeHelpers {
         case "$__kk_wasm_factory_close":
             extraLocals = 1
             emitCloseableFactoryCloseBody(&code, ctx: ctx)
-        case "kk_function_invoke":
+        case let name where RuntimeFunctionInvocation.byName[name] != nil:
+            guard let invocation = RuntimeFunctionInvocation.byName[name], invocation.supportsWasm else { return nil }
             extraLocals = 3
-            emitFunctionInvokeBody(&code, ctx: ctx, valueArity: 1)
-        case let name where name.hasPrefix("kk_function_invoke_"):
-            guard let arity = Int(name.dropFirst("kk_function_invoke_".count)),
-                  (0...6).contains(arity)
-            else { return nil }
-            extraLocals = 3
-            emitFunctionInvokeBody(&code, ctx: ctx, valueArity: arity)
+            emitFunctionInvokeBody(&code, ctx: ctx, valueArity: invocation.arity)
         case "kk_function_value_fn_ptr":
             extraLocals = 3
             emitFunctionValueResolveBody(&code, ctx: ctx, wantClosure: false)

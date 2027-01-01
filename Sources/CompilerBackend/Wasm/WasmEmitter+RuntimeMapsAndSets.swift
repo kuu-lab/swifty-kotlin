@@ -1781,9 +1781,7 @@ extension WasmRuntimeHelpers {
         emitStoreAt(&code, baseLocal: 2, byteOffset: L.functionFnIdxOffset, valueLocal: 0)
         emitStoreAt(&code, baseLocal: 2, byteOffset: L.functionClosureOffset, valueLocal: 1)
         emitStoreAtConst(&code, baseLocal: 2, byteOffset: L.functionArityOffset, value: Int64(arity))
-        let invokeName = arity == 0 ? "kk_function_invoke_0"
-            : arity == 1 ? "kk_function_invoke"
-            : "kk_function_invoke_\(arity)"
+        let invokeName = RuntimeFunctionInvocation.regular[arity].spec.name
         code.localGet(2)
         code.i64Const(stableNominalTypeID("kotlin.Function.Function\(arity)"))
         code.i64Const(0)
