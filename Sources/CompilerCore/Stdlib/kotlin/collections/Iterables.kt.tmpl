@@ -1,3 +1,7 @@
+//@ file Iterables @bundled @jvm
+//@ header
+//@ body
+//@ only @bundled
 /*
  * Copyright 2010-2018 JetBrains s.r.o. and Kotlin Programming Language contributors.
  * Licensed under the Apache License, Version 2.0.
@@ -5,8 +9,13 @@
  * Derived from kotlin-stdlib libraries/stdlib/src/kotlin/collections/Iterables.kt.
  */
 
+//@ else
+@file:kotlin.jvm.JvmName("CollectionsKt")
+
+//@ end
 package kotlin.collections
 
+//@ only @bundled
 import kotlin.comparisons.reverseOrder
 import kotlin.comparisons.naturalOrder
 import kotlin.comparisons.minOf as comparisonMinOf
@@ -383,7 +392,13 @@ public inline fun <T> Iterable<T>.firstOrNull(predicate: (T) -> Boolean): T? {
 }
 
 private fun checkAverageCountOverflow(count: Int) {
+//@ else
+private fun checkAverageCountOverflow(count: Int): Int {
+//@ end
     if (count < 0) throw ArithmeticException("Count overflow has happened.")
+//@ only @jvm
+    return count
+//@ end
 }
 
 @kotlin.jvm.JvmName("averageOfByte")
@@ -457,6 +472,7 @@ public fun Iterable<Double>.average(): Double {
     }
     return if (count == 0) Double.NaN else sum / count
 }
+//@ only @bundled
 
 @Suppress("UNCHECKED_CAST")
 public inline fun <T> Iterable<T>.last(predicate: (T) -> Boolean): T {
@@ -1489,3 +1505,4 @@ public fun <T : Comparable<T>> Iterable<T>.maxOrNull(): T? {
     }
     return max
 }
+//@ end
