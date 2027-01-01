@@ -738,7 +738,7 @@ public final class TypeSystem {
     /// inner-class owner when the arguments include those slots. Imported
     /// parameter IDs can collide across artifacts, so a known nominal must
     /// never recover its bounds through the symbol-to-owner cache.
-    private func declaredUpperBounds(
+    func declaredUpperBounds(
         forNominal owner: SymbolID,
         parameter: SymbolID,
         parameterIndex: Int,
