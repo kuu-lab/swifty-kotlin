@@ -61,9 +61,6 @@ private func delegateStubRegistryEntries() -> [SyntheticDelegateStubRegistryEntr
         SyntheticDelegateStubRegistryEntry(name: "String") { phase, symbols, types, interner, context in
             phase.registerSyntheticStringStubs(symbols: symbols, types: types, interner: interner, isJVMTarget: context.isJVMTarget)
         },
-        SyntheticDelegateStubRegistryEntry(name: "Char") { phase, symbols, types, interner, _ in
-            phase.registerSyntheticCharStubs(symbols: symbols, types: types, interner: interner)
-        },
         SyntheticDelegateStubRegistryEntry(name: "PrimitiveCompanionAnchors") { phase, symbols, types, interner, _ in
             phase.registerSyntheticPrimitiveCompanionAnchors(symbols: symbols, interner: interner)
         },

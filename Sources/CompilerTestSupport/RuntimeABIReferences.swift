@@ -40,7 +40,6 @@ enum SemaRuntimeFunction: String {
     case jobIsActive = "job_is_active"
     case jobStart = "job_start"
     case kclassFindAssociatedObject = "kclass_find_associated_object"
-    case listForEach = "list_forEach"
     case listIterator = "list_iterator"
     case listSubList = "list_subList"
     case longRangeFirstOrNull = "long_range_firstOrNull"

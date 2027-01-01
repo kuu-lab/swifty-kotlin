@@ -195,8 +195,6 @@ struct MemberRuntimeDispatchTests {
     }
 
     @Test func testCollectionRuntimeDispatchUsesStdlibSurfaceSpec() {
-        let key = MemberDispatchKey(receiverKind: .list, memberName: "forEach", arity: 1)
-        #expect(MemberRuntimeDispatch.collectionRuntimeLinkName(for: key) == runtimeABIName(.listForEach))
         for spec in StdlibSurfaceSpec.collectionHOFMembers where spec.ownerKind == .sequence {
             let sequence = MemberDispatchKey(receiverKind: .sequence, memberName: spec.memberName, arity: spec.arity.minimum)
             #expect(MemberRuntimeDispatch.collectionRuntimeLinkName(for: sequence) == spec.runtimeLinkName)
@@ -206,6 +204,7 @@ struct MemberRuntimeDispatchTests {
     @Test func testCollectionRuntimeDispatchIgnoresNonSurfaceMembers() {
         let cases: [(MemberDispatchReceiverKind, String, Int)] = [
             (.list, "size", 0),
+            (.list, "forEach", 1),
             (.map, "getValue", 1),
             (.sequence, "toList", 0),
             (.sequence, "first", 0),

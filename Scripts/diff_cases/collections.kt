@@ -61,6 +61,69 @@ private fun dumpCollectionParameterForEach(c: Collection<Int>) {
     c.forEach { println(it) }
 }
 
+private class VisitFailureList(values: List<Int>) : List<Int> by values {
+    override fun iterator(): Iterator<Int> = object : Iterator<Int> {
+        private var position = 0
+        override fun hasNext(): Boolean = position < 2
+        override fun next(): Int {
+            if (position++ == 1) throw IllegalStateException("next")
+            return 7
+        }
+    }
+}
+
+private fun checkVisitFailure() {
+    val values: List<Int> = VisitFailureList(listOf(1, 2))
+    try {
+        values.forEach { println(it) }
+    } catch (failure: IllegalStateException) {
+        println("iterator")
+    }
+}
+
+private fun reportListVisit(value: Int) {
+    println(value + 10)
+}
+
+private fun forwardListAction(values: List<Int>, action: (Int) -> Unit) {
+    values.forEach(action)
+}
+
+private fun firstListMatch(values: List<Int>): Int {
+    values.forEach {
+        if (it > 1) return it
+    }
+    return -1
+}
+
+private fun localListVisit(values: List<Int>): String {
+    fun List<Int>.forEach(block: (Int) -> Unit): String {
+        block(8)
+        return "local"
+    }
+    return values.forEach(block = { println(it) })
+}
+
+private fun caseListForEachDeclaration() {
+    val values = listOf(1, 2, 3)
+    values.forEach(::reportListVisit)
+    var total = 0
+    forwardListAction(values) { total += it }
+    println(total)
+    println(firstListMatch(values))
+    println(firstListMatch(emptyList<Int>()))
+    println(localListVisit(values))
+    try {
+        values.forEach {
+            println(it)
+            if (it == 2) throw IllegalStateException("visit")
+        }
+    } catch (failure: IllegalStateException) {
+        println("caught")
+    }
+    checkVisitFailure()
+}
+
 private fun caseCollectionAndMapValuesForEach() {
     dumpCollectionParameterForEach(listOf(1))
     mapOf("a" to 2).values.forEach { println(it) }
@@ -11821,6 +11884,7 @@ fun main() {
     case_list_indexed_ops()
     println("[collection_and_map_values_for_each]")
     caseCollectionAndMapValuesForEach()
+    caseListForEachDeclaration()
     println("[collection_compound_assignment_in_companion_and_locals]")
     caseCollectionCompoundAssignmentInCompanionAndLocals()
     println("[read_only_map_rejects_mutable_map_cast_and_frozen_mutation]")

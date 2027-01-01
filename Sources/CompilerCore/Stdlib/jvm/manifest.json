@@ -160,6 +160,7 @@
     "kotlin/sequences/SequenceGroupingBy.kt",
     "kotlin/sequences/SequenceAllEqual.kt",
     "kotlin/sequences/SequenceRunningFolds.kt",
+    "kotlin/text/CharCategory/CharCategory.kt",
     "kotlin/text/CharDirectionality/CharDirectionality.kt",
     "kotlin/text/CharSequenceSurrogatePair.kt",
     "kotlin/collections/IterableAllEqual.kt",
@@ -252,6 +253,12 @@
     {
       "path": "kotlin/time/DurationUnit.kt",
       "virtualPath": "<kswiftk-jvm>/durationUnit.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true
+    },
+    {
+      "path": "kotlin/text/CharCategory/CharCategory.kt",
+      "virtualPath": "<kswiftk-jvm>/char-category.kt",
       "excludeFromStdlibBuild": true,
       "commonSource": true
     },

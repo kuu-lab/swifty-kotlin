@@ -3,6 +3,7 @@
 package java.util.concurrent
 
 import java.lang.Runnable
+import java.lang.threadReportUncaught
 import kotlinx.atomicfu.locks.ParkingHandle
 import kotlinx.atomicfu.locks.ParkingSupport
 import kotlinx.atomicfu.locks.SynchronizedObject
@@ -31,6 +32,14 @@ public object Executors {
 
     public fun unconfigurableExecutorService(executor: ExecutorService): ExecutorService =
         executor
+}
+
+private fun runExecutorTask(task: Runnable) {
+    try {
+        task.run()
+    } catch (exception: Throwable) {
+        threadReportUncaught(exception)
+    }
 }
 
 private abstract class BaseExecutorService : ExecutorService {
@@ -126,7 +135,7 @@ private class PooledExecutorService(private val workerCount: Int) : BaseExecutor
                     guard.unlock()
                 }
                 if (task != null) {
-                    task.run()
+                    runExecutorTask(task)
                     continue
                 }
                 jucPark(-1L)
@@ -197,7 +206,7 @@ private class CachedThreadExecutorService : BaseExecutorService() {
         }
         NSThread {
             try {
-                command.run()
+                runExecutorTask(command)
             } finally {
                 taskFinished()
             }

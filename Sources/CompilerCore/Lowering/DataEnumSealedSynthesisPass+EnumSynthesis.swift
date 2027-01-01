@@ -371,9 +371,7 @@ extension DataEnumSealedSynthesisPass {
         var labelCounter: Int32 = 6000
 
         for (ordinal, entry) in entries.enumerated() {
-            let helperName = NameMangler.enumEntryNameHelperName(for: entry, interner: interner)
-            let resultExpr = module.arena.appendTemporary(type: stringType
-            )
+            let resultExpr = module.arena.appendExpr(.stringLiteral(entry.name), type: stringType)
             let ordinalExpr = module.arena.appendExpr(
                 .intLiteral(Int64(ordinal)),
                 type: intType
@@ -386,7 +384,7 @@ extension DataEnumSealedSynthesisPass {
             body.append(.jumpIfEqual(lhs: unboxedOrdinalRef, rhs: ordinalExpr, target: matchLabel))
             body.append(.jump(nextLabel))
             body.append(.label(matchLabel))
-            body.append(.call(callee: helperName, arguments: [], result: resultExpr, canThrow: false))
+            body.append(.constValue(result: resultExpr, value: .stringLiteral(entry.name)))
             body.append(.returnValue(resultExpr))
             body.append(.label(nextLabel))
         }
@@ -831,7 +829,7 @@ extension DataEnumSealedSynthesisPass {
         existingFunctionSymbols: Set<SymbolID>,
         globalInventory: inout EnumGlobalInventory,
         interner: StringInterner
-    ) {
+    ) -> (name: InternedString, symbol: SymbolID)? {
         let intType = sema.types.make(.primitive(.int, .nonNull))
         // The arena appends declarations or replaces existing functions only.
         // Previously scanned globals remain valid across nominal synthesis.
@@ -849,6 +847,11 @@ extension DataEnumSealedSynthesisPass {
                 _ = module.arena.appendDecl(.global(KIRGlobal(symbol: entry.id, type: intType)))
                 globalInventory.symbols.insert(entry.id)
             }
+        }
+
+        if let imported = sema.symbols.enumStaticInitSymbolIfKnown(for: owner.id),
+           existingFunctionSymbols.contains(imported) {
+            return nil
         }
 
         let ownerName = interner.resolve(owner.name)
@@ -949,5 +952,7 @@ extension DataEnumSealedSynthesisPass {
             body: body.instructions,
             existingFunctionSymbols: existingFunctionSymbols
         )
+        guard let symbol = sema.symbols.lookup(fqName: owner.fqName + [initName]) else { return nil }
+        return (initName, symbol)
     }
 }
