@@ -90,15 +90,18 @@ package struct JVMKotlinParameterInfo {
 package struct JVMKotlinPropertyInfo {
     package let flags: Int
     package let getter: String?
+    package let getterDescriptor: String?
     package let setter: String?
 
     package init(
         flags: Int,
         getter: String?,
+        getterDescriptor: String? = nil,
         setter: String?
     ) {
         self.flags = flags
         self.getter = getter
+        self.getterDescriptor = getterDescriptor
         self.setter = setter
     }
 

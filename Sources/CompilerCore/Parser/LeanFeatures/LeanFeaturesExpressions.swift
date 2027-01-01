@@ -326,6 +326,7 @@ extension LeanParser {
         switch kind {
         case .symbol(.plusPlus): return 2001
         case .symbol(.minusMinus): return 2002
+        case .symbol(.questionQuestion): return UInt64(TokenCode.question.rawValue)
         default:
             var word = UInt64(tokenCode(kind).rawValue)
             if kind.isLabelName { word += 1024 }

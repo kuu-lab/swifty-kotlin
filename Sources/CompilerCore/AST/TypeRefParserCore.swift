@@ -1,4 +1,11 @@
 
+extension TokenKind {
+    // The lexer emits one token for adjacent question marks.
+    var isNullableReferenceMarker: Bool {
+        self == .symbol(.question) || self == .symbol(.questionQuestion)
+    }
+}
+
 enum TypeRefParserCore {
     struct Options {
         var allowQualifiedPath: Bool
@@ -68,6 +75,70 @@ enum TypeRefParserCore {
             return true
         }
         return isTypeLikeNameToken(kind)
+    }
+
+    // A leading :: can extend an expression such as "val f = List<Int>?"
+    // but starts a new statement after "val f: List<Int>?" or "x as T?".
+    static func endsWithNullableReceiver<Tokens: BidirectionalCollection>(
+        _ tokens: Tokens
+    ) -> Bool where Tokens.Element == Token {
+        guard tokens.last?.kind.isNullableReferenceMarker == true else { return false }
+        var reversed = tokens.reversed().makeIterator()
+        var current = reversed.next()
+        while let marker = current, marker.kind.isNullableReferenceMarker {
+            guard !marker.leadingTrivia.contains(.newline) else { return false }
+            current = reversed.next()
+        }
+        while true {
+            if current?.kind == .symbol(.greaterThan) {
+                var depth = 1
+                while depth > 0 {
+                    guard let token = reversed.next() else { return false }
+                    if token.kind == .symbol(.greaterThan) { depth += 1 }
+                    if token.kind == .symbol(.lessThan) { depth -= 1 }
+                }
+                current = reversed.next()
+            }
+            guard let name = current, isTypeLikeNameToken(name.kind) else { return false }
+            current = reversed.next()
+            if current?.kind != .symbol(.dot) { break }
+            current = reversed.next()
+        }
+        switch current?.kind {
+        case .symbol(.colon), .keyword(.as), .keyword(.is): return false
+        case .symbol(.question): return reversed.next()?.kind != .keyword(.as)
+        default: return true
+        }
+    }
+
+    // Kotlin permits repeated nullable markers on a reference receiver.
+    // No newline is allowed before a marker. The :: itself can start a line.
+    static func nullableReferenceSeparator(in suffix: ArraySlice<Token>) -> Int? {
+        var end = suffix.startIndex
+        while end < suffix.endIndex, suffix[end].kind.isNullableReferenceMarker {
+            guard !suffix[end].leadingTrivia.contains(.newline) else { return nil }
+            end += 1
+        }
+        guard end > suffix.startIndex, end < suffix.endIndex, suffix[end].kind == .symbol(.doubleColon)
+        else { return nil }
+        return end
+    }
+
+    static func parseCallableReceiverPrefix(
+        _ tokens: ArraySlice<Token>, interner: StringInterner, astArena: ASTArena, recursionDepth: Int
+    ) -> TypeRefParseResult? {
+        guard let parsed = parseTypeRefPrefix(
+            tokens, interner: interner, astArena: astArena, options: .declaration, recursionDepth: recursionDepth
+        ) else { return nil }
+        let next = tokens.startIndex + parsed.consumed
+        guard parsed.consumed > 0, next < tokens.endIndex else { return nil }
+        let consumedMarker = tokens[next - 1].kind == .symbol(.question)
+        if !consumedMarker, tokens[next].kind == .symbol(.doubleColon) { return parsed }
+        let start = consumedMarker ? next - 1 : next
+        guard let end = nullableReferenceSeparator(in: tokens[start...]) else { return nil }
+        let ref = consumedMarker ? parsed.ref : rewriteTypeRef(parsed.ref, astArena: astArena, diagnostics: nil)
+        guard let ref else { return nil }
+        return TypeRefParseResult(ref: ref, consumed: end - tokens.startIndex)
     }
 
     static func parseTypeRefPrefix(

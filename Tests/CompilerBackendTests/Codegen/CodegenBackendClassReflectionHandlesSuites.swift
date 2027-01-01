@@ -116,7 +116,7 @@ struct CodegenBackendKClassReflectionHandlesTests {
             println(primary is KFunction<*>)
             println(!(primary as? KCallable<*>)?.name.isNullOrEmpty())
 
-            val property = klass.properties.firstOrNull()
+            val property = klass.memberProperties.firstOrNull()
             println(property is KProperty<*>)
             println(!(property as? KCallable<*>)?.name.isNullOrEmpty())
 

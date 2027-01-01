@@ -1,5 +1,6 @@
 import ParserProofs.LinkageAndOverridePlans
 import ParserProofs.Runtime.LeanBatch
+import ParserProofs.Runtime.WordPlan
 
 set_option warningAsError true
 
@@ -46,29 +47,23 @@ namespace ParserProofs.Runtime.KlibCompatibilityFFI
 
 open ParserProofs.KlibCompatibility
 
-@[extern "kswiftk_lean_word_plan_read_input"]
-opaque readInput (context : USize) (index : UInt64) : UInt64
-
-@[extern "kswiftk_lean_word_plan_write_output"]
-opaque writeOutput (context : USize) (index value : UInt64) : IO Unit
-
 private def writeAll (context : USize) (values : List UInt64) : IO UInt64 := do
   for pair in values.zipIdx do
-    writeOutput context (UInt64.ofNat pair.2) pair.1
+    WordPlan.writeWord context (UInt64.ofNat pair.2) pair.1
   return UInt64.ofNat values.length
 
 private def readUnits (context : USize) (start count : Nat) : IO (List Nat) := do
   let mut units := []
   for index in List.range count do
-    let word := readInput context (UInt64.ofNat (start + index))
+    let word := WordPlan.readWord context (UInt64.ofNat (start + index))
     if word > 65535 then
       throw (IO.userError "klib compatibility input is not UTF-16")
     units := word.toNat :: units
   return units.reverse
 
 private def readOptionalUnits (context : USize) (start : Nat) : IO (Option (List Nat) × Nat) := do
-  let present := readInput context (UInt64.ofNat start)
-  let count := (readInput context (UInt64.ofNat (start + 1))).toNat
+  let present := WordPlan.readWord context (UInt64.ofNat start)
+  let count := (WordPlan.readWord context (UInt64.ofNat (start + 1))).toNat
   let units ← readUnits context (start + 2) count
   return (if present == 0 then none else some units, start + 2 + count)
 
@@ -96,7 +91,7 @@ def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
 @[export kswiftk_lean_klib_manifest_version_compute]
 def computeManifestVersion (context : USize) (inputCount : UInt64) : IO UInt64 := do
   if inputCount == 0 then return 18446744073709551615
-  let allowsSuffix := readInput context 0 != 0
+  let allowsSuffix := WordPlan.readWord context 0 != 0
   let units ← readUnits context 1 (inputCount.toNat - 1)
   match parseVersion allowsSuffix units with
   | none => return 0

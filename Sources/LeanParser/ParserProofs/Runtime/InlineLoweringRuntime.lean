@@ -1,18 +1,13 @@
 import KIRProofs.InlineAndAliasLoweringPlans
 import ParserProofs.Runtime.LeanBatch
+import ParserProofs.Runtime.WordPlan
 
 namespace ParserProofs.Runtime.InlineCopyTargetTypeUpdateFFI
 
 open ParserProofs.InlineCopyTargetTypeUpdate
 
-@[extern "kswiftk_lean_word_plan_read_input"]
-opaque readInput (context : USize) (index : UInt64) : UInt64
-
-@[extern "kswiftk_lean_word_plan_write_output"]
-opaque writeOutput (context : USize) (index value : UInt64) : IO Unit
-
 private def readBool (context : USize) (index : Nat) : Option Bool := do
-  let word := (readInput context index.toUInt64).toNat
+  let word := (WordPlan.readWord context index.toUInt64).toNat
   guard (word ≤ 1)
   return word == 1
 
@@ -40,7 +35,7 @@ def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
     targetHasType := targetHasType
     targetTypeMatchesSource := targetTypeMatchesSource
   }
-  writeOutput context 0 (decisionWord (decide input))
+  WordPlan.writeWord context 0 (decisionWord (decide input))
   return 1
 
 structure Result where
@@ -181,12 +176,6 @@ namespace ParserProofs.Runtime.InlinePrimitiveInvokeResultsFFI
 
 open ParserProofs.InlinePrimitiveInvokeResults
 
-@[extern "kswiftk_lean_word_plan_read_input"]
-private opaque readInput (context : USize) (index : UInt64) : UInt64
-
-@[extern "kswiftk_lean_word_plan_write_output"]
-private opaque writeOutput (context : USize) (index value : UInt64) : IO Unit
-
 private def absent : UInt64 := 18446744073709551615
 
 private def optional (word : UInt64) : Option UInt64 :=
@@ -218,12 +207,12 @@ private def decode (read : UInt64 → UInt64) (offset : UInt64) : Option Operati
 
 @[export kswiftk_lean_inline_primitive_invoke_results_compute]
 def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
-  let some state := analyze (readInput context) inputCount.toNat | return absent
+  let some state := analyze (WordPlan.readWord context) inputCount.toNat | return absent
   let mut written : UInt64 := 0
   for (expression, fact) in state do
     if let .invokeResult type := fact then
-      writeOutput context written expression
-      writeOutput context (written + 1) type
+      WordPlan.writeWord context written expression
+      WordPlan.writeWord context (written + 1) type
       written := written + 2
   return written
 

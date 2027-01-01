@@ -141,6 +141,33 @@ extension JVMClasspathIndex {
         ) ? callbacks : nil
     }
 
+    func matchesCatalogExtension(
+        _ method: JVMForeignMethod, in owner: JVMClassInfo, receiver: TypeID,
+        signature: FunctionSignature, sema: SemaModule, ctx: CompilationContext
+    ) -> Bool {
+        guard !method.isSynthetic, !method.isHiddenByDeprecation, !method.isProtected, !method.isPackagePrivate,
+              let metadata = kotlinMetadata(owner), metadata.isPackage else { return false }
+        let candidates = (metadata.functionIndicesByJVMName[method.name] ?? []).map { metadata.functions[$0] }
+            .filter { matchesKotlinFunctionDescriptor($0, method: method, metadata: metadata) }
+        guard candidates.count == 1, let function = candidates.first,
+              function.name == method.sourceName, function.isPublic, !function.isSuspend,
+              method.kotlinFunction?.isInline == false, let extensionType = function.receiver,
+              function.parameters.count == signature.parameterTypes.count,
+              function.parameters.allSatisfy({ !$0.hasDefault && $0.varargType == nil }),
+              function.typeParameters.count == signature.typeParameterSymbols.count else { return false }
+        var pairs = [(extensionType, receiver), (function.result, signature.returnType)]
+        pairs += zip(function.parameters.map(\.type), signature.parameterTypes)
+        var parameters: [Int: SymbolID] = [:]
+        for (index, parameter) in function.typeParameters.enumerated() {
+            let bounds = signature.upperBounds(at: index)
+            guard bounds.count == parameter.bounds.count, !parameter.isReified,
+                  parameters.updateValue(signature.typeParameterSymbols[index], forKey: parameter.id) == nil
+            else { return false }
+            pairs += zip(parameter.bounds, bounds)
+        }
+        return matchesKotlinTypes(pairs, typeParameters: function.typeParameters, symbols: parameters, sema: sema, ctx: ctx)
+    }
+
     func matchesKotlinParameterTypes(
         _ method: JVMForeignMethod,
         sourceTypes: [TypeID],
@@ -154,7 +181,30 @@ extension JVMClasspathIndex {
               parameterIndices.allSatisfy(sourceTypes.indices.contains) else { return false }
         let typeParameters = (declaringClass(for: method).flatMap(kotlinMetadata)?.typeParameters ?? []) + function.typeParameters
 
-        func sourceTypeParameter(_ type: TypeID) -> (name: String, nullable: Bool)? {
+        func isComposableFunction(_ type: JVMKotlinType) -> Bool {
+            switch type {
+            case let .function(_, _, _, _, _, _, isComposable): return isComposable
+            case .flexible(let lower, _): return isComposableFunction(lower)
+            default: return false
+            }
+        }
+
+        var pairs: [(JVMKotlinType, TypeID)] = []
+        for index in parameterIndices {
+            guard function.parameters.indices.contains(index) else { return false }
+            let parameter = function.parameters[index]
+            let metadataType = parameter.varargType ?? parameter.type
+            guard !composableParameters.contains(index) || isComposableFunction(metadataType) else { return false }
+            pairs.append((metadataType, sourceTypes[index]))
+        }
+        return matchesKotlinTypes(pairs, typeParameters: typeParameters, sema: sema, ctx: ctx)
+    }
+
+    private func matchesKotlinTypes(
+        _ pairs: [(JVMKotlinType, TypeID)], typeParameters: [JVMTypeParameter],
+        symbols: [Int: SymbolID]? = nil, sema: SemaModule, ctx: CompilationContext
+    ) -> Bool {
+        func sourceTypeParameter(_ type: TypeID) -> TypeParamType? {
             let parameter: TypeParamType
             switch sema.types.kind(of: type) {
             case let .typeParam(value): parameter = value
@@ -165,8 +215,7 @@ extension JVMClasspathIndex {
                 parameter = value
             default: return nil
             }
-            guard let symbol = sema.symbols.symbol(parameter.symbol) else { return nil }
-            return (ctx.interner.resolve(symbol.name), parameter.nullability == .nullable)
+            return parameter
         }
 
         func nullable(_ type: TypeID) -> Bool {
@@ -230,28 +279,15 @@ extension JVMClasspathIndex {
                     }
                 }
             case let .parameter(id, isNullable, _):
-                guard let source = sourceTypeParameter(sourceType), isNullable == nullable(sourceType),
-                      let expectedName = typeParameters.last(where: { $0.id == id })?.name,
-                      source.name == expectedName else { return false }
-                return true
+                guard let source = sourceTypeParameter(sourceType), isNullable == nullable(sourceType) else { return false }
+                if let symbols { return symbols[id] == source.symbol }
+                guard let symbol = sema.symbols.symbol(source.symbol),
+                      let expectedName = typeParameters.last(where: { $0.id == id })?.name else { return false }
+                return ctx.interner.resolve(symbol.name) == expectedName
             }
         }
 
-        func isComposableFunction(_ type: JVMKotlinType) -> Bool {
-            switch type {
-            case let .function(_, _, _, _, _, _, isComposable): return isComposable
-            case .flexible(let lower, _): return isComposableFunction(lower)
-            default: return false
-            }
-        }
-
-        return parameterIndices.allSatisfy { index in
-            guard function.parameters.indices.contains(index) else { return false }
-            let parameter = function.parameters[index]
-            let metadataType = parameter.varargType ?? parameter.type
-            guard !composableParameters.contains(index) || isComposableFunction(metadataType) else { return false }
-            return matches(metadataType, sourceTypes[index])
-        }
+        return pairs.allSatisfy { matches($0.0, $0.1) }
     }
 
     func matchesComposableCallbackTypes(
@@ -366,8 +402,12 @@ extension JVMClasspathIndex {
                     return boxed || nullable ? "Ljava/lang/\(wrapper);" : primitive.descriptor
                 }
             }
+            if let arity = JVMStdlibCatalog.callableReferenceArity(name), arguments.count == arity + 1, !hasClassFile(name) {
+                return "Lkotlin/reflect/KFunction;"
+            }
             if name == "kotlin/Any" { return "Ljava/lang/Object;" }
             if name == "kotlin/String" { return "Ljava/lang/String;" }
+            if name == "kotlin/Result", nullable { return "Lkotlin/Result;" }
             return "L" + (Self.builtinName(name) ?? name) + ";"
         case .parameter(let id, _, _):
             guard let bound = parameters.last(where: { $0.id == id })?.bounds.first,

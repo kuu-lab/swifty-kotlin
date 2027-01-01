@@ -408,7 +408,7 @@ struct LLVMIRStructuralComparisonTests {
             arena: arena
         )
         let backend = try LLVMBackend(
-            target: defaultTargetTriple(),
+            target: TargetTriple.hostDefault(),
             optLevel: .O0,
             debugInfo: false,
             diagnostics: diagnostics

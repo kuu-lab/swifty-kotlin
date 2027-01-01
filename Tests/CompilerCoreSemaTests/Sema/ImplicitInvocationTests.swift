@@ -132,16 +132,10 @@ struct ImplicitReceiverCallablePropertyInvocationTests {
         let sema = try #require(ctx.sema)
         // Lambda arguments can leave an unbound probe copy of the call in the
         // arena; pick the instance that was actually checked.
-        let applyCallIDs = ast.arena.exprs.indices.compactMap { index -> ExprID? in
-            let id = ExprID(rawValue: Int32(index))
-            guard case let .call(calleeExprID, _, _, _) = ast.arena.exprs[index],
-                  case let .nameRef(calleeName, _)? = ast.arena.expr(calleeExprID),
-                  ctx.interner.resolve(calleeName) == "apply",
-                  sema.bindings.exprType(for: id) != nil
-            else { return nil }
-            return id
-        }
-        let call = try #require(applyCallIDs.first)
+        let call = try #require(firstExprID(in: ast) { id, expr in
+            guard case let .call(callee, _, _, _) = expr, case let .nameRef(name, _)? = ast.arena.expr(callee) else { return false }
+            return ctx.interner.resolve(name) == "apply" && sema.bindings.exprType(for: id) != nil
+        })
         let property = try #require(ctx.symbol("Outer.apply"))
         let binding = try #require(sema.bindings.callableValueCallBinding(for: call))
         #expect(binding.target == .localValue(property))
@@ -163,16 +157,10 @@ struct ImplicitReceiverCallablePropertyInvocationTests {
 
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let applyCallIDs = ast.arena.exprs.indices.compactMap { index -> ExprID? in
-            let id = ExprID(rawValue: Int32(index))
-            guard case let .call(calleeExprID, _, _, _) = ast.arena.exprs[index],
-                  case let .nameRef(calleeName, _)? = ast.arena.expr(calleeExprID),
-                  ctx.interner.resolve(calleeName) == "apply",
-                  sema.bindings.exprType(for: id) != nil
-            else { return nil }
-            return id
-        }
-        let call = try #require(applyCallIDs.first)
+        let call = try #require(firstExprID(in: ast) { id, expr in
+            guard case let .call(callee, _, _, _) = expr, case let .nameRef(name, _)? = ast.arena.expr(callee) else { return false }
+            return ctx.interner.resolve(name) == "apply" && sema.bindings.exprType(for: id) != nil
+        })
         #expect(sema.bindings.callableValueCallBinding(for: call) == nil)
         #expect(sema.bindings.callBinding(for: call) != nil)
     }

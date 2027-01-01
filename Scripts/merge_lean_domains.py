@@ -714,8 +714,11 @@ def check_plan(sources: list[Source], bins: list[Bin], module_map: dict[str, str
             if counts is None:
                 counts = payload(source.text, source.stem, runtime)
             after.update(counts)
-    after["section"] -= extra_wrappers
-    after["end"] -= extra_wrappers
+    for wrapper in ("section", "end"):
+        after[wrapper] -= extra_wrappers
+        # Python 3.9 Counter equality does not ignore explicit zero counts.
+        if after[wrapper] == 0:
+            del after[wrapper]
     if before != after:
         missing = before - after
         added = after - before

@@ -176,6 +176,27 @@ private fun caseLinkedListSelfString() {
     println(parent)
 }
 
+private fun caseCodegenHashSetOfFactoryUsesMutableRuntimeSet() {
+    val set = hashSetOf(1, 2, 2)
+    println(set)
+    println(set.add(3))
+    println(set)
+
+    val empty = hashSetOf<String>()
+    empty.add("x")
+    println(empty)
+}
+
+private fun caseCodegenListToHashSetDeduplicatesAndReturnsMutableSet() {
+    val sourceList = listOf(1, 2, 2, 3)
+    val hashSet = sourceList.toHashSet()
+    println(hashSet)
+    println(hashSet.contains(2))
+    hashSet.add(4)
+    println(sourceList.contains(4))
+    println(hashSet)
+}
+
 fun main() {
     println("[collection_rendering_calls_element_overrides]")
     caseCollectionRenderingCallsElementOverrides()
@@ -191,4 +212,8 @@ fun main() {
     caseLLVMInheritedMapToString()
     println("[linked_list_self_string]")
     caseLinkedListSelfString()
+    println("[hash_set_factory_mutation]")
+    caseCodegenHashSetOfFactoryUsesMutableRuntimeSet()
+    println("[list_to_hash_set_copy]")
+    caseCodegenListToHashSetDeduplicatesAndReturnsMutableSet()
 }
