@@ -276,6 +276,7 @@ extension UseSiteProjectionConflictTests {
     @Test
     func collapsedProjectionConsultsImportedOwnerSlotNotSharedParameter() {
         let (_, symbols, types, interner) = makeSemaModule()
+        types.symbolTable = symbols
         let binderName = interner.intern("T")
         let binder = symbols.define(
             kind: .typeParameter, name: binderName, fqName: [binderName],

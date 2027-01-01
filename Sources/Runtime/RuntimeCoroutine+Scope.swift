@@ -772,7 +772,8 @@ private func runtimeScopeAsync(
         atomicStart: start == 2,
         debugName: yieldsDeferredResult
             ? (start == 1 ? "LazyDeferredCoroutine" : "DeferredCoroutine")
-            : (start == 1 ? "LazyStandaloneCoroutine" : "StandaloneCoroutine")
+            : (start == 1 ? "LazyStandaloneCoroutine" : "StandaloneCoroutine"),
+        context: context
     )
     task.isDeferredResult = yieldsDeferredResult
     if start != 1 { task.markScheduledForLaunch() }

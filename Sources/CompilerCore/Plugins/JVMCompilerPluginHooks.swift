@@ -90,11 +90,12 @@ enum JVMClasspathNominalProjection {
     }
 }
 
-/// Function-source facts contributed by a plugin for the actual rendering role.
-enum JVMClasspathFunctionSourceRole: Equatable {
+/// The actual source rendering role for plugin-owned declaration facts.
+enum JVMClasspathSourceRole: Equatable {
     case fileFacade, nominalMember
 }
 
+/// Function-source facts contributed by a plugin.
 struct JVMClasspathFunctionSourceProjection {
     let annotationPrefix: String
     let hasDefaultArguments: Bool
@@ -237,9 +238,16 @@ enum JVMFrameworkClasspathExposureRules {
         }
     }
 
-    static func functionSourceProjection(_ method: JVMForeignMethod, role: JVMClasspathFunctionSourceRole) -> JVMClasspathFunctionSourceProjection? {
+    static func functionSourceProjection(_ method: JVMForeignMethod, role: JVMClasspathSourceRole) -> JVMClasspathFunctionSourceProjection? {
         for plugin in sourceProjectionPlugins {
             if let projection = plugin.jvmClasspathFunctionSourceProjection(method, role: role) { return projection }
+        }
+        return nil
+    }
+
+    static func propertySourceAnnotation(_ getter: JVMForeignMethod, role: JVMClasspathSourceRole) -> String? {
+        for plugin in sourceProjectionPlugins {
+            if let annotation = plugin.jvmClasspathPropertySourceAnnotation(getter, role: role) { return annotation }
         }
         return nil
     }

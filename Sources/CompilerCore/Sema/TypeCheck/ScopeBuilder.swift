@@ -17,7 +17,7 @@ struct TypeCheckScopeBuilder {
         }
         for packagePath in defaultImportPackages {
             let include: (SymbolID) -> Bool = { [self, sema] symbolID in
-                !shouldSkipDefaultImport(symbolID, sema: sema)
+                !isSyntheticOperatorExtensionToExclude(symbolID, sema: sema)
                     && !shouldSkipMappedJavaLangTypeDefaultImport(symbolID, sema: sema, interner: interner)
                     && !isFilePrivateTopLevel(symbolID, sema: sema)
             }
@@ -469,7 +469,7 @@ struct TypeCheckScopeBuilder {
                 // Explicit package imports include a proven distinct linked
                 // generic overload beside the authored declarations. Leave
                 // the default-import synthetic operator policy unchanged.
-                (!shouldSkipDefaultImport(symbolID, sema: sema)
+                (!isSyntheticOperatorExtensionToExclude(symbolID, sema: sema)
                     || hasOnlyDistinctLinkedGenericExtensionOverloads(symbolID, symbols: sema.symbols, types: sema.types,
                         sourceManager: sourceManager)
                     || hasOnlyDistinctLinkedConcreteOperatorOverloads(symbolID, symbols: sema.symbols, types: sema.types,
@@ -794,16 +794,6 @@ struct TypeCheckScopeBuilder {
         }
 
         return true
-    }
-
-    private func shouldSkipDefaultImport(
-        _ symbolID: SymbolID,
-        sema: SemaModule) -> Bool {
-        if isSyntheticOperatorExtensionToExclude(symbolID, sema: sema) {
-            return true
-        }
-
-        return false
     }
 
     private func shouldSkipMappedJavaLangTypeDefaultImport(

@@ -331,6 +331,29 @@ struct JVMClasspathPluginBindingTests {
         }
     }
 
+    @Test func composePropertySourceAnnotationPreservesDistinctGetterAuthorities() {
+        let shapes: [[JVMValueType]] = [[], [JVMCompose.composerType, .int],
+            [.int, JVMCompose.composerType, .int], [JVMCompose.composerType, .long]]
+        for (index, parameters) in shapes.enumerated() {
+            let descriptor = "(" + parameters.map(\.descriptor).joined() + ")I"
+            var getter = JVMForeignMethod(owner: "fixture/Screen", name: "getSize", descriptor: descriptor,
+                parameters: parameters, result: .int, isStatic: false, isInterface: true, isAbstract: false)
+            for annotated in [false, true] {
+                for readOnly in [false, true] {
+                    getter.annotations = []
+                    if annotated { getter.annotations.append(.init(descriptor: ComposePlugin.jvmComposableDescriptor)) }
+                    if readOnly { getter.annotations.append(.init(descriptor: ComposePlugin.jvmReadOnlyComposableDescriptor)) }
+                    let name = "@androidx.compose.runtime.Composable"
+                        + (readOnly ? " @androidx.compose.runtime.ReadOnlyComposable" : "")
+                    #expect(JVMFrameworkClasspathExposureRules.propertySourceAnnotation(getter, role: .fileFacade)
+                        == (annotated ? name + " " : nil))
+                    #expect(JVMFrameworkClasspathExposureRules.propertySourceAnnotation(getter, role: .nominalMember)
+                        == (annotated && index == 1 ? " " + name : nil))
+                }
+            }
+        }
+    }
+
     @Test func composeCandidateSelectionPreservesUniqueMemberAndCallbackABI() {
         let classpath = JVMClasspathIndex()
         let types = TypeSystem()
