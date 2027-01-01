@@ -629,6 +629,7 @@ enum WasmRuntimeHelpers {
         "__kk_wasm_int_array_max_or_null": 1,
         "__kk_wasm_long_array_min_or_null": 1,
         "__kk_wasm_long_array_max_or_null": 1,
+        "kk_job_key": 0,
         "__kk_mutex_create": 0,
         "__kk_mutex_isLocked": 1,
         "__kk_mutex_holdsLock": 2,
@@ -1010,6 +1011,32 @@ enum WasmRuntimeHelpers {
         case "__kk_wasm_uuid_compare":
             extraLocals = 0
             emitUuidCompareBody(&code, ctx: ctx)
+        case "kk_job_key":
+            extraLocals = 1
+            // Job.Key is a stateless companion, independent of scheduling.
+            // Preserve one identity per module and its source Key conformance.
+            let typeID = stableNominalTypeID("kotlinx.coroutines.Job.Key")
+            let cached = ctx.module.addGlobal(initialValue: 0, name: "$__kk_job_key_cache")
+            code.globalGet(cached)
+            code.localTee(0)
+            code.op(WasmOpcode.i64Eqz)
+            code.openIf()
+            code.i64Const(2)
+            code.i64Const(typeID)
+            emitHelperCall(&code, ctx: ctx, "kk_object_new", 2)
+            code.localSet(0)
+            code.i64Const(typeID)
+            code.i64Const(stableNominalTypeID("kotlin.coroutines.CoroutineContext.Key"))
+            emitHelperCall(&code, ctx: ctx, "__kk_type_register_iface", 2)
+            code.op(WasmOpcode.drop)
+            code.i64Const(typeID)
+            code.i64Const(stableNominalTypeID("kotlin.Any"))
+            emitHelperCall(&code, ctx: ctx, "__kk_type_register_super", 2)
+            code.op(WasmOpcode.drop)
+            code.localGet(0)
+            code.globalSet(cached)
+            code.end()
+            code.localGet(0)
         case "kk_non_cancellable_instance":
             // Native returns a preallocated immortal handle; the wasm object
             // model allocates the singleton box lazily and caches it in a
