@@ -1475,7 +1475,7 @@ package final class MetadataEncoder {
         types: TypeSystem,
         bundledSourceFileIDs: Set<Int32>
     ) -> String? {
-        guard symbol.visibility == .public,
+        guard symbol.visibility == .public || symbol.visibility == .internal,
               let owner = symbols.parentSymbol(for: symbol.id),
               symbols.symbol(owner)?.kind == .class,
               let link = symbols.externalLinkNameIfKnown(for: symbol.id),
@@ -1504,6 +1504,13 @@ package final class MetadataEncoder {
               signature.reifiedTypeParameterIndices.isEmpty,
               !signature.valueParameterIsVararg.contains(true)
         else { return nil }
+        // A published internal bridge can retain a historical public slot
+        // without exposing the legacy overload to Kotlin source.
+        if symbol.visibility == .internal, !symbols.annotations(for: symbol.id).contains(where: {
+            KnownCompilerAnnotation.publishedApi.matches($0.annotationFQName)
+        }) {
+            return nil
+        }
         guard abi.parameters.count == 1 + signature.parameterTypes.count + (abi.isThrowing ? 1 : 0) else { return nil }
         return link
     }
