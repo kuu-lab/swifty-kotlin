@@ -481,6 +481,40 @@ struct BundledStdlibTemplateTests {
     }
 
     @Test
+    func testSequenceSignedSumsShareTheirBodiesAndKeepJVMNamesOnTheFacade() throws {
+        let manifest = try JVMStdlibCatalog.manifest()
+        let bundled = try Self.bundledNativeSources.get()
+        let owners = [
+            ("SequenceAggregateHOF", ["Int"]),
+            ("SequenceConversionsAndSetOps", ["Byte", "Short", "Double", "Float", "Long"]),
+        ]
+        for (owner, types) in owners {
+            let path = "kotlin/sequences/" + owner + ".kt.tmpl"
+            let declaration = try #require(manifest.declarations.first { $0.path == path })
+            #expect(declaration.commonSource == true)
+            #expect(declaration.excludeFromStdlibBuild)
+            #expect(declaration.runtimeFacade == "kotlin/sequences/SequencesKt")
+            #expect(manifest.commonSources.filter { $0 == path }.count == 1)
+            let source = try #require(bundled.first { $0.path == "__bundled_kotlin/sequences/" + owner + ".kt" })
+            let native = String(decoding: source.contents, as: UTF8.self)
+            let jvm = try String(decoding: JVMStdlibCatalog.readDeclaration(declaration), as: UTF8.self)
+            #expect(!native.contains("@file:kotlin.jvm.JvmName"))
+            #expect(!native.contains("@kotlin.jvm.JvmName(\"sumOf"))
+            #expect(jvm.hasPrefix("@file:kotlin.jvm.JvmName(\"SequencesKt\")"))
+            let methods = jvm.components(separatedBy: "\n\n").dropFirst()
+            try #require(methods.count == types.count)
+            var remainder = native[...]
+            for (type, method) in zip(types, methods) {
+                let result = type == "Byte" || type == "Short" ? "Int" : type
+                #expect(method.hasPrefix("@kotlin.jvm.JvmName(\"sumOf\(type)\")\npublic fun Sequence<\(type)>.sum(): \(result)"))
+                let body = method.split(separator: "\n").dropFirst().joined(separator: "\n")
+                let range = try #require(remainder.range(of: body))
+                remainder = remainder[range.upperBound...]
+            }
+        }
+    }
+
+    @Test
     func testCollectionScalarCountSharesNativeAndConsumerDeclarationsOnly() throws {
         let path = "kotlin/collections/CollectionCount.kt"
         let manifest = try JVMStdlibCatalog.manifest()

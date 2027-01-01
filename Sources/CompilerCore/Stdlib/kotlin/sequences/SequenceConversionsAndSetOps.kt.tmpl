@@ -1,5 +1,12 @@
+//@ file SequenceConversionsAndSetOps @bundled @jvm
+//@ header
+//@ body
+//@ only @jvm
+@file:kotlin.jvm.JvmName("SequencesKt")
+//@ end
 package kotlin.sequences
 
+//@ only @bundled
 import kotlin.contracts.ExperimentalContracts
 import kotlin.contracts.InvocationKind
 import kotlin.contracts.contract
@@ -463,35 +470,52 @@ public fun <T> Sequence<T>?.orEmpty(): Sequence<T> = this ?: emptySequence()
 // KSP-1359: The sibling Int and Double sumOf overloads already live in
 // SequenceAggregateHOF.kt (kotlin.collections), and Sequence<Int>.sum() lives
 // there too.
+//@ end
+//@ only @jvm
+@kotlin.jvm.JvmName("sumOfByte")
+//@ end
 public fun Sequence<Byte>.sum(): Int {
     var sum = 0
     for (element in this) sum += element
     return sum
 }
 
+//@ only @jvm
+@kotlin.jvm.JvmName("sumOfShort")
+//@ end
 public fun Sequence<Short>.sum(): Int {
     var sum = 0
     for (element in this) sum += element
     return sum
 }
 
+//@ only @jvm
+@kotlin.jvm.JvmName("sumOfDouble")
+//@ end
 public fun Sequence<Double>.sum(): Double {
     var sum = 0.0
     for (element in this) sum += element
     return sum
 }
 
+//@ only @jvm
+@kotlin.jvm.JvmName("sumOfFloat")
+//@ end
 public fun Sequence<Float>.sum(): Float {
     var sum = 0.0f
     for (element in this) sum += element
     return sum
 }
 
+//@ only @jvm
+@kotlin.jvm.JvmName("sumOfLong")
+//@ end
 public fun Sequence<Long>.sum(): Long {
     var sum = 0L
     for (element in this) sum += element
     return sum
 }
+//@ only @bundled
 
 @SinceKotlin("1.5")
 public fun Sequence<UByte>.sum(): UInt {
@@ -571,3 +595,4 @@ public fun <T> Sequence<T>.count(predicate: (T) -> Boolean): Int {
     }
     return count
 }
+//@ end
