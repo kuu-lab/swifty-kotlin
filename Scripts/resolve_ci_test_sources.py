@@ -32,6 +32,15 @@ RUNTIME_ABI_CI_PATHS = {
     "Tests/RuntimeTests/RuntimeThrowableBoxTestHelpers.swift",
     "Tests/RuntimeTests/RuntimeIoFileSystemTests.swift",
     "Tests/RuntimeTests/RuntimeTestIsolationSupport.swift",
+    # Additional source files now pulled into the same ABI test bundle.
+    "Tests/RuntimeTests/RuntimeConstrainOnceSourceTests.swift",
+    "Tests/RuntimeTests/RuntimeDispatcherTests.swift",
+    "Tests/RuntimeTests/RuntimeFunctionDispatchAndAritySuites.swift",
+    "Tests/RuntimeTests/RuntimeSequenceTests+BuilderAndAdvanced.swift",
+    "Tests/RuntimeTests/RuntimeSequenceTests+DelegateRetry.swift",
+    "Tests/RuntimeTests/RuntimeSequenceTests+GeneratorsAndBuilders.swift",
+    "Tests/RuntimeTests/RuntimeSequenceTests.swift",
+    "Tests/RuntimeTests/RuntimeSortedCollectionTests.swift",
 }
 
 
