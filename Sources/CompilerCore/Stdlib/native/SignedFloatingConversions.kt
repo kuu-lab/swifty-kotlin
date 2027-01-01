@@ -12,6 +12,7 @@ public external fun Int.toFloat(): Float
 @KsSymbolName("kk_long_to_float")
 public external fun Long.toFloat(): Float
 
+@kotlin.internal.KsPrimitiveMember
 @KsSymbolName("kk_long_to_double")
 public external fun Long.toDouble(): Double
 

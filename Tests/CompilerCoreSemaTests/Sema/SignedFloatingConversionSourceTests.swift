@@ -51,7 +51,8 @@ struct SignedFloatingConversionSourceTests {
             for (owner, name, receiver, result, linkName) in cases {
                 let identity = receiver == result
                 let nominal = identity || !bundled
-                let declaredPrimitive = name == "toFloat" && (owner == "Int" || owner == "Long")
+                let declaredPrimitive = (name == "toFloat" && (owner == "Int" || owner == "Long"))
+                    || (name == "toDouble" && owner == "Long")
                 let fqName = (nominal ? ["kotlin", owner, name] : ["kotlin", name]).map(context.interner.intern)
                 let overloads = sema.symbols.lookupAll(fqName: fqName).filter { symbol in
                     guard let signature = sema.symbols.functionSignature(for: symbol) else { return false }
@@ -261,26 +262,32 @@ struct SignedIntegerConversionSourceTests {
 extension SignedFloatingConversionSourceTests {
     @Test(arguments: [false, true])
     func intToFloatDirectSafeAndNullableLexicalAreOrdinary(bundled: Bool) throws {
-        try checkToFloatDirectSafeAndNullableLexical(owner: "Int", link: "kk_int_to_float", bundled: bundled)
+        try checkFloatingDirectSafeAndNullableLexical(owner: "Int", name: "toFloat", result: "Float", link: "kk_int_to_float", bundled: bundled)
     }
 
     @Test(arguments: [false, true])
     func longToFloatDirectSafeAndNullableLexicalAreOrdinary(bundled: Bool) throws {
-        try checkToFloatDirectSafeAndNullableLexical(owner: "Long", link: "kk_long_to_float", bundled: bundled)
+        try checkFloatingDirectSafeAndNullableLexical(owner: "Long", name: "toFloat", result: "Float", link: "kk_long_to_float", bundled: bundled)
     }
 
-    private func checkToFloatDirectSafeAndNullableLexical(owner: String, link: String, bundled: Bool) throws {
+    @Test(arguments: [false, true])
+    func longToDoubleDirectSafeAndNullableLexicalAreOrdinary(bundled: Bool) throws {
+        try checkFloatingDirectSafeAndNullableLexical(owner: "Long", name: "toDouble", result: "Double", link: "kk_long_to_double", bundled: bundled)
+    }
+
+    private func checkFloatingDirectSafeAndNullableLexical(owner: String, name: String, result: String, link: String, bundled: Bool) throws {
         let files = bundled ? ["kotlin/internal/Annotations.kt", "native/SignedFloatingConversions.kt"] : []
         let context = try semaContext(from: """
-        fun \(owner)?.toFloat(): String = "nullable"
-        fun direct(value: \(owner)): Float = value.toFloat()
-        fun safe(value: \(owner)?): Float? = value?.toFloat()
-        fun nullable(value: \(owner)?): String = value.toFloat()
+        fun \(owner)?.\(name)(): String = "nullable"
+        fun direct(value: \(owner)): \(result) = value.\(name)()
+        fun safe(value: \(owner)?): \(result)? = value?.\(name)()
+        fun nullable(value: \(owner)?): String = value.\(name)()
         """, bundledStdlibFiles: files)
         #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
         let ast = try #require(context.ast)
         let sema = try #require(context.sema)
         let receiver = owner == "Int" ? sema.types.intType : sema.types.longType
+        let resultType = result == "Float" ? sema.types.floatType : sema.types.doubleType
         var direct = 0, safe = 0, lexical = 0
         var selected: Set<SymbolID> = []
         for index in ast.arena.exprs.indices {
@@ -307,12 +314,12 @@ extension SignedFloatingConversionSourceTests {
                 lexical += 1
             } else {
                 #expect(signature.receiverType == receiver)
-                #expect(signature.returnType == sema.types.floatType && !signature.canThrow)
-                #expect(symbol.fqName == (bundled ? ["kotlin", "toFloat"] : ["kotlin", owner, "toFloat"]).map(context.interner.intern))
+                #expect(signature.returnType == resultType && !signature.canThrow)
+                #expect(symbol.fqName == (bundled ? ["kotlin", name] : ["kotlin", owner, name]).map(context.interner.intern))
                 #expect(symbol.flags.contains(.compilerDefinedMember))
                 #expect(sema.symbols.externalLinkName(for: binding.chosenCallee) == link)
                 #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee) == bundled)
-                #expect(sema.bindings.exprType(for: id) == (isSafe ? sema.types.makeNullable(sema.types.floatType) : sema.types.floatType))
+                #expect(sema.bindings.exprType(for: id) == (isSafe ? sema.types.makeNullable(resultType) : resultType))
                 selected.insert(binding.chosenCallee)
                 if isSafe { safe += 1 } else { direct += 1 }
             }
@@ -323,34 +330,40 @@ extension SignedFloatingConversionSourceTests {
 
     @Test(arguments: [false, true])
     func intToFloatMemberBeatsShadowButExplicitGenericUsesLexical(bundled: Bool) throws {
-        try checkToFloatMemberBeatsShadow(owner: "Int", link: "kk_int_to_float", bundled: bundled)
+        try checkFloatingMemberBeatsShadow(owner: "Int", name: "toFloat", result: "Float", link: "kk_int_to_float", bundled: bundled)
     }
 
     @Test(arguments: [false, true])
     func longToFloatMemberBeatsShadowButExplicitGenericUsesLexical(bundled: Bool) throws {
-        try checkToFloatMemberBeatsShadow(owner: "Long", link: "kk_long_to_float", bundled: bundled)
+        try checkFloatingMemberBeatsShadow(owner: "Long", name: "toFloat", result: "Float", link: "kk_long_to_float", bundled: bundled)
     }
 
-    private func checkToFloatMemberBeatsShadow(owner: String, link: String, bundled: Bool) throws {
+    @Test(arguments: [false, true])
+    func longToDoubleMemberBeatsShadowButExplicitGenericUsesLexical(bundled: Bool) throws {
+        try checkFloatingMemberBeatsShadow(owner: "Long", name: "toDouble", result: "Double", link: "kk_long_to_double", bundled: bundled)
+    }
+
+    private func checkFloatingMemberBeatsShadow(owner: String, name: String, result: String, link: String, bundled: Bool) throws {
         let files = bundled ? ["kotlin/internal/Annotations.kt", "native/SignedFloatingConversions.kt"] : []
         let context = try semaContext(from: """
-        fun \(owner).toFloat(): String = "shadow"
-        fun \(owner).implicitFloat(): Float = toFloat()
-        fun direct(value: \(owner)): Float = value.toFloat()
-        fun safe(value: \(owner)?): Float? = value?.toFloat()
+        fun \(owner).\(name)(): String = "shadow"
+        fun \(owner).implicitFloat(): \(result) = \(name)()
+        fun direct(value: \(owner)): \(result) = value.\(name)()
+        fun safe(value: \(owner)?): \(result)? = value?.\(name)()
         fun generic(value: \(owner)): String {
-            fun <T> \(owner).toFloat(): String = "generic"
-            return value.toFloat<String>()
+            fun <T> \(owner).\(name)(): String = "generic"
+            return value.\(name)<String>()
         }
         fun safeGeneric(value: \(owner)?): String? {
-            fun <T> \(owner).toFloat(): String = "generic"
-            return value?.toFloat<String>()
+            fun <T> \(owner).\(name)(): String = "generic"
+            return value?.\(name)<String>()
         }
         """, bundledStdlibFiles: files)
         #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
         let ast = try #require(context.ast)
         let sema = try #require(context.sema)
         let receiver = owner == "Int" ? sema.types.intType : sema.types.longType
+        let resultType = result == "Float" ? sema.types.floatType : sema.types.doubleType
         var ordinary = 0, generic = 0, implicit = 0
         for index in ast.arena.exprs.indices {
             let id = ExprID(rawValue: Int32(index))
@@ -363,7 +376,7 @@ extension SignedFloatingConversionSourceTests {
                 let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
                 if signature.typeParameterSymbols.isEmpty {
                     #expect(symbol.flags.contains(.compilerDefinedMember))
-                    #expect(signature.receiverType == receiver && signature.returnType == sema.types.floatType)
+                    #expect(signature.receiverType == receiver && signature.returnType == resultType)
                     #expect(sema.symbols.externalLinkName(for: binding.chosenCallee) == link)
                     ordinary += 1
                     if case .call = ast.arena.expr(id) { implicit += 1 }
@@ -378,8 +391,8 @@ extension SignedFloatingConversionSourceTests {
         }
         #expect(ordinary == 3 && generic == 2 && implicit == 1)
         let invalid = try semaContext(from: """
-        fun bad(value: \(owner)): Float = value.toFloat<String>()
-        fun badSafe(value: \(owner)?): Float? = value?.toFloat<String>()
+        fun bad(value: \(owner)): \(result) = value.\(name)<String>()
+        fun badSafe(value: \(owner)?): \(result)? = value?.\(name)<String>()
         """, expecting: [.error(count: 2)], bundledStdlibFiles: files)
         let invalidSema = try #require(invalid.sema)
         let invalidAST = try #require(invalid.ast)
