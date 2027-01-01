@@ -73,7 +73,6 @@ enum SemaRuntimeFunction: String {
     case regexCreateWithOptionFlat = "regex_create_with_option_flat"
     case regexCreateWithOptionsFlat = "regex_create_with_options_flat"
     case regexFromLiteralFlat = "regex_from_literal_flat"
-    case sequenceFirstOrNull = "sequence_firstOrNull"
     case sequenceToHashSet = "sequence_toHashSet"
     case stringContainsRegexFlat = "string_contains_regex_flat"
     case stringLowercaseFlat = "string_lowercase_flat"

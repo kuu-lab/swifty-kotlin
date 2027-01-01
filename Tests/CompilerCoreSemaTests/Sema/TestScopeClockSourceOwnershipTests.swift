@@ -212,6 +212,8 @@ struct TestScopeSchedulerSourceOwnershipTests {
         let clock = interner.intern("currentTime")
         let scheduler = interner.intern("testScheduler")
         #expect(index.containsSourceLinkedMemberProperty(owner: owner, name: scheduler, link: "kk_test_scope_scheduler"))
+        let background = interner.intern("backgroundScope")
+        #expect(index.containsSourceLinkedMemberProperty(owner: owner, name: background, link: "kk_test_scope_background_scope"))
         let clockKey = BundledMemberKey(ownerFQName: owner, name: clock, arity: 0)
         let encoded = PrecomputedBundledMemberIndex.encode(keys: [clockKey], interner: interner)
         let imported = try #require(PrecomputedBundledMemberIndex(data: encoded, interner: interner))
@@ -244,7 +246,12 @@ struct TestScopeSchedulerSourceOwnershipTests {
                 #expect(symbols.externalLinkName(for: row) == "kk_test_scope_scheduler")
             }
             #expect(symbols.lookupAll(fqName: owner + [clock]).isEmpty)
-            #expect(symbols.lookupAll(fqName: owner + [interner.intern("backgroundScope")]).count == 1)
+            let backgrounds = symbols.lookupAll(fqName: owner + [background])
+            #expect(backgrounds.count == (expectsBareScheduler ? 1 : 0))
+            if let row = backgrounds.first {
+                #expect(symbols.propertyType(for: row) == scopeType)
+                #expect(symbols.externalLinkName(for: row) == "kk_test_scope_background_scope")
+            }
         }
     }
 
@@ -308,8 +315,9 @@ struct TestScopeSchedulerSourceOwnershipTests {
         #expect(sema.symbols.parentSymbol(for: scheduler) == scope)
         #expect(sema.symbols.externalLinkName(for: scheduler) == "kk_test_scope_scheduler")
         let background = try #require(sema.symbols.lookup(fqName: owner + [interner.intern("backgroundScope")]))
-        #expect(sema.symbols.isSyntheticStubSymbol(background))
-        #expect(sema.symbols.externalLinkName(for: background) == "__kk_identity")
+        #expect(sema.symbols.isSyntheticStubSymbol(background) != authored)
+        #expect(sema.symbols.parentSymbol(for: background) == scope)
+        #expect(sema.symbols.externalLinkName(for: background) == "kk_test_scope_background_scope")
         let base = try #require(sema.symbols.lookupNominal(fqName: ["kotlinx", "coroutines", "CoroutineScope"].map(interner.intern)))
         #expect(sema.symbols.directSupertypes(for: scope) == [base])
         #expect(sema.types.directNominalSupertypes(for: scope) == [base])
@@ -318,18 +326,20 @@ struct TestScopeSchedulerSourceOwnershipTests {
             guard case let .function(function) = declaration else { return nil }
             return function
         }
-        for name in ["direct", "safe", "implicitScheduler"] {
+        for name in ["direct", "safe", "implicitScheduler", "background"] {
+            let link = name == "background" ? "kk_test_scope_background_scope" : "kk_test_scope_scheduler"
             let function = try #require(functions.first { interner.resolve($0.name) == name })
             var calls = 0
             for instruction in function.body {
                 if case let .call(_, callee, arguments, result, canThrow, thrown, _, _) = instruction,
-                   interner.resolve(callee) == "kk_test_scope_scheduler" {
+                   interner.resolve(callee) == link {
                     #expect(arguments.count == 1)
                     #expect(result != nil && !canThrow && thrown == nil)
                     calls += 1
                 }
                 if case let .virtualCall(_, callee, _, _, _, _, _, _) = instruction {
                     #expect(!interner.resolve(callee).contains("testScheduler"))
+                    #expect(!interner.resolve(callee).contains("backgroundScope"))
                 }
             }
             #expect(calls == 1, "\(name)")

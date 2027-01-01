@@ -9,12 +9,9 @@ public final class Server: @unchecked Sendable {
     private let analyzer: Analyzer
     private let scheduler: any LSPDebounceScheduler
     private let debounceInterval: DispatchTimeInterval
-    private let stateLock = NSLock()
     private let publishLock = NSLock()
-    // The token is retained by every queued/running analysis, so reopening a URI
-    // cannot reuse an identity while a stale analysis can still commit.
-    private final class Generation: Sendable {}
-    private var generations: [String: Generation] = [:]
+    // Only the message loop owns cancellation handles. Workers capture the
+    // immutable snapshot weakly and can commit only while it is current.
     private var pendingChanges: [String: any LSPScheduledTask] = [:]
     private var shuttingDown = false
 
@@ -106,9 +103,9 @@ public final class Server: @unchecked Sendable {
         case .didClose:
             handleDidClose(params)
         case .hover:
-            handleHover(id: id, params)
+            handlePositionRequest(id: id, params, feature: HoverFeature.hover)
         case .definition:
-            handleDefinition(id: id, params)
+            handlePositionRequest(id: id, params, feature: DefinitionFeature.definition)
         case .documentSymbol:
             handleDocumentSymbol(id: id, params)
         case .codeAction:
@@ -153,126 +150,71 @@ public final class Server: @unchecked Sendable {
             return
         }
         let doc = parsed.textDocument
-        guard admitDocument(uri: doc.uri, version: doc.version, text: doc.text) else { return }
-        let generation = beginGeneration(for: doc.uri)
-        analyzeAndPublish(
-            uri: doc.uri,
-            text: doc.text,
-            version: doc.version,
-            generation: generation
-        )
+        guard let snapshot = admitDocument(uri: doc.uri, version: doc.version, text: doc.text) else { return }
+        analyze(snapshot, publish: true)
     }
 
     private func handleDidChange(_ params: Any?) {
-        guard let params, let parsed = JSONCoding.decode(DidChangeTextDocumentParams.self, from: params) else {
-            return
+        guard let params, let change = JSONCoding.decode(DidChangeTextDocumentParams.self, from: params),
+              let text = change.contentChanges.last?.text else { return }
+        let doc = change.textDocument
+        guard let snapshot = admitDocument(uri: doc.uri, version: doc.version, text: text) else { return }
+        pendingChanges[doc.uri] = scheduler.schedule(after: debounceInterval) { [weak self, weak snapshot] in
+            guard let self, let snapshot else { return }
+            self.analyze(snapshot, publish: true)
         }
-        guard let text = parsed.contentChanges.last?.text else { return }
-        let uri = parsed.textDocument.uri
-        let version = parsed.textDocument.version
-        guard admitDocument(uri: uri, version: version, text: text) else { return }
-        let generation = beginGeneration(for: uri)
-        let task = scheduler.schedule(after: debounceInterval) { [weak self] in
-            self?.runDebouncedChange(
-                uri: uri,
-                text: text,
-                version: version,
-                generation: generation
-            )
-        }
-
-        stateLock.lock()
-        if isCurrentLocked(uri: uri, generation: generation) {
-            pendingChanges[uri] = task
-        } else {
-            task.cancel()
-        }
-        stateLock.unlock()
     }
 
     private func handleDidSave(_ params: Any?) {
-        guard let params, let parsed = JSONCoding.decode(DidSaveTextDocumentParams.self, from: params) else {
-            return
-        }
-        let uri = parsed.textDocument.uri
-        guard let text = parsed.text ?? store.text(for: uri) else { return }
-        if parsed.text != nil,
-           !admitDocument(uri: uri, version: store.version(for: uri), text: text) {
-            return
-        }
-        let generation = beginGeneration(for: uri)
-        analyzeAndPublish(
-            uri: uri,
-            text: text,
-            version: store.version(for: uri),
-            generation: generation
-        )
+        guard let params, let save = JSONCoding.decode(DidSaveTextDocumentParams.self, from: params) else { return }
+        let uri = save.textDocument.uri
+        let current = store.document(for: uri)
+        guard let text = save.text ?? current?.text,
+              let snapshot = admitDocument(uri: uri, version: current?.version, text: text) else { return }
+        analyze(snapshot, publish: true)
     }
 
     private func handleDidClose(_ params: Any?) {
-        guard let params, let parsed = JSONCoding.decode(DidCloseTextDocumentParams.self, from: params) else {
-            return
+        guard let params, let close = JSONCoding.decode(DidCloseTextDocumentParams.self, from: params) else { return }
+        let uri = close.textDocument.uri
+        pendingChanges.removeValue(forKey: uri)?.cancel()
+        publishLock.withLock {
+            store.close(uri: uri)
+            clearAnalysis(uri: uri)
         }
-        let uri = parsed.textDocument.uri
-        closeDocument(uri: uri)
     }
 
-    private func closeDocument(uri: String) {
-        replaceGeneration(for: uri, with: nil)
-        store.close(uri: uri)
-
-        publishLock.lock()
+    private func clearAnalysis(uri: String) {
+        analyzer.remove(uri: uri)
         sendPublishDiagnostics(uri: uri, version: nil, diagnostics: [])
-        publishLock.unlock()
     }
 
-    private func admitDocument(uri: String, version: Int?, text: String) -> Bool {
-        switch store.admit(uri: uri, version: version, text: text) {
-        case .accepted:
-            return true
-        case let .rejected(removedExisting):
-            if removedExisting {
-                // Reuse the ordinary close path: cancel pending work,
-                // invalidate any in-flight generation and clear diagnostics.
-                closeDocument(uri: uri)
+    private func admitDocument(uri: String, version: Int?, text: String) -> DocumentStore.Snapshot? {
+        pendingChanges.removeValue(forKey: uri)?.cancel()
+        return publishLock.withLock {
+            switch store.admit(uri: uri, version: version, text: text) {
+            case .accepted:
+                analyzer.remove(uri: uri)
+                return store.snapshot(for: uri)
+            case .rejected(let removedExisting):
+                if removedExisting { clearAnalysis(uri: uri) }
+                return nil
             }
-            // A rejected new URI must never create a generation/cache row.
-            return false
         }
     }
 
-    private func handleHover(id: Any?, _ params: Any?) {
-        guard
-            let params,
-            let parsed = JSONCoding.decode(TextDocumentPositionParams.self, from: params),
-            let analysis = ensureAnalysis(uri: parsed.textDocument.uri),
-            let hover = HoverFeature.hover(
-                for: analysis,
-                line: parsed.position.line,
-                character: parsed.position.character
-            )
+    private func handlePositionRequest<Result: Encodable>(
+        id: Any?, _ params: Any?, feature: (Analyzer.Analysis, Int, Int) -> Result?
+    ) {
+        guard let params,
+              let parsed = JSONCoding.decode(TextDocumentPositionParams.self, from: params),
+              let analysis = ensureAnalysis(uri: parsed.textDocument.uri),
+              let result = feature(analysis, parsed.position.line, parsed.position.character)
         else {
             respond(id: id, result: NSNull())
             return
         }
-        respond(id: id, result: JSONCoding.toObject(hover) ?? NSNull())
-    }
-
-    private func handleDefinition(id: Any?, _ params: Any?) {
-        guard
-            let params,
-            let parsed = JSONCoding.decode(TextDocumentPositionParams.self, from: params),
-            let analysis = ensureAnalysis(uri: parsed.textDocument.uri),
-            let location = DefinitionFeature.definition(
-                for: analysis,
-                line: parsed.position.line,
-                character: parsed.position.character
-            )
-        else {
-            respond(id: id, result: NSNull())
-            return
-        }
-        respond(id: id, result: JSONCoding.toObject(location) ?? NSNull())
+        respond(id: id, result: JSONCoding.toObject(result) ?? NSNull())
     }
 
     private func handleDocumentSymbol(id: Any?, _ params: Any?) {
@@ -292,7 +234,6 @@ public final class Server: @unchecked Sendable {
         guard
             let params,
             let parsed = JSONCoding.decode(CodeActionParams.self, from: params),
-            store.document(for: parsed.textDocument.uri) != nil,
             let analysis = ensureAnalysis(uri: parsed.textDocument.uri)
         else {
             respond(id: id, result: [Any]())
@@ -303,116 +244,25 @@ public final class Server: @unchecked Sendable {
     }
 
     private func ensureAnalysis(uri: String) -> Analyzer.Analysis? {
-        stateLock.lock()
-        let generation = generations[uri]
-        stateLock.unlock()
-        guard let generation else { return nil }
+        guard let snapshot = store.snapshot(for: uri) else { return nil }
+        if let cached = analyzer.analysis(for: uri) { return cached }
+        return analyze(snapshot, publish: false)
+    }
 
-        guard let cached = ifCurrent(uri: uri, generation: generation, {
-            analyzer.analysis(for: uri)
-        }) else { return nil }
-        if let cached { return cached }
+    @discardableResult
+    private func analyze(_ snapshot: DocumentStore.Snapshot, publish: Bool) -> Analyzer.Analysis? {
+        let uri = snapshot.uri
+        let analysis = analyzer.analyzeWithoutCaching(uri: uri, text: snapshot.document.text)
+        let diagnostics = publish ? DiagnosticsFeature.lspDiagnostics(for: analysis) : nil
 
-        guard let text = store.text(for: uri) else { return nil }
-        let analysis = analyzer.analyzeWithoutCaching(uri: uri, text: text)
-        return ifCurrent(uri: uri, generation: generation) {
+        return publishLock.withLock {
+            guard store.snapshot(for: uri) === snapshot else { return nil }
             analyzer.cache(analysis)
+            if let diagnostics {
+                sendPublishDiagnostics(uri: uri, version: snapshot.document.version, diagnostics: diagnostics)
+            }
             return analysis
         }
-    }
-
-    private func beginGeneration(for uri: String) -> Generation {
-        let generation = Generation()
-        replaceGeneration(for: uri, with: generation)
-        return generation
-    }
-
-    private func replaceGeneration(for uri: String, with generation: Generation?) {
-        publishLock.lock()
-
-        stateLock.lock()
-        pendingChanges.removeValue(forKey: uri)?.cancel()
-        // Assigning nil removes closed entries rather than retaining tombstones.
-        generations[uri] = generation
-        stateLock.unlock()
-
-        // Cache invalidation is serialized with generation commits, but does
-        // not hold stateLock or wait for the frontend analysis lock.
-        analyzer.remove(uri: uri)
-        publishLock.unlock()
-    }
-
-    // Internal lifecycle inspection used by the server regression tests.
-    var trackedGenerationCount: Int {
-        stateLock.lock()
-        defer { stateLock.unlock() }
-        return generations.count
-    }
-
-    private func runDebouncedChange(
-        uri: String,
-        text: String,
-        version: Int?,
-        generation: Generation
-    ) {
-        stateLock.lock()
-        guard isCurrentLocked(uri: uri, generation: generation) else {
-            stateLock.unlock()
-            return
-        }
-        pendingChanges.removeValue(forKey: uri)
-        stateLock.unlock()
-
-        analyzeAndPublish(
-            uri: uri, text: text, version: version, generation: generation
-        )
-    }
-
-    private func analyzeAndPublish(
-        uri: String,
-        text: String,
-        version: Int?,
-        generation: Generation
-    ) {
-        let analysis = analyzer.analyzeWithoutCaching(uri: uri, text: text)
-        publishIfCurrent(
-            analysis,
-            uri: uri,
-            version: version,
-            generation: generation
-        )
-    }
-
-    private func publishIfCurrent(
-        _ analysis: Analyzer.Analysis,
-        uri: String,
-        version: Int?,
-        generation: Generation
-    ) {
-        let diagnostics = DiagnosticsFeature.lspDiagnostics(for: analysis)
-
-        ifCurrent(uri: uri, generation: generation) {
-            analyzer.cache(analysis)
-            sendPublishDiagnostics(uri: uri, version: version, diagnostics: diagnostics)
-        }
-    }
-
-    // Serialize generation checks and cache operations with replaceGeneration
-    // without holding stateLock across cache access or transport writes.
-    @discardableResult
-    private func ifCurrent<T>(uri: String, generation: Generation, _ body: () -> T) -> T? {
-        publishLock.lock()
-        defer { publishLock.unlock() }
-
-        stateLock.lock()
-        let current = isCurrentLocked(uri: uri, generation: generation)
-        stateLock.unlock()
-        guard current else { return nil }
-        return body()
-    }
-
-    private func isCurrentLocked(uri: String, generation: Generation) -> Bool {
-        generations[uri] === generation
     }
 
     private func sendPublishDiagnostics(uri: String, version: Int?, diagnostics: [LSPDiagnostic]) {

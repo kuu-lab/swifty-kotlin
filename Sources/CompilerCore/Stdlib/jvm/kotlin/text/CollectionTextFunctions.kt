@@ -10,3 +10,12 @@ inline fun CharSequence.partition(predicate: (Char) -> Boolean): Pair<CharSequen
 inline fun String.partition(predicate: (Char) -> Boolean): Pair<String, String> { val yes = StringBuilder(); val no = StringBuilder(); for (item in this) { if (predicate(item)) yes.append(item) else no.append(item) }; return Pair(yes.toString(), no.toString()) }
 inline infix fun CharSequence.zip(other: CharSequence): List<Pair<Char, Char>> { val result = mutableListOf<Pair<Char, Char>>(); val leftSize = this.length; val rightSize = other.length; val size = if (leftSize < rightSize) leftSize else rightSize; var index = 0; while (index < size) { val left = this[index]; val right = other[index]; index++; result.add(Pair(left, right)) }; return result }
 inline fun <V> CharSequence.zip(other: CharSequence, transform: (Char, Char) -> V): List<V> { val result = mutableListOf<V>(); val leftSize = this.length; val rightSize = other.length; val size = if (leftSize < rightSize) leftSize else rightSize; var index = 0; while (index < size) { val left = this[index]; val right = other[index]; index++; result.add(transform(left, right)) }; return result }
+
+@SinceKotlin("1.1")
+public inline fun <K> CharSequence.groupingBy(crossinline keySelector: (Char) -> K): Grouping<Char, K> {
+    val source = this
+    return object : Grouping<Char, K> {
+        override fun sourceIterator(): Iterator<Char> = source.iterator()
+        override fun keyOf(element: Char): K = keySelector(element)
+    }
+}

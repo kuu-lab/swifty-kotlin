@@ -752,8 +752,29 @@ struct AtomicLongSourceMigrationTests {
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
         let fqName = ["java", "util", "concurrent", "atomic", "AtomicLong"].map(ctx.interner.intern)
-        let owner = try #require(sema.symbols.lookupNominal(fqName: fqName))
-        #expect(sema.symbols.isSourceBackedSymbol(owner) == hasBundledSource)
+        let owners = sema.symbols.lookupAll(fqName: fqName).filter { sema.symbols.symbol($0)?.kind == .class }
+        try #require(owners.count == 1)
+        let owner = try #require(owners.first)
+        #expect(sema.symbols.lookupNominal(fqName: fqName) == owner)
+        if hasBundledSource {
+            // A claimed bundled nominal shell can retain a nil declSite.
+            // Require the authored declaration to own this exact selected symbol.
+            let file = try #require(ast.sortedFiles.first {
+                ctx.sourceManager.path(of: $0.fileID) == "java-atomic-long-native-bundled.kt"
+            })
+            #expect(ctx.sourceManager.origin(of: file.fileID) == .bundledStdlib)
+            let declaration = try #require(file.topLevelDecls.first { id in
+                guard case let .classDecl(info) = ast.arena.decl(id) else { return false }
+                return ctx.interner.resolve(info.name) == "AtomicLong"
+            })
+            #expect(sema.bindings.declSymbols[declaration] == owner)
+            #expect(sema.symbols.sourceFileID(for: owner) == file.fileID)
+            #expect(sema.symbols.symbol(owner)?.flags.contains(.synthetic) == false)
+        } else {
+            #expect(!sema.symbols.isSourceBackedSymbol(owner))
+            #expect(sema.symbols.sourceFileID(for: owner) == nil)
+            #expect(sema.symbols.symbol(owner)?.flags.contains(.synthetic) == true)
+        }
         let long = sema.types.longType
         let unit = sema.types.unitType
         let expected: [(String, [String], TypeID)] = [

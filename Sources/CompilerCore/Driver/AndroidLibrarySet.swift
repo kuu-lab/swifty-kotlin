@@ -61,7 +61,7 @@ package final class AndroidLibrarySet {
             throw AndroidPackagingError.invalidInput("Cannot read Android library \(origin): \(error)")
         }
         let fileManager = FileManager.default
-        var hasResources = false, hasAssets = false, hasNative = false
+        var kinds: Set<AndroidAAREntryKind> = []
         var manifest: AndroidXMLElement?
         for entry in archive.entries where !entry.isDirectory {
             let name = entry.name
@@ -85,16 +85,14 @@ package final class AndroidLibrarySet {
             try fileManager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
             try bytes.write(to: destination)
             if kind == .classpathJar { jars.append(destination.path) }
-            hasResources = hasResources || kind == .resource
-            hasAssets = hasAssets || kind == .asset
-            hasNative = hasNative || kind == .nativeLibrary
+            kinds.insert(kind)
         }
         return Library(
             package: manifest?[attribute: "package"],
             manifest: manifest,
-            resources: hasResources ? directory.appendingPathComponent("res", isDirectory: true) : nil,
-            assets: hasAssets ? directory.appendingPathComponent("assets", isDirectory: true) : nil,
-            nativeLibraries: hasNative ? directory.appendingPathComponent("jni", isDirectory: true) : nil
+            resources: kinds.contains(.resource) ? directory.appendingPathComponent("res", isDirectory: true) : nil,
+            assets: kinds.contains(.asset) ? directory.appendingPathComponent("assets", isDirectory: true) : nil,
+            nativeLibraries: kinds.contains(.nativeLibrary) ? directory.appendingPathComponent("jni", isDirectory: true) : nil
         )
     }
 }

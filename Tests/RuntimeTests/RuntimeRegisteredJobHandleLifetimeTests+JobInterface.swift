@@ -62,3 +62,33 @@ extension RuntimeRegisteredJobHandleLifetimeTests {
         #expect(runtimeListBox(from: legacy)?.elements == [wrapper])
     }
 }
+
+private let failingDynamicJobHandler: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = { failure, _, outThrown in
+    outThrown?.pointee = failure
+    return 0
+}
+
+extension RuntimeRegisteredJobHandleLifetimeTests {
+    @Test
+    func dynamicJobCancellationKeepsCheckedCompletionHandlerFailure() throws {
+        let raw = runtimeRegisterObject(RuntimeJobHandle())
+        let failure = runtimeAllocateIllegalStateException(message: "handler failure")
+        let cause = runtimeAllocateCancellationException(message: "typed")
+        let roots = [raw, failure, cause].map(RuntimeGCRootedValue.init)
+        defer { withExtendedLifetime(roots) {} }
+        var thrown = 0
+        _ = __kk_job_invoke_on_completion_checked(
+            raw, 0, 1, unsafeBitCast(failingDynamicJobHandler, to: Int.self), failure, &thrown
+        )
+        #expect(thrown == 0)
+        let owner = Int(runtimeStableNominalTypeID(fqName: "kotlinx.coroutines.Job"))
+        let entry = kk_itable_lookup_dynamic(raw, owner, 6)
+        try #require(entry != 0)
+        let cancel = unsafeBitCast(entry, to: (@convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int).self)
+        _ = cancel(raw, cause, &thrown)
+        let exception = try #require(runtimeThrowableBox(from: thrown))
+        #expect(exception.exceptionFQName == "kotlinx.coroutines.CompletionHandlerException")
+        #expect(exception.cause == failure)
+        #expect(kk_job_get_cancellation_exception(raw) == cause)
+    }
+}

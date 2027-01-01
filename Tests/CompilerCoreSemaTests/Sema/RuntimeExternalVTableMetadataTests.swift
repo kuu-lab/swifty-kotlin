@@ -106,6 +106,31 @@ struct RuntimeExternalVTableMetadataTests {
         }
     }
 
+    @Test
+    func legacyJobSupportCancelCompatibilityRequiresExactSlotAndPhysicalLinks() {
+        let interner = StringInterner()
+        let exact = ["kotlinx", "coroutines", "JobSupport", "cancel"]
+        let checked = "__kk_job_cancel_with_cause_checked"
+        let legacy = "kk_job_cancel_with_cause"
+        let rows: [([String], Int, Int, String, String, Bool)] = [
+            (exact, 1, 7, legacy, checked, true),
+            (exact, 0, 7, legacy, checked, false),
+            (exact, 1, 8, legacy, checked, false),
+            (["other", "JobSupport", "cancel"], 1, 7, legacy, checked, false),
+            (exact, 1, 7, "kk_job_cancel", checked, false),
+            (exact, 1, 7, legacy, "__kk_job_complete_checked", false),
+            (exact, 1, 7, checked, checked, false),
+        ]
+        for (fqName, arity, slot, oldLink, newLink, expected) in rows {
+            let reference = RuntimeExternalVTableReference(
+                fqName: fqName.map(interner.intern), arity: arity,
+                typeSignature: "F1<RLkotlinx.coroutines.JobSupport;,Q<A>,U>",
+                externalLinkName: oldLink, slot: slot, metadataPath: "provider.kklib"
+            )
+            #expect(DataFlowSemaPhase.isLegacyJobSupportCancelSlot(reference, providerLink: newLink, interner: interner) == expected)
+        }
+    }
+
     @Test(arguments: [false, true])
     func pendingReferencesResolveAgainstActualCurrentProviderLayout(bundled: Bool) throws {
         let ctx = try semaContext(from: """

@@ -67,12 +67,12 @@ extension StdlibArtifactRegressionTests {
             let withCause = try #require(methods.first { $0 != empty })
             #expect(layout.vtableSlots[empty] == base)
             #expect(layout.vtableSlots[withCause] == base + 1)
-            #expect(sema.symbols.externalLinkName(for: empty) == "kk_job_cancel")
+            #expect(sema.symbols.externalLinkName(for: empty) == "__kk_job_cancel_checked")
             #expect(isHiddenByDeprecationOrVersionAnnotation(empty, symbols: sema.symbols))
             if owner == "JobSupport" {
                 #expect(sema.symbols.symbol(withCause)?.visibility == .internal)
                 #expect(sema.symbols.functionSignature(for: withCause)?.parameterTypes == [sema.types.nullableAnyType])
-                #expect(sema.symbols.externalLinkName(for: withCause) == "kk_job_cancel_with_cause")
+                #expect(sema.symbols.externalLinkName(for: withCause) == "__kk_job_cancel_with_cause_checked")
                 try checkLegacyJobSupportSlot(withCause, in: ctx)
                 if !useArtifact {
                     let path = "__bundled_kotlinx/coroutines/JobSupport.kt"
@@ -103,29 +103,40 @@ extension StdlibArtifactRegressionTests {
         let sema = try #require(ctx.sema)
         let child = try #require(ctx.symbol("Custom"))
         let layout = try #require(sema.symbols.nominalLayout(for: child))
-        // This is the reference stored in a provider built with the public Any? override.
-        let legacy = RuntimeExternalVTableReference(
-            fqName: ["kotlinx", "coroutines", "JobSupport", "cancel"].map(ctx.interner.intern),
-            arity: 1, typeSignature: "F1<RLkotlinx.coroutines.JobSupport;,Q<A>,U>",
-            externalLinkName: "kk_job_cancel_with_cause", slot: 7, metadataPath: "legacy.kklib"
-        )
-        let pending = NominalLayout(
-            objectHeaderWords: layout.objectHeaderWords, instanceFieldCount: layout.instanceFieldCount,
-            instanceSizeWords: layout.instanceSizeWords, fieldOffsets: layout.fieldOffsets,
-            vtableSlots: layout.vtableSlots.filter { $0.key != method }, itableSlots: layout.itableSlots,
-            vtableSize: layout.vtableSize, itableSize: layout.itableSize, superClass: layout.superClass,
-            pendingRuntimeExternalSlots: [legacy]
-        )
-        let diagnostics = DiagnosticEngine()
-        let files = Set(ctx.sourceManager.fileIDs().filter {
-            ctx.sourceManager.origin(of: $0)?.isBundledStdlib == true
-        }.map(\.rawValue))
-        let resolved = DataFlowSemaPhase().resolveRuntimeProviderLayout(
-            pending, inheritedBy: child, symbols: sema.symbols, types: sema.types,
-            interner: ctx.interner, diagnostics: diagnostics, bundledSourceFileIDs: files
-        )
-        #expect(!diagnostics.hasError)
-        #expect(resolved.vtableSlots[method] == 7)
+        // Keep the old physical reference and also verify the current checked
+        // reference; unrelated links or wrong slots must not match.
+        let signature = "F1<RLkotlinx.coroutines.JobSupport;,Q<A>,U>"
+        for (link, slot, shape, accepts) in [
+            ("kk_job_cancel_with_cause", 7, signature, true),
+            ("__kk_job_cancel_with_cause_checked", 7, signature, true),
+            ("kk_job_cancel", 7, signature, false),
+            ("kk_job_cancel_with_cause", 8, signature, false),
+            ("kk_job_cancel_with_cause", 7, "F1<RLkotlinx.coroutines.JobSupport;,I,U>", false),
+        ] {
+            let legacy = RuntimeExternalVTableReference(
+                fqName: ["kotlinx", "coroutines", "JobSupport", "cancel"].map(ctx.interner.intern),
+                arity: 1, typeSignature: shape,
+                externalLinkName: link, slot: slot, metadataPath: "legacy.kklib"
+            )
+            let pending = NominalLayout(
+                objectHeaderWords: layout.objectHeaderWords, instanceFieldCount: layout.instanceFieldCount,
+                instanceSizeWords: layout.instanceSizeWords, fieldOffsets: layout.fieldOffsets,
+                vtableSlots: layout.vtableSlots.filter { $0.key != method }, itableSlots: layout.itableSlots,
+                vtableSize: layout.vtableSize, itableSize: layout.itableSize, superClass: layout.superClass,
+                pendingRuntimeExternalSlots: [legacy]
+            )
+            let diagnostics = DiagnosticEngine()
+            let files = Set(ctx.sourceManager.fileIDs().filter {
+                ctx.sourceManager.origin(of: $0)?.isBundledStdlib == true
+            }.map(\.rawValue))
+            let resolved = DataFlowSemaPhase().resolveRuntimeProviderLayout(
+                pending, inheritedBy: child, symbols: sema.symbols, types: sema.types,
+                interner: ctx.interner, diagnostics: diagnostics, bundledSourceFileIDs: files
+            )
+            #expect(diagnostics.hasError == !accepts)
+            #expect(resolved.vtableSlots[method] == (accepts ? 7 : nil))
+            if !accepts { #expect(diagnostics.diagnostics.map(\.code) == ["KSWIFTK-LIB-0024"]) }
+        }
     }
 
     @Test(arguments: [false, true], [0, 2])

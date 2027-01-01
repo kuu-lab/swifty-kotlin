@@ -214,45 +214,66 @@ func runtimeJoinChild(_ handle: Int) -> Int {
 
 @_cdecl("kk_job_cancel")
 public func kk_job_cancel(_ jobHandle: Int) -> Int {
-    guard let ptr = UnsafeMutableRawPointer(bitPattern: jobHandle) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: kk_job_cancel received invalid job handle")
-    }
-    let obj = Unmanaged<AnyObject>.fromOpaque(ptr).takeUnretainedValue()
-    switch RuntimeJobOrTask(obj) {
-    case .job(let job):
-        // KSP-1568: `NonCancellable.cancel()` is a no-op upstream. Now that
-        // `NonCancellable` conforms to `Job`, a Job-typed reference can reach
-        // this entry point with the shared never-cancelled singleton —
-        // cancelling it here would permanently corrupt every later
-        // `withContext(NonCancellable)` / `isActive` check.
-        if job !== runtimeNonCancellableJob {
-            _ = job.cancel()
+    __kk_job_cancel_checked(jobHandle, nil)
+}
+
+@_cdecl("__kk_job_cancel_checked")
+public func __kk_job_cancel_checked(
+    _ jobHandle: Int,
+    _ outThrown: UnsafeMutablePointer<Int>?
+) -> Int {
+    return runtimeThrowingBridge(outThrown) {
+        guard let ptr = UnsafeMutableRawPointer(bitPattern: jobHandle) else {
+            fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: kk_job_cancel received invalid job handle")
         }
-    case .task(let task):
-        task.cancel()
-    case .other:
-        break
+        let obj = Unmanaged<AnyObject>.fromOpaque(ptr).takeUnretainedValue()
+        switch RuntimeJobOrTask(obj) {
+        case .job(let job):
+            // KSP-1568: `NonCancellable.cancel()` is a no-op upstream. Now that
+            // `NonCancellable` conforms to `Job`, a Job-typed reference can reach
+            // this entry point with the shared never-cancelled singleton —
+            // cancelling it here would permanently corrupt every later
+            // `withContext(NonCancellable)` / `isActive` check.
+            if job !== runtimeNonCancellableJob {
+                _ = job.cancel(outThrown: outThrown)
+            }
+        case .task(let task):
+            task.cancel()
+        case .other:
+            break
+        }
+        return 0
     }
-    return 0
 }
 
 @_cdecl("kk_job_cancel_with_cause")
 public func kk_job_cancel_with_cause(_ jobHandle: Int, _ cause: Int) -> Int {
-    guard let ptr = UnsafeMutableRawPointer(bitPattern: jobHandle) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: kk_job_cancel_with_cause received invalid job handle")
-    }
-    let obj = Unmanaged<AnyObject>.fromOpaque(ptr).takeUnretainedValue()
-    switch RuntimeJobOrTask(obj) {
-    case .job(let job):
-        if job !== runtimeNonCancellableJob {
-            _ = job.cancel(cause: cause)
+    __kk_job_cancel_with_cause_checked(jobHandle, cause, nil)
+}
+
+@_cdecl("__kk_job_cancel_with_cause_checked")
+public func __kk_job_cancel_with_cause_checked(
+    _ jobHandle: Int,
+    _ cause: Int,
+    _ outThrown: UnsafeMutablePointer<Int>?
+) -> Int {
+    return runtimeThrowingBridge(outThrown) {
+        guard let ptr = UnsafeMutableRawPointer(bitPattern: jobHandle) else {
+            fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: kk_job_cancel_with_cause received invalid job handle")
         }
-    case .task(let task):
-        task.cancel(cause: cause)
-    case .other:
-        break
+        let obj = Unmanaged<AnyObject>.fromOpaque(ptr).takeUnretainedValue()
+        switch RuntimeJobOrTask(obj) {
+        case .job(let job):
+            if job !== runtimeNonCancellableJob {
+                _ = job.cancel(cause: cause, outThrown: outThrown)
+            }
+        case .task(let task):
+            task.cancel(cause: cause)
+        case .other:
+            break
+        }
+        return 0
     }
-    return 0
 }
 
 private let runtimeJobInterfaceTypeID = runtimeStableNominalTypeID(fqName: "kotlinx.coroutines.Job")
@@ -265,7 +286,7 @@ func runtimeJobInterfaceMethod(_ receiver: Int, _ interfaceTypeID: Int, _ method
     guard rawJob != nil || runtimeAsyncTask(from: receiver) != nil else { return nil }
     if methodSlot == 6 {
         let cancel: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = { job, cause, outThrown in
-            runtimeThrowingBridge(outThrown) { kk_job_cancel_with_cause(job, cause) }
+            __kk_job_cancel_with_cause_checked(job, cause, outThrown)
         }
         return unsafeBitCast(cancel, to: Int.self)
     }
@@ -304,40 +325,70 @@ public func kk_context_cancel_no_cause(_ contextRaw: Int) -> Int {
 
 @_cdecl("kk_job_complete")
 public func kk_job_complete(_ jobHandle: Int, _ value: Int) -> Int {
-    guard let ptr = UnsafeMutableRawPointer(bitPattern: jobHandle) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: kk_job_complete received invalid job handle")
-    }
-    let obj = Unmanaged<AnyObject>.fromOpaque(ptr).takeUnretainedValue()
-    switch RuntimeJobOrTask(obj) {
-    case .job(let job):
-        return job.complete(with: value) ? 1 : 0
-    case .task(let task):
-        task.complete(with: value)
-        return 1
-    case .other:
-        return 0
+    __kk_job_complete_checked(jobHandle, value, nil)
+}
+
+@_cdecl("__kk_job_complete_checked")
+public func __kk_job_complete_checked(
+    _ jobHandle: Int,
+    _ value: Int,
+    _ outThrown: UnsafeMutablePointer<Int>?
+) -> Int {
+    return runtimeThrowingBridge(outThrown) {
+        guard let ptr = UnsafeMutableRawPointer(bitPattern: jobHandle) else {
+            fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: kk_job_complete received invalid job handle")
+        }
+        let obj = Unmanaged<AnyObject>.fromOpaque(ptr).takeUnretainedValue()
+        switch RuntimeJobOrTask(obj) {
+        case .job(let job):
+            return job.complete(with: value, outThrown: outThrown) ? 1 : 0
+        case .task(let task):
+            task.complete(with: value)
+            return 1
+        case .other:
+            return 0
+        }
     }
 }
 
 @_cdecl("kk_job_complete_unit")
 public func kk_job_complete_unit(_ jobHandle: Int) -> Int {
-    kk_job_complete(jobHandle, 0)
+    __kk_job_complete_unit_checked(jobHandle, nil)
+}
+
+@_cdecl("__kk_job_complete_unit_checked")
+public func __kk_job_complete_unit_checked(
+    _ jobHandle: Int,
+    _ outThrown: UnsafeMutablePointer<Int>?
+) -> Int {
+    __kk_job_complete_checked(jobHandle, 0, outThrown)
 }
 
 @_cdecl("kk_job_complete_exceptionally")
 public func kk_job_complete_exceptionally(_ jobHandle: Int, _ exception: Int) -> Int {
-    guard let ptr = UnsafeMutableRawPointer(bitPattern: jobHandle) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: kk_job_complete_exceptionally received invalid job handle")
-    }
-    let obj = Unmanaged<AnyObject>.fromOpaque(ptr).takeUnretainedValue()
-    switch RuntimeJobOrTask(obj) {
-    case .job(let job):
-        return job.completeExceptionally(with: exception) ? 1 : 0
-    case .task(let task):
-        task.completeExceptionally(with: exception)
-        return 1
-    case .other:
-        return 0
+    __kk_job_complete_exceptionally_checked(jobHandle, exception, nil)
+}
+
+@_cdecl("__kk_job_complete_exceptionally_checked")
+public func __kk_job_complete_exceptionally_checked(
+    _ jobHandle: Int,
+    _ exception: Int,
+    _ outThrown: UnsafeMutablePointer<Int>?
+) -> Int {
+    return runtimeThrowingBridge(outThrown) {
+        guard let ptr = UnsafeMutableRawPointer(bitPattern: jobHandle) else {
+            fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: kk_job_complete_exceptionally received invalid job handle")
+        }
+        let obj = Unmanaged<AnyObject>.fromOpaque(ptr).takeUnretainedValue()
+        switch RuntimeJobOrTask(obj) {
+        case .job(let job):
+            return job.completeExceptionally(with: exception, outThrown: outThrown) ? 1 : 0
+        case .task(let task):
+            task.completeExceptionally(with: exception)
+            return 1
+        case .other:
+            return 0
+        }
     }
 }
 
@@ -476,17 +527,34 @@ public func __kk_job_invoke_on_completion(
     _ handlerFnPtr: Int,
     _ handlerClosureRaw: Int
 ) -> Int {
-    guard let job = runtimeJobHandle(from: jobHandle) ?? runtimeAsyncTask(from: jobHandle)?.completionJob else {
-        return 0
-    }
-    let callback = handlerFnPtr == 0 ? nil : RuntimeRootedUnaryCallback(
-        fnPtr: handlerFnPtr, closureRaw: handlerClosureRaw
-    )
-    return job.addCompletionHandler(
-        onCancelling: onCancelling != 0,
-        invokeImmediately: invokeImmediately != 0
-    ) { cause in
-        _ = callback?.invoke(cause, outThrown: nil)
+    __kk_job_invoke_on_completion_checked(jobHandle, onCancelling, invokeImmediately, handlerFnPtr, handlerClosureRaw, nil)
+}
+
+@_cdecl("__kk_job_invoke_on_completion_checked")
+public func __kk_job_invoke_on_completion_checked(
+    _ jobHandle: Int,
+    _ onCancelling: Int,
+    _ invokeImmediately: Int,
+    _ handlerFnPtr: Int,
+    _ handlerClosureRaw: Int,
+    _ outThrown: UnsafeMutablePointer<Int>?
+) -> Int {
+    return runtimeThrowingBridge(outThrown) {
+        guard let job = runtimeJobHandle(from: jobHandle) ?? runtimeAsyncTask(from: jobHandle)?.completionJob else {
+            return 0
+        }
+        let callback = handlerFnPtr == 0 ? nil : RuntimeRootedUnaryCallback(
+            fnPtr: handlerFnPtr, closureRaw: handlerClosureRaw
+        )
+        return job.addReportingCompletionHandler(
+            onCancelling: onCancelling != 0,
+            invokeImmediately: invokeImmediately != 0,
+            outThrown: outThrown
+        ) { cause in
+            var failure = 0
+            _ = callback?.invoke(cause, outThrown: &failure)
+            return failure
+        }
     }
 }
 

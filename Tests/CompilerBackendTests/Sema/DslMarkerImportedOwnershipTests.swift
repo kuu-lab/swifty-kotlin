@@ -29,12 +29,14 @@ struct DslMarkerImportedOwnershipTests {
         let root = try makeBackendTestTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
         let library = root.appendingPathComponent("Marker.kklib")
-        let source = try #require(BundledStdlib.collectBundledStdlibSources().first {
-            $0.path.hasSuffix("/DslMarker.kt")
-        })
+        let files = ["kotlin/Annotation.kt", "kotlin/annotation/Annotations.kt", "kotlin/DslMarker.kt"]
+        let sources = try BundledStdlib.collectBundledStdlibSources()
         let producer = makeCompilationContext(inputs: [], moduleName: "Marker", emit: .library,
             outputPath: library.path, includeStdlib: false, stdlibOnly: true, allowDefaultStdlibLibrary: false)
-        _ = producer.sourceManager.addFile(path: source.path, contents: source.contents, origin: .bundledStdlib)
+        for file in files {
+            let source = try #require(sources.first { $0.path == "__bundled_\(file)" })
+            _ = producer.sourceManager.addFile(path: source.path, contents: source.contents, origin: .bundledStdlib)
+        }
         try runToLowering(producer)
         try #require(!producer.diagnostics.hasError, "\(producer.diagnostics.diagnostics)")
         let producerSema = try #require(producer.sema)
@@ -62,11 +64,19 @@ struct DslMarkerImportedOwnershipTests {
             fun Outer.probe(): Inner.() -> Int = { route() }
             """
         for imported in [false, true] {
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false,
-                stdlibLibraryPath: imported ? library.path : nil, allowDefaultStdlibLibrary: false)
+            let ctx = if imported {
+                makeCompilationContext(inputs: [path], includeStdlib: false,
+                    stdlibLibraryPath: library.path, allowDefaultStdlibLibrary: false)
+            } else {
+                try CompilerTestSupport.makeCompilationContext(inputs: [path], bundledStdlibFiles: files)
+            }
             _ = ctx.sourceManager.addFile(path: path, contents: Data(usage.utf8))
             try runSema(ctx)
             let sema = try #require(ctx.sema)
+            let annotation = try #require(sema.types.annotationInterfaceSymbol)
+            #expect(ctx.symbol("kotlin.Annotation") == annotation)
+            #expect(sema.symbols.isImportedStdlibSymbol(annotation) == imported)
+            #expect(ctx.diagnosticsWithCode("KSWIFTK-SEMA-0102").isEmpty)
             let markerIDs = sema.symbols.lookupAll(fqName: ["kotlin", "DslMarker"].map(ctx.interner.intern))
             let markerTrace = markerIDs.compactMap { id in sema.symbols.symbol(id).map {
                 "id=\(id) kind=\($0.kind) flags=\($0.flags) imported=\(sema.symbols.isImportedStdlibSymbol(id))"
@@ -79,7 +89,11 @@ struct DslMarkerImportedOwnershipTests {
             #expect(sema.symbols.symbol(marker)?.kind == .annotationClass)
             #expect(sema.symbols.isImportedStdlibSymbol(marker) == imported)
             #expect(sema.symbols.symbol(marker)?.flags.contains(.importedLibrary) == imported)
-            if !imported { #expect(sema.symbols.symbol(marker)?.flags.contains(.synthetic) == true) }
+            if !imported {
+                #expect(sema.symbols.symbol(marker)?.flags.contains(.synthetic) == false)
+                let file = try #require(sema.symbols.sourceFileID(for: marker))
+                #expect(ctx.sourceManager.origin(of: file) == .bundledStdlib)
+            }
             checkMarkerMetadata(sema.symbols.annotations(for: marker))
             let userMarker = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("Marker")]))
             #expect(sema.symbols.annotations(for: userMarker).contains { $0.annotationFQName == KnownCompilerAnnotation.dslMarker.qualifiedName })

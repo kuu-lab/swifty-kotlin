@@ -497,3 +497,108 @@ struct RuntimeNominalJobDispatcherTypeTests {
         }
     }
 }
+
+private let throwingJobCallback: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = { failure, _, outThrown in
+    outThrown?.pointee = failure
+    return 0
+}
+
+private let throwingJobCallbackRaw = unsafeBitCast(throwingJobCallback, to: Int.self)
+
+extension JobCompletionHandlerTests {
+    @Test(arguments: ["unit", "value", "failure", "cancel", "cause"])
+    func handlerFailuresAreSeparateFromCompletion(operation: String) throws {
+        // Job() binds a bodyless source wrapper. A raw started coroutine
+        // instead remains cancelling until its running body finishes.
+        let raw = runtimeRegisterObject(RuntimeObjectBox(length: 0, classID: 1))
+        _ = __kk_job_bind_wrapper(raw, kk_job_new(), runtimeNullSentinelInt)
+        let job = try #require(runtimeJobHandle(from: raw))
+        let first = runtimeAllocateIllegalStateException(message: "first")
+        let second = runtimeAllocateIllegalArgumentException(message: "second")
+        let cancel = runtimeAllocateCancellationException(message: "cancelled")
+        let original = runtimeAllocateIllegalStateException(message: "original")
+        let roots = [raw, first, second, cancel, original].map(RuntimeGCRootedValue.init)
+        defer { withExtendedLifetime(roots) {} }
+        let events = JobHandlerEvents()
+        var error = 0
+        _ = __kk_job_invoke_on_completion_checked(raw, 0, 1, throwingJobCallbackRaw, first, &error)
+        _ = job.addCompletionHandler(onCancelling: false) { cause in
+            #expect(job.completedSnapshot())
+            events.append(cause)
+        }
+        // A callback registered through the old ABI participates in the same batch.
+        _ = __kk_job_invoke_on_completion(raw, 0, 1, throwingJobCallbackRaw, second)
+        #expect(error == 0)
+        switch operation {
+        case "unit": #expect(__kk_job_complete_unit_checked(raw, &error) == 1)
+        case "value": #expect(__kk_job_complete_checked(raw, 42, &error) == 1)
+        case "failure": #expect(__kk_job_complete_exceptionally_checked(raw, original, &error) == 1)
+        case "cancel": _ = __kk_job_cancel_checked(raw, &error)
+        default: _ = __kk_job_cancel_with_cause_checked(raw, cancel, &error)
+        }
+        let wrapper = try #require(runtimeThrowableBox(from: error))
+        #expect(wrapper.exceptionFQName == "kotlinx.coroutines.CompletionHandlerException")
+        #expect(wrapper.cause == first)
+        #expect(wrapper.suppressed == [second])
+        let observed = events.snapshot()
+        #expect(observed.count == 1)
+        switch operation {
+        case "failure": #expect(observed == [original])
+        case "cause": #expect(observed == [cancel])
+        case "cancel": #expect(observed.first.map { kk_is_cancellation_exception($0) } == 1)
+        default: #expect(observed == [runtimeNullSentinelInt])
+        }
+        var late = 0
+        #expect(__kk_job_invoke_on_completion_checked(raw, 0, 0, throwingJobCallbackRaw, second, &late) == 0)
+        #expect(late == 0)
+        #expect(__kk_job_invoke_on_completion_checked(raw, 0, 1, throwingJobCallbackRaw, second, &late) == 0)
+        #expect(late == second)
+    }
+
+    @Test func activeCancellationReportsOnlyTheCurrentPhase() throws {
+        let reports = JobHandlerEvents()
+        let context = RuntimeCoroutineContext(exceptionHandler: RuntimeExceptionHandlerBox { _, exception in
+            reports.append(exception)
+        })
+        let job = RuntimeJobHandle(completionContext: context)
+        job.markStarted()
+        let raw = runtimeRegisterObject(job)
+        let first = runtimeAllocateIllegalStateException(message: "cancelling")
+        let last = runtimeAllocateIllegalArgumentException(message: "completed")
+        let cancel = runtimeAllocateCancellationException(message: "cancelled")
+        let roots = [raw, first, last, cancel].map(RuntimeGCRootedValue.init)
+        defer { withExtendedLifetime(roots) {} }
+        var error = first
+        _ = __kk_job_invoke_on_completion_checked(raw, 1, 1, throwingJobCallbackRaw, first, &error)
+        #expect(error == 0)
+        _ = __kk_job_invoke_on_completion_checked(raw, 0, 1, throwingJobCallbackRaw, last, &error)
+        _ = __kk_job_cancel_with_cause_checked(raw, cancel, &error)
+        #expect(error == 0)
+        #expect(!job.completedSnapshot())
+        #expect(reports.snapshot().compactMap { runtimeThrowableBox(from: $0)?.cause } == [first])
+        #expect(job.complete(with: 0))
+        #expect(reports.snapshot().compactMap { runtimeThrowableBox(from: $0)?.cause } == [first, last])
+        #expect(job.cancellationCauseSnapshot() == cancel)
+    }
+
+    @Test func completionJobReportsFailuresToItsOwnCoroutineHandler() throws {
+        let reports = JobHandlerEvents()
+        let context = RuntimeCoroutineContext(exceptionHandler: RuntimeExceptionHandlerBox { _, exception in
+            reports.append(exception)
+        })
+        let task = RuntimeAsyncTask(context: context)
+        let job = task.completionJob
+        let failure = runtimeAllocateIllegalStateException(message: "callback")
+        let raw = runtimeRegisterObject(job)
+        var thrown = 0
+        _ = __kk_job_invoke_on_completion_checked(raw, 0, 1, throwingJobCallbackRaw, failure, &thrown)
+        #expect(job.complete(with: 42, outThrown: &thrown))
+        #expect(thrown == 0)
+        #expect(job.join() == 42)
+        let errors = reports.snapshot()
+        try #require(errors.count == 1)
+        let wrapper = try #require(runtimeThrowableBox(from: errors[0]))
+        #expect(wrapper.cause == failure)
+        #expect(wrapper.suppressed.isEmpty)
+    }
+}

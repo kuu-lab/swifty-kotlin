@@ -463,5 +463,83 @@ extension JVMBackendTests {
         }
     }
 
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    func kFunctionInheritsItsDeclaredFunctionMarker(mode: EmitMode) throws {
+        try withWorkspace { root in
+            let runtime = try m11Runtime().components(separatedBy: ":")
+            let consumer = """
+                package functionmarker
+                import kotlin.reflect.KFunction
+                fun direct(function: KFunction<Int>): Function<Int> = function
+                fun widened(function: KFunction<Int>): Function<Number> = function
+                fun nullable(function: KFunction<String?>?): Function<String?>? = function
+                fun callable(function: KFunction<Int>): Int = function.call()
+                fun ordinary(function: Function<Int>): Function<Int> = function
+                """
+            let driver = """
+                import functionmarker.*
+                fun number(): Int = 7
+                fun text(): String? = null
+                fun main() {
+                    val n = ::number
+                    val t = ::text
+                    println(direct(n) === n)
+                    println(widened(n) === n)
+                    println(nullable(t) === t)
+                    println(nullable(null) == null)
+                    println(callable(n))
+                    println(ordinary(n) === n)
+                }
+                """
+            let wrong = """
+                import kotlin.reflect.KFunction
+                fun wrong(function: KFunction<Int>): Function<String> = function
+                """
+            try consumer.write(to: root.appendingPathComponent("Consumer.kt"), atomically: true, encoding: .utf8)
+            try driver.write(to: root.appendingPathComponent("Oracle.kt"), atomically: true, encoding: .utf8)
+            try wrong.write(to: root.appendingPathComponent("Wrong.kt"), atomically: true, encoding: .utf8)
+            let reference = root.appendingPathComponent("reference.jar")
+            let referenceBuild = try jvmTool("kotlinc", ["Consumer.kt", "-d", reference.path], root: root)
+            try #require(referenceBuild.exitCode == 0, "\(referenceBuild.stderr)")
+            let oracle = root.appendingPathComponent("oracle.jar")
+            let oracleBuild = try jvmTool("kotlinc", ["Oracle.kt", "-cp", reference.path, "-d", oracle.path], root: root)
+            try #require(oracleBuild.exitCode == 0, "\(oracleBuild.stderr)")
+            let referenceCP = ([reference.path, oracle.path] + runtime).joined(separator: ":")
+            let referenceRun = try java(["-Xverify:all", "-cp", referenceCP, "OracleKt"])
+            try #require(referenceRun.exitCode == 0, "\(referenceRun.stderr)")
+            #expect(referenceRun.stdout == "true\ntrue\ntrue\ntrue\n7\ntrue\n")
+            let (app, exit, diagnostics) = try m22Build(root: root,
+                sources: [("Consumer.kt", consumer)], name: mode == .jvmJar ? "marker.jar" : "marker-classes",
+                mode: mode, classpath: runtime)
+            try #require(exit == 0, "\(diagnostics.map(\.message))")
+            let appCP = ([app.path, oracle.path] + runtime).joined(separator: ":")
+            let run = try java(["-Xverify:all", "-cp", appCP, "OracleKt"])
+            #expect(run.exitCode == 0, "\(run.stderr)")
+            #expect(run.stdout == referenceRun.stdout)
+            #expect(run.stderr.isEmpty)
+            let listing = try jvmTool("javap", ["-c", "-p", "-s", "-classpath", appCP, "functionmarker.ConsumerKt"], root: root)
+            try #require(listing.exitCode == 0, "\(listing.stderr)")
+            for method in ["direct", "widened", "nullable"] {
+                let body = try #require(listing.stdout.components(separatedBy: " " + method + "(").dropFirst().first?
+                    .components(separatedBy: "  public static ").first)
+                #expect(body.contains("descriptor: (Lkotlin/reflect/KFunction;)Lkotlin/Function;"))
+            }
+
+            let officialNegative: CommandResult
+            do {
+                officialNegative = try jvmTool("kotlinc", ["Wrong.kt", "-d", "wrong-reference.jar"], root: root)
+            } catch let CommandRunnerError.nonZeroExit(result) {
+                officialNegative = result
+            }
+            try #require(officialNegative.exitCode != 0)
+            #expect(officialNegative.stderr.contains("return type mismatch"), "\(officialNegative.stderr)")
+            let (_, negativeExit, negativeDiagnostics) = try m22Build(root: root,
+                sources: [("Wrong.kt", wrong)], name: mode == .jvmJar ? "wrong.jar" : "wrong-classes",
+                mode: mode, classpath: runtime)
+            #expect(negativeExit != 0)
+            #expect(negativeDiagnostics.contains { $0.code == "KSWIFTK-SEMA-0469" })
+        }
+    }
+
 }
 #endif

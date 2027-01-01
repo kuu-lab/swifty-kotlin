@@ -305,10 +305,6 @@ extension CallTypeChecker {
             return inferred
         }
 
-        let compareBySelectorArguments = resolveCompareBySelectorArguments(
-            calleeName: calleeName, args: args, ctx: ctx, locals: &locals
-        )
-
         if let inferred = inferCompareBySelectorsCall(
             id,
             args: args,
@@ -316,21 +312,7 @@ extension CallTypeChecker {
             locals: &locals,
             expectedType: expectedType,
             explicitTypeArgs: explicitTypeArgs,
-            calleeName: calleeName,
-            compareBySelectorArguments: compareBySelectorArguments
-        ) {
-            return inferred
-        }
-
-        if let inferred = inferCompareByPairCall(
-            id,
-            args: args,
-            ctx: ctx,
-            locals: &locals,
-            expectedType: expectedType,
-            explicitTypeArgs: explicitTypeArgs,
-            calleeName: calleeName,
-            compareBySelectorArguments: compareBySelectorArguments
+            calleeName: calleeName
         ) {
             return inferred
         }
@@ -808,7 +790,15 @@ extension CallTypeChecker {
             candidates: &candidates
         )
 
-        if let inferred = resolveCallExprCandidates(
+        let prefersCallableProperty = calleeName.map { name in
+            explicitTypeArgs.isEmpty && candidates == implicitReceiverScopeCandidates
+                && !ast.arena.isReceiverExpressionArgsCall(id)
+                && prefersImplicitReceiverCallableProperty(
+                    named: name, candidates: candidates, args: args,
+                    argTypes: argTypes, locals: originalArgumentLocals, ctx: ctx
+                )
+        } ?? false
+        if !prefersCallableProperty, let inferred = resolveCallExprCandidates(
             id,
             calleeID: calleeID,
             args: args,

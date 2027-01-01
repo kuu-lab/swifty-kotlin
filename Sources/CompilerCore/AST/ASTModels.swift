@@ -116,6 +116,18 @@ public extension Decl {
 }
 
 extension Decl {
+    var name: InternedString {
+        switch self {
+        case let .classDecl(decl): decl.name
+        case let .interfaceDecl(decl): decl.name
+        case let .objectDecl(decl): decl.name
+        case let .funDecl(decl): decl.name
+        case let .propertyDecl(decl): decl.name
+        case let .typeAliasDecl(decl): decl.name
+        case let .enumEntryDecl(decl): decl.name
+        }
+    }
+
     /// Visits nominal members in declaration-group order, without building a combined array.
     func forEachNominalMember(_ visit: (DeclID) -> Void) {
         func visitMembers(
