@@ -69,18 +69,9 @@ structure Input where
   primitiveNullability : Nullability
   callbackShape : CallbackShape
 
-structure Result where
-  selection : Selection
-  elementType : Option Element
-  accumulatorType : Option NumericType
-  usesCounter : Bool
-  emptyAverageIsNaN : Bool
-  rejection : Rejection
-  callbackRejected : Bool
-
 -- @describe scalar ParserProofs.Runtime.JVMCollectionAggregatePlan.run
-def run (input : Input) : Result :=
-  let typed : ParserProofs.JVMCollectionAggregatePlan.Input := {
+def run (input : Input) : Plan :=
+  plan {
     operation := input.operation
     typeOwner := input.typeOwner
     expressionOwner := input.expressionOwner
@@ -92,16 +83,6 @@ def run (input : Input) : Result :=
     elementNullability := input.elementNullability
     primitiveNullability := input.primitiveNullability
     callbackShape := input.callbackShape
-  }
-  let result := ParserProofs.JVMCollectionAggregatePlan.plan typed
-  {
-    selection := result.selection
-    elementType := result.elementType
-    accumulatorType := result.accumulatorType
-    usesCounter := result.usesCounter
-    emptyAverageIsNaN := result.emptyAverageIsNaN
-    rejection := result.rejection
-    callbackRejected := result.callbackRejected
   }
 
 end ParserProofs.Runtime.JVMCollectionAggregatePlan

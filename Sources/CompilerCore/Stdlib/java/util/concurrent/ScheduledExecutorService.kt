@@ -31,7 +31,7 @@ public interface ScheduledExecutorService : ExecutorService {
 public open class ScheduledThreadPoolExecutor(corePoolSize: Int) : ScheduledExecutorService {
     private val workers: ExecutorService
     private val timer = Timer("ScheduledThreadPoolExecutor", true)
-    private val scheduledTasks = ArrayList<CancelableScheduledTask>()
+    private val scheduledTasks = ArrayList<ScheduledFuture<*>>()
     private var shutdown = false
 
     init {
@@ -95,7 +95,7 @@ public open class ScheduledThreadPoolExecutor(corePoolSize: Int) : ScheduledExec
         if (interval <= 0L) throw IllegalArgumentException("period must be positive")
         val state = FutureTask(Callable { Unit })
         val dueNanos = System.nanoTime() + unit.toNanos(maxOf(0L, initialDelay))
-        lateinit var scheduled: PeriodicScheduledFuture
+        lateinit var scheduled: TimerScheduledFuture<Unit>
         val timerTask = object : TimerTask() {
             override fun run() {
                 if (isShutdown || state.isCancelled) {
@@ -109,7 +109,7 @@ public open class ScheduledThreadPoolExecutor(corePoolSize: Int) : ScheduledExec
                 }
             }
         }
-        scheduled = PeriodicScheduledFuture(state, timerTask, dueNanos)
+        scheduled = TimerScheduledFuture(state, timerTask, dueNanos)
         scheduledTasks.add(scheduled)
         val delayMillis = maxOf(0L, unit.toMillis(initialDelay))
         val intervalMillis = maxOf(1L, unit.toMillis(interval))
@@ -146,15 +146,11 @@ public open class ScheduledThreadPoolExecutor(corePoolSize: Int) : ScheduledExec
     override fun <V> invokeAny(tasks: Collection<Callable<V>>): V = workers.invokeAny(tasks)
 }
 
-private interface CancelableScheduledTask {
-    fun cancel(mayInterruptIfRunning: Boolean): Boolean
-}
-
 private class TimerScheduledFuture<V>(
     private val future: Future<V>,
     private val timerTask: TimerTask,
     private val dueNanos: Long,
-) : ScheduledFuture<V>, CancelableScheduledTask {
+) : ScheduledFuture<V> {
     override fun cancel(mayInterruptIfRunning: Boolean): Boolean {
         timerTask.cancel()
         return future.cancel(mayInterruptIfRunning)
@@ -164,24 +160,6 @@ private class TimerScheduledFuture<V>(
     override val isDone: Boolean get() = future.isDone
     override fun get(): V = future.get()
     override fun get(timeout: Long, unit: TimeUnit): V = future.get(timeout, unit)
-    override fun getDelay(unit: TimeUnit): Long = unit.convert(dueNanos - System.nanoTime(), TimeUnit.NANOSECONDS)
-    override fun compareTo(other: Delayed): Int = getDelay(TimeUnit.NANOSECONDS).compareTo(other.getDelay(TimeUnit.NANOSECONDS))
-}
-
-private class PeriodicScheduledFuture(
-    private val state: Future<Unit>,
-    private val timerTask: TimerTask,
-    private val dueNanos: Long,
-) : ScheduledFuture<Unit>, CancelableScheduledTask {
-    override fun cancel(mayInterruptIfRunning: Boolean): Boolean {
-        timerTask.cancel()
-        return state.cancel(mayInterruptIfRunning)
-    }
-
-    override val isCancelled: Boolean get() = state.isCancelled
-    override val isDone: Boolean get() = state.isDone
-    override fun get() = state.get()
-    override fun get(timeout: Long, unit: TimeUnit) = state.get(timeout, unit)
     override fun getDelay(unit: TimeUnit): Long = unit.convert(dueNanos - System.nanoTime(), TimeUnit.NANOSECONDS)
     override fun compareTo(other: Delayed): Int = getDelay(TimeUnit.NANOSECONDS).compareTo(other.getDelay(TimeUnit.NANOSECONDS))
 }

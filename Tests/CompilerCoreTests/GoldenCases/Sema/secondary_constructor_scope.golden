@@ -15,7 +15,7 @@ expr e@7:17 name(name) type=String ref=golden.sema.Widget.<init>.$sec0_0.name[ki
 expr e@7:9 localAssign label value=e@7:17 type=Unit ref=golden.sema.Widget.label[kind=prop;type=String;mutable;origin=fixture]
 expr e@11:17 name(name) type=String ref=golden.sema.Widget.<init>.$sec1_1.name[kind=vparam;origin=fixture]
 expr e@11:24 name(suffix) type=String ref=golden.sema.Widget.<init>.$sec1_1.suffix[kind=vparam;origin=fixture]
-expr e@11:17#1 binary(add) lhs=e@11:17 rhs=e@11:24 type=String
+expr e@11:17#1 binary(add) lhs=e@11:17 rhs=e@11:24 type=String call=kotlin.String.plus[kind=fun;recv=String;params=Any?;ret=String;names=[other]]
 expr e@11:9 localAssign label value=e@11:17#1 type=Unit ref=golden.sema.Widget.label[kind=prop;type=String;mutable;origin=fixture]
 expr e@16:21 string(a) type=String
 expr e@16:14 call callee=e@16:14#1 args=[_:e@16:21] type=golden.sema.Widget call=golden.sema.Widget.<init>[kind=ctor;recv=golden.sema.Widget;params=String;ret=golden.sema.Widget;names=[name];origin=fixture]

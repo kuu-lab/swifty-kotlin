@@ -6,6 +6,51 @@ import Testing
 
 extension JVMBackendTests {
     @Test
+    func precompiledKTypeProjectionStarFieldPreservesSingletonABI() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            try """
+            import java.lang.reflect.Field;
+            import java.lang.reflect.Modifier;
+            import kotlin.reflect.KTypeProjection;
+
+            public final class ProjectionStarProbe {
+                public static void main(String[] args) throws Exception {
+                    KTypeProjection star = KTypeProjection.star;
+                    Field physical = KTypeProjection.class.getField("star");
+                    System.out.println(physical.getType() == KTypeProjection.class
+                        && Modifier.isPublic(physical.getModifiers())
+                        && Modifier.isStatic(physical.getModifiers())
+                        && Modifier.isFinal(physical.getModifiers()));
+                    System.out.println(star != null && star == physical.get(null));
+                    System.out.println(star == KTypeProjection.Companion.getSTAR());
+                    System.out.println(star.getVariance() == null && star.getType() == null);
+                    if (args.length != 0) {
+                        Field legacy = KTypeProjection.class.getField("STAR");
+                        System.out.println(legacy.getType() == KTypeProjection.class
+                            && Modifier.isPublic(legacy.getModifiers())
+                            && Modifier.isStatic(legacy.getModifiers())
+                            && Modifier.isFinal(legacy.getModifiers()));
+                        System.out.println(star == legacy.get(null));
+                    }
+                }
+            }
+            """.write(to: root.appendingPathComponent("ProjectionStarProbe.java"), atomically: true, encoding: .utf8)
+            let officialRuntime = try m11Runtime()
+            let compile = try jvmTool("javac", ["-cp", officialRuntime, "-d", root.path, "ProjectionStarProbe.java"], root: root)
+            try #require(compile.exitCode == 0, "\(compile.stderr)")
+            let official = try java(["-Xverify:all", "-cp", root.path + ":" + officialRuntime, "ProjectionStarProbe"])
+            #expect(official.exitCode == 0, "\(official.stderr)")
+            #expect(official.stdout == String(repeating: "true\n", count: 4))
+            #expect(official.stderr.isEmpty)
+            let owned = try java(["-Xverify:all", "-cp", root.path + ":" + library.path, "ProjectionStarProbe", "legacy"])
+            #expect(owned.exitCode == 0, "\(owned.stderr)")
+            #expect(owned.stdout == String(repeating: "true\n", count: 6))
+            #expect(owned.stderr.isEmpty)
+        }
+    }
+
+    @Test
     func precompiledKTypeJavaTypeReturnsTheJavaClass() throws {
         let library = try ownStdlibLibrary()
         try withWorkspace { root in

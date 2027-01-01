@@ -263,7 +263,7 @@ struct HeaderNominalShellRegistrationTests {
     }
 
     @Test(arguments: [false, true])
-    func primitiveAndDurationCompanionAnchorsPreserveOwnershipAndOrder(preexisting: Bool) throws {
+    func primitiveCompanionAnchorsPreserveOwnershipAndOrder(preexisting: Bool) throws {
         let phase = DataFlowSemaPhase()
         let symbols = SymbolTable()
         let interner = StringInterner()
@@ -288,9 +288,8 @@ struct HeaderNominalShellRegistrationTests {
             #expect(symbols.companionObjectSymbol(for: byte) == nil)
         }
         phase.registerSyntheticPrimitiveCompanionAnchors(symbols: symbols, interner: interner)
-        phase.registerSyntheticDurationStubs(symbols: symbols, interner: interner)
         let first = symbols.allSymbols().map(\.id)
-        for path in [["kotlin", "Byte"], ["kotlin", "Long"], ["kotlin", "Short"], ["kotlin", "time", "Duration"]] {
+        for path in [["kotlin", "Byte"], ["kotlin", "Long"], ["kotlin", "Short"]] {
             let fqName = path.map(interner.intern)
             let owner = try #require(symbols.lookup(fqName: fqName))
             let companion = try #require(symbols.companionObjectSymbol(for: owner))
@@ -308,14 +307,11 @@ struct HeaderNominalShellRegistrationTests {
                 #expect(companion == expectedLongCompanion)
             }
         }
-        for path in [["kotlin"], ["kotlin", "time"]] {
-            let package = try #require(symbols.lookup(fqName: path.map(interner.intern)))
-            let declaration = try #require(symbols.symbol(package))
-            #expect(declaration.kind == .package)
-            #expect(declaration.flags == [.synthetic])
-        }
+        let package = try #require(symbols.lookup(fqName: [interner.intern("kotlin")]))
+        let declaration = try #require(symbols.symbol(package))
+        #expect(declaration.kind == .package)
+        #expect(declaration.flags == [.synthetic])
         phase.registerSyntheticPrimitiveCompanionAnchors(symbols: symbols, interner: interner)
-        phase.registerSyntheticDurationStubs(symbols: symbols, interner: interner)
         #expect(symbols.allSymbols().map(\.id) == first)
     }
 }

@@ -303,8 +303,8 @@ final class CallSupportLowerer {
         propertyConstantInitializers: [SymbolID: KIRExprKind],
         captures: [DefaultStubCapture] = []
     ) -> KIRDeclID {
-        let intType = sema.types.make(.primitive(.int, .nonNull))
-        let maskType = sema.types.make(.primitive(.long, .nonNull))
+        let intType = sema.types.intType
+        let maskType = sema.types.longType
         let paramCount = signature.parameterTypes.count
 
         let scopeSnapshot = driver.ctx.saveScope()
@@ -824,7 +824,7 @@ final class CallSupportLowerer {
                 return NormalizedCallResult(arguments: providedArguments, defaultMask: 0)
             }
 
-            let intType = sema.types.make(.primitive(.int, .nonNull))
+            let intType = sema.types.intType
             let packed = packVarargArguments(
                 argIndices: argIndices,
                 providedArguments: providedArguments,
@@ -851,20 +851,25 @@ final class CallSupportLowerer {
             return NormalizedCallResult(arguments: providedArguments, defaultMask: 0)
         }
 
+        func argumentTypeSubstitution() -> (variables: [SymbolID: TypeVarID], substitution: [TypeVarID: TypeID]) {
+            let variables = sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
+            let substitution = Dictionary(uniqueKeysWithValues: zip(
+                signature.typeParameterSymbols.compactMap { variables[$0] },
+                callBinding.substitutedTypeArguments
+            ))
+            return (variables, substitution)
+        }
+
         if (externalLinkName == "kk_array_of" || externalLinkName == "__kk_immutable_blob_of"),
            parameterCount == 1,
            isVararg.first == true
         {
             let intType = sema.types.make(.primitive(.int, .nonNull))
             let argIndices = argIndicesByParameter[0] ?? []
+            let (variables, substitution) = argumentTypeSubstitution()
             let concreteArrayType = sema.types.substituteTypeParameters(
-                in: signature.returnType,
-                substitution: Dictionary(uniqueKeysWithValues: zip(
-                    signature.typeParameterSymbols.compactMap {
-                        sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)[$0]
-                    }, callBinding.substitutedTypeArguments
-                )),
-                typeVarBySymbol: sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
+                in: signature.returnType, substitution: substitution,
+                typeVarBySymbol: variables
             )
             let packedArray: KIRExprID
             if argIndices.isEmpty {
@@ -959,8 +964,7 @@ final class CallSupportLowerer {
                     into: &instructions
                 )
             } else {
-                countExpr = arena.appendExpr(.intLiteral(Int64(argIndices.count)), type: intType)
-                instructions.append(.constValue(result: countExpr, value: .intLiteral(Int64(argIndices.count))))
+                countExpr = emitConstant(.intLiteral(Int64(argIndices.count)), type: intType, arena: arena, into: &instructions)
             }
             let typedPackedArray = appendRuntimeArrayComponentTag(
                 packedArray, arrayType: concreteArrayType, context: driver.ctx, sema: sema, arena: arena,
@@ -969,11 +973,7 @@ final class CallSupportLowerer {
             return NormalizedCallResult(arguments: [typedPackedArray, countExpr], defaultMask: 0)
         }
 
-        let variables = sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
-        let substitution = Dictionary(uniqueKeysWithValues: zip(
-            signature.typeParameterSymbols.compactMap { variables[$0] },
-            callBinding.substitutedTypeArguments
-        ))
+        let (variables, substitution) = argumentTypeSubstitution()
         func allocatedElementType(_ index: Int) -> TypeID {
             sema.types.substituteTypeParameters(
                 in: signature.parameterTypes[index], substitution: substitution,
@@ -990,7 +990,7 @@ final class CallSupportLowerer {
         }
         var normalized: [KIRExprID] = []
         normalized.reserveCapacity(parameterCount)
-        let intType = sema.types.make(.primitive(.int, .nonNull))
+        let intType = sema.types.intType
         var defaultMask = DefaultArgumentMask(parameterCount: parameterCount)
 
         for paramIndex in 0 ..< parameterCount {

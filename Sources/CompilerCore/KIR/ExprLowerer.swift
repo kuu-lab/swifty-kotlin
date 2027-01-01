@@ -49,8 +49,7 @@ func emitObjectReference(
     let type = sema.types.make(.classType(ClassType(
         classSymbol: object, args: [], nullability: .nonNull
     )))
-    let reference = arena.appendExpr(.symbolRef(object), type: type)
-    instructions.append(.constValue(result: reference, value: .symbolRef(object)))
+    let reference = emitConstant(.symbolRef(object), type: type, arena: arena, into: &instructions)
     return reference
 }
 

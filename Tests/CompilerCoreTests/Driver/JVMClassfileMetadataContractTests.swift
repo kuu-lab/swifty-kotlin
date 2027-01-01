@@ -199,7 +199,11 @@ struct JVMClassSignatureLeanTests {
         )
         let physical = JVMFunctionReference(name: "test", parameters: [list, list, list, object], result: list, owner: "Box")
         let values = ["Box": ("Ljava/util/List<TT;>;", "Ljava/util/List<+TT;>;", ["T"])]
-        #expect(try adaptedValueSignature(source, reference: physical, receiverOffset: 1, values: values) ==
+        #expect(try adaptedValueSignature(
+            signature: source.genericSignature, logicalParameters: source.reference.parameters, logicalResult: source.reference.result,
+            physicalParameters: physical.parameters, physicalResult: physical.result, physicalOwner: physical.owner,
+            receiverOffset: 1, values: values
+        ) ==
             "<A:Ljava/lang/Object;>(Ljava/util/List<+TT;>;Ljava/util/List<Ljava/lang/String;>;Ljava/util/List<+[TA;>;TA;)Ljava/util/List<Ljava/lang/Object;>;")
     }
 
@@ -209,7 +213,11 @@ struct JVMClassSignatureLeanTests {
         let source = method("(LBox<\(nested)>;)V", parameters: [wrapper])
         let physical = JVMFunctionReference(name: "test", parameters: [list], result: .unit)
         let values = ["Box": ("Ljava/util/List<TT;>;", "L例/外<\(template)>.内<TT;>;", ["T"])]
-        #expect(try adaptedValueSignature(source, reference: physical, receiverOffset: 0, values: values) ==
+        #expect(try adaptedValueSignature(
+            signature: source.genericSignature, logicalParameters: source.reference.parameters, logicalResult: source.reference.result,
+            physicalParameters: physical.parameters, physicalResult: physical.result, physicalOwner: physical.owner,
+            receiverOffset: 0, values: values
+        ) ==
             "(L例/外<\(String(repeating: nested, count: 12))>.内<\(nested)>;)V")
     }
 
@@ -219,9 +227,17 @@ struct JVMClassSignatureLeanTests {
         let array = JVMValueType.reference("[Ljava/lang/Object;", nullable: false)
         let physical = JVMFunctionReference(name: "test", parameters: [.int, .long, array, object, wrapper], result: object)
         let values = ["Box": ("[TT;", "[TT;", ["T"]), "Other": ("TT;", "TT;", ["T"])]
-        #expect(try adaptedValueSignature(source, reference: physical, receiverOffset: 2, values: values) ==
+        #expect(try adaptedValueSignature(
+            signature: source.genericSignature, logicalParameters: source.reference.parameters, logicalResult: source.reference.result,
+            physicalParameters: physical.parameters, physicalResult: physical.result, physicalOwner: physical.owner,
+            receiverOffset: 2, values: values
+        ) ==
             "(IJ[Ljava/lang/Object;Ljava/lang/Object;LBox<*>;)Ljava/lang/Object;")
-        #expect(try adaptedValueSignature(source, reference: physical, receiverOffset: 1, values: values) == nil)
+        #expect(try adaptedValueSignature(
+            signature: source.genericSignature, logicalParameters: source.reference.parameters, logicalResult: source.reference.result,
+            physicalParameters: physical.parameters, physicalResult: physical.result, physicalOwner: physical.owner,
+            receiverOffset: 1, values: values
+        ) == nil)
     }
 
     private func method(_ signature: String, parameters: [JVMValueType], result: JVMValueType = .unit) -> JVMFunction {

@@ -1,5 +1,6 @@
 @testable import CompilerCore
 import Foundation
+import Testing
 
 func makeSemaModule(
     symbols: SymbolTable = SymbolTable(),
@@ -40,6 +41,7 @@ func makeCompilationContext(
     jvmTarget: JVMTarget? = nil,
     target: TargetTriple = defaultTargetTriple(),
     reuseBundledStdlib: Bool = false,
+    skipsDeclaredBundledBodies: Bool = false,
     timing: PhaseTimer? = nil,
     allowDynamicJVMPlugins: Bool = false
 ) -> CompilationContext {
@@ -65,7 +67,9 @@ func makeCompilationContext(
         options.jvmTarget = jvmTarget
     }
     if reuseBundledStdlib, interner == nil, diagnostics == nil {
-        if let context = StdlibSemaSnapshot.makeContext(options: options, timing: timing) {
+        var snapshotOptions = options
+        snapshotOptions.skipsDeclaredBundledBodies = skipsDeclaredBundledBodies
+        if let context = StdlibSemaSnapshot.makeContext(options: snapshotOptions, timing: timing) {
             if let timing { context.installPhaseTimer(timing) }
             return context
         }
@@ -286,7 +290,9 @@ func runLowering(
     moduleName: String,
     emit: EmitMode = .kirDump,
     sema: SemaModule? = nil,
-    diagnostics: DiagnosticEngine = DiagnosticEngine()
+    diagnostics: DiagnosticEngine = DiagnosticEngine(),
+    expecting expected: [ExpectedDiagnostic] = [],
+    sourceLocation: Testing.SourceLocation = #_sourceLocation
 ) throws -> CompilationContext {
     let ctx = makeCompilationContext(
         inputs: [],
@@ -300,5 +306,6 @@ func runLowering(
     ctx.kir = module
     ctx.sema = sema
     try LoweringPhase().run(ctx)
+    assertExpectedDiagnostics(expected, in: ctx, sourceLocation: sourceLocation)
     return ctx
 }

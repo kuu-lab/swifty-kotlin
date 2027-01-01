@@ -19,21 +19,28 @@ final class LambdaClosureConversionPass: LoweringPass {
         let symbol: SymbolID
     }
 
+    private typealias LambdaCaptureCandidate = (function: KIRFunction, lambdaExprID: Int64?)
+
     private struct CallSiteIndex {
         var arityBySymbol: [SymbolID: Set<Int>] = [:]
         var arityByName: [InternedString: Set<Int>] = [:]
 
-        static func build(from module: KIRModule) -> CallSiteIndex {
+        static func build(
+            from module: KIRModule,
+            targets: (symbols: Set<SymbolID>, names: Set<InternedString>)? = nil
+        ) -> CallSiteIndex {
             var index = CallSiteIndex()
             for decl in module.arena.declarations {
                 guard case let .function(fn) = decl else { continue }
                 for instruction in fn.body {
                     if case let .call(symbol, callee, arguments, _, _, _, _, _) = instruction {
                         let arity = arguments.count
-                        if let symbol {
+                        if let symbol, targets?.symbols.contains(symbol) != false {
                             index.arityBySymbol[symbol, default: []].insert(arity)
                         }
-                        index.arityByName[callee, default: []].insert(arity)
+                        if targets?.names.contains(callee) != false {
+                            index.arityByName[callee, default: []].insert(arity)
+                        }
                     }
                 }
             }
@@ -47,11 +54,18 @@ final class LambdaClosureConversionPass: LoweringPass {
 
     private var cachedCallSiteIndex: (module: KIRModule, index: CallSiteIndex)?
 
-    private func callSiteIndex(for module: KIRModule) -> CallSiteIndex {
+    private func callSiteIndex(
+        for module: KIRModule, candidates: [LambdaCaptureCandidate]
+    ) -> CallSiteIndex {
         if let cached = cachedCallSiteIndex, cached.module === module {
             return cached.index
         }
-        return CallSiteIndex.build(from: module)
+        // Only fresh run-path queries consume this index. Preserve the full
+        // shouldRun cache (and its previous reuse policy) for direct callers.
+        return CallSiteIndex.build(from: module, targets: (
+            Set(candidates.map { $0.function.symbol }),
+            Set(candidates.map { $0.function.name })
+        ))
     }
 
     func shouldRun(module: KIRModule, ctx: KIRContext) -> Bool {
@@ -62,7 +76,7 @@ final class LambdaClosureConversionPass: LoweringPass {
         return !identifyLambdasWithCaptures(
             module: module,
             ctx: ctx,
-            makeCallSiteIndex: {
+            makeCallSiteIndex: { _ in
                 let index = CallSiteIndex.build(from: module)
                 cachedCallSiteIndex = (module, index)
                 return index
@@ -92,7 +106,7 @@ final class LambdaClosureConversionPass: LoweringPass {
             let lambdaInfos = identifyLambdasWithCaptures(
                 module: module,
                 ctx: ctx,
-                makeCallSiteIndex: { callSiteIndex(for: module) }
+                makeCallSiteIndex: { callSiteIndex(for: module, candidates: $0) }
             )
 
             for info in lambdaInfos {
@@ -149,10 +163,10 @@ final class LambdaClosureConversionPass: LoweringPass {
     private func identifyLambdasWithCaptures(
         module: KIRModule,
         ctx: KIRContext,
-        makeCallSiteIndex: () -> CallSiteIndex
+        makeCallSiteIndex: ([LambdaCaptureCandidate]) -> CallSiteIndex
     ) -> [LambdaCaptureInfo] {
         let lambdaPrefix = "kk_lambda_"
-        var candidates: [(function: KIRFunction, lambdaExprID: Int64?)] = []
+        var candidates: [LambdaCaptureCandidate] = []
 
         for decl in module.arena.declarations {
             // Non-local-return lambdas are expanded before closure conversion.
@@ -168,7 +182,7 @@ final class LambdaClosureConversionPass: LoweringPass {
 
         guard !candidates.isEmpty else { return [] }
         // Only capture-prefix queries consume call-site arities.
-        let callSiteIndex = makeCallSiteIndex()
+        let callSiteIndex = makeCallSiteIndex(candidates)
         let queries = candidates.map { candidate in
             LambdaClosureCapturePrefixQuery(
                 lambdaExprID: candidate.lambdaExprID ?? 0,

@@ -22,7 +22,10 @@ struct JVMJDKClasspath {
               FileManager.default.isExecutableFile(atPath: jimage.path)
         else { return empty }
 
-        let plan = extractionPlan(for: ctx.sourceManager, requiredClasses: requiredClasses)
+        let plan = ctx.options.stdlibOnly
+            ? ExtractionPlan(patterns: requiredClasses.sorted().map { "glob:**/\($0).class" },
+                             requiredLazyClassNames: requiredClasses)
+            : extractionPlan(for: ctx.sourceManager, requiredClasses: requiredClasses)
         let classFiles = try JVMJDKClasspathCache.load(image: image, jimage: jimage, patterns: plan.patterns) {
             if let classFiles = JVMJDKImageReader.read(image: image, jimage: jimage, patterns: plan.patterns) {
                 return classFiles

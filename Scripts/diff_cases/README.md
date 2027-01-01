@@ -102,12 +102,10 @@ only explicit classpath. Stock Kotlin compiles the same source into a consumer
 JAR with official Kotlin's compile classpath. Both artifacts execute on the
 repository runtime only, using the original package-qualified `HelloKt` entry
 point. Preserve each existing adjacent `.out` byte-for-byte as the fixed oracle;
-never generate a replacement. The `m22-own-stock-only` mode is reserved for an
-existing external-only fixture `sequence_iterator_consumption_jvm.kt`, moved
-from `sequenceIteratorConsumption` with its unchanged fixed oracle. Its source
-Iterator implementation is outside the candidate's current collection
-declaration surface; do not compile or launch a new candidate. Neither mode permits compiler option or
-classpath overrides, runtime fallback, or `XFAIL`.
+never generate a replacement. Keep `sequence_iterator_consumption_jvm.kt`
+standalone to preserve the fixed `sequenceIteratorConsumption` oracle and
+the `HelloKt` entry point for both producers. This mode forbids compiler option
+and classpath overrides, runtime fallback, and `XFAIL`.
 
 Suites migrated from Swift's `runRuntimeParity` can opt in with
 `// DIFF_JVM_RUNTIME_PARITY: class` (or `jar` for former jar-mode tests),
@@ -177,6 +175,30 @@ Keep Java deque and stack collection operations together in
 navigation and other Java interop remain in `java_interop.kt`.
 
 ## Standalone exceptions
+
+Nightly runs [the Native source domains](../diff_source_cases) at O0 and O2
+with the stdlib compiled in-module. Each program and its Kotlin reference
+must exit successfully and reproduce the adjacent `.out` exactly. The
+artifact corpus in this directory runs separately. To run one domain locally,
+use `env -u DIFF_STDLIB_LIBRARY DIFF_NATIVE_STDLIB_MODE=source DIFF_KSWIFTC_FLAGS=-O0 bash Scripts/diff_kotlinc.sh Scripts/diff_source_cases/time.kt`.
+
+- [Control flow](../diff_source_cases/control_flow.kt) checks non-local
+  returns from Set and IntArray iteration and indexed List iteration.
+- [Time](../diff_source_cases/time.kt) checks Duration operations, including
+  a DurationUnit ordinal path that differs in the compiled library.
+- [Collection views](../diff_source_cases/collection_views.kt) checks inferred
+  and erased view types and backing-list mutation. The cached counterpart
+  stays in `collection_views.kt`.
+- [Classes and delegation](../diff_source_cases/classes_delegation.kt) runs
+  inherited captures, AbstractIterator subclasses, generic nullable fields
+  interface default bodies, erased generic returns from nested singletons
+  and HashSet superclass constructors. Cached coverage remains in
+  `classes_delegation.kt` and `nested_object_generic_return_matrix.kt`.
+- [Value rendering](../diff_source_cases/interfaces_value_classes.kt) checks
+  generated data-class methods for Unit and nullable Unit properties.
+- [Native strings](../diff_source_cases/strings_native.kt) tests the
+  `CharSequence.length` interface slot with the top-level stdlib extensions
+  present in the same module.
 
 The system_output_close.kt case irreversibly closes System.out; a shared
 executable would suppress every subsequent case. Keep this one process distinct.

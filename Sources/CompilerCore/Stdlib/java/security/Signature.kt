@@ -34,7 +34,7 @@ public class Signature private constructor(
     }
 
     public fun update(value: Byte) {
-        append(byteArrayOf(value))
+        update(byteArrayOf(value))
     }
 
     public fun update(data: ByteArray) {
@@ -48,7 +48,10 @@ public class Signature private constructor(
         if (data.size - offset < length) throw IllegalArgumentException("Input buffer too short")
         if (offset < 0 || length < 0 || offset > data.size - length) throw ArrayIndexOutOfBoundsException()
         if (length == 0) return
-        append(data.copyOfRange(offset, offset + length))
+        val combined = ByteArray(input.size + length)
+        input.copyInto(combined)
+        data.copyInto(combined, input.size, offset, offset + length)
+        input = combined
     }
 
     public fun sign(): ByteArray {
@@ -77,16 +80,6 @@ public class Signature private constructor(
         input = ByteArray(0)
     }
 
-    private fun append(bytes: ByteArray) {
-        if (signingKey == null && verifyingKey == null) {
-            throw SignatureException("Signature is not initialized")
-        }
-        val combined = ByteArray(input.size + bytes.size)
-        input.copyInto(combined)
-        bytes.copyInto(combined, input.size)
-        input = combined
-    }
-
     public companion object {
         public fun getInstance(algorithm: String): Signature {
             val normalized = normalizeSignatureAlgorithm(algorithm)
@@ -97,18 +90,12 @@ public class Signature private constructor(
         }
 
         public fun getInstance(algorithm: String, provider: String): Signature {
-            if (!provider.equals(bundledJcaProvider.name, ignoreCase = true)) {
-                throw NoSuchProviderException(provider)
-            }
+            requireBundledProvider(provider)
             return getInstance(algorithm)
         }
 
-        public fun getInstance(algorithm: String, provider: Provider): Signature {
-            if (!provider.name.equals(bundledJcaProvider.name, ignoreCase = true)) {
-                throw NoSuchProviderException(provider.name)
-            }
-            return getInstance(algorithm)
-        }
+        public fun getInstance(algorithm: String, provider: Provider): Signature =
+            getInstance(algorithm, provider.name)
     }
 }
 

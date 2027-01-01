@@ -491,7 +491,7 @@ struct FlowBuilderRewriteLoweringTests {
             flowExprIDs: &flowExprIDs,
             remainingConsumes: &remainingConsumes,
             symbolByExprRaw: [:],
-            names: names(interner: interner),
+            names: FlowLoweringNames(interner: interner),
             isFlowScopeFunction: false
         )
         return Output(
@@ -499,53 +499,6 @@ struct FlowBuilderRewriteLoweringTests {
             flowExprIDs: flowExprIDs,
             result: result,
             interner: interner
-        )
-    }
-
-    private func names(interner: StringInterner) -> FlowLoweringNames {
-        FlowLoweringNames(
-            flow: interner.intern("flow"),
-            emit: interner.intern("emit"),
-            collect: interner.intern("collect"),
-            collectLatest: interner.intern("collectLatest"),
-            map: interner.intern("map"),
-            filter: interner.intern("filter"),
-            take: interner.intern("take"),
-            transform: interner.intern("transform"),
-            single: interner.intern("single"),
-            takeWhile: interner.intern("takeWhile"),
-            dropWhile: interner.intern("dropWhile"),
-            flatMapConcat: interner.intern("flatMapConcat"),
-            flatMapMerge: interner.intern("flatMapMerge"),
-            flatMapLatest: interner.intern("flatMapLatest"),
-            combine: interner.intern("combine"),
-            zip: interner.intern("zip"),
-            merge: interner.intern("merge"),
-            buffer: interner.intern("buffer"),
-            conflate: interner.intern("conflate"),
-            flowOn: interner.intern("flowOn"),
-            debounce: interner.intern("debounce"),
-            sample: interner.intern("sample"),
-            catchHandler: interner.intern("catch"),
-            retry: interner.intern("retry"),
-            retryWhen: interner.intern("retryWhen"),
-            toList: interner.intern("toList"),
-            first: interner.intern("first"),
-            kkFlowCreate: interner.intern("kk_flow_create"),
-            kkFlowEmit: interner.intern("kk_flow_emit"),
-            kkFlowCollect: interner.intern("kk_flow_collect"),
-            kkFlowCollectLatest: interner.intern("__kk_flow_collectLatest"),
-            kkFlowRetain: interner.intern("__kk_flow_retain"),
-            kkFlowRelease: interner.intern("__kk_flow_release"),
-            kkFlowToList: interner.intern("__kk_flow_to_list"),
-            kkFlowFirst: interner.intern("__kk_flow_first"),
-            kkFlowSingle: interner.intern("__kk_flow_single"),
-            kkFlowZip: interner.intern("__kk_flow_zip"),
-            kkFlowCombine: interner.intern("__kk_flow_combine"),
-            kkFlowMerge: interner.intern("__kk_flow_merge"),
-            kkFlowFlatMapConcat: interner.intern("__kk_flow_flat_map_concat"),
-            kkFlowFlatMapMerge: interner.intern("__kk_flow_flat_map_merge"),
-            kkFlowFlatMapLatest: interner.intern("__kk_flow_flat_map_latest")
         )
     }
 

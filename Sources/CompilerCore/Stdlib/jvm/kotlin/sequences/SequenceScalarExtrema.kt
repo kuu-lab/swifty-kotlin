@@ -16,37 +16,6 @@ public fun <T: Comparable<T>> Sequence<T>.maxOrNull(): T? {
     return result
 }
 
-public fun Sequence<Double>.minOrNull(): Double? {
-    val iterator = this.iterator()
-    if (!iterator.hasNext()) return null
-    var result = iterator.next()
-    while (iterator.hasNext()) result = kotlin.math.min(result, iterator.next())
-    return result
-}
-
-public fun Sequence<Double>.maxOrNull(): Double? {
-    val iterator = this.iterator()
-    if (!iterator.hasNext()) return null
-    var result = iterator.next()
-    while (iterator.hasNext()) result = kotlin.math.max(result, iterator.next())
-    return result
-}
-
-public fun Sequence<Float>.minOrNull(): Float? {
-    val iterator = this.iterator()
-    if (!iterator.hasNext()) return null
-    var result = iterator.next()
-    while (iterator.hasNext()) result = kotlin.math.min(result, iterator.next())
-    return result
-}
-
-public fun Sequence<Float>.maxOrNull(): Float? {
-    val iterator = this.iterator()
-    if (!iterator.hasNext()) return null
-    var result = iterator.next()
-    while (iterator.hasNext()) result = kotlin.math.max(result, iterator.next())
-    return result
-}
 @kotlin.jvm.JvmName("maxOrThrow")
 public fun Sequence<Double>.max(): Double = maxOrNull() ?: throw NoSuchElementException()
 @kotlin.jvm.JvmName("maxOrThrow")

@@ -167,6 +167,7 @@ private func compileContext(
     bundledStdlibFiles: [String] = [],
     stdlibLibraryPath: String?,
     allowDefaultStdlibLibrary: Bool,
+    checkBundledBodies: Bool = false,
     sourceLocation: Testing.SourceLocation
 ) throws -> CompilationContext {
     let directory = FileManager.default.temporaryDirectory
@@ -190,6 +191,7 @@ private func compileContext(
             stdlibLibraryPath: stdlibLibraryPath,
             allowDefaultStdlibLibrary: allowDefaultStdlibLibrary,
             reuseBundledStdlib: true,
+            skipsDeclaredBundledBodies: phase == .sema && !checkBundledBodies,
             timing: timing
         )
     } else {
@@ -227,6 +229,7 @@ func semaContext(
     bundledStdlibFiles: [String] = [],
     stdlibLibraryPath: String? = nil,
     allowDefaultStdlibLibrary: Bool = false,
+    checkBundledBodies: Bool = false,
     sourceLocation: Testing.SourceLocation = #_sourceLocation
 ) throws -> CompilationContext {
     try compileContext(
@@ -240,6 +243,7 @@ func semaContext(
         bundledStdlibFiles: bundledStdlibFiles,
         stdlibLibraryPath: stdlibLibraryPath,
         allowDefaultStdlibLibrary: allowDefaultStdlibLibrary,
+        checkBundledBodies: checkBundledBodies,
         sourceLocation: sourceLocation
     )
 }
@@ -254,6 +258,7 @@ func semaContext(
     bundledStdlibFiles: [String] = [],
     stdlibLibraryPath: String? = nil,
     allowDefaultStdlibLibrary: Bool = false,
+    checkBundledBodies: Bool = false,
     sourceLocation: Testing.SourceLocation = #_sourceLocation
 ) throws -> CompilationContext {
     try compileContext(
@@ -267,6 +272,7 @@ func semaContext(
         bundledStdlibFiles: bundledStdlibFiles,
         stdlibLibraryPath: stdlibLibraryPath,
         allowDefaultStdlibLibrary: allowDefaultStdlibLibrary,
+        checkBundledBodies: checkBundledBodies,
         sourceLocation: sourceLocation
     )
 }
