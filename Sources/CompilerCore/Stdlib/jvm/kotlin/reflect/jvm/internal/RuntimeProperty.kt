@@ -63,7 +63,7 @@ open class RuntimeProperty(owner: Any, name: String, signature: String, receiver
         var declaring: Any? = ownerClass
         while (declaring != null) {
             val current = declaring!! as java.lang.Class<*>
-            val property = matchingProperty(RuntimeMetadata(current))
+            val property = selectedProperty(RuntimeMetadata(current))
             if (property != null) {
                 val flags = property.number(11, property.number(1, 518))
                 return kotlinCallableModifiers(if (accessor == 0) flags else property.number(accessor, flags), false)
