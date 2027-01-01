@@ -113,6 +113,7 @@ public struct SymbolFlags: OptionSet, Sendable, Codable {
 extension SymbolFlags {
     /// An extension declaration whose synthetic shim is never a global short-name recovery candidate.
     static let requiresLexicalExtensionScope = SymbolFlags(rawValue: UInt64(1) << 36)
+    static let runtimeVTableContract = SymbolFlags(rawValue: UInt64(1) << 44)
 
     init(modifiers: Modifiers) {
         self.init(rawValue: 0)
