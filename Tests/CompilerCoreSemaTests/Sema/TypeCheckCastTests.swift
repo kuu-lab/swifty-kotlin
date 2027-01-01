@@ -141,23 +141,23 @@ struct ImpossibleIsCheckSuppressionTests {
 // KUU-3453: missing imported/platform supertypes must not make valid `is` checks impossible.
 @Suite
 struct ImpossibleIsCheckPlatformCompatibilityTests {
+    private let platformChecksSource = """
+        interface Marker
+        fun check() {
+            val n: Number = 5
+            n is Double
+            "x" is java.io.Serializable
+            StringBuilder() is java.lang.Appendable
+            val x: Any = "a"
+            x !is Int
+        }
+        fun unrelated(value: String) = value is Marker
+        """
+
     @Test
     func platformTypeChecksAreAcceptedAndLocalImpossibleCheckRemainsDiagnosed() throws {
         TestStdlibCache.shared.prepare()
-        let source = """
-            interface Marker
-            fun check() {
-                val n: Number = 5
-                n is Double
-                "x" is java.io.Serializable
-                StringBuilder() is java.lang.Appendable
-                val x: Any = "a"
-                x !is Int
-            }
-            fun unrelated(value: String) = value is Marker
-            """
-
-        try withTemporaryFile(contents: source) { path in
+        try withTemporaryFile(contents: platformChecksSource) { path in
             let library = try #require(CompilerOptions.defaultStdlibLibraryPath)
             let ctx = makeCompilationContext(inputs: [path], includeStdlib: true, stdlibLibraryPath: library)
             try runSema(ctx)
@@ -172,12 +172,25 @@ struct ImpossibleIsCheckPlatformCompatibilityTests {
             }
 
             #expect(!errorLines.contains(4), "A Number value must not be rejected as incompatible with Double: \(impossibleChecks)")
-            #expect(!checkLines.contains(5), "String implements java.io.Serializable on the JVM: \(impossibleChecks)")
+            #expect(errorLines.contains(5), "Native code rejects a String Serializable check until #30570 is fixed: \(impossibleChecks)")
             #expect(!checkLines.contains(6), "StringBuilder implements java.lang.Appendable on the JVM: \(impossibleChecks)")
             #expect(!checkLines.contains(8), "A negated is check must not be reported as always false: \(impossibleChecks)")
-            #expect(checkLines == [10], "Only the unrelated local-interface check should be diagnosed: \(impossibleChecks)")
-            #expect(errorLines == [10], "Only the unrelated local-interface check should be diagnosed: \(impossibleChecks)")
+            #expect(checkLines == [5, 10], "Only the Serializable and local-interface checks should be diagnosed: \(impossibleChecks)")
+            #expect(errorLines == [5, 10], "Only the Serializable and local-interface checks should be diagnosed: \(impossibleChecks)")
         }
+    }
+
+    @Test
+    func platformTypeChecksAreAcceptedForTheJVM() throws {
+        let ctx = try semaContext(
+            from: platformChecksSource, expecting: [.error("KSWIFTK-SEMA-0415", count: 1)],
+            emit: .jvmClass, includeStdlib: true
+        )
+        let lines = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0415").compactMap { diagnostic in
+            diagnostic.primaryRange.map { ctx.sourceManager.lineColumn(of: $0.start).line }
+        }
+
+        #expect(lines == [10], "String implements java.io.Serializable on the JVM: \(ctx.diagnostics.diagnostics)")
     }
 }
 
