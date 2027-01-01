@@ -741,7 +741,7 @@ struct CodegenBackendLLVMLinkingAndArtifactsTests {
         )
 
         let backend = try LLVMBackend(
-            target: defaultTargetTriple(),
+            target: TargetTriple.hostDefault(),
             optLevel: .O0,
             debugInfo: false,
             diagnostics: DiagnosticEngine()
@@ -864,7 +864,7 @@ struct CodegenBackendLLVMLinkingAndArtifactsTests {
         )
 
         let backend = try LLVMBackend(
-            target: defaultTargetTriple(),
+            target: TargetTriple.hostDefault(),
             optLevel: .O0,
             debugInfo: false,
             diagnostics: DiagnosticEngine()
@@ -946,7 +946,7 @@ struct CodegenBackendLLVMLinkingAndArtifactsTests {
         )
 
         let backend = try LLVMBackend(
-            target: defaultTargetTriple(),
+            target: TargetTriple.hostDefault(),
             optLevel: .O0,
             debugInfo: false,
             diagnostics: DiagnosticEngine()
@@ -1005,7 +1005,7 @@ struct CodegenBackendLLVMLinkingAndArtifactsTests {
         )
 
         let backend = try LLVMBackend(
-            target: defaultTargetTriple(),
+            target: TargetTriple.hostDefault(),
             optLevel: .O0,
             debugInfo: false,
             diagnostics: DiagnosticEngine()
@@ -1068,7 +1068,7 @@ struct CodegenBackendLLVMLinkingAndArtifactsTests {
         )
 
         let backend = try LLVMBackend(
-            target: defaultTargetTriple(),
+            target: TargetTriple.hostDefault(),
             optLevel: .O0,
             debugInfo: false,
             diagnostics: DiagnosticEngine()
@@ -1146,7 +1146,7 @@ struct CodegenBackendLLVMLinkingAndArtifactsTests {
         )
 
         let backend = try LLVMBackend(
-            target: defaultTargetTriple(),
+            target: TargetTriple.hostDefault(),
             optLevel: .O0,
             debugInfo: false,
             diagnostics: DiagnosticEngine()
@@ -1208,7 +1208,7 @@ struct CodegenBackendLLVMLinkingAndArtifactsTests {
         )
 
         let backend = try LLVMBackend(
-            target: defaultTargetTriple(),
+            target: TargetTriple.hostDefault(),
             optLevel: .O0,
             debugInfo: false,
             diagnostics: DiagnosticEngine()
@@ -1275,7 +1275,7 @@ struct CodegenBackendLLVMLinkingAndArtifactsTests {
         )
 
         let backend = try LLVMBackend(
-            target: defaultTargetTriple(),
+            target: TargetTriple.hostDefault(),
             optLevel: .O0,
             debugInfo: false,
             diagnostics: DiagnosticEngine()
