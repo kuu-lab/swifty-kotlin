@@ -211,7 +211,8 @@ extension DataFlowSemaPhase {
         interner: StringInterner,
         kotlinCollectionsPkg: [InternedString],
         abstractCollectionSymbol: SymbolID,
-        listInterfaceSymbol: SymbolID
+        listInterfaceSymbol: SymbolID,
+        producerIndex: BundledDeclarationIndex = .empty
     ) -> SymbolID {
         let abstractListName = interner.intern("AbstractList")
         let abstractListFQName = kotlinCollectionsPkg + [abstractListName]
@@ -261,72 +262,11 @@ extension DataFlowSemaPhase {
             supertype: listInterfaceSymbol
         )
 
-        registerSyntheticCollectionClassFunctionStub(
-            name: "indexOf",
-            ownerSymbol: abstractListSymbol,
-            ownerFQName: abstractListFQName,
-            ownerType: abstractListType,
-            typeParameterSymbol: typeParamSymbol,
-            parameterTypes: [typeParamType],
-            returnType: types.intType,
-            symbols: symbols,
-            interner: interner
-        )
-        registerSyntheticCollectionClassFunctionStub(
-            name: "lastIndexOf",
-            ownerSymbol: abstractListSymbol,
-            ownerFQName: abstractListFQName,
-            ownerType: abstractListType,
-            typeParameterSymbol: typeParamSymbol,
-            parameterTypes: [typeParamType],
-            returnType: types.intType,
-            symbols: symbols,
-            interner: interner
-        )
-        registerSyntheticCollectionClassFunctionStub(
-            name: "subList",
-            ownerSymbol: abstractListSymbol,
-            ownerFQName: abstractListFQName,
-            ownerType: abstractListType,
-            typeParameterSymbol: typeParamSymbol,
-            parameterTypes: [types.intType, types.intType],
-            returnType: types.make(.classType(ClassType(
-                classSymbol: listInterfaceSymbol,
-                args: [.out(typeParamType)],
-                nullability: .nonNull
-            ))),
-            symbols: symbols,
-            interner: interner
-        )
-
-        let listIteratorFQName = kotlinCollectionsPkg + [interner.intern("ListIterator")]
-        if let listIteratorSymbol = symbols.lookupNominal(fqName: listIteratorFQName) {
-            let listIteratorType = types.make(.classType(ClassType(
-                classSymbol: listIteratorSymbol,
-                args: [.out(typeParamType)],
-                nullability: .nonNull
-            )))
-            registerSyntheticCollectionClassFunctionStub(
-                name: "listIterator",
-                ownerSymbol: abstractListSymbol,
-                ownerFQName: abstractListFQName,
-                ownerType: abstractListType,
-                typeParameterSymbol: typeParamSymbol,
-                parameterTypes: [],
-                returnType: listIteratorType,
-                symbols: symbols,
-                interner: interner
-            )
-            registerSyntheticCollectionClassFunctionStub(
-                name: "listIterator",
-                ownerSymbol: abstractListSymbol,
-                ownerFQName: abstractListFQName,
-                ownerType: abstractListType,
-                typeParameterSymbol: typeParamSymbol,
-                parameterTypes: [types.intType],
-                returnType: listIteratorType,
-                symbols: symbols,
-                interner: interner
+        if abstractListProducerFile(abstractListSymbol, symbols: symbols, index: producerIndex) == nil {
+            registerAbstractListMembers(
+                owner: abstractListSymbol, ownerType: abstractListType, ownerName: abstractListFQName,
+                parameter: typeParamSymbol, list: listInterfaceSymbol, source: nil,
+                symbols: symbols, types: types, interner: interner
             )
         }
 
@@ -337,5 +277,79 @@ extension DataFlowSemaPhase {
         )
 
         return abstractListSymbol
+    }
+
+    private func abstractListProducerFile(
+        _ id: SymbolID, symbols: SymbolTable, index: BundledDeclarationIndex
+    ) -> FileID? {
+        guard let owner = symbols.symbol(id), owner.kind == .class,
+              owner.flags.intersection([.synthetic, .importedLibrary]).isEmpty,
+              symbols.lookupNominal(fqName: owner.fqName) == id,
+              let file = owner.declSite?.start.file, index.indexesUserSource(file),
+              (symbols.sourceFileID(for: id) ?? file) == file
+        else { return nil }
+        return file
+    }
+
+    func registerMissingJVMAbstractListMembers(
+        symbols: SymbolTable, types: TypeSystem, interner: StringInterner,
+        producerIndex: BundledDeclarationIndex
+    ) {
+        let package = ["kotlin", "collections"].map(interner.intern)
+        let name = package + [interner.intern("AbstractList")]
+        guard let owner = symbols.lookupNominal(fqName: name),
+              let file = abstractListProducerFile(owner, symbols: symbols, index: producerIndex),
+              let ownerType = symbols.propertyType(for: owner),
+              let parameter = types.nominalTypeParameterSymbols(for: owner).first,
+              let list = symbols.lookupNominal(fqName: package + [interner.intern("List")])
+        else { return }
+        registerAbstractListMembers(
+            owner: owner, ownerType: ownerType, ownerName: name,
+            parameter: parameter, list: list, source: file,
+            symbols: symbols, types: types, interner: interner
+        )
+    }
+
+    private func registerAbstractListMembers(
+        owner: SymbolID, ownerType: TypeID, ownerName: [InternedString],
+        parameter: SymbolID, list: SymbolID, source: FileID?,
+        symbols: SymbolTable, types: TypeSystem, interner: StringInterner
+    ) {
+        let element = types.make(.typeParam(TypeParamType(symbol: parameter)))
+        func register(_ name: String, _ parameters: [TypeID], returning collection: SymbolID? = nil) {
+            let result = collection.map {
+                types.make(.classType(ClassType(classSymbol: $0, args: [.out(element)])))
+            } ?? types.intType
+            registerSyntheticCollectionClassFunctionStub(
+                name: name, ownerSymbol: owner, ownerFQName: ownerName, ownerType: ownerType,
+                typeParameterSymbol: parameter, parameterTypes: parameters, returnType: result,
+                symbols: symbols, interner: interner
+            ) { member, signature in
+                guard let source else { return true }
+                guard member.visibility == .public, member.declSite?.start.file == source,
+                      (symbols.sourceFileID(for: member.id) ?? source) == source,
+                      member.flags.intersection([.synthetic, .importedLibrary, .memberExtension, .localFunction, .expectDeclaration]).isEmpty,
+                      let receiver = signature.receiverType,
+                      case let .classType(nominal) = types.kind(of: receiver),
+                      nominal.classSymbol == owner, nominal.nullability == .nonNull,
+                      nominal.args == [.invariant(element)],
+                      signature.classTypeParameterCount == 1, signature.typeParameterSymbols == [parameter],
+                      !signature.isSuspend, signature.contextReceiverTypes.isEmpty, signature.contextParameterTypes.isEmpty,
+                      !signature.valueParameterIsVararg.contains(true), !signature.valueParameterHasDefaultValues.contains(true)
+                else { return false }
+                if signature.returnType == result { return true }
+                guard let collection, case let .classType(returned) = types.kind(of: signature.returnType)
+                else { return false }
+                return returned.classSymbol == collection && returned.nullability == .nonNull
+                    && returned.args == [.invariant(element)]
+            }
+        }
+        register("indexOf", [element])
+        register("lastIndexOf", [element])
+        register("subList", [types.intType, types.intType], returning: list)
+        if let iterator = symbols.lookupNominal(fqName: ownerName.dropLast() + [interner.intern("ListIterator")]) {
+            register("listIterator", [], returning: iterator)
+            register("listIterator", [types.intType], returning: iterator)
+        }
     }
 }

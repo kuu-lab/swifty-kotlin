@@ -174,3 +174,121 @@ struct KClassNominalSubtypeTests {
         #expect(context.errorDiagnostics.map(\.code) == Array(repeating: "KSWIFTK-SEMA-0469", count: 10))
     }
 }
+
+@Suite
+struct ArrayClassReferenceTests {
+    private let classifiers = """
+    package kotlin
+    class Array<T>
+    class List<T>
+    class Pair<A, B>
+    class Plain
+    """
+
+    @Test(arguments: [
+        "Array<Int>", "kotlin.Array<String>", "Array<Array<String>>", "Array<out Int>", "Array<Int?>",
+        "Array<Array<in Plain?>>", "Array<Array<String>?>", "Array<Unit>",
+    ])
+    func concreteArrayClassLiteralResolves(receiver: String) throws {
+        let ctx = try semaContext(from: classifiers + "\nfun literal() = \(receiver)::class", includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let ref = try #require(firstExprID(in: ast) { id, expr in
+            guard isUserSourceExpr(id, in: ctx), case .callableRef = expr else { return false }
+            return true
+        })
+        let target = try #require(sema.bindings.classRefTargetType(for: ref))
+        let owner = try #require(resolveClassType(target, sema: sema))
+        let symbol = try #require(sema.symbols.symbol(owner.classSymbol))
+        #expect(symbol.fqName.map(ctx.interner.resolve) == ["kotlin", "Array"])
+        #expect(owner.args.count == 1)
+        let result = try #require(sema.bindings.exprType(for: ref))
+        #expect(result == sema.types.makeKClassType(argument: target))
+        #expect(!sema.bindings.boundClassRefExprs.contains(ref))
+    }
+
+    @Test(arguments: [
+        "List<Int>", "Array<*>", "Array<Int, String>", "Array<List<Int>>",
+        "Array<Pair<Int, Int>>", "Array<(Int) -> String>", "Array<Int>?", "Array<Int>? ",
+    ])
+    func invalidTypeArgumentsRemainRejected(receiver: String) throws {
+        let ctx = try semaContext(from: classifiers + "\nfun literal() = \(receiver)::class", expecting: [.error(atLeast: true)], includeStdlib: false)
+        #expect(ctx.diagnostics.hasError)
+    }
+
+    @Test(arguments: ["Array<T>", "Array<Array<out T?>>"])
+    func reifiedArrayElementResolves(receiver: String) throws {
+        _ = try semaContext(
+            from: classifiers + "\ninline fun <reified T> literal() = \(receiver)::class",
+            includeStdlib: false
+        )
+    }
+
+    @Test(arguments: ["Array<Array<*>>", "Array<Array<T?>>", "Array<Nothing>", "Array<Unit?>"])
+    func nonConcreteElementReportsClassLiteralDiagnostic(receiver: String) throws {
+        _ = try semaContext(
+            from: classifiers + "\nfun <T> literal() = \(receiver)::class",
+            expecting: [.error("KSWIFTK-SEMA-0022", containing: "Only concrete Array types")],
+            includeStdlib: false
+        )
+    }
+
+    @Test func nonReifiedArrayElementIsRejected() throws {
+        let ctx = try semaContext(from: classifiers + "\nfun <T> literal() = Array<T>::class", expecting: [.error(atLeast: true)], includeStdlib: false)
+        #expect(ctx.diagnostics.hasError)
+    }
+}
+
+@Suite
+struct PrimitiveClassReferenceTests {
+    @Test(arguments: ["Int", "kotlin.Int", "ImportedInt"])
+    func primitiveClassifierUsesCanonicalKClassArgument(receiver: String) throws {
+        let ctx = try semaContext(from: "package consumer\nimport kotlin.Int as ImportedInt\nfun literal() = \(receiver)::class", includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let ref = try #require(firstExprID(in: ast) { _, expr in
+            if case .callableRef = expr { return true }
+            return false
+        })
+        let type = try #require(sema.bindings.exprType(for: ref))
+        guard case let .kClassType(klass) = sema.types.kind(of: type) else {
+            Issue.record("Expected a KClass type")
+            return
+        }
+        #expect(klass.argument == sema.types.intType)
+        let target = try #require(sema.bindings.classRefTargetType(for: ref))
+        let symbol = try #require(ctx.symbol("kotlin.Int"))
+        #expect(target == sema.types.make(.classType(ClassType(classSymbol: symbol))))
+        #expect(!sema.bindings.boundClassRefExprs.contains(ref))
+    }
+
+    @Test(arguments: ["Int", "consumer.Int", "UserInt"])
+    func userClassifierWithPrimitiveNameRemainsNominal(receiver: String) throws {
+        let ctx = try semaContext(
+            from: """
+        package consumer
+        import consumer.Int as UserInt
+        class Int
+        fun literal() = \(receiver)::class
+        """,
+            includeStdlib: false
+        )
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let ref = try #require(firstExprID(in: ast) { _, expr in
+            if case .callableRef = expr { return true }
+            return false
+        })
+        let type = try #require(sema.bindings.exprType(for: ref))
+        guard case let .kClassType(klass) = sema.types.kind(of: type) else {
+            Issue.record("Expected a KClass type")
+            return
+        }
+        let symbol = try #require(ctx.symbol("consumer.Int"))
+        #expect(klass.argument == sema.types.make(.classType(ClassType(classSymbol: symbol))))
+        #expect(!sema.bindings.boundClassRefExprs.contains(ref))
+    }
+}

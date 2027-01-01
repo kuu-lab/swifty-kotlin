@@ -28,7 +28,6 @@ public struct DiagnosticCodeAction: Hashable, Sendable {
 
 struct DiagnosticDescriptor: Equatable, Sendable, CustomStringConvertible {
     let code: String
-    let pass: String
     let defaultSeverity: DiagnosticSeverity
     let summary: String
     let codeActions: [DiagnosticCodeAction]
@@ -37,18 +36,23 @@ struct DiagnosticDescriptor: Equatable, Sendable, CustomStringConvertible {
         return "[\(code)] \(defaultSeverity): \(summary)"
     }
 
-    init(
-        code: String,
-        pass: String,
-        defaultSeverity: DiagnosticSeverity,
-        summary: String,
-        codeActions: [DiagnosticCodeAction] = []
-    ) {
+    var pass: String {
+        code.split(separator: "-", maxSplits: 2).dropFirst().first.map(String.init) ?? ""
+    }
+
+    static func error(_ code: String, _ summary: String, action: String? = nil) -> Self {
+        Self(code, .error, summary, action: action)
+    }
+
+    static func warning(_ code: String, _ summary: String, action: String? = nil) -> Self {
+        Self(code, .warning, summary, action: action)
+    }
+
+    private init(_ code: String, _ severity: DiagnosticSeverity, _ summary: String, action: String?) {
         self.code = code
-        self.pass = pass
-        self.defaultSeverity = defaultSeverity
+        defaultSeverity = severity
         self.summary = summary
-        self.codeActions = codeActions
+        codeActions = action.map { [DiagnosticCodeAction(title: $0)] } ?? []
     }
 }
 
@@ -70,13 +74,9 @@ enum DiagnosticRegistry {
         guard !normalized.isEmpty else {
             return []
         }
-        let upper = normalized.uppercased()
         var expanded: Set<String> = [normalized]
-        if let aliases = suppressionAliases[normalized] {
-            expanded.formUnion(aliases)
-        }
-        if let aliases = suppressionAliases[upper] {
-            expanded.formUnion(aliases)
+        for key in [normalized, normalized.uppercased()] {
+            expanded.formUnion(suppressionAliases[key] ?? [])
         }
         return expanded.sorted()
     }
@@ -186,1738 +186,332 @@ enum DiagnosticRegistry {
 
 
     static let lexDescriptors: [DiagnosticDescriptor] = [
-        DiagnosticDescriptor(
-            code: "KSWIFTK-LEX-0001",
-            pass: "LEX",
-            defaultSeverity: .error,
-            summary: "Unterminated string literal.",
-            codeActions: [DiagnosticCodeAction(title: "Close string literal with matching quote")]
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-LEX-0002",
-            pass: "LEX",
-            defaultSeverity: .error,
-            summary: "Unexpected character in input.",
-            codeActions: [DiagnosticCodeAction(title: "Remove unexpected character")]
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-LEX-0003",
-            pass: "LEX",
-            defaultSeverity: .error,
-            summary: "Invalid numeric literal."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-LEX-0004",
-            pass: "LEX",
-            defaultSeverity: .error,
-            summary: "Unescaped line break in string literal."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-LEX-0005",
-            pass: "LEX",
-            defaultSeverity: .error,
-            summary: "Leading zeros are not allowed in integer literals."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-LEX-0006",
-            pass: "LEX",
-            defaultSeverity: .error,
-            summary: "Malformed number literal (overflow or bad format)."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-LEX-0007",
-            pass: "LEX",
-            defaultSeverity: .error,
-            summary: "String template nesting exceeds the supported depth."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-LEX-0008",
-            pass: "LEX",
-            defaultSeverity: .error,
-            summary: "Unable to run the bundled Lean lexer."
-        ),
+        .error("KSWIFTK-LEX-0001", "Unterminated string literal.", action: "Close string literal with matching quote"),
+        .error("KSWIFTK-LEX-0002", "Unexpected character in input.", action: "Remove unexpected character"),
+        .error("KSWIFTK-LEX-0003", "Invalid numeric literal."),
+        .error("KSWIFTK-LEX-0004", "Unescaped line break in string literal."),
+        .error("KSWIFTK-LEX-0005", "Leading zeros are not allowed in integer literals."),
+        .error("KSWIFTK-LEX-0006", "Malformed number literal (overflow or bad format)."),
+        .error("KSWIFTK-LEX-0007", "String template nesting exceeds the supported depth."),
+        .error("KSWIFTK-LEX-0008", "Unable to run the bundled Lean lexer."),
     ]
 
 
     static let parseDescriptors: [DiagnosticDescriptor] = [
-        DiagnosticDescriptor(
-            code: "KSWIFTK-PARSE-0001",
-            pass: "PARSE",
-            defaultSeverity: .error,
-            summary: "Expected keyword in declaration."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-PARSE-0002",
-            pass: "PARSE",
-            defaultSeverity: .error,
-            summary: "Expected declaration name.",
-            codeActions: [DiagnosticCodeAction(title: "Insert placeholder name")]
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-PARSE-0003",
-            pass: "PARSE",
-            defaultSeverity: .error,
-            summary: "Expected name in package or import path."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-PARSE-0004",
-            pass: "PARSE",
-            defaultSeverity: .error,
-            summary: "Expected expression."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-PARSE-0005",
-            pass: "PARSE",
-            defaultSeverity: .error,
-            summary: "Expected type name or alias name."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-PARSE-0006",
-            pass: "PARSE",
-            defaultSeverity: .error,
-            summary: "Unexpected token in declaration."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-PARSE-0010",
-            pass: "PARSE",
-            defaultSeverity: .error,
-            summary: "Expected closing delimiter in statement."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-PARSE-0011",
-            pass: "PARSE",
-            defaultSeverity: .error,
-            summary: "Malformed statement."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-PARSE-0012",
-            pass: "PARSE",
-            defaultSeverity: .error,
-            summary: "Expression nesting exceeds the maximum supported depth."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-PARSE-0013",
-            pass: "PARSE",
-            defaultSeverity: .error,
-            summary: "Structured syntax nesting exceeds the maximum supported depth."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-PARSE-0014",
-            pass: "PARSE",
-            defaultSeverity: .error,
-            summary: "Expected an identifier after '::'."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-PARSE-0015",
-            pass: "PARSE",
-            defaultSeverity: .error,
-            summary: "Expected ',' or ')' after call argument."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-PARSE-0016",
-            pass: "PARSE",
-            defaultSeverity: .error,
-            summary: "Expected 'catch' or 'finally' after 'try' block."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-PARSE-0017",
-            pass: "PARSE",
-            defaultSeverity: .error,
-            summary: "Imports are only allowed in the beginning of file."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-PARSE-0018",
-            pass: "PARSE",
-            defaultSeverity: .error,
-            summary: "Unexpected token after expression."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-PARSE-0019",
-            pass: "PARSE",
-            defaultSeverity: .error,
-            summary: "Unexpected '?' after declaration name."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-PARSE-0020",
-            pass: "PARSE",
-            defaultSeverity: .error,
-            summary: "Expected type after ':'."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-PARSE-0021",
-            pass: "PARSE",
-            defaultSeverity: .error,
-            summary: "A for-loop variable cannot be declared with 'val' or 'var'."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-PARSE-0022",
-            pass: "PARSE",
-            defaultSeverity: .error,
-            summary: "Expected an argument."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-PARSE-0023",
-            pass: "PARSE",
-            defaultSeverity: .error,
-            summary: "Expecting member name after '.'."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-PARSE-0024",
-            pass: "PARSE",
-            defaultSeverity: .error,
-            summary: "Unexpected token after type reference."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-PARSE-0025",
-            pass: "PARSE",
-            defaultSeverity: .error,
-            summary: "Top-level statements are only allowed in '.kts' script files."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-PARSE-0026",
-            pass: "PARSE",
-            defaultSeverity: .error,
-            summary: "Expected '}' to close block."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-PARSE-0027",
-            pass: "PARSE",
-            defaultSeverity: .error,
-            summary: "The 'else' branch must be the last branch in a 'when' expression."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-PARSE-0028",
-            pass: "PARSE",
-            defaultSeverity: .error,
-            summary: "Malformed catch parameter declaration."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-PARSE-0029",
-            pass: "PARSE",
-            defaultSeverity: .error,
-            summary: "Expecting 'val' keyword in destructuring declaration."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-PARSE-0030",
-            pass: "PARSE",
-            defaultSeverity: .error,
-            summary: "Context parameters must be named or declared anonymous with '_'."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-PARSE-0031",
-            pass: "PARSE",
-            defaultSeverity: .error,
-            summary: "Getter cannot have parameters."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-PARSE-0032",
-            pass: "PARSE",
-            defaultSeverity: .error,
-            summary: "Unable to run the bundled Lean parser."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-PARSE-TYPE-DEPTH",
-            pass: "PARSE",
-            defaultSeverity: .error,
-            summary: "Type nesting exceeds the maximum supported depth."
-        ),
+        .error("KSWIFTK-PARSE-0001", "Expected keyword in declaration."),
+        .error("KSWIFTK-PARSE-0002", "Expected declaration name.", action: "Insert placeholder name"),
+        .error("KSWIFTK-PARSE-0003", "Expected name in package or import path."),
+        .error("KSWIFTK-PARSE-0004", "Expected expression."),
+        .error("KSWIFTK-PARSE-0005", "Expected type name or alias name."),
+        .error("KSWIFTK-PARSE-0006", "Unexpected token in declaration."),
+        .error("KSWIFTK-PARSE-0010", "Expected closing delimiter in statement."),
+        .error("KSWIFTK-PARSE-0011", "Malformed statement."),
+        .error("KSWIFTK-PARSE-0012", "Expression nesting exceeds the maximum supported depth."),
+        .error("KSWIFTK-PARSE-0013", "Structured syntax nesting exceeds the maximum supported depth."),
+        .error("KSWIFTK-PARSE-0014", "Expected an identifier after '::'."),
+        .error("KSWIFTK-PARSE-0015", "Expected ',' or ')' after call argument."),
+        .error("KSWIFTK-PARSE-0016", "Expected 'catch' or 'finally' after 'try' block."),
+        .error("KSWIFTK-PARSE-0017", "Imports are only allowed in the beginning of file."),
+        .error("KSWIFTK-PARSE-0018", "Unexpected token after expression."),
+        .error("KSWIFTK-PARSE-0019", "Unexpected '?' after declaration name."),
+        .error("KSWIFTK-PARSE-0020", "Expected type after ':'."),
+        .error("KSWIFTK-PARSE-0021", "A for-loop variable cannot be declared with 'val' or 'var'."),
+        .error("KSWIFTK-PARSE-0022", "Expected an argument."),
+        .error("KSWIFTK-PARSE-0023", "Expecting member name after '.'."),
+        .error("KSWIFTK-PARSE-0024", "Unexpected token after type reference."),
+        .error("KSWIFTK-PARSE-0025", "Top-level statements are only allowed in '.kts' script files."),
+        .error("KSWIFTK-PARSE-0026", "Expected '}' to close block."),
+        .error("KSWIFTK-PARSE-0027", "The 'else' branch must be the last branch in a 'when' expression."),
+        .error("KSWIFTK-PARSE-0028", "Malformed catch parameter declaration."),
+        .error("KSWIFTK-PARSE-0029", "Expecting 'val' keyword in destructuring declaration."),
+        .error("KSWIFTK-PARSE-0030", "Context parameters must be named or declared anonymous with '_'."),
+        .error("KSWIFTK-PARSE-0031", "Getter cannot have parameters."),
+        .error("KSWIFTK-PARSE-0032", "Unable to run the bundled Lean parser."),
+        .error("KSWIFTK-PARSE-TYPE-DEPTH", "Type nesting exceeds the maximum supported depth."),
     ]
 
 
     static let semaDescriptors: [DiagnosticDescriptor] = [
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0002",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "No matching overload found for call."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0003",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Ambiguous overload resolution."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0004",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Non-exhaustive when expression."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0005",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Missing return type annotation.",
-            codeActions: [DiagnosticCodeAction(title: "Add explicit return type annotation")]
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0007",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Reserved bundled stdlib annotation used outside bundled stdlib."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0008",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Reserved external declaration used outside bundled stdlib."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-PLATFORM-TYPE-ANNOTATION",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Invalid bundled flexible type-parameter annotation."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-EXTERNAL-ACCESSOR",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Invalid linked external property accessor contract."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0009",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Function declaration requires a body."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0013",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Unresolved reference in local scope."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0014",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Type mismatch in assignment or initialization.",
-            codeActions: [DiagnosticCodeAction(title: "Add explicit type cast")]
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0018",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Cannot apply unary operator to operand type."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0019",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Cannot apply binary operator to operand types."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0021",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Duplicate declaration in scope."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0022",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Unresolved reference.",
-            codeActions: [DiagnosticCodeAction(title: "Check spelling or add import for symbol")]
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0023",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Unresolved type reference."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0024",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Unresolved member function call."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-UNRESOLVED-IMPORT",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Unresolved import path."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0025",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Type mismatch in argument."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0026",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0027",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Cannot import on demand from an object."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0031",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Null safety violation on non-nullable type."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0032",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Incompatible types in when-branch condition."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0033",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "An explicit type is required on a local function value parameter."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0040",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Cannot access private member.",
-            codeActions: [DiagnosticCodeAction(title: "Change visibility to 'internal'")]
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0041",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Cannot access protected member.",
-            codeActions: [DiagnosticCodeAction(title: "Change visibility to 'public'")]
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0430",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Worker.execute requires a non-capturing job."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0431",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "'infix' modifier is inapplicable to this function."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0042",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Invalid operator application."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0044",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Cannot access internal member of the bundled stdlib."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0045",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Public-API inline function cannot access a non-public-API declaration."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0050",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Invalid is-check target type."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0051",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Invalid as-cast source type."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0052",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Invalid as-cast target type."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0053",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Unsafe cast requires 'as?' form."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0054",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Invalid is-check on non-class type."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0057",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "'super' cannot be a callee."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0058",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Cannot access 'this' before the instance has been initialized."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-USELESS-ANONYMOUS-VARARG",
-            pass: "SEMA",
-            defaultSeverity: .warning,
-            summary: "The vararg modifier is ignored on parameters of anonymous functions."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-UNCHECKED-CAST",
-            pass: "SEMA",
-            defaultSeverity: .warning,
-            summary: "Unchecked cast to a generic type."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-ERASED-TYPE",
-            pass: "SEMA",
-            defaultSeverity: .warning,
-            summary: "Cannot check for instance of erased generic type; type arguments are not available at runtime."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-DEPRECATED",
-            pass: "SEMA",
-            defaultSeverity: .warning,
-            summary: "Reference to deprecated declaration."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-API-VERSION",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Reference to an API unavailable in the selected Kotlin API version."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-OPT-IN",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Use of API that requires an explicit opt-in annotation."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-ANNOTATION-TARGET",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Annotation is not applicable to this declaration target."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-ANNOTATION-NOT-REPEATABLE",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Annotation is not repeatable."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-ANNOTATION-ARGUMENT-ARITY",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Annotation argument count does not match its constructor."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-ANNOTATION-ARGUMENT-TYPE",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Annotation argument has an incompatible type."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-ANNOTATION-ARGUMENT-CONST",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Annotation argument is not a compile-time constant."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0061",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Conflicting member declaration."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0062",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Type parameter constraint violation."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0063",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Cannot extract inner type from star projection."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0071",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Non-exhaustive when expression (missing branches)."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0072",
-            pass: "SEMA",
-            defaultSeverity: .warning,
-            summary: "Redundant branch in when expression."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0073",
-            pass: "SEMA",
-            defaultSeverity: .warning,
-            summary: "Unreachable branch in when expression."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0080",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Const property not initialized with compile-time constant.",
-            codeActions: [DiagnosticCodeAction(title: "Remove 'const' modifier")]
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0081",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Const property must have an initializer."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0082",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Const property must be of a primitive type."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0083",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Const val initializer must be a compile-time constant expression."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0084",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Invalid use in constant context."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0085",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Unresolved exception type in catch clause."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-DESTRUCTURING-REDECLARATION",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Conflicting destructuring declarations."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0086",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Destructuring declaration requires componentN() operator."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0087",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Iterable element type does not support destructuring with componentN()."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0096",
-            pass: "SEMA",
-            defaultSeverity: .warning,
-            summary: "Unnecessary safe call on non-nullable receiver."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0097",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Cannot apply prefix operator to operand type."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0098",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Cannot apply postfix operator to operand type."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0101",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Property in object literal must have a type annotation or initializer."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0102",
-            pass: "SEMA",
-            defaultSeverity: .warning,
-            summary: "Synthetic stdlib stub duplicates a bundled Kotlin source declaration."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0103",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Property delegate type is missing a 'getValue' operator function."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0104",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Mutable property delegate type is missing a 'setValue' operator function."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0105",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Callable references to properties with context parameters are unsupported."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-TAILREC",
-            pass: "SEMA",
-            defaultSeverity: .warning,
-            summary: "Function marked 'tailrec' but last expression is not a self-recursive call."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-SUPER-CYCLE",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Cyclic supertype reference detected during nominal layout synthesis."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-SUPER-DEPTH",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Inheritance chain exceeds the maximum supported depth."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-SUPER-COUNT",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Nominal type count exceeds the supported maximum."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0171",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Diamond inheritance conflict requires explicit override.",
-            codeActions: [DiagnosticCodeAction(title: "Add explicit override to resolve diamond conflict")]
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-FIELD",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Unresolved member access.",
-            codeActions: [DiagnosticCodeAction(title: "Check member name spelling")]
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-FINAL",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Cannot override final member.",
-            codeActions: [DiagnosticCodeAction(title: "Remove 'final' modifier from base declaration")]
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-IMPLICIT-NOTHING-PROPERTY",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Property type 'Nothing' needs to be specified explicitly."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-INFER",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Type inference constraint failure."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-OVERRIDE",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Missing 'override' keyword on overriding member.",
-            codeActions: [DiagnosticCodeAction(title: "Add 'override' keyword")]
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-OVERRIDE-DEFAULT-ARGS",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "An overriding function is not allowed to specify default values for its parameters."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-NON-SUSPEND-OVERRIDDEN-BY-SUSPEND",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Suspend function cannot override a non-suspend function."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-SUSPEND-OVERRIDDEN-BY-NON-SUSPEND",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Non-suspend function cannot override a suspend function."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-OVERRIDE-NOTHING",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Member marked 'override' does not override an inherited member."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-DATA-INHERIT",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Cannot inherit from data class.",
-            codeActions: [DiagnosticCodeAction(title: "Remove inheritance from data class")]
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-DATA-CTOR",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Primary constructor of data class must only have property ('val' / 'var') parameters."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-DATA-COPY-VISIBILITY",
-            pass: "SEMA",
-            defaultSeverity: .warning,
-            summary: "Data class copy() visibility does not match a non-public primary constructor.",
-            codeActions: [DiagnosticCodeAction(title: "Add '@ConsistentCopyVisibility'")]
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-REIFIED",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Cannot use non-reified type parameter in reified context."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-BOUND",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Type argument does not satisfy upper bound constraint."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-REPEATED-BOUND",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Type parameter already has this bound."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0305",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Type parameter's upper bounds combine two or more mutually exclusive class types."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0306",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Super-call omits an argument with a default value.",
-            codeActions: [DiagnosticCodeAction(title: "Specify all arguments explicitly")]
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0307",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Infix notation requires the infix modifier."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0308",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Suspend function can only be called from a coroutine or another suspend function."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0309",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Function accessed with property syntax requires invocation parentheses."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0310",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Restricted SequenceScope suspension requires the same receiver."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0311",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Returns are not allowed for functions with expression body."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-IMPLICIT-NOTHING-RETURN",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Return type 'Nothing' needs to be specified explicitly."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0312",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Returns are not allowed in initializer blocks."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0313",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Suspend property can only be accessed from a coroutine or suspend function."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-PLATFORM",
-            pass: "SEMA",
-            defaultSeverity: .warning,
-            summary: "Platform-typed expression used without null check; may throw NullPointerException at runtime.",
-            codeActions: [DiagnosticCodeAction(title: "Add null check before use")]
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-DSLMARKER",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "@DslMarker restriction: implicit access to outer receiver is prohibited when an inner receiver shares the same DSL marker."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0400",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Modifier is not applicable to this declaration kind."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0401",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Modifier is not applicable inside this declaration kind."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0402",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Two modifiers on the same declaration are mutually incompatible."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0403",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "const 'val' is only allowed on top level, in named objects, in companion objects or companion blocks."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0404",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Data class must have at least one primary constructor parameter."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0405",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Enum classes cannot extend classes."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0406",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Functional interface must have exactly one abstract function."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0407",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Functional interface cannot have abstract properties."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0408",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Anonymous initializers in interfaces are prohibited."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0409",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Interfaces cannot have constructors."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0410",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "actual declaration has no corresponding expected declaration."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0411",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Invalid type of annotation member."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0412",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "There is a cycle in the delegation calls chain."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0413",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Catch parameter type is not a subtype of Throwable."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0414",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Throw operand type is not a subtype of Throwable."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0415",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Check for instance is always 'false' because the types are incompatible."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0416",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "'operator' modifier is not applicable: illegal function name."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0417",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Constructors are not allowed for objects."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0418",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "'lateinit' modifier is allowed only on mutable properties."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0419",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Members are prohibited in annotation classes."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0420",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Value class can be only final."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0421",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "'val' keyword is missing in annotation parameter."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0422",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Value class cannot be local or inner."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0423",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Value class primary constructor must only have final read-only ('val') property parameters."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0424",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Property must be initialized or be abstract."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0425",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Extension property must have accessors or be abstract."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-EXTENSION-PROPERTY-INITIALIZER",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Extension property cannot be initialized because it has no backing field."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0426",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Function is declared without a body where a body is required."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0427",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "An annotation parameter cannot be 'var'."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0428",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Abstract members in interfaces cannot be private."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0429",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Declaration kind cannot be local."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0432",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Operator convention call requires the 'operator' modifier on the convention function."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0433",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Lambda parameter count does not match the expected function type."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0434",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "'if' used as an expression must have an 'else' branch."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0435",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "A declaration can have only one companion object."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0436",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Conflicting type parameter declarations."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0438",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "An interface cannot extend a class."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-OPERATOR-RESULT-TYPE",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Operator modifier is not applicable to a function with this return type."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0439",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "An inner-class supertype requires a receiver of the containing class."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-OPERATOR-EQUALS-OVERRIDE",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Equality operator must override 'equals()' in Any."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0440",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "An enclosing this of a non-inner class cannot back an inner-class supertype."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0441",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Multiple vararg parameters are prohibited."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-FORBIDDEN-VARARG-TYPE",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Prohibited vararg parameter type."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0442",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Generated data class componentN() conflicts with a supertype member."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-ANONYMOUS-DEFAULT-VALUE",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Anonymous functions cannot specify default values for their parameters."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0443",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Variance annotations are only allowed for type parameters of classes and interfaces."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0444",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "'val' and 'var' parameters are only allowed in primary constructors."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0445",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Type constraints are not allowed when no type parameters are declared."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0446",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "A data class componentN() conflicts with a user-declared member."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0447",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "A comma-separated list of conditions in a when branch cannot have a guard."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0448",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "When branch guards are only allowed in 'when' with a subject."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0449",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Illegal usage of an inline function parameter that is not 'noinline'."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0450",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "An inline parameter cannot be inlined in a context where non-local returns are not allowed."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-ILLEGAL-INLINE-PARAMETER-MODIFIER",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Modifier is only allowed for function parameters of an inline function."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0451",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Declaration kind is prohibited here."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0448",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Modifier is repeated."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0449",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Modifier is only allowed for function parameters of an inline function."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0450",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Primary constructor properties cannot be abstract."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0451",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "'expect' declaration cannot be private."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0452",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "'expect' declaration cannot have a body."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0453",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "'expect' property cannot have an initializer."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0454",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "'expect' property cannot be delegated."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0455",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "One of the overloads of operator 'of' must have a single 'vararg' parameter."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0460",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "implementation by delegation in 'expect' classes is prohibited."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0461",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "delegation cannot be used in interfaces."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0456",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "'expect' class constructor cannot have a property parameter."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0457",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "'expect' classes cannot initialize supertypes."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0458",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "'expect' enum class cannot have a constructor."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0459",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "'expect' enum entry cannot have a body."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0466",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Incompatible types in when branch condition."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0467",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Condition type mismatch: expected Boolean."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0468",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Initializer type mismatch."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0469",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Return type mismatch."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0470",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Assignment type mismatch."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0471",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Equality operator cannot be applied to incompatible types."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0472",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Identity equality is prohibited between these types."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0473",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "Argument type mismatch."        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0476",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "getter visibility must be the same as property visibility."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0477",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "setter visibility cannot be more permissive than property visibility."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0478",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "An override cannot weaken the overridden member or accessor's visibility."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0479",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "An override cannot change the overridden member or accessor's visibility."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0480",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "No value passed for a required parameter."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0474",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "supertype initialization is impossible without a primary constructor."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0475",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "'expect' classes cannot initialize supertypes."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0481",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "this type does not have a constructor."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SEMA-0482",
-            pass: "SEMA",
-            defaultSeverity: .error,
-            summary: "interfaces cannot initialize supertypes."
-        ),
+        .error("KSWIFTK-SEMA-0002", "No matching overload found for call."),
+        .error("KSWIFTK-SEMA-0003", "Ambiguous overload resolution."),
+        .error("KSWIFTK-SEMA-0004", "Non-exhaustive when expression."),
+        .error("KSWIFTK-SEMA-0005", "Missing return type annotation.", action: "Add explicit return type annotation"),
+        .error("KSWIFTK-SEMA-0007", "Reserved bundled stdlib annotation used outside bundled stdlib."),
+        .error("KSWIFTK-SEMA-0008", "Reserved external declaration used outside bundled stdlib."),
+        .error("KSWIFTK-SEMA-PLATFORM-TYPE-ANNOTATION", "Invalid bundled flexible type-parameter annotation."),
+        .error("KSWIFTK-SEMA-EXTERNAL-ACCESSOR", "Invalid linked external property accessor contract."),
+        .error("KSWIFTK-SEMA-0009", "Function declaration requires a body."),
+        .error("KSWIFTK-SEMA-0013", "Unresolved reference in local scope."),
+        .error("KSWIFTK-SEMA-0014", "Type mismatch in assignment or initialization.", action: "Add explicit type cast"),
+        .error("KSWIFTK-SEMA-0018", "Cannot apply unary operator to operand type."),
+        .error("KSWIFTK-SEMA-0019", "Cannot apply binary operator to operand types."),
+        .error("KSWIFTK-SEMA-0021", "Duplicate declaration in scope."),
+        .error("KSWIFTK-SEMA-0022", "Unresolved reference.", action: "Check spelling or add import for symbol"),
+        .error("KSWIFTK-SEMA-0023", "Unresolved type reference."),
+        .error("KSWIFTK-SEMA-0024", "Unresolved member function call."),
+        .error("KSWIFTK-SEMA-UNRESOLVED-IMPORT", "Unresolved import path."),
+        .error("KSWIFTK-SEMA-0025", "Type mismatch in argument."),
+        .error("KSWIFTK-SEMA-0026", "Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver."),
+        .error("KSWIFTK-SEMA-0027", "Cannot import on demand from an object."),
+        .error("KSWIFTK-SEMA-0031", "Null safety violation on non-nullable type."),
+        .error("KSWIFTK-SEMA-0032", "Incompatible types in when-branch condition."),
+        .error("KSWIFTK-SEMA-0033", "An explicit type is required on a local function value parameter."),
+        .error("KSWIFTK-SEMA-0040", "Cannot access private member.", action: "Change visibility to 'internal'"),
+        .error("KSWIFTK-SEMA-0041", "Cannot access protected member.", action: "Change visibility to 'public'"),
+        .error("KSWIFTK-SEMA-0430", "Worker.execute requires a non-capturing job."),
+        .error("KSWIFTK-SEMA-0431", "'infix' modifier is inapplicable to this function."),
+        .error("KSWIFTK-SEMA-0042", "Invalid operator application."),
+        .error("KSWIFTK-SEMA-0044", "Cannot access internal member of the bundled stdlib."),
+        .error("KSWIFTK-SEMA-0045", "Public-API inline function cannot access a non-public-API declaration."),
+        .error("KSWIFTK-SEMA-0050", "Invalid is-check target type."),
+        .error("KSWIFTK-SEMA-0051", "Invalid as-cast source type."),
+        .error("KSWIFTK-SEMA-0052", "Invalid as-cast target type."),
+        .error("KSWIFTK-SEMA-0053", "Unsafe cast requires 'as?' form."),
+        .error("KSWIFTK-SEMA-0054", "Invalid is-check on non-class type."),
+        .error("KSWIFTK-SEMA-0057", "'super' cannot be a callee."),
+        .error("KSWIFTK-SEMA-0058", "Cannot access 'this' before the instance has been initialized."),
+        .warning("KSWIFTK-SEMA-USELESS-ANONYMOUS-VARARG", "The vararg modifier is ignored on parameters of anonymous functions."),
+        .warning("KSWIFTK-SEMA-UNCHECKED-CAST", "Unchecked cast to a generic type."),
+        .warning("KSWIFTK-SEMA-ERASED-TYPE", "Cannot check for instance of erased generic type; type arguments are not available at runtime."),
+        .warning("KSWIFTK-SEMA-DEPRECATED", "Reference to deprecated declaration."),
+        .error("KSWIFTK-SEMA-API-VERSION", "Reference to an API unavailable in the selected Kotlin API version."),
+        .error("KSWIFTK-SEMA-OPT-IN", "Use of API that requires an explicit opt-in annotation."),
+        .error("KSWIFTK-SEMA-ANNOTATION-TARGET", "Annotation is not applicable to this declaration target."),
+        .error("KSWIFTK-SEMA-ANNOTATION-NOT-REPEATABLE", "Annotation is not repeatable."),
+        .error("KSWIFTK-SEMA-ANNOTATION-ARGUMENT-ARITY", "Annotation argument count does not match its constructor."),
+        .error("KSWIFTK-SEMA-ANNOTATION-ARGUMENT-TYPE", "Annotation argument has an incompatible type."),
+        .error("KSWIFTK-SEMA-ANNOTATION-ARGUMENT-CONST", "Annotation argument is not a compile-time constant."),
+        .error("KSWIFTK-SEMA-0061", "Conflicting member declaration."),
+        .error("KSWIFTK-SEMA-0062", "Type parameter constraint violation."),
+        .error("KSWIFTK-SEMA-0063", "Cannot extract inner type from star projection."),
+        .error("KSWIFTK-SEMA-0071", "Non-exhaustive when expression (missing branches)."),
+        .warning("KSWIFTK-SEMA-0072", "Redundant branch in when expression."),
+        .warning("KSWIFTK-SEMA-0073", "Unreachable branch in when expression."),
+        .error("KSWIFTK-SEMA-0080", "Const property not initialized with compile-time constant.", action: "Remove 'const' modifier"),
+        .error("KSWIFTK-SEMA-0081", "Const property must have an initializer."),
+        .error("KSWIFTK-SEMA-0082", "Const property must be of a primitive type."),
+        .error("KSWIFTK-SEMA-0083", "Const val initializer must be a compile-time constant expression."),
+        .error("KSWIFTK-SEMA-0084", "Invalid use in constant context."),
+        .error("KSWIFTK-SEMA-0085", "Unresolved exception type in catch clause."),
+        .error("KSWIFTK-SEMA-DESTRUCTURING-REDECLARATION", "Conflicting destructuring declarations."),
+        .error("KSWIFTK-SEMA-0086", "Destructuring declaration requires componentN() operator."),
+        .error("KSWIFTK-SEMA-0087", "Iterable element type does not support destructuring with componentN()."),
+        .warning("KSWIFTK-SEMA-0096", "Unnecessary safe call on non-nullable receiver."),
+        .error("KSWIFTK-SEMA-0097", "Cannot apply prefix operator to operand type."),
+        .error("KSWIFTK-SEMA-0098", "Cannot apply postfix operator to operand type."),
+        .error("KSWIFTK-SEMA-0101", "Property in object literal must have a type annotation or initializer."),
+        .warning("KSWIFTK-SEMA-0102", "Synthetic stdlib stub duplicates a bundled Kotlin source declaration."),
+        .error("KSWIFTK-SEMA-0103", "Property delegate type is missing a 'getValue' operator function."),
+        .error("KSWIFTK-SEMA-0104", "Mutable property delegate type is missing a 'setValue' operator function."),
+        .error("KSWIFTK-SEMA-0105", "Callable references to properties with context parameters are unsupported."),
+        .warning("KSWIFTK-SEMA-TAILREC", "Function marked 'tailrec' but last expression is not a self-recursive call."),
+        .error("KSWIFTK-SEMA-SUPER-CYCLE", "Cyclic supertype reference detected during nominal layout synthesis."),
+        .error("KSWIFTK-SEMA-SUPER-DEPTH", "Inheritance chain exceeds the maximum supported depth."),
+        .error("KSWIFTK-SEMA-SUPER-COUNT", "Nominal type count exceeds the supported maximum."),
+        .error("KSWIFTK-SEMA-0171", "Diamond inheritance conflict requires explicit override.", action: "Add explicit override to resolve diamond conflict"),
+        .error("KSWIFTK-SEMA-FIELD", "Unresolved member access.", action: "Check member name spelling"),
+        .error("KSWIFTK-SEMA-FINAL", "Cannot override final member.", action: "Remove 'final' modifier from base declaration"),
+        .error("KSWIFTK-SEMA-IMPLICIT-NOTHING-PROPERTY", "Property type 'Nothing' needs to be specified explicitly."),
+        .error("KSWIFTK-SEMA-INFER", "Type inference constraint failure."),
+        .error("KSWIFTK-SEMA-OVERRIDE", "Missing 'override' keyword on overriding member.", action: "Add 'override' keyword"),
+        .error("KSWIFTK-SEMA-OVERRIDE-DEFAULT-ARGS", "An overriding function is not allowed to specify default values for its parameters."),
+        .error("KSWIFTK-SEMA-NON-SUSPEND-OVERRIDDEN-BY-SUSPEND", "Suspend function cannot override a non-suspend function."),
+        .error("KSWIFTK-SEMA-SUSPEND-OVERRIDDEN-BY-NON-SUSPEND", "Non-suspend function cannot override a suspend function."),
+        .error("KSWIFTK-SEMA-OVERRIDE-NOTHING", "Member marked 'override' does not override an inherited member."),
+        .error("KSWIFTK-SEMA-DATA-INHERIT", "Cannot inherit from data class.", action: "Remove inheritance from data class"),
+        .error("KSWIFTK-SEMA-DATA-CTOR", "Primary constructor of data class must only have property ('val' / 'var') parameters."),
+        .warning("KSWIFTK-SEMA-DATA-COPY-VISIBILITY", "Data class copy() visibility does not match a non-public primary constructor.", action: "Add '@ConsistentCopyVisibility'"),
+        .error("KSWIFTK-SEMA-REIFIED", "Cannot use non-reified type parameter in reified context."),
+        .error("KSWIFTK-SEMA-BOUND", "Type argument does not satisfy upper bound constraint."),
+        .error("KSWIFTK-SEMA-REPEATED-BOUND", "Type parameter already has this bound."),
+        .error("KSWIFTK-SEMA-0305", "Type parameter's upper bounds combine two or more mutually exclusive class types."),
+        .error("KSWIFTK-SEMA-0306", "Super-call omits an argument with a default value.", action: "Specify all arguments explicitly"),
+        .error("KSWIFTK-SEMA-0307", "Infix notation requires the infix modifier."),
+        .error("KSWIFTK-SEMA-0308", "Suspend function can only be called from a coroutine or another suspend function."),
+        .error("KSWIFTK-SEMA-0309", "Function accessed with property syntax requires invocation parentheses."),
+        .error("KSWIFTK-SEMA-0310", "Restricted SequenceScope suspension requires the same receiver."),
+        .error("KSWIFTK-SEMA-0311", "Returns are not allowed for functions with expression body."),
+        .error("KSWIFTK-SEMA-IMPLICIT-NOTHING-RETURN", "Return type 'Nothing' needs to be specified explicitly."),
+        .error("KSWIFTK-SEMA-0312", "Returns are not allowed in initializer blocks."),
+        .error("KSWIFTK-SEMA-0313", "Suspend property can only be accessed from a coroutine or suspend function."),
+        .warning("KSWIFTK-SEMA-PLATFORM", "Platform-typed expression used without null check; may throw NullPointerException at runtime.", action: "Add null check before use"),
+        .error("KSWIFTK-SEMA-DSLMARKER", "@DslMarker restriction: implicit access to outer receiver is prohibited when an inner receiver shares the same DSL marker."),
+        .error("KSWIFTK-SEMA-0400", "Modifier is not applicable to this declaration kind."),
+        .error("KSWIFTK-SEMA-0401", "Modifier is not applicable inside this declaration kind."),
+        .error("KSWIFTK-SEMA-0402", "Two modifiers on the same declaration are mutually incompatible."),
+        .error("KSWIFTK-SEMA-0403", "const 'val' is only allowed on top level, in named objects, in companion objects or companion blocks."),
+        .error("KSWIFTK-SEMA-0404", "Data class must have at least one primary constructor parameter."),
+        .error("KSWIFTK-SEMA-0405", "Enum classes cannot extend classes."),
+        .error("KSWIFTK-SEMA-0406", "Functional interface must have exactly one abstract function."),
+        .error("KSWIFTK-SEMA-0407", "Functional interface cannot have abstract properties."),
+        .error("KSWIFTK-SEMA-0408", "Anonymous initializers in interfaces are prohibited."),
+        .error("KSWIFTK-SEMA-0409", "Interfaces cannot have constructors."),
+        .error("KSWIFTK-SEMA-0410", "actual declaration has no corresponding expected declaration."),
+        .error("KSWIFTK-SEMA-0411", "Invalid type of annotation member."),
+        .error("KSWIFTK-SEMA-0412", "There is a cycle in the delegation calls chain."),
+        .error("KSWIFTK-SEMA-0413", "Catch parameter type is not a subtype of Throwable."),
+        .error("KSWIFTK-SEMA-0414", "Throw operand type is not a subtype of Throwable."),
+        .error("KSWIFTK-SEMA-0415", "Check for instance is always 'false' because the types are incompatible."),
+        .error("KSWIFTK-SEMA-0416", "'operator' modifier is not applicable: illegal function name."),
+        .error("KSWIFTK-SEMA-0417", "Constructors are not allowed for objects."),
+        .error("KSWIFTK-SEMA-0418", "'lateinit' modifier is allowed only on mutable properties."),
+        .error("KSWIFTK-SEMA-0419", "Members are prohibited in annotation classes."),
+        .error("KSWIFTK-SEMA-0420", "Value class can be only final."),
+        .error("KSWIFTK-SEMA-0421", "'val' keyword is missing in annotation parameter."),
+        .error("KSWIFTK-SEMA-0422", "Value class cannot be local or inner."),
+        .error("KSWIFTK-SEMA-0423", "Value class primary constructor must only have final read-only ('val') property parameters."),
+        .error("KSWIFTK-SEMA-0424", "Property must be initialized or be abstract."),
+        .error("KSWIFTK-SEMA-0425", "Extension property must have accessors or be abstract."),
+        .error("KSWIFTK-SEMA-EXTENSION-PROPERTY-INITIALIZER", "Extension property cannot be initialized because it has no backing field."),
+        .error("KSWIFTK-SEMA-0426", "Function is declared without a body where a body is required."),
+        .error("KSWIFTK-SEMA-0427", "An annotation parameter cannot be 'var'."),
+        .error("KSWIFTK-SEMA-0428", "Abstract members in interfaces cannot be private."),
+        .error("KSWIFTK-SEMA-0429", "Declaration kind cannot be local."),
+        .error("KSWIFTK-SEMA-0432", "Operator convention call requires the 'operator' modifier on the convention function."),
+        .error("KSWIFTK-SEMA-0433", "Lambda parameter count does not match the expected function type."),
+        .error("KSWIFTK-SEMA-0434", "'if' used as an expression must have an 'else' branch."),
+        .error("KSWIFTK-SEMA-0435", "A declaration can have only one companion object."),
+        .error("KSWIFTK-SEMA-0436", "Conflicting type parameter declarations."),
+        .error("KSWIFTK-SEMA-0438", "An interface cannot extend a class."),
+        .error("KSWIFTK-SEMA-OPERATOR-RESULT-TYPE", "Operator modifier is not applicable to a function with this return type."),
+        .error("KSWIFTK-SEMA-0439", "An inner-class supertype requires a receiver of the containing class."),
+        .error("KSWIFTK-SEMA-OPERATOR-EQUALS-OVERRIDE", "Equality operator must override 'equals()' in Any."),
+        .error("KSWIFTK-SEMA-0440", "An enclosing this of a non-inner class cannot back an inner-class supertype."),
+        .error("KSWIFTK-SEMA-0441", "Multiple vararg parameters are prohibited."),
+        .error("KSWIFTK-SEMA-FORBIDDEN-VARARG-TYPE", "Prohibited vararg parameter type."),
+        .error("KSWIFTK-SEMA-0442", "Generated data class componentN() conflicts with a supertype member."),
+        .error("KSWIFTK-SEMA-ANONYMOUS-DEFAULT-VALUE", "Anonymous functions cannot specify default values for their parameters."),
+        .error("KSWIFTK-SEMA-0443", "Variance annotations are only allowed for type parameters of classes and interfaces."),
+        .error("KSWIFTK-SEMA-0444", "'val' and 'var' parameters are only allowed in primary constructors."),
+        .error("KSWIFTK-SEMA-0445", "Type constraints are not allowed when no type parameters are declared."),
+        .error("KSWIFTK-SEMA-0446", "A data class componentN() conflicts with a user-declared member."),
+        .error("KSWIFTK-SEMA-0447", "A comma-separated list of conditions in a when branch cannot have a guard."),
+        .error("KSWIFTK-SEMA-0448", "When branch guards are only allowed in 'when' with a subject."),
+        .error("KSWIFTK-SEMA-0449", "Illegal usage of an inline function parameter that is not 'noinline'."),
+        .error("KSWIFTK-SEMA-0450", "An inline parameter cannot be inlined in a context where non-local returns are not allowed."),
+        .error("KSWIFTK-SEMA-ILLEGAL-INLINE-PARAMETER-MODIFIER", "Modifier is only allowed for function parameters of an inline function."),
+        .error("KSWIFTK-SEMA-0451", "Declaration kind is prohibited here."),
+        .error("KSWIFTK-SEMA-0448", "Modifier is repeated."),
+        .error("KSWIFTK-SEMA-0449", "Modifier is only allowed for function parameters of an inline function."),
+        .error("KSWIFTK-SEMA-0450", "Primary constructor properties cannot be abstract."),
+        .error("KSWIFTK-SEMA-0451", "'expect' declaration cannot be private."),
+        .error("KSWIFTK-SEMA-0452", "'expect' declaration cannot have a body."),
+        .error("KSWIFTK-SEMA-0453", "'expect' property cannot have an initializer."),
+        .error("KSWIFTK-SEMA-0454", "'expect' property cannot be delegated."),
+        .error("KSWIFTK-SEMA-0455", "One of the overloads of operator 'of' must have a single 'vararg' parameter."),
+        .error("KSWIFTK-SEMA-0460", "implementation by delegation in 'expect' classes is prohibited."),
+        .error("KSWIFTK-SEMA-0461", "delegation cannot be used in interfaces."),
+        .error("KSWIFTK-SEMA-0456", "'expect' class constructor cannot have a property parameter."),
+        .error("KSWIFTK-SEMA-0457", "'expect' classes cannot initialize supertypes."),
+        .error("KSWIFTK-SEMA-0458", "'expect' enum class cannot have a constructor."),
+        .error("KSWIFTK-SEMA-0459", "'expect' enum entry cannot have a body."),
+        .error("KSWIFTK-SEMA-0466", "Incompatible types in when branch condition."),
+        .error("KSWIFTK-SEMA-0467", "Condition type mismatch: expected Boolean."),
+        .error("KSWIFTK-SEMA-0468", "Initializer type mismatch."),
+        .error("KSWIFTK-SEMA-0469", "Return type mismatch."),
+        .error("KSWIFTK-SEMA-0470", "Assignment type mismatch."),
+        .error("KSWIFTK-SEMA-0471", "Equality operator cannot be applied to incompatible types."),
+        .error("KSWIFTK-SEMA-0472", "Identity equality is prohibited between these types."),
+        .error("KSWIFTK-SEMA-0473", "Argument type mismatch."),
+        .error("KSWIFTK-SEMA-0476", "getter visibility must be the same as property visibility."),
+        .error("KSWIFTK-SEMA-0477", "setter visibility cannot be more permissive than property visibility."),
+        .error("KSWIFTK-SEMA-0478", "An override cannot weaken the overridden member or accessor's visibility."),
+        .error("KSWIFTK-SEMA-0479", "An override cannot change the overridden member or accessor's visibility."),
+        .error("KSWIFTK-SEMA-0480", "No value passed for a required parameter."),
+        .error("KSWIFTK-SEMA-0474", "supertype initialization is impossible without a primary constructor."),
+        .error("KSWIFTK-SEMA-0475", "'expect' classes cannot initialize supertypes."),
+        .error("KSWIFTK-SEMA-0481", "this type does not have a constructor."),
+        .error("KSWIFTK-SEMA-0482", "interfaces cannot initialize supertypes."),
     ]
 
 
     static let typeDescriptors: [DiagnosticDescriptor] = [
-        DiagnosticDescriptor(
-            code: "KSWIFTK-TYPE-0002",
-            pass: "TYPE",
-            defaultSeverity: .error,
-            summary: "Duplicate function parameter name."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-TYPE-0003",
-            pass: "TYPE",
-            defaultSeverity: .error,
-            summary: "Unresolved type in declaration."
-        ),
+        .error("KSWIFTK-TYPE-0002", "Duplicate function parameter name."),
+        .error("KSWIFTK-TYPE-0003", "Unresolved type in declaration."),
     ]
 
 
     static let libDescriptors: [DiagnosticDescriptor] = [
-        DiagnosticDescriptor(
-            code: "KSWIFTK-LIB-0001",
-            pass: "LIB",
-            defaultSeverity: .warning,
-            summary: "Library metadata format version mismatch."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-LIB-0002",
-            pass: "LIB",
-            defaultSeverity: .warning,
-            summary: "Inline function body not available from library."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-LIB-0003",
-            pass: "LIB",
-            defaultSeverity: .warning,
-            summary: "Library layout field not found."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-LIB-0004",
-            pass: "LIB",
-            defaultSeverity: .warning,
-            summary: "Library layout size mismatch."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-LIB-0005",
-            pass: "LIB",
-            defaultSeverity: .warning,
-            summary: "Library layout hint ignored."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-LIB-0007",
-            pass: "LIB",
-            defaultSeverity: .warning,
-            summary: "Imported library symbol not resolved."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-LIB-0010",
-            pass: "LIB",
-            defaultSeverity: .error,
-            summary: "Library discovery: unresolvable import."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-LIB-0011",
-            pass: "LIB",
-            defaultSeverity: .error,
-            summary: "Library discovery: module not found."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-LIB-0012",
-            pass: "LIB",
-            defaultSeverity: .error,
-            summary: "Library discovery: metadata parse failure."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-LIB-0013",
-            pass: "LIB",
-            defaultSeverity: .error,
-            summary: "Library discovery: symbol conflict."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-LIB-0014",
-            pass: "LIB",
-            defaultSeverity: .warning,
-            summary: "Library discovery: partial metadata."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-LIB-0015",
-            pass: "LIB",
-            defaultSeverity: .error,
-            summary: "Library search path not found."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-LIB-0016",
-            pass: "LIB",
-            defaultSeverity: .warning,
-            summary: "Library discovery: search path warning."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-LIB-0025",
-            pass: "LIB",
-            defaultSeverity: .error,
-            summary: "Kotlin .klib container is unreadable."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-LIB-0026",
-            pass: "LIB",
-            defaultSeverity: .error,
-            summary: "Kotlin .klib manifest is missing or invalid."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-LIB-0027",
-            pass: "LIB",
-            defaultSeverity: .error,
-            summary: "Kotlin .klib version is unsupported."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-LIB-0028",
-            pass: "LIB",
-            defaultSeverity: .warning,
-            summary: "Kotlin .klib recognized; declaration import pending."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-LIB-0029",
-            pass: "LIB",
-            defaultSeverity: .warning,
-            summary: "Kotlin .klib body contains unsupported serialized IR."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-LIB-0030",
-            pass: "LIB",
-            defaultSeverity: .warning,
-            summary: "Kotlin .klib dependency missing from the library search path."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-LIB-0031",
-            pass: "LIB",
-            defaultSeverity: .warning,
-            summary: "Duplicate library declaration ignored; first on the search path wins."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-LIB-0035",
-            pass: "LIB",
-            defaultSeverity: .error,
-            summary: "Stdlib artifact was built for a different --profile than this compilation uses."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-LIB-0036",
-            pass: "LIB",
-            defaultSeverity: .error,
-            summary: "Import refers to a stdlib package excluded from the minimal profile."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-LIB-0037",
-            pass: "LIB",
-            defaultSeverity: .error,
-            summary: "Unsupported inline KIR artifact format."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-LIB-0032",
-            pass: "LIB",
-            defaultSeverity: .error,
-            summary: "A deferred inline body could not be registered into the stdlib Sema snapshot."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-LIB-0040",
-            pass: "LIB",
-            defaultSeverity: .error,
-            summary: "Incompatible inherited vtable layout between project libraries; rebuild the dependent library."
-        ),
+        .warning("KSWIFTK-LIB-0001", "Library metadata format version mismatch."),
+        .warning("KSWIFTK-LIB-0002", "Inline function body not available from library."),
+        .warning("KSWIFTK-LIB-0003", "Library layout field not found."),
+        .warning("KSWIFTK-LIB-0004", "Library layout size mismatch."),
+        .warning("KSWIFTK-LIB-0005", "Library layout hint ignored."),
+        .warning("KSWIFTK-LIB-0007", "Imported library symbol not resolved."),
+        .error("KSWIFTK-LIB-0010", "Library discovery: unresolvable import."),
+        .error("KSWIFTK-LIB-0011", "Library discovery: module not found."),
+        .error("KSWIFTK-LIB-0012", "Library discovery: metadata parse failure."),
+        .error("KSWIFTK-LIB-0013", "Library discovery: symbol conflict."),
+        .warning("KSWIFTK-LIB-0014", "Library discovery: partial metadata."),
+        .error("KSWIFTK-LIB-0015", "Library search path not found."),
+        .warning("KSWIFTK-LIB-0016", "Library discovery: search path warning."),
+        .error("KSWIFTK-LIB-0025", "Kotlin .klib container is unreadable."),
+        .error("KSWIFTK-LIB-0026", "Kotlin .klib manifest is missing or invalid."),
+        .error("KSWIFTK-LIB-0027", "Kotlin .klib version is unsupported."),
+        .warning("KSWIFTK-LIB-0028", "Kotlin .klib recognized; declaration import pending."),
+        .warning("KSWIFTK-LIB-0029", "Kotlin .klib body contains unsupported serialized IR."),
+        .warning("KSWIFTK-LIB-0030", "Kotlin .klib dependency missing from the library search path."),
+        .warning("KSWIFTK-LIB-0031", "Duplicate library declaration ignored; first on the search path wins."),
+        .error("KSWIFTK-LIB-0035", "Stdlib artifact was built for a different --profile than this compilation uses."),
+        .error("KSWIFTK-LIB-0036", "Import refers to a stdlib package excluded from the minimal profile."),
+        .error("KSWIFTK-LIB-0037", "Unsupported inline KIR artifact format."),
+        .error("KSWIFTK-LIB-0032", "A deferred inline body could not be registered into the stdlib Sema snapshot."),
+        .error("KSWIFTK-LIB-0040", "Incompatible inherited vtable layout between project libraries; rebuild the dependent library."),
     ]
 
 
     static let kirDescriptors: [DiagnosticDescriptor] = [
-        DiagnosticDescriptor(
-            code: "KSWIFTK-KIR-0001",
-            pass: "KIR",
-            defaultSeverity: .warning,
-            summary: "KIR generation encountered unsupported construct."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-KIR-PROPERTY-TOKEN",
-            pass: "KIR",
-            defaultSeverity: .error,
-            summary: "External property getter requires an instantiated type argument token."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-KIR-0002",
-            pass: "KIR",
-            defaultSeverity: .error,
-            summary: "emitDelegateInit called for a property without a delegate expression."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-KIR-0003",
-            pass: "KIR",
-            defaultSeverity: .error,
-            summary: "KIR verifier detected a malformed function body."
-        ),
+        .warning("KSWIFTK-KIR-0001", "KIR generation encountered unsupported construct."),
+        .error("KSWIFTK-KIR-PROPERTY-TOKEN", "External property getter requires an instantiated type argument token."),
+        .error("KSWIFTK-KIR-0002", "emitDelegateInit called for a property without a delegate expression."),
+        .error("KSWIFTK-KIR-0003", "KIR verifier detected a malformed function body."),
     ]
 
 
     static let coroDescriptors: [DiagnosticDescriptor] = [
-        DiagnosticDescriptor(
-            code: "KSWIFTK-CORO-0001",
-            pass: "CORO",
-            defaultSeverity: .error,
-            summary: "Suspend function call outside coroutine context."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-CORO-0002",
-            pass: "CORO",
-            defaultSeverity: .error,
-            summary: "Invalid coroutine state transition."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-CORO-0003",
-            pass: "CORO",
-            defaultSeverity: .error,
-            summary: "Coroutine lowering failure."
-        ),
+        .error("KSWIFTK-CORO-0001", "Suspend function call outside coroutine context."),
+        .error("KSWIFTK-CORO-0002", "Invalid coroutine state transition."),
+        .error("KSWIFTK-CORO-0003", "Coroutine lowering failure."),
     ]
 
 
     static let inlDescriptors: [DiagnosticDescriptor] = [
-        DiagnosticDescriptor(
-            code: "KSWIFTK-INL-0001",
-            pass: "INL",
-            defaultSeverity: .error,
-            summary: "Mandatory inline expansion left an unexpanded call to a bodyless callee."
-        ),
+        .error("KSWIFTK-INL-0001", "Mandatory inline expansion left an unexpanded call to a bodyless callee."),
     ]
 
 
     static let backendDescriptors: [DiagnosticDescriptor] = [
-        DiagnosticDescriptor(
-            code: "KSWIFTK-BACKEND-1006",
-            pass: "BACKEND",
-            defaultSeverity: .error,
-            summary: "LLVM backend emission failure."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-BACKEND-1007",
-            pass: "BACKEND",
-            defaultSeverity: .error,
-            summary: "LLVM backend bindings unavailable."
-        ),
+        .error("KSWIFTK-BACKEND-1006", "LLVM backend emission failure."),
+        .error("KSWIFTK-BACKEND-1007", "LLVM backend bindings unavailable."),
     ]
 
 
     static let linkDescriptors: [DiagnosticDescriptor] = [
-        DiagnosticDescriptor(
-            code: "KSWIFTK-LINK-0001",
-            pass: "LINK",
-            defaultSeverity: .error,
-            summary: "Linker invocation failed."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-LINK-0002",
-            pass: "LINK",
-            defaultSeverity: .error,
-            summary: "Link input not available."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-LINK-0004",
-            pass: "LINK",
-            defaultSeverity: .error,
-            summary: "Generated object file missing before link."
-        ),
+        .error("KSWIFTK-LINK-0001", "Linker invocation failed."),
+        .error("KSWIFTK-LINK-0002", "Link input not available."),
+        .error("KSWIFTK-LINK-0004", "Generated object file missing before link."),
     ]
 
 
     static let pipelineDescriptors: [DiagnosticDescriptor] = [
-        DiagnosticDescriptor(
-            code: "KSWIFTK-PIPELINE-0001",
-            pass: "PIPELINE",
-            defaultSeverity: .error,
-            summary: "Compiler pipeline failed while loading input sources."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-PIPELINE-0002",
-            pass: "PIPELINE",
-            defaultSeverity: .error,
-            summary: "Compiler pipeline received invalid intermediate state."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-PIPELINE-0003",
-            pass: "PIPELINE",
-            defaultSeverity: .error,
-            summary: "Compiler pipeline could not produce requested output."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-PIPELINE-0004",
-            pass: "PIPELINE",
-            defaultSeverity: .error,
-            summary: "Codegen phase failed to emit requested artifacts."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-PIPELINE-0005",
-            pass: "PIPELINE",
-            defaultSeverity: .error,
-            summary: "Per-file diagnostic limit reached; further diagnostics were suppressed."
-        ),
+        .error("KSWIFTK-PIPELINE-0001", "Compiler pipeline failed while loading input sources."),
+        .error("KSWIFTK-PIPELINE-0002", "Compiler pipeline received invalid intermediate state."),
+        .error("KSWIFTK-PIPELINE-0003", "Compiler pipeline could not produce requested output."),
+        .error("KSWIFTK-PIPELINE-0004", "Codegen phase failed to emit requested artifacts."),
+        .error("KSWIFTK-PIPELINE-0005", "Per-file diagnostic limit reached; further diagnostics were suppressed."),
     ]
 
 
     static let iceDescriptors: [DiagnosticDescriptor] = [
-        DiagnosticDescriptor(
-            code: "KSWIFTK-ICE-0001",
-            pass: "ICE",
-            defaultSeverity: .error,
-            summary: "Internal compiler error."
-        ),
+        .error("KSWIFTK-ICE-0001", "Internal compiler error."),
     ]
 
 
     static let sourceDescriptors: [DiagnosticDescriptor] = [
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SOURCE-0001",
-            pass: "SOURCE",
-            defaultSeverity: .error,
-            summary: "No input files were specified."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SOURCE-0002",
-            pass: "SOURCE",
-            defaultSeverity: .error,
-            summary: "Cannot read input file."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SOURCE-0101",
-            pass: "SOURCE",
-            defaultSeverity: .error,
-            summary: "Bundled stdlib resource directory is missing."
-        ),
-        DiagnosticDescriptor(
-            code: "KSWIFTK-SOURCE-0102",
-            pass: "SOURCE",
-            defaultSeverity: .error,
-            summary: "Failed to read bundled stdlib source."
-        ),
+        .error("KSWIFTK-SOURCE-0001", "No input files were specified."),
+        .error("KSWIFTK-SOURCE-0002", "Cannot read input file."),
+        .error("KSWIFTK-SOURCE-0101", "Bundled stdlib resource directory is missing."),
+        .error("KSWIFTK-SOURCE-0102", "Failed to read bundled stdlib source."),
     ]
 
 

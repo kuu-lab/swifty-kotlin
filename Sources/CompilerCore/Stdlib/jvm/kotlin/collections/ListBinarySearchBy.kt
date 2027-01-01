@@ -29,3 +29,10 @@ public fun <T> List<T>.binarySearch(
     }
     return -low - 1
 }
+
+public fun <T> List<T>.binarySearch(
+    element: T,
+    comparator: Comparator<in T>,
+    fromIndex: Int = 0,
+    toIndex: Int = size
+): Int = binarySearch(fromIndex, toIndex) { comparator.compare(it, element) }

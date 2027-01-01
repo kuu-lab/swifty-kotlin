@@ -67,7 +67,7 @@ struct UnsafeVarianceSymbolsTests {
             fun put(value: @UnsafeVariance T): T
         }
         fun useProjected(cell: Cell<*>): Any? = cell.put("accepted")
-        """, includeStdlib: false)
+        """, bundledStdlibFiles: ["kotlin/Annotation.kt", "kotlin/annotation/Annotations.kt"])
         let sema = try #require(ctx.sema)
         let record = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("record")]))
         let signature = try #require(sema.symbols.functionSignature(for: record))

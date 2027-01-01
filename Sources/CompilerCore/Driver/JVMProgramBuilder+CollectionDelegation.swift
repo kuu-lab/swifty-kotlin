@@ -268,7 +268,7 @@ extension JVMProgramBuilder {
             }
         }
         guard !entries.isEmpty else { return [] }
-        let actions = LeanJVMCollectionDelegation.actions(existing: existing.map(\.reference), candidates: entries.map(\.candidate))
+        let actions = LeanJVMCollectionDelegation.actions(existing: existing.map { ($0.reference.name, $0.reference.descriptor) }, candidates: entries.map(\.candidate))
         var functions: [JVMFunction] = []
         for ((candidate, field), action) in zip(entries, actions) {
             guard let action else { continue }

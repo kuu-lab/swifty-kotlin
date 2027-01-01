@@ -413,26 +413,6 @@ extension CallTypeChecker {
                 return driver.helpers.bindAndReturnErrorType(request.id, sema: request.sema)
             }
         }
-        let stringHOFReceiverType = request.safeCall
-            ? request.sema.types.makeNonNullable(lookupReceiverType)
-            : lookupReceiverType
-        if request.sema.types.isSubtype(stringHOFReceiverType, request.sema.types.stringType),
-           let boundType = tryBindSyntheticStringMemberFallback(
-               request.id,
-               calleeName: request.calleeName,
-               receiverType: stringHOFReceiverType,
-               args: request.args,
-               argTypes: argTypes,
-               range: request.range,
-               ctx: request.ctx,
-               expectedType: request.expectedType,
-               explicitTypeArgs: request.explicitTypeArgs,
-               safeCall: request.safeCall
-           )
-        {
-            return boundType
-        }
-
         if let result = tryInferCallableMemberPropertyInvocation(
             request, memberLookupType: memberLookupType, argTypes: argTypes,
             isClassNameReceiver: isClassNameReceiver, locals: &locals

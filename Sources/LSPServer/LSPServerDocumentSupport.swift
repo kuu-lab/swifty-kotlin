@@ -130,7 +130,7 @@ public enum DocumentURI {
 }
 
 public final class DocumentStore {
-    public struct Document {
+    public struct Document: Sendable {
         public var version: Int?
         public var text: String
     }
@@ -140,14 +140,21 @@ public final class DocumentStore {
         case rejected(removedExisting: Bool)
     }
 
-    private struct Entry {
+    final class Snapshot: Sendable {
+        let uri: String
         let document: Document
         let textBytes: Int
+
+        init(uri: String, version: Int?, text: String) {
+            self.uri = uri
+            document = Document(version: version, text: text)
+            textBytes = text.utf8.count
+        }
     }
 
     private let maximumDocuments: Int
     private let maximumTextBytes: Int
-    private var documents: [String: Entry] = [:]
+    private var documents: [String: Snapshot] = [:]
     private(set) var totalTextBytes = 0
     var documentCount: Int { documents.count }
 
@@ -174,15 +181,15 @@ public final class DocumentStore {
     func admit(uri: String, version: Int?, text: String) -> Admission {
         let existing = documents[uri]
         let remainingBytes = totalTextBytes - (existing?.textBytes ?? 0)
-        let textBytes = text.utf8.count
+        let snapshot = Snapshot(uri: uri, version: version, text: text)
         guard (existing != nil || documents.count < maximumDocuments),
-              textBytes <= maximumTextBytes - remainingBytes
+              snapshot.textBytes <= maximumTextBytes - remainingBytes
         else {
             close(uri: uri)
             return .rejected(removedExisting: existing != nil)
         }
-        documents[uri] = Entry(document: Document(version: version, text: text), textBytes: textBytes)
-        totalTextBytes = remainingBytes + textBytes
+        documents[uri] = snapshot
+        totalTextBytes = remainingBytes + snapshot.textBytes
         return .accepted
     }
 
@@ -190,6 +197,10 @@ public final class DocumentStore {
         if let existing = documents.removeValue(forKey: uri) {
             totalTextBytes -= existing.textBytes
         }
+    }
+
+    func snapshot(for uri: String) -> Snapshot? {
+        documents[uri]
     }
 
     public func document(for uri: String) -> Document? {

@@ -2,7 +2,6 @@ package kotlinx.coroutines
 
 import kotlin.coroutines.CoroutineContext
 import kotlin.internal.KsSymbolName
-import kotlin.sequences.asSequence
 
 public interface Job : CoroutineContext.Element {
     // KUU-1386: `Job`/`Job.Key` evaluates to a runtime key singleton (same
@@ -41,7 +40,7 @@ public interface Job : CoroutineContext.Element {
     public fun start(): Boolean
 
     @Deprecated("Binary compatibility bridge", level = DeprecationLevel.HIDDEN)
-    @KsSymbolName("kk_job_cancel")
+    @KsSymbolName("__kk_job_cancel_checked")
     public fun cancel()
 
     public fun cancel(cause: CancellationException? = null) {
@@ -58,7 +57,7 @@ public interface Job : CoroutineContext.Element {
 
     // Keep the historical binary interface slot, not a source-callable member.
     @Deprecated("Binary compatibility bridge; use CompletableJob or CompletableDeferred", level = DeprecationLevel.HIDDEN)
-    @KsSymbolName("kk_job_complete_exceptionally")
+    @KsSymbolName("__kk_job_complete_exceptionally_checked")
     public fun completeExceptionally(exception: Any?): Boolean
 
     // KUU-1386: kotlinx Job declares this @InternalCoroutinesApi member and
@@ -123,7 +122,7 @@ internal external fun __kkSupervisorJobNew(): Job
 @KsSymbolName("__kk_job_attach_to_parent")
 internal external fun __kkJobAttachToParent(job: Job, parent: Job?)
 
-@KsSymbolName("kk_job_cancel_with_cause")
+@KsSymbolName("__kk_job_cancel_with_cause_checked")
 internal external fun __kkJobCancel(job: Job, cause: CancellationException?)
 
 public fun Job(parent: Job? = null): CompletableJob = CompletableJobImpl(__kkJobNew(), parent)
@@ -157,7 +156,7 @@ public fun Job.cancel(message: String, cause: Throwable? = null): Unit =
 @KsSymbolName("kk_job_get_cancellation_exception")
 internal external fun __kkJobGetCancellationException(job: Job): CancellationException
 
-@KsSymbolName("__kk_job_invoke_on_completion")
+@KsSymbolName("__kk_job_invoke_on_completion_checked")
 internal external fun __kkJobInvokeOnCompletion(
     job: Job,
     onCancelling: Boolean,

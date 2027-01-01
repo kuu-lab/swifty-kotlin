@@ -160,7 +160,7 @@ public func kk_range_reversed(_ rangeRaw: Int) -> Int {
     }
 }
 
-@_cdecl("kk_vtable_lookup")
+@_cdecl("__kk_vtable_lookup")
 public func kk_vtable_lookup(_ receiver: Int, _ slot: Int) -> Int {
     if let pointer = UnsafeMutableRawPointer(bitPattern: receiver) {
         let objectKey = UInt(bitPattern: pointer)
@@ -186,7 +186,7 @@ public func kk_vtable_lookup(_ receiver: Int, _ slot: Int) -> Int {
     return Int(bitPattern: descriptor.vtable[slot])
 }
 
-@_cdecl("kk_itable_lookup")
+@_cdecl("__kk_itable_lookup")
 public func kk_itable_lookup(_ receiver: Int, _ ifaceSlot: Int, _ methodSlot: Int) -> Int {
     if let pointer = UnsafeMutableRawPointer(bitPattern: receiver) {
         let objectKey = UInt(bitPattern: pointer)
@@ -225,7 +225,7 @@ func runtimeRegisteredInterfaceSlot(objectRaw: Int, interfaceTypeID: Int64) -> I
     }
 }
 
-@_cdecl("kk_itable_lookup_dynamic")
+@_cdecl("__kk_itable_lookup_dynamic")
 public func kk_itable_lookup_dynamic(_ receiver: Int, _ interfaceTypeID: Int, _ methodSlot: Int) -> Int {
     if let nativeMethod = runtimeJobInterfaceMethod(receiver, interfaceTypeID, methodSlot) {
         return nativeMethod

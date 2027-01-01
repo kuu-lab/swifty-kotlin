@@ -3,6 +3,7 @@
 @testable import CompilerCore
 @testable import CompilerTestSupport
 import Foundation
+import RuntimeABI
 import Testing
 
 struct ResourceHelpersExecutionTests {
@@ -81,7 +82,7 @@ struct RuntimeStubImplementationTests {
         let module = makeSimpleModule(interner: interner)
 
         let backend = try LLVMBackend(
-            target: defaultTargetTriple(),
+            target: TargetTriple.hostDefault(),
             optLevel: .O0,
             debugInfo: false,
             diagnostics: DiagnosticEngine()
@@ -91,9 +92,15 @@ struct RuntimeStubImplementationTests {
         try backend.emitLLVMIR(module: module, outputIRPath: irPath, interner: interner)
         let ir = try String(contentsOfFile: irPath, encoding: .utf8)
 
-        #expect(!ir.contains(try runtimeABICallee("register_frame_map")), "LLVM IR must not reference kk_register_frame_map")
-        #expect(!ir.contains(try runtimeABICallee("push_frame")), "LLVM IR must not reference kk_push_frame")
-        #expect(!ir.contains(try runtimeABICallee("pop_frame")), "LLVM IR must not reference kk_pop_frame")
+        // The frame hooks are Swift-only test APIs, not compiler ABI entries.
+        let runtimePrefix = String(RuntimeABISpec.compilerGeneratedLinkNamePrefix.dropLast("fn_".count))
+        for operation in ["register_frame_map", "push_frame", "pop_frame"] {
+            let symbol = runtimePrefix + operation
+            #expect(!RuntimeABISpec.allFunctions.contains {
+                String($0.name.drop(while: { $0 == "_" }).split(separator: "_", maxSplits: 1).last ?? "") == operation
+            })
+            #expect(!ir.contains(symbol), "LLVM IR must not reference \(symbol)")
+        }
     }
 }
 
