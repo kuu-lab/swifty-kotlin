@@ -613,6 +613,26 @@ except ValueError as error:
 else:
     raise AssertionError("accepted a narrowed catch member index")
 
+annotation_query_op = {
+    "module": "ParserProofs.Runtime.BorrowedTokenTests",
+    "signature": {"abi": "borrowedQueryScan",
+                  "function": "ParserProofs.Runtime.AnnotationSymbolResolutionFFI.resolveAt",
+                  "parameters": ["USize", "USize", "USize", "USize", "Bool", "Bool"], "result": "IO UInt64",
+                  "callback": {"function": "ParserProofs.Runtime.AnnotationSymbolResolutionFFI.query",
+                               "parameters": ["USize", "UInt8", "USize", "USize"], "result": "IO UInt64"}},
+}
+Generate.generate([annotation_query_op], out)
+dispatch = (out / "TypedDispatch.c").read_text()
+assert "uint64_t kswiftk_lean_parser_resolve_annotation_symbol(void *state, uint64_t (*query)(void *, uint8_t, size_t, size_t), size_t flag0, size_t flag1, size_t flag2, uint8_t flag3, uint8_t flag4)" in dispatch
+bad = json.loads(json.dumps(annotation_query_op))
+bad["signature"]["callback"]["result"] = "IO UInt32"
+try:
+    Generate.generate([bad], out)
+except ValueError as error:
+    assert "unsupported borrowedQueryScan callback" in str(error)
+else:
+    raise AssertionError("accepted a narrowed annotation symbol result")
+
 identity_query_op = {
     "module": "ParserProofs.Runtime.BorrowedTokenTests",
     "signature": {"abi": "borrowedQueryScan",
@@ -1999,6 +2019,16 @@ def compute (context length : USize) (present resolved : UInt8) : IO UInt64 := d
   return value.toUInt64
 end ParserProofs.Runtime.CatchTypeResolutionFFI
 
+namespace ParserProofs.Runtime.AnnotationSymbolResolutionFFI
+@[extern "kswiftk_lean_annotation_symbol_query"]
+opaque query (context : USize) (operation : UInt8) (index depth : USize) : IO UInt64
+@[export kswiftk_lean_annotation_symbol_resolve]
+def resolveAt (context depth owners imports : USize) (qualified allowGlobal : Bool) : IO UInt64 := do
+  if qualified then return ← query context 3 owners depth
+  if allowGlobal then return ← query context 9 imports 0
+  throw (IO.userError "fixture failure")
+end ParserProofs.Runtime.AnnotationSymbolResolutionFFI
+
 namespace ParserProofs.Runtime.MethodIdentity
 @[extern "kswiftk_lean_method_identity_read"]
 opaque readField (context : USize) (field : UInt8) (id peer : UInt32) (index : USize) : UInt64
@@ -2692,6 +2722,7 @@ echo "PASS: Describe.lean rejected all unsupported inductive/Option/callback for
 #describe borrowedQueryScan ParserProofs.Runtime.ExpectActualFunctionSignatureFFI.run ParserProofs.Runtime.ExpectActualFunctionSignatureFFI.query
 #describe borrowedQueryScan ParserProofs.Runtime.JVMContextResolutionFFI.compute ParserProofs.Runtime.JVMContextResolutionFFI.probe
 #describe borrowedQueryScan ParserProofs.Runtime.CatchTypeResolutionFFI.compute ParserProofs.Runtime.CatchTypeResolutionFFI.query
+#describe borrowedQueryScan ParserProofs.Runtime.AnnotationSymbolResolutionFFI.resolveAt ParserProofs.Runtime.AnnotationSymbolResolutionFFI.query
 #describe borrowedQueryScan ParserProofs.Runtime.MethodIdentity.compute ParserProofs.Runtime.MethodIdentity.readField
 #describe borrowedQueryScan ParserProofs.Runtime.ClassifierLookupFFI.compute ParserProofs.Runtime.ClassifierLookupFFI.query
 #describe borrowedByteEventScan ParserProofs.Runtime.ZipDirectoryFFI.decodeDirectory ParserProofs.Runtime.ZipDirectoryFFI.readByte ParserProofs.Runtime.ZipDirectoryFFI.emitEntry ParserProofs.Runtime.ZipDirectoryFFI.setErrorName
@@ -2812,6 +2843,7 @@ extern lean_object *kswiftk_lean_lateinit_is_initialized_compute(size_t, uint8_t
 extern lean_object *kswiftk_lean_match_expect_actual_function_signature(size_t, size_t, size_t, uint8_t);
 extern lean_object *kswiftk_lean_jvm_context_resolution_compute(size_t, uint8_t, size_t, size_t);
 extern lean_object *kswiftk_lean_catch_type_resolution_compute(size_t, size_t, uint8_t, uint8_t);
+extern lean_object *kswiftk_lean_annotation_symbol_resolve(size_t, size_t, size_t, size_t, uint8_t, uint8_t);
 extern uint8_t kswiftk_lean_method_identity_compute(size_t, uint8_t, uint32_t, uint32_t);
 extern lean_object *kswiftk_lean_classifier_lookup_compute(size_t);
 extern lean_object *kswiftk_lean_zip_decode(size_t, uint64_t, uint64_t, uint64_t);
@@ -3460,6 +3492,21 @@ withUnsafePointer(to: UInt8(2)) { state in
 }
 withUnsafePointer(to: UInt8.max) { state in
     precondition(catchQueryScan.call(state, catchLookup, Int.max, 1, 1) == UInt64.max)
+}
+let annotationSymbolScan = AnnotationSymbolBorrowedQueryScan(resolve: LeanParser.resolve)!
+let annotationLookup: AnnotationSymbolBorrowedQueryScan.Query = { state, op, index, depth in
+    state.assumingMemoryBound(to: [[Int]].self).pointee.append([Int(op), index, depth])
+    return op == 3 ? UInt64(UInt32.max) : UInt64.max - 1
+}
+var annotationVisits: [[Int]] = []
+withUnsafeMutablePointer(to: &annotationVisits) { state in
+    failPreparation(1)
+    precondition(annotationSymbolScan.call(state, annotationLookup, 1, 2, 3, 1, 1) == UInt64.max)
+    failPreparation(0)
+    precondition(annotationSymbolScan.call(state, annotationLookup, Int.max, 2, 3, 1, 0) == UInt64(UInt32.max))
+    precondition(annotationSymbolScan.call(state, annotationLookup, 1, 2, 3, 0, 1) == UInt64.max - 1)
+    precondition(annotationSymbolScan.call(state, annotationLookup, 1, 2, 3, 0, 0) == UInt64.max)
+    precondition(state.pointee == [[3, 2, Int.max], [9, 3, 0]])
 }
 let identityQueryScan = MethodIdentityBorrowedQueryScan(resolve: LeanParser.resolve)!
 struct IdentityQueryState {
