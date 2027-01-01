@@ -114,6 +114,7 @@ extension CallTypeChecker {
         }
 
         var applicabilityFacts = facts
+        let probedIndices: [Int]
         if hasFunctionalLiteralArgs {
             for index in importedIndices {
                 applicabilityFacts.candidates[index].functionalLiteralFit =
@@ -121,14 +122,19 @@ extension CallTypeChecker {
                         candidates[index], args: args, callRange: range, ctx: ctx
                     )
             }
-        }
-
-        let applicabilitySelection = requireLeanResult(LeanParser.explicitImportTierSelection(
-            facts: applicabilityFacts,
-            phase: .applicability
-        ))
-        guard case let .candidates(probedIndices) = applicabilitySelection else {
-            return candidates
+            let applicabilitySelection = requireLeanResult(LeanParser.explicitImportTierSelection(
+                facts: applicabilityFacts,
+                phase: .applicability
+            ))
+            guard case let .candidates(indices) = applicabilitySelection else {
+                return candidates
+            }
+            probedIndices = indices
+        } else {
+            // Lean's successful structural selection is nonempty. Without a
+            // functional literal, applicabilityCandidates returns that same
+            // tier unchanged; keep the authoritative structural indices.
+            probedIndices = importedIndices
         }
         let probedImportedCandidates = probedIndices.map { candidates[$0] }
         guard let calleeName else { return candidates }
