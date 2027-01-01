@@ -1056,16 +1056,27 @@ extension TypeCheckHelpers {
                                 case let .typeParam(parameter) = types.kind(of: type)
                           else { return false }
                           return parameter.symbol == symbol && parameter.capture == nil
-                      }),
-                      !actualArguments.contains(where: {
-                          if case .in = $0 { return true }
-                          return false
                       })
                 else { return false }
-                return ownerArguments.contains {
-                    guard case let .typeParam(parameter) = types.kind(of: $0) else { return false }
-                    return parameter.capture?.writeForbidden == true
+                var hasReadProjection = false
+                for (index, pair) in zip(actualArguments, ownerArguments).enumerated() {
+                    switch pair.0 {
+                    case .invariant: continue
+                    case .in: return false
+                    case .star, .out:
+                        // Ordinary star captures have a Nothing lower bound
+                        // without the explicit-out writeForbidden marker.
+                        guard case let .typeParam(parameter) = types.kind(of: pair.1),
+                              let capture = parameter.capture,
+                              capture.lower == types.nothingType,
+                              capture.origin?.argumentIndex == index,
+                              capture.origin?.receiverType == boundReceiver.receiverType,
+                              parameter.symbol == signature.typeParameterSymbols[index]
+                        else { return false }
+                        hasReadProjection = true
+                    }
                 }
+                return hasReadProjection
             }()
             if let nullableReceiverConstraint {
                 constraints += resolver.decomposeSubtypeConstraint(

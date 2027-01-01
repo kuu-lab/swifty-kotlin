@@ -994,16 +994,18 @@ struct LinkPhaseIntegrationTests {
     func testLinkPhasePassesDebugFlagToExecutableLink() throws {
         let source = "fun main() = 0"
         try withTemporaryFile(contents: source) { path in
-            let outputPath = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString).path
-            defer { removeTestExecutable(atPath: outputPath) }
+            let directory = try makeBackendTestTemporaryDirectory()
+            defer { try? FileManager.default.removeItem(at: directory) }
+            let outputPath = directory.appendingPathComponent("debug-app").path
             let options = CompilerOptions(
                 moduleName: "DebugLink",
                 inputs: [path],
                 outputPath: outputPath,
                 emit: .executable,
-                target: defaultTargetTriple(),
-                debugInfo: true
+                target: TargetTriple.hostDefault(),
+                debugInfo: true,
+                includeStdlib: false,
+                allowDefaultStdlibLibrary: false
             )
             let ctx = CompilationContext(
                 options: options,
@@ -1011,13 +1013,26 @@ struct LinkPhaseIntegrationTests {
                 diagnostics: DiagnosticEngine(),
                 interner: StringInterner()
             )
-
             try runToKIR(ctx)
             try LoweringPhase().run(ctx)
             try CodegenPhase().run(ctx)
-            assertLinkSucceeds(ctx)
 
+            let timer = PhaseTimer()
+            ctx.installPhaseTimer(timer)
+            timer.beginPhase(LinkPhase.name)
+            try LinkPhase().run(ctx)
+            timer.endPhase()
+            #expect(!ctx.diagnostics.hasError)
+            #expect(timer.phaseRecords.flatMap(\.subRecords).contains { $0.name == "Link/swiftc" })
             #expect(FileManager.default.fileExists(atPath: outputPath))
+            #if os(macOS)
+                let debugSymbols = URL(fileURLWithPath: outputPath + ".dSYM")
+                    .appendingPathComponent("Contents/Resources/DWARF/debug-app")
+                #expect(!(try Data(contentsOf: debugSymbols)).isEmpty)
+            #endif
+            let result = try CommandRunner.run(executable: outputPath, arguments: [])
+            #expect(result.exitCode == 0)
+            #expect(result.stdout.isEmpty)
         }
     }
 

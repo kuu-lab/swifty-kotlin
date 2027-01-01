@@ -401,7 +401,6 @@ extension StdlibSurfaceSpec {
         sequence("contains", 1, "kk_sequence_contains", returnStrategy: .boolean, lambdaExpectation: .none),
         sequence("indexOf", 1, "kk_sequence_indexOf", returnStrategy: .int, lambdaExpectation: .none),
         sequence("constrainOnce", 0, "kk_sequence_constrainOnce", returnStrategy: .sequence, lambdaExpectation: .none),
-        sequence("count", 0, "kk_sequence_count", returnStrategy: .int, lambdaExpectation: .none),
         sequence("elementAt", 1, "kk_sequence_elementAt", returnStrategy: .receiverElement, lambdaExpectation: .none),
         sequence("elementAtOrElse", 2, "kk_sequence_elementAtOrElse", returnStrategy: .receiver, lambdaExpectation: .none),
         sequence("sortedDescending", 0, "kk_sequence_sortedDescending", returnStrategy: .sequence, lambdaExpectation: .none),

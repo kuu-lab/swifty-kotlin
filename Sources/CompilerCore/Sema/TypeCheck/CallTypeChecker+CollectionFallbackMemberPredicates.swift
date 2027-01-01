@@ -20,16 +20,16 @@ extension CallTypeChecker {
         let nominalReceiver = resolveClassTypeSymbol(sema.types.makeNonNullable(receiverType), sema: sema)
         let hasSingleElement = nominalReceiver?.classType.args.count == 1
         let isNominalSet = hasSingleElement && nominalReceiver?.symbol.fqName == names.kotlinCollectionsSetFQName
-        let isNominalSequenceForEach = name == names.forEach && hasSingleElement
-            && nominalReceiver?.symbol.fqName == names.kotlinSequenceFQName
+        let isNominalSequence = nominalReceiver?.symbol.fqName == names.kotlinSequenceFQName
+        if name == names.count, isNominalSequence { return true }
+        let isNominalSequenceForEach = name == names.forEach && hasSingleElement && isNominalSequence
         let isNominalCollectionForEach = name == names.forEach && hasSingleElement
             && (nominalReceiver?.symbol.fqName == names.kotlinCollectionsCollectionFQName
                 || nominalReceiver?.symbol.fqName == names.kotlinCollectionsMutableCollectionFQName)
         let isNominalMutableSet = hasSingleElement && nominalReceiver?.symbol.fqName == names.kotlinCollectionsMutableSetFQName
         if name == names.count, args.isEmpty {
             guard let (receiver, owner) = nominalReceiver, hasSingleElement,
-                  owner.fqName == names.kotlinCollectionsListFQName
-                    || isNominalSet || owner.fqName == names.kotlinSequenceFQName
+                  owner.fqName == names.kotlinCollectionsListFQName || isNominalSet
             else { return false }
             switch ctx.ast.arena.expr(callID) {
             case let .memberCall(_, _, typeArgs, _, _), let .safeMemberCall(_, _, typeArgs, _, _):
@@ -344,7 +344,7 @@ extension CallTypeChecker {
         case knownNames.chunked:
             return argCount == 1 || argCount == 2
         case knownNames.count:
-            return argCount == 0 || argCount == 1
+            return !isSequenceReceiver && (argCount == 0 || argCount == 1)
         default:
             return true
         }
