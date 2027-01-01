@@ -593,7 +593,6 @@ extension CallTypeChecker {
                 guard ctx.ast.arena.expr(args[0].expr)?.isLambdaOrCallableRef == true else { return false }
                 switch ctx.ast.arena.expr(callID) {
                 case let .memberCall(_, _, typeArgs, _, _), let .safeMemberCall(_, _, typeArgs, _, _):
-                    guard !typeArgs.isEmpty || allowsImplicitSequenceCallback else { return false }
                     callbackTypeArgumentCount = typeArgs.count
                 default:
                     return false
@@ -603,9 +602,11 @@ extension CallTypeChecker {
         guard let (receiver, owner) = resolveClassTypeSymbol(sema.types.makeNonNullable(receiverType), sema: sema),
               receiver.args.count == 1
         else { return false }
-        // Only the late fallback caller may request implicit Sequence
-        // callbacks; no implicit non-Sequence wrapper admission changes.
-        if callbackTypeArgumentCount == 0, owner.fqName != names.kotlinSequenceFQName {
+        // Preserve the existing Sequence handoff. An implicit collection
+        // callback may use ordinary applicability only when an actual generic
+        // Iterable declaration supplies the contract below.
+        if callbackTypeArgumentCount == 0, owner.fqName == names.kotlinSequenceFQName,
+           !allowsImplicitSequenceCallback {
             return false
         }
         // Preserve the legacy one-type wrapper lane only when an actual
@@ -660,6 +661,13 @@ extension CallTypeChecker {
                   signature.parameterTypes.count == 1,
                   case .functionType = sema.types.kind(of: signature.parameterTypes[0])
             else { return false }
+            if callbackTypeArgumentCount == 0,
+               owner.fqName != names.kotlinSequenceFQName {
+                let bundledSource = sema.symbols.symbol(candidate)?.declSite.map {
+                    driver.sourceManager?.hasBundledDeclarationAuthority(for: $0.start.file) == true
+                } == true
+                return bundledSource || sema.symbols.isImportedStdlibSymbol(candidate)
+            }
             return true
         }
     }

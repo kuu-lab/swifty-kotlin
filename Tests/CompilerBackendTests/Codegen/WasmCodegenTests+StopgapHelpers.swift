@@ -252,7 +252,7 @@ extension WasmCodegenTests {
         program.print(program.string("before"))
         for receiver: Int64 in [0, WasmModuleContext.WasmLayout.nullSentinel] {
             _ = program.call(
-                "kk_object_register_vtable_method", [program.constant(.intLiteral(receiver)), slot, function]
+                "__kk_object_register_vtable_method", [program.constant(.intLiteral(receiver)), slot, function]
             )
             program.print(program.string("after"))
             program.print(program.string("again"))

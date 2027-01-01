@@ -588,14 +588,15 @@ extension DataFlowSemaPhase {
                        symbol, symbols: symbols, sourceManager: sourceManager, interner: interner
                    )
                }) {
-                // Java's flexible T is not equivalent to Kotlin T?. Restrict
-                // this privilege to a plain type-parameter use, not an
-                // arbitrary nullable type or nominal/function type.
-                guard case let .typeParam(parameter) = types.kind(of: baseType),
-                      parameter.nullability == .nonNull else {
+                let supported = switch types.kind(of: baseType) {
+                case .typeParam, .stringStruct, .any: true
+                case let .classType(nominal): !nominal.args.isEmpty
+                default: false
+                }
+                guard supported, types.nullability(of: baseType) == .nonNull else {
                     diagnostics?.error(
                         "KSWIFTK-SEMA-PLATFORM-TYPE-ANNOTATION",
-                        "@KsPlatformType requires a non-null-written type parameter.",
+                        "@KsPlatformType requires a non-null-written type parameter, parameterized class, String or Any.",
                         range: usageRange
                     )
                     return baseType

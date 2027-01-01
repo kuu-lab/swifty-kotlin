@@ -1,5 +1,6 @@
 import Foundation
 import CompilerCore
+import RuntimeABI
 
 extension WasmRuntimeHelpers {
     // StringWriter owns a growable UTF-16 word array and logical length.
@@ -85,21 +86,17 @@ extension WasmRuntimeHelpers {
             emitHelperCall(&code, ctx: ctx, "__kk_type_register_super", 2)
             code.op(WasmOpcode.drop)
         }
-        for (slot, helper, arity) in [
-            (0, "__kk_buffered_writer_write", 2),
-            (1, "__kk_buffered_writer_flush", 1),
-            (2, "__kk_buffered_writer_close_throwing", 1),
-        ] {
+        for slot in RuntimeWriterVTableSlot.allCases {
             code.localGet(object)
-            code.i64Const(Int64(slot))
+            code.i64Const(Int64(slot.rawValue))
             code.i64Const(Int64(ctx.module.tableSlot(
-                forFunction: ctx.emittedHelperIndex(for: helper, argumentCount: arity)
+                forFunction: ctx.emittedHelperIndex(for: slot.bridgeLinkName, argumentCount: slot.argumentCount)
             )))
-            emitHelperCall(&code, ctx: ctx, "kk_object_register_vtable_method", 3)
+            emitHelperCall(&code, ctx: ctx, "__kk_object_register_vtable_method", 3)
             code.op(WasmOpcode.drop)
         }
         let closeSlot = Int64(ctx.module.tableSlot(forFunction: ctx.emittedHelperIndex(
-            for: "__kk_buffered_writer_close_throwing", argumentCount: 1
+            for: RuntimeWriterVTableSlot.close.bridgeLinkName, argumentCount: RuntimeWriterVTableSlot.close.argumentCount
         )))
         for (slot, name) in closeNames.enumerated() {
             code.localGet(object)

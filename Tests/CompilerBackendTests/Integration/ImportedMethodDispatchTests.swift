@@ -198,7 +198,7 @@ struct ImportedMethodDispatchTests {
             for instruction in main.body {
                 if case let .constValue(result, .intLiteral(value)) = instruction { constants[result] = Int(value) }
                 if case let .call(_, callee, arguments, _, _, _, _, _) = instruction,
-                   ctx.interner.resolve(callee) == "kk_object_register_vtable_method", arguments.count == 3,
+                   ctx.interner.resolve(callee) == "__kk_object_register_vtable_method", arguments.count == 3,
                    let slot = constants[arguments[1]] {
                     registrations[arguments[0], default: []].insert(slot)
                 }

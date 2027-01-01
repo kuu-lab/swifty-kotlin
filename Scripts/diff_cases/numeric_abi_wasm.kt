@@ -37,6 +37,27 @@ private fun caseInstantDifferences() {
     printInstantDifference(future, past)
 }
 
+private fun printInstantShift(base: Instant, delta: Duration) {
+    val added = base + delta
+    val subtracted = base - delta
+    println(added.epochSeconds)
+    println(added.nanosecondsOfSecond)
+    println(subtracted.epochSeconds)
+    println(subtracted.nanosecondsOfSecond)
+    println(base.epochSeconds)
+    println(base.nanosecondsOfSecond)
+}
+
+private fun caseInstantArithmetic() {
+    println("[wasm_instant_arithmetic]")
+    val start = Instant.fromEpochSeconds(3L, 999_999_999L)
+    printInstantShift(start, 2L.toDuration(DurationUnit.NANOSECONDS))
+    printInstantShift(start, (-1_500L).toDuration(DurationUnit.MILLISECONDS))
+    printInstantShift(start, 4_611_686_018_427L.toDuration(DurationUnit.MILLISECONDS))
+    printInstantShift(Instant.fromEpochSeconds(Long.MIN_VALUE, 0L), Duration.INFINITE)
+    printInstantShift(Instant.fromEpochSeconds(Long.MAX_VALUE, 0L), -Duration.INFINITE)
+}
+
 private fun caseSystemTiming() {
     println("[system_timing]")
     var calls = 0
@@ -198,6 +219,17 @@ private fun optionalBoolean(value: Boolean?): Boolean? = value
 private fun optionalChar(value: Char?): Char? = value
 private fun optionalBox(value: NullableScalarBox?): NullableScalarBox? = value
 private fun optionalString(value: String?): String? = value
+
+private fun caseRepeatedObjectDispatch() {
+    var sum = 0L
+    var i = 0
+    while (i < 2048) {
+        val box = NullableScalarBox(i)
+        sum += box.value
+        i++
+    }
+    println("[wasm_repeated_object_dispatch] $sum")
+}
 
 private fun caseNullableScalarLiteralEquality() {
     println("[wasm_int_array_nullable_endpoints]")
@@ -406,6 +438,7 @@ private fun caseIntShiftABI() {
     printShifts(Int.MIN_VALUE, 31)
     caseNullableScalarZeroABI()
     caseNullableScalarLiteralEquality()
+    caseRepeatedObjectDispatch()
 
     println("[wasm_iterable_int_sum]")
     val emptyInts: Iterable<Int> = emptyList<Int>()
@@ -1558,6 +1591,14 @@ private fun runPublicTextUTF16Domain() {
     println("é".contains('E', ignoreCase = true))
     println(original.indexOf('\uDE00', ignoreCase = true))
     println(original.contains('\uD800', ignoreCase = true))
+    val supplementarySearch = "x\uD801\uDC00\uD801\uDC28y"
+    println(supplementarySearch.indexOf("\uD801\uDC28", ignoreCase = true))
+    println(supplementarySearch.lastIndexOf("\uD801\uDC00", ignoreCase = true))
+    println(supplementarySearch.indexOf("\uD801\uDC28", startIndex = 2, ignoreCase = true))
+    println(supplementarySearch.lastIndexOf("\uD801\uDC28", startIndex = 2, ignoreCase = true))
+    println(supplementarySearch.indexOf("\uD801\uDC28", ignoreCase = false))
+    println(supplementarySearch.indexOf("\uD801", startIndex = 2, ignoreCase = true))
+    println("x\uD801\uDC00\uD801".contains("\uD801\uDC28", ignoreCase = true))
     println(" x😀x ".trim())
 
     println("[wasm_string_split_positive_limit]")
@@ -1569,6 +1610,18 @@ private fun runPublicTextUTF16Domain() {
     println("a,b,c".split(",", limit = 1))
     println("a,b,c".split(",", limit = 0))
     println("".split(",", limit = 2))
+    println("aXbxc".split("x", ignoreCase = true))
+    println("aXbxc".split("x", ignoreCase = false))
+    println("aXbxc".split("x", ignoreCase = true, limit = 2))
+    println("aXbxc".split("x", ignoreCase = true, limit = 1))
+    try {
+        "aXbxc".split("x", ignoreCase = true, limit = -1)
+        println("missing limit validation")
+    } catch (e: IllegalArgumentException) { println(e.message) }
+    try {
+        "aXbxc".split("x", limit = -2)
+        println("missing limit validation")
+    } catch (e: IllegalArgumentException) { println(e.message) }
 
     println("[wasm_utf16_public_chararray]")
     val words = charArrayOf('p', '\u0000', 'β', '\uD83D', '\uDE00', 's')
@@ -1678,6 +1731,14 @@ private fun runStringCompareUTF16Domain() {
     printStringComparison("😀", "\uD83D")
     printStringComparison("\uDE00", "\uD83D")
     printStringComparison("😀", "\uD83D\uDE00")
+    println("\uD801\uDC00".equals("\uD801\uDC28", ignoreCase = true))
+    println("\uD801\uDCB0".equals("\uD801\uDCD8", ignoreCase = true))
+    println("\uD801\uDC00".equals("\uD801\uDC28", ignoreCase = false))
+    println("\uD801\uDC00".equals("\uD801\uDC29", ignoreCase = true))
+    println("x\uD801\uDC00Y".equals("X\uD801\uDC28y", ignoreCase = true))
+    println("\uD801".equals("\uD801", ignoreCase = true))
+    println("\uDC00".equals("\uDC28", ignoreCase = true))
+    println("ß".equals("SS", ignoreCase = true))
 }
 
 private fun printNullableStringOrder(lhs: String?, rhs: String?) {
@@ -1706,9 +1767,14 @@ private fun printUuidBits(high: Long, low: Long) {
 
 private fun caseUuidFromLongs() {
     println("[wasm_uuid_from_longs]")
+    val firstZero = Uuid.fromLongs(0L, 0L)
     println(Uuid.NIL.toString())
     println(Uuid.NIL == Uuid.fromLongs(0L, 0L))
     println(Uuid.parse(Uuid.NIL.toString()) == Uuid.NIL)
+    println(firstZero === Uuid.NIL)
+    println(Uuid.NIL === Uuid.NIL)
+    println(firstZero === Uuid.fromLongs(0L, 0L))
+    println(firstZero === Uuid.fromULongs(0uL, 0uL))
     printUuidBits(Long.MIN_VALUE, Long.MAX_VALUE)
     printUuidBits(Long.MAX_VALUE, Long.MIN_VALUE)
     printUuidBits(0x0123456789ABCDEFL, -0x0123456789ABCDF0L)
@@ -1748,6 +1814,7 @@ private fun runGenericStringOrderingDomain() {
 fun main() {
     runExistingNumericABIDomain()
     caseInstantDifferences()
+    caseInstantArithmetic()
     val duplicatePairs = arrayOf(1 to 10, 2 to 20, 1 to 30)
     val readOnlyMap = mapOf(*duplicatePairs)
     println(readOnlyMap.size)

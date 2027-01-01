@@ -37,7 +37,7 @@ expr e@9:72#1 binary(elvis) lhs=e@9:72 rhs=e@9:79 type=String
 expr e@9:86 name(value) type=String? ref=s-6
 expr e@9:95 string() type=String
 expr e@9:86#1 binary(elvis) lhs=e@9:86 rhs=e@9:95 type=String
-expr e@9:72#2 binary(add) lhs=e@9:72#1 rhs=e@9:86#1 type=String
+expr e@9:72#2 binary(add) lhs=e@9:72#1 rhs=e@9:86#1 type=String call=kotlin.String.plus[kind=fun;recv=String;params=Any?;ret=String;names=[other]]
 expr e@9:55 lambda params=[acc,value] body=e@9:72#2 label=fold type=(String?, String?) -> String?
 expr e@9:24#1 memberCall recv=e@9:24 callee=fold args=[_:e@9:38,_:e@9:55] type=String? call=kotlin.collections.fold[kind=fun;recv=kotlin.collections.Iterable<T0>;params=T1,fn{p=T1,T0;ret=T1};ret=T1;gen=2;names=[initial,operation]] targs=[String?,String?]
 expr e@9:5 localDecl nullableFold mutable=0 type=_ init=e@9:24#1 type=Unit ref=__local_3.nullableFold[kind=local;type=String?;origin=fixture]

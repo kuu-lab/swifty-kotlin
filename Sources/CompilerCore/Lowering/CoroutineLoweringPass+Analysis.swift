@@ -24,40 +24,16 @@ extension CoroutineLoweringPass {
         runtimeSuspendCallNames: Set<InternedString>,
         identityPolicy: SuspendCallIdentityPolicy = .init()
     ) -> SuspendLoweringPlan {
-        let stateBlocks = buildSuspendStateBlocks(
+        let construction = buildSuspendStateBlocksAndTransitions(
             originalBody: originalBody,
             suspendFunctionSymbols: suspendFunctionSymbols,
             suspendFunctionNames: suspendFunctionNames,
             runtimeSuspendCallNames: runtimeSuspendCallNames,
             identityPolicy: identityPolicy
         )
-        var transitionsByResumeLabel: [Int64: SuspendTransition] = [:]
-        var transitionSourceIndexes: Set<Int> = []
-        for (block, nextBlock) in zip(stateBlocks, stateBlocks.dropFirst()) {
-            let nextResumeLabel = nextBlock.resumeLabel
-            guard let tailInstruction = block.instructions.last else {
-                continue
-            }
-            let callInfo = extractCallInfo(tailInstruction.instruction)
-            guard let callInfo,
-                  isSuspendCall(
-                      symbol: callInfo.symbol,
-                      callee: callInfo.callee,
-                      suspendFunctionSymbols: suspendFunctionSymbols,
-                      suspendFunctionNames: suspendFunctionNames,
-                      runtimeSuspendCallNames: runtimeSuspendCallNames,
-                      identityPolicy: identityPolicy
-                  )
-            else {
-                continue
-            }
-            let transition = SuspendTransition(
-                sourceInstructionIndex: tailInstruction.sourceIndex,
-                suspendingInstructionCallInfo: callInfo
-            )
-            transitionsByResumeLabel[nextResumeLabel] = transition
-            transitionSourceIndexes.insert(tailInstruction.sourceIndex)
-        }
+        let stateBlocks = construction.blocks
+        let transitionsByResumeLabel = construction.transitions
+        let transitionSourceIndexes = construction.sourceIndexes
         // Spill rows are consumed only at reachable suspension transitions.
         // Keep the Lean control-flow/reachability plan above for every body;
         // a suspend declaration with no transition needs no liveness matrix.
@@ -82,10 +58,42 @@ extension CoroutineLoweringPass {
         runtimeSuspendCallNames: Set<InternedString>,
         identityPolicy: SuspendCallIdentityPolicy = .init()
     ) -> [SuspendStateBlock] {
+        buildSuspendStateBlocksAndTransitions(
+            originalBody: originalBody,
+            suspendFunctionSymbols: suspendFunctionSymbols,
+            suspendFunctionNames: suspendFunctionNames,
+            runtimeSuspendCallNames: runtimeSuspendCallNames,
+            identityPolicy: identityPolicy
+        ).blocks
+    }
+
+    private func buildSuspendStateBlocksAndTransitions(
+        originalBody: [KIRInstruction],
+        suspendFunctionSymbols: Set<SymbolID>,
+        suspendFunctionNames: Set<InternedString>,
+        runtimeSuspendCallNames: Set<InternedString>,
+        identityPolicy: SuspendCallIdentityPolicy
+    ) -> (blocks: [SuspendStateBlock], transitions: [Int64: SuspendTransition], sourceIndexes: Set<Int>) {
         let cfgBlocks = buildControlFlowBlocks(originalBody)
         let reachableOrder = reachableBlockOrder(cfgBlocks: cfgBlocks)
 
         var blocks: [SuspendStateBlock] = []
+        var transitions: [Int64: SuspendTransition] = [:]
+        var sourceIndexes: Set<Int> = []
+        var pending: SuspendTransition?
+
+        // A suspension at the end of this block gets a transition only if
+        // another reachable state block follows. This is the same adjacency
+        // as the former zip walk, without classifying the tail a second time.
+        func appendStateBlock(_ instructions: [IndexedInstruction], endingIn transition: SuspendTransition? = nil) {
+            let resumeLabel = Int64(blocks.count)
+            if let pending {
+                transitions[resumeLabel] = pending
+                sourceIndexes.insert(pending.sourceInstructionIndex)
+            }
+            blocks.append(SuspendStateBlock(resumeLabel: resumeLabel, instructions: instructions))
+            pending = transition
+        }
 
         for blockID in reachableOrder {
             let cfgBlock = cfgBlocks[blockID]
@@ -110,29 +118,18 @@ extension CoroutineLoweringPass {
                     continue
                 }
 
-                blocks.append(
-                    SuspendStateBlock(
-                        resumeLabel: Int64(blocks.count),
-                        instructions: chunk
-                    )
-                )
+                appendStateBlock(chunk, endingIn: SuspendTransition(
+                    sourceInstructionIndex: indexed.sourceIndex,
+                    suspendingInstructionCallInfo: callInfo
+                ))
                 chunk = []
             }
 
-            if !chunk.isEmpty {
-                blocks.append(
-                    SuspendStateBlock(
-                        resumeLabel: Int64(blocks.count),
-                        instructions: chunk
-                    )
-                )
-            }
+            if !chunk.isEmpty { appendStateBlock(chunk) }
         }
 
-        if blocks.isEmpty {
-            return [SuspendStateBlock(resumeLabel: 0, instructions: [])]
-        }
-        return blocks
+        if blocks.isEmpty { appendStateBlock([]) }
+        return (blocks, transitions, sourceIndexes)
     }
 
     func buildControlFlowBlocks(_ instructions: [KIRInstruction]) -> [CFGBlock] {

@@ -3261,6 +3261,20 @@ final class JVMClasspathIndex {
         return (parameters, result)
     }
 
+    func jdkInterfaceOverrides(
+        _ name: String, superclassInterface: String
+    ) -> (parent: String, source: String, methods: [JVMForeignMethod]) {
+        guard let info = classes[name], info.isInterface, info.interfaces.contains(superclassInterface) else {
+            return (superclassInterface, "", [])
+        }
+        let abstract = info.methods.filter {
+            $0.isAbstract && !$0.isStatic && isExposed($0)
+                && (javaCollectionResult($0) != nil || !overridesParent($0, in: info))
+        }
+        let source = abstract.map { "    override external " + functionDeclaration($0) }.joined(separator: "\n")
+        return (name, source, abstract)
+    }
+
     private func functionDeclaration(
         _ method: JVMForeignMethod, asExtension: Bool = false, asFacadeMember: Bool = false,
         acceptsDefaults: Bool = false, usesKotlinMetadata: Bool = true, forcedResult: String? = nil
@@ -3505,14 +3519,19 @@ final class JVMClasspathIndex {
         return signatures.contains(signature)
     }
 
-    private func platformType(_ type: TypeID, array: SymbolID?, types: TypeSystem, includingArrayElements: Bool = false) -> TypeID {
+    private func platformType(
+        _ type: TypeID, array: SymbolID?, types: TypeSystem, includingArrayElements: Bool = false,
+        includingProjectedArguments: Bool = false
+    ) -> TypeID {
         switch types.kind(of: type) {
-        case let .classType(nominal) where includingArrayElements && nominal.classSymbol == array:
+        case let .classType(nominal) where includingArrayElements && nominal.classSymbol == array
+            || includingProjectedArguments:
             let arguments = nominal.args.map { argument in
                 argument.mapTypes { platformType($0, array: array, types: types, includingArrayElements: true) }
             }
             return types.make(.classType(ClassType(
-                classSymbol: nominal.classSymbol, args: arguments, nullability: .platformType
+                classSymbol: nominal.classSymbol, args: arguments,
+                enclosingTypeArgs: nominal.enclosingTypeArgs, nullability: .platformType
             )))
         case .classType, .stringStruct, .any, .typeParam:
             return types.withNullability(.platformType, for: type)
@@ -3785,15 +3804,32 @@ final class JVMClasspathIndex {
         if !preservesJDKSignature, !JVMStdlibCatalog.preservesAuthoredMemberSignature(
             file: site.start.file, ownerFQName: parent?.fqName ?? [], in: ctx
         ) {
-            func importedType(_ type: TypeID, includingArrayElements: Bool = false) throws -> TypeID {
+            func importedType(
+                _ type: TypeID, includingArrayElements: Bool = false, includingProjectedArguments: Bool = false
+            ) throws -> TypeID {
                 if case let .classType(nominal) = sema.types.kind(of: type),
                    try Self.callableReferenceSupertype(nominal, sema: sema, ctx: ctx) != nil,
                    kotlinFunction(method) != nil {
                     return type
                 }
-                return platformType(type, array: array, types: sema.types, includingArrayElements: includingArrayElements)
+                return platformType(
+                    type, array: array, types: sema.types, includingArrayElements: includingArrayElements,
+                    includingProjectedArguments: includingProjectedArguments
+                )
             }
-            let returnType = method.isConstructor ? signature.returnType : try importedType(signature.returnType, includingArrayElements: info.isKotlinFileFacade == nil)
+            let returnType: TypeID
+            let collectionResult = javaCollectionResult(method)
+            if method.isConstructor {
+                returnType = signature.returnType
+            } else if collectionResult == .previousValue {
+                returnType = sema.types.withNullability(.nullable, for: signature.returnType)
+            } else {
+                returnType = try importedType(
+                    signature.returnType,
+                    includingArrayElements: info.isKotlinFileFacade == nil,
+                    includingProjectedArguments: collectionResult == .comparator || collectionResult == .mutableEntry
+                )
+            }
             sema.symbols.setFunctionSignature(FunctionSignature(
                 receiverType: try signature.receiverType.map { try importedType($0) },
                 contextReceiverTypes: signature.contextReceiverTypes, contextParameterSymbols: signature.contextParameterSymbols,
