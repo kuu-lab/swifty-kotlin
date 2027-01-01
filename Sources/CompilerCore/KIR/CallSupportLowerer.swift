@@ -964,8 +964,7 @@ final class CallSupportLowerer {
                     into: &instructions
                 )
             } else {
-                countExpr = arena.appendExpr(.intLiteral(Int64(argIndices.count)), type: intType)
-                instructions.append(.constValue(result: countExpr, value: .intLiteral(Int64(argIndices.count))))
+                countExpr = emitConstant(.intLiteral(Int64(argIndices.count)), type: intType, arena: arena, into: &instructions)
             }
             let typedPackedArray = appendRuntimeArrayComponentTag(
                 packedArray, arrayType: concreteArrayType, context: driver.ctx, sema: sema, arena: arena,
