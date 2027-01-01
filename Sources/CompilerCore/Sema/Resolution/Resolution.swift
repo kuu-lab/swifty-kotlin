@@ -1941,6 +1941,7 @@ extension OverloadResolver {
             substitution: substitution,
             typeVarBySymbol: typeVarBySymbol,
             starProjectedReceiverParameters: starProjectedReceiverParameters,
+            reifiedKClassArgument: reifiedKClassReceiverArgument(classReceiverType, owner: receiverOwner, ctx: ctx),
             range: call.range,
             ctx: ctx
         ) {
