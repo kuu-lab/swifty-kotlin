@@ -768,6 +768,8 @@ enum WasmRuntimeHelpers {
         "__kk_atomic_int_array_compareAndExchange": 4,
         "__kk_atomic_int_array_fetchAndAdd": 3,
         "__kk_atomic_int_array_addAndFetch": 3,
+        "__kk_bytearray_decodeToString": 1,
+        "__kk_bytearray_decodeToString_range": 3,
         "__kk_bytearray_decodeToString_range_throw": 4,
         "kk_native_identityHashCode": 1,
         "__kk_bytearray_decodeToString_charset": 2,
@@ -1598,6 +1600,21 @@ enum WasmRuntimeHelpers {
         case "__kk_string_copy_into_chararray":
             extraLocals = 4
             emitStringCopyIntoCharArrayBody(&code, ctx: ctx)
+        case "__kk_bytearray_decodeToString":
+            extraLocals = 0
+            code.localGet(0)
+            code.i64Const(0)
+            code.localGet(0)
+            emitHelperCall(&code, ctx: ctx, "kk_array_size", 1)
+            code.i64Const(0)
+            emitHelperCall(&code, ctx: ctx, "__kk_bytearray_decodeToString_range_throw", 4)
+        case "__kk_bytearray_decodeToString_range":
+            extraLocals = 0
+            code.localGet(0)
+            code.localGet(1)
+            code.localGet(2)
+            code.i64Const(0)
+            emitHelperCall(&code, ctx: ctx, "__kk_bytearray_decodeToString_range_throw", 4)
         case "__kk_bytearray_decodeToString_range_throw":
             extraLocals = 13
             emitByteArrayDecodeBody(&code, ctx: ctx)
