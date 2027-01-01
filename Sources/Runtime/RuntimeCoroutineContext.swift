@@ -1957,7 +1957,7 @@ public func kk_dispatcher_is_dispatch_needed(_ dispatcher: Int) -> Int {
     return 1
 }
 
-@_cdecl("kk_vtable_lookup_or_default")
+@_cdecl("__kk_vtable_lookup_or_default")
 public func kk_vtable_lookup_or_default(_ receiver: Int, _ slot: Int, _ defaultMethod: Int) -> Int {
     if runtimeDispatcherIfSupported(receiver) != nil {
         return defaultMethod

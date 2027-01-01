@@ -183,6 +183,15 @@ extension CallTypeChecker {
         // resolution or diagnostics, not a synthesized bootstrap result.
         if earlySource?.candidates.isEmpty == false || foundSourceDeclaration { return nil }
 
+        // Explicit type arguments belong to a real generic declaration.
+        // The retained fold bridge has an erased accumulator and cannot
+        // validate an explicit arity or instantiate the requested type.
+        if !explicitTypeArgs.isEmpty,
+           calleeName == knownNames.fold || calleeName == knownNames.foldIndexed
+        {
+            return nil
+        }
+
         // Declared generic calls were resolved above; the floating bridge is nongeneric.
         if !explicitTypeArgs.isEmpty, sema.bindings.isFloatingPointRangeExpr(receiverID) {
             return nil

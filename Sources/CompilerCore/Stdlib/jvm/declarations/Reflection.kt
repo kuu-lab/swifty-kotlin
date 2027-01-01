@@ -29,6 +29,7 @@ interface KProperty0<out V>: KProperty<V>, () -> V {
 }
 interface KProperty1<T, out V>: KProperty<V>, (T) -> V {
     fun get(receiver: T): V
+    fun getDelegate(receiver: T): Any?
     override val getter: Getter<T, V>
     interface Getter<T, out V>: KProperty.Getter<V>, (T) -> V
 }
@@ -82,6 +83,7 @@ data class KTypeProjection(val variance: KVariance?, val type: KType?) {
 }
 interface KParameter: KAnnotatedElement {
     val name: String?
+    val type: KType
     val index: Int
     val isOptional: Boolean
     val isVararg: Boolean

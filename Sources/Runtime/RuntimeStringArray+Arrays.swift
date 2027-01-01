@@ -30,12 +30,12 @@ public func kk_array_get(_ arrayRaw: Int, _ index: Int, _ outThrown: UnsafeMutab
         guard let array = runtimeArrayBox(from: arrayRaw) else {
             throw RuntimeThrownHandle(runtimeAllocateThrowable(message: "Array reference is null."))
         }
-        guard index >= 0, index < array.count else {
+        guard let value = array.legacyRawValueIfInBounds(index) else {
             throw RuntimeThrownHandle(runtimeAllocateArrayIndexOutOfBoundsException(
                 message: "Index \(index) out of bounds for length \(array.count)"
             ))
         }
-        return array[index]
+        return value
     }
 }
 

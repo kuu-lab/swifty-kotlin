@@ -25,7 +25,6 @@ public class KeyStore private constructor(
             return
         }
 
-        requirePKCS12()
         val encodedStore = readBounded(stream)
         val imported = ByteArray(minOf(MAX_KEYSTORE_BYTES, encodedStore.size * 2 + 8192))
         val importedLength = loadPKCS12(encodedStore, password?.concatToString() ?: "", imported)
@@ -77,7 +76,6 @@ public class KeyStore private constructor(
 
     public fun store(stream: OutputStream, password: CharArray?) {
         requireInitialized()
-        requirePKCS12()
         val storePassword = password?.concatToString() ?: ""
         val wireBytes = ByteArrayOutputStream()
         val wire = DataOutputStream(wireBytes)
@@ -106,7 +104,7 @@ public class KeyStore private constructor(
         }
         val wireData = wireBytes.toByteArray()
         if (wireData.size > MAX_KEYSTORE_BYTES) throw KeyStoreException("PKCS12 KeyStore is too large")
-        val encodedStore = ByteArray(minOf(MAX_KEYSTORE_BYTES, maxOf(8192, wireData.size * 2 + 8192)))
+        val encodedStore = ByteArray(minOf(MAX_KEYSTORE_BYTES, wireData.size * 2 + 8192))
         val encodedLength = storePKCS12(storePassword, wireData, encodedStore)
         if (encodedLength <= 0 || encodedLength > encodedStore.size) {
             throw KeyStoreException("Could not store PKCS12 KeyStore")
@@ -173,12 +171,6 @@ public class KeyStore private constructor(
         if (!initialized) throw IllegalStateException("KeyStore is not initialized")
     }
 
-    private fun requirePKCS12() {
-        if (!type.equals("PKCS12", ignoreCase = true)) {
-            throw KeyStoreException("$type KeyStore not available")
-        }
-    }
-
     private fun readBounded(stream: InputStream): ByteArray {
         val result = ByteArrayOutputStream()
         val buffer = ByteArray(8192)
@@ -207,18 +199,12 @@ public class KeyStore private constructor(
         }
 
         public fun getInstance(type: String, provider: String): KeyStore {
-            if (!provider.equals(bundledJcaProvider.name, ignoreCase = true)) {
-                throw NoSuchProviderException(provider)
-            }
+            requireBundledProvider(provider)
             return getInstance(type)
         }
 
-        public fun getInstance(type: String, provider: Provider): KeyStore {
-            if (!provider.name.equals(bundledJcaProvider.name, ignoreCase = true)) {
-                throw NoSuchProviderException(provider.name)
-            }
-            return getInstance(type)
-        }
+        public fun getInstance(type: String, provider: Provider): KeyStore =
+            getInstance(type, provider.name)
     }
 }
 

@@ -125,7 +125,7 @@ struct ListSearchDeclarationOwnershipTests {
         try withTemporaryFile(contents: declaration) { input in
             let options = CompilerOptions(
                 moduleName: "ListSearchProject", inputs: [input], outputPath: library.path,
-                emit: .library, target: defaultTargetTriple(),
+                emit: .library, target: TargetTriple.hostDefault(),
                 includeStdlib: false, allowDefaultStdlibLibrary: false
             )
             let result = CompilerDriver(backendPhases: makeBackendPhases).runForTesting(options: options)

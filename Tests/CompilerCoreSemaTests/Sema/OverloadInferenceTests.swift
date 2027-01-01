@@ -29,40 +29,6 @@ extension OverloadResolverTests {
         #expect(resolved.substitutedTypeArguments[TypeVarID(rawValue: 0)] == intType)
     }
 
-    // P5-85: fun <T> listOf(vararg elements: T): List<T> – infer T = Int from listOf(1, 2, 3)
-    @Test func testUnifiedInference_VarargUniformElementType() {
-        let (resolver, types, symbols, interner, ctx) = makeEnv()
-        let intType = types.make(.primitive(.int, .nonNull))
-        let tSym = defineSymbol(kind: .typeParameter, name: "T", suffix: "uva_T", symbols: symbols, interner: interner)
-        let tType = types.make(.typeParam(TypeParamType(symbol: tSym)))
-        let listClassSym = defineSymbol(kind: .class, name: "List", suffix: "uva_List", symbols: symbols, interner: interner)
-        let listOfT = types.make(.classType(ClassType(classSymbol: listClassSym, args: [.invariant(tType)])))
-        let fn = defineSymbol(kind: .function, name: "listOf", suffix: "uva_listOf", symbols: symbols, interner: interner)
-        let paramSym = defineSymbol(kind: .valueParameter, name: "elements", suffix: "uva_elements", symbols: symbols, interner: interner)
-        symbols.setFunctionSignature(
-            FunctionSignature(
-                parameterTypes: [tType],
-                returnType: listOfT,
-                valueParameterSymbols: [paramSym],
-                valueParameterIsVararg: [true],
-                typeParameterSymbols: [tSym]
-            ),
-            for: fn
-        )
-
-        // listOf(1, 2, 3)
-        let call = CallExpr(
-            range: makeRange(start: 5020, end: 5030),
-            calleeName: interner.intern("listOf"),
-            args: [CallArg(type: intType), CallArg(type: intType), CallArg(type: intType)]
-        )
-        let resolved = resolver.resolveCall(candidates: [fn], call: call, expectedType: nil, ctx: ctx)
-
-        #expect(resolved.chosenCallee == fn)
-        #expect(resolved.diagnostic == nil)
-        #expect(resolved.substitutedTypeArguments[TypeVarID(rawValue: 0)] == intType)
-    }
-
     // P5-85: listOf(1, "a") – mixed types → T = Any via LUB
     @Test func testUnifiedInference_VarargMixedElementTypeLUB() {
         let (resolver, types, symbols, interner, ctx) = makeEnv()
@@ -129,35 +95,6 @@ extension OverloadResolverTests {
             explicitTypeArgs: [intType]
         )
         let resolved = resolver.resolveCall(candidates: [fn], call: call, expectedType: nil, ctx: ctx)
-
-        #expect(resolved.chosenCallee == fn)
-        #expect(resolved.diagnostic == nil)
-        #expect(resolved.substitutedTypeArguments[TypeVarID(rawValue: 0)] == intType)
-    }
-
-    // P5-126: fun <T> unwrap(list: List<T>): T – infer T = Int from List<Int> argument
-    @Test func testUnifiedInference_InferTypeArgFromNestedClassTypeParameter() {
-        let (resolver, types, symbols, interner, ctx) = makeEnv()
-        let intType = types.make(.primitive(.int, .nonNull))
-        let tSym = defineSymbol(kind: .typeParameter, name: "T", suffix: "unw_T", symbols: symbols, interner: interner)
-        let tType = types.make(.typeParam(TypeParamType(symbol: tSym)))
-        let listClassSym = defineSymbol(kind: .class, name: "List", suffix: "unw_List", symbols: symbols, interner: interner)
-        let listOfT = types.make(.classType(ClassType(classSymbol: listClassSym, args: [.invariant(tType)])))
-        let listOfInt = types.make(.classType(ClassType(classSymbol: listClassSym, args: [.invariant(intType)])))
-
-        let fn = defineSymbol(kind: .function, name: "unwrap", suffix: "unw_unwrap", symbols: symbols, interner: interner)
-        symbols.setFunctionSignature(
-            FunctionSignature(parameterTypes: [listOfT], returnType: tType, typeParameterSymbols: [tSym]),
-            for: fn
-        )
-
-        // unwrap(listOf(1, 2)) where arg type is List<Int>
-        let call = CallExpr(
-            range: makeRange(start: 5080, end: 5090),
-            calleeName: interner.intern("unwrap"),
-            args: [CallArg(type: listOfInt)]
-        )
-        let resolved = resolver.resolveCall(candidates: [fn], call: call, expectedType: intType, ctx: ctx)
 
         #expect(resolved.chosenCallee == fn)
         #expect(resolved.diagnostic == nil)

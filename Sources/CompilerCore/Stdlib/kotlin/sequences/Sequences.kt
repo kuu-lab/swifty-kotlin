@@ -1,12 +1,5 @@
 package kotlin.sequences
 
-public fun <T> Iterable<T>.asSequence(): Sequence<T> {
-    val source = this
-    return object : Sequence<T> {
-        override fun iterator(): Iterator<T> = source.iterator()
-    }
-}
-
 public fun <T> Iterator<T>.asSequence(): Sequence<T> {
     val source = this
     var used = false

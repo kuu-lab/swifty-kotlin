@@ -275,16 +275,7 @@ public final class LexPhase: CompilerPhase {
             )
         }
 
-        var allTokens: [Token] = []
-        for (_, fileTokens) in tokensByFile {
-            if let last = fileTokens.last, case .eof = last.kind {
-                allTokens.append(contentsOf: fileTokens.dropLast())
-            } else {
-                allTokens.append(contentsOf: fileTokens)
-            }
-        }
-        ctx.storeLexResults(allTokens: allTokens, tokensByFile: tokensByFile)
-
+        ctx.storeLexResults(tokensByFile: tokensByFile)
         ctx.diagnostics.sortBySourceLocation()
     }
 }
@@ -383,17 +374,8 @@ public final class BuildASTPhase: CompilerPhase {
     }
 
     public func run(_ ctx: CompilationContext) throws {
-        if ctx.syntaxTrees.isEmpty {
-            if let cst = ctx.syntaxTree {
-                let fileID: FileID = if let firstToken = ctx.tokens.first, firstToken.range.start.file != FileID.invalid {
-                    firstToken.range.start.file
-                } else {
-                    FileID(rawValue: 0)
-                }
-                ctx.storeFallbackSyntaxTree(fileID: fileID, arena: cst, root: ctx.syntaxTreeRoot)
-            } else {
-                throw CompilerPipelineError.invalidInput("Parse phase did not run.")
-            }
+        guard !ctx.syntaxTrees.isEmpty else {
+            throw CompilerPipelineError.invalidInput("Parse phase did not run.")
         }
 
         buildAndMergeFiles(ctx, jobs: ctx.frontendJobs)
@@ -524,6 +506,8 @@ public final class BuildASTPhase: CompilerPhase {
         var pendingContextReceivers: [ContextReceiverDecl] = []
         var deferredJVMInlineBodies: [DeclID: JVMInlineBodySyntax] = [:]
         tokenCache.removeAll()
+        arena.parsedLoops = cst.loops
+        defer { arena.parsedLoops = ParsedLoopBoundaries() }
         let rootNode = cst.node(root)
         let fileAnnotations = declarationAnnotations(from: root, in: cst, interner: interner)
             .filter { $0.useSiteTarget == "file" }

@@ -130,6 +130,18 @@ extension JVMIncludeRuntimeTests {
             }
             println(CharDirectionality.valueOf("WHITESPACE") == CharDirectionality.WHITESPACE)
             println(enumValues<CharDirectionality>().size)
+            println('A'.code)
+            println('B'.toInt())
+            println('C'.toDouble())
+            println('A'.compareTo('Z') < 0)
+            println('\\u01C5'.isTitleCase())
+            println('A'.category.name)
+            println('\\u05D0'.directionality.name)
+            println('7'.toIntOrNull())
+            println('7'.toDoubleOrNull())
+            println('x'.toIntOrNull())
+            println('\\uE000'.category.name)
+            println(CharCategory.LOWERCASE_LETTER.ordinal)
         }
         """.write(to: input, atomically: true, encoding: .utf8)
 
@@ -139,7 +151,7 @@ extension JVMIncludeRuntimeTests {
 
         let java = CommandRunner.resolveExecutable("java", fallback: "/usr/bin/java")
         let result = try CommandRunner.run(executable: java, arguments: ["-Xverify:all", "-jar", runnableJAR.path], timeout: 20)
-        #expect(result.stdout == "LEFT_TO_RIGHT:13\nUNDEFINED\nDirectionality #19 is not defined.\nDirectionality #22 is not defined.\ntrue\n20\n")
+        #expect(result.stdout == "LEFT_TO_RIGHT:13\nUNDEFINED\nDirectionality #19 is not defined.\nDirectionality #22 is not defined.\ntrue\n20\n65\n66\n67.0\ntrue\ntrue\nUPPERCASE_LETTER\nRIGHT_TO_LEFT\n7\n7.0\nnull\nPRIVATE_USE\n2\n")
         var stderr = result.stderr
         if let options = ProcessInfo.processInfo.environment["JDK_JAVA_OPTIONS"] {
             stderr = stderr.replacingOccurrences(of: "NOTE: Picked up JDK_JAVA_OPTIONS: \(options)\n", with: "")

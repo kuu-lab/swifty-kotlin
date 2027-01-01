@@ -167,6 +167,66 @@ struct InlineExpansionIndexTests {
         ) == nil)
     }
 
+    @Test
+    func testRepeatedBindingFactsKeepTheirDistinctBodiesAndDeferredFailures() {
+        let interner = StringInterner()
+        let types = TypeSystem()
+        let first = makeInlineFixtureFunction("first", symbol: 1, interner: interner, types: types, isInline: true)
+        let second = makeInlineFixtureFunction("second", symbol: 2, interner: interner, types: types, isInline: true)
+        let deferredExplicit = SymbolID(rawValue: 3)
+        let deferredNamed = SymbolID(rawValue: 4)
+        let explicitName = interner.intern("deferredExplicit")
+        let namedName = interner.intern("deferredNamed")
+        let store = ImportedInlineFunctionStore()
+        store.register(.init(path: "unavailable-explicit.kirbin", signature: nil, name: explicitName),
+                       for: deferredExplicit)
+        store.register(.init(path: "unavailable-named.kirbin", signature: nil, name: namedName),
+                       for: deferredNamed)
+        let index = InlineExpansionIndex(module: makeInlineFixtureModule([first, second]),
+                                         importedInlineFunctions: store)
+        var byName = index.inlineFunctionsByName
+        let ambiguous = interner.intern("ambiguous")
+        byName[ambiguous] = [first.symbol, second.symbol]
+        for _ in 0..<64 {
+            for function in [first, second] {
+                #expect(index.inlineTarget(callSymbol: function.symbol, callee: function.name,
+                                           inlineFunctionsByName: byName)?.symbol == function.symbol)
+                #expect(index.inlineTarget(callSymbol: nil, callee: function.name,
+                                           inlineFunctionsByName: byName)?.symbol == function.symbol)
+            }
+            #expect(index.inlineTarget(callSymbol: SymbolID(rawValue: 99), callee: first.name,
+                                       inlineFunctionsByName: byName) == nil)
+            #expect(index.inlineTarget(callSymbol: nil, callee: interner.intern("missing"),
+                                       inlineFunctionsByName: byName) == nil)
+            #expect(index.inlineTarget(callSymbol: nil, callee: ambiguous,
+                                       inlineFunctionsByName: byName) == nil)
+        }
+        // The same route must fetch the current snapshot, not a cached body.
+        var expanded = first
+        expanded.replaceBody([.nop, .returnUnit], locations: [nil, nil])
+        index.recordExpansion(of: first.symbol, to: expanded)
+        #expect(index.inlineTarget(callSymbol: first.symbol, callee: first.name,
+                                   inlineFunctionsByName: byName)?.body == expanded.body)
+        #expect(index.inlineTarget(callSymbol: nil, callee: first.name,
+                                   inlineFunctionsByName: byName)?.body == expanded.body)
+        #expect(index.inlineTarget(callSymbol: second.symbol, callee: second.name,
+                                   inlineFunctionsByName: byName)?.body == second.body)
+
+        // A failed materialization changes the input facts. Even an older
+        // caller's name table must not reuse a descriptor decision as a body.
+        #expect(index.inlineTarget(callSymbol: deferredExplicit, callee: explicitName,
+                                   inlineFunctionsByName: byName) == nil)
+        #expect(index.inlineTarget(callSymbol: nil, callee: namedName,
+                                   inlineFunctionsByName: byName) == nil)
+        #expect(store.failedSymbols == [deferredExplicit, deferredNamed])
+        #expect(index.inlineTarget(callSymbol: deferredExplicit, callee: explicitName,
+                                   inlineFunctionsByName: byName) == nil)
+        #expect(index.inlineTarget(callSymbol: nil, callee: namedName,
+                                   inlineFunctionsByName: byName) == nil)
+        #expect(index.inlineFunctionsByName[explicitName] == nil)
+        #expect(index.inlineFunctionsByName[namedName] == nil)
+    }
+
     // MARK: - Bodyless dependency edges
 
     @Test
