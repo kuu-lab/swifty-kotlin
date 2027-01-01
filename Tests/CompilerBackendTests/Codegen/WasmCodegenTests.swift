@@ -2761,6 +2761,8 @@ struct WasmCodegenTests {
         let arena = KIRArena()
         let mainSymbol = SymbolID(rawValue: 1)
         let throwingEquals = SymbolID(rawValue: 2)
+        let throwingLookupEquals = SymbolID(rawValue: 3)
+        let matchingLookupEquals = SymbolID(rawValue: 4)
         func e(_ kind: KIRExprKind = .unit) -> KIRExprID { arena.appendExpr(kind) }
         let zero = e(), one = e(), two = e(), three = e(), seven = e(), eight = e()
         let arr = e(), list = e(), idx = e(), s = e()
@@ -2807,7 +2809,16 @@ struct WasmCodegenTests {
                          receiver: list, arguments: [eight], result: idx,
                          canThrow: false, thrownResult: nil,
                          dispatch: .itableDynamic(
-                            interfaceTypeID: 21424414924382307, methodSlot: 6)),
+                            interfaceTypeID: WasmRuntimeHelpers.stableNominalTypeID("kotlin.collections.List"), methodSlot: 6)),
+            .call(symbol: nil, callee: interner.intern("kk_any_to_string"),
+                  arguments: [idx], result: s,
+                  canThrow: false, thrownResult: nil),
+            println(interner.intern("__kk_println_raw"), s),
+            .virtualCall(symbol: nil, callee: interner.intern("lastIndexOf"),
+                         receiver: list, arguments: [eight], result: idx,
+                         canThrow: false, thrownResult: nil,
+                         dispatch: .itableDynamic(
+                            interfaceTypeID: WasmRuntimeHelpers.stableNominalTypeID("kotlin.collections.List"), methodSlot: 7)),
             .call(symbol: nil, callee: interner.intern("kk_any_to_string"),
                   arguments: [idx], result: s,
                   canThrow: false, thrownResult: nil),
@@ -2871,14 +2882,25 @@ struct WasmCodegenTests {
         for element in [first, last] {
             _ = call("kk_object_register_equals_override", [element, e(.symbolRef(throwingEquals))])
         }
+        let throwingKey = call("__kk_illegal_state_exception_new", [])
+        let matchingKey = call("__kk_illegal_state_exception_new", [])
+        _ = call("kk_object_register_equals_override", [throwingKey, e(.symbolRef(throwingLookupEquals))])
+        _ = call("kk_object_register_equals_override", [matchingKey, e(.symbolRef(matchingLookupEquals))])
         for (name, expectedException) in [
-            ("__kk_list_index_of", first), ("__kk_list_last_index_of", last),
+            ("__kk_list_index_of", first), ("__kk_list_last_index_of", last), ("__kk_list_lastIndexOf", last),
         ] {
+            // Stored-element overrides are not called when looking up an Int.
+            let storedThrown = e()
+            let storedResult = call(name, [throwingList, seven], thrown: storedThrown)
+            body.append(println(interner.intern("__kk_println_raw"), call("kk_any_to_string", [storedThrown, one])))
+            body.append(println(interner.intern("__kk_println_raw"), call("kk_any_to_string", [storedResult, one])))
             let thrown = e()
-            let result = call(name, [throwingList, seven], thrown: thrown)
+            let result = call(name, [throwingList, throwingKey], thrown: thrown)
             let identity = call("kk_op_eq", [thrown, expectedException])
             body.append(println(interner.intern("__kk_println_raw"), call("kk_any_to_string", [identity, one])))
             body.append(println(interner.intern("__kk_println_raw"), call("kk_any_to_string", [result, one])))
+            let matching = call(name, [throwingList, matchingKey])
+            body.append(println(interner.intern("__kk_println_raw"), call("kk_any_to_string", [matching, one])))
         }
         body.append(.returnUnit)
         let main = makeFunction(symbol: mainSymbol, name: "main", params: [], body: body)
@@ -2892,10 +2914,38 @@ struct WasmCodegenTests {
                 .rethrow(value: e(.symbolRef(receiver.symbol))),
             ]
         )))
-        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [declID, throwingDecl])], arena: arena)
+        let lookupDecl = arena.appendDecl(.function(makeFunction(
+            symbol: throwingLookupEquals, name: "throwingListLookupEquals", params: [receiver, argument],
+            body: [
+                println(interner.intern("__kk_println_raw"), e(.stringLiteral(interner.intern("list lookup equals")))),
+                .rethrow(value: e(.symbolRef(argument.symbol))),
+            ]
+        )))
+        let matchingDecl = arena.appendDecl(.function(makeFunction(
+            symbol: matchingLookupEquals, name: "matchingListLookupEquals", params: [receiver, argument],
+            body: [.returnValue(e(.intLiteral(1)))]
+        )))
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [declID, throwingDecl, lookupDecl, matchingDecl])], arena: arena)
         let run = try runUnderNode(try emit(module, entry: mainSymbol))
         #expect(run?.status == 0)
-        #expect(run?.stdout == "1\n2\n1\n[7-8-8]\n7, 8, 8\na+b\nhi\nlist element equals\n1\n-1\nlist element equals\n1\n-1\n")
+        #expect(run?.stdout == "1\n2\n1\n2\n[7-8-8]\n7, 8, 8\na+b\nhi\n0\n1\nlist lookup equals\n1\n-1\n0\n0\n1\nlist lookup equals\n1\n-1\n2\n0\n1\nlist lookup equals\n1\n-1\n2\n")
+    }
+
+    @Test
+    func listLookupBridgeAritiesMatchRuntimeABI() {
+        let names = ["__kk_list_index_of", "__kk_list_lastIndexOf", "__kk_list_last_index_of"]
+        for name in names {
+            #expect(WasmRuntimeHelpers.isEmittedHelperName(name, argumentCount: 2))
+            for target in [TargetTriple.wasmJS, .wasmWASI] {
+                let context = WasmModuleContext(
+                    kir: KIRModule(files: [], arena: KIRArena()), interner: interner,
+                    symbols: nil, types: nil, isWASI: target.isWASI, target: target)
+                for arity in [1, 3] { _ = context.emittedHelperIndex(for: name, argumentCount: arity) }
+                #expect(context.unresolvedCallees == [1, 3].map {
+                    WasmStubRecord(callee: name, argumentCount: $0, target: target, reason: .invalidArity)
+                })
+            }
+        }
     }
 
     @Test

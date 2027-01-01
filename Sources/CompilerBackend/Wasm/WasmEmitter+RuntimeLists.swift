@@ -17,10 +17,12 @@ extension WasmRuntimeHelpers {
         code.i64Const(0)
         code.localSet(i)
         code.beginCountedLoop(index: i, limit: count, unsigned: false)
+        // Kotlin collection lookup calls the lookup key's equals, not the
+        // stored element's override. Keep that order in both search directions.
+        code.localGet(1)
         code.localGet(arr)
         code.localGet(i)
         emitHelperCall(&code, ctx: ctx, "kk_array_get_inbounds", 2)
-        code.localGet(1)
         emitHelperCall(&code, ctx: ctx, "__kk_wasm_elem_eq", 2)
         code.globalGet(ctx.thrownGlobal)
         code.i64Truthy()
@@ -57,10 +59,12 @@ extension WasmRuntimeHelpers {
         code.i64Const(0)
         code.op(WasmOpcode.i64LtS)
         code.brIf(1)
+        // Kotlin collection lookup calls the lookup key's equals, not the
+        // stored element's override. Keep that order in both search directions.
+        code.localGet(1)
         code.localGet(arr)
         code.localGet(i)
         emitHelperCall(&code, ctx: ctx, "kk_array_get_inbounds", 2)
-        code.localGet(1)
         emitHelperCall(&code, ctx: ctx, "__kk_wasm_elem_eq", 2)
         code.globalGet(ctx.thrownGlobal)
         code.i64Truthy()
