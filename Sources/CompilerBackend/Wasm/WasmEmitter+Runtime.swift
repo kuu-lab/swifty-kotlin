@@ -613,6 +613,7 @@ enum WasmRuntimeHelpers {
         "__kk_wasm_uuid_compare": 2,
         "__kk_ktypeprojection_create_checked": 2,
         "__kk_kcallable_set_visibility": 2,
+        "__kk_kcallable_is_runtime": 1,
         "__kk_string_codePointCount": 1,
         "__kk_system_exitProcess": 1,
         "__kk_wasm_prim_array_sum_uint": 1,
@@ -2480,6 +2481,9 @@ enum WasmRuntimeHelpers {
                 &code, ctx: ctx, typeID: L.kpropertyStubTypeID, slots: 4,
                 fields: [16: 0, 24: 1], boxLocal: argumentCount
             )
+        case "__kk_kcallable_is_runtime":
+            extraLocals = 1
+            emitKCallableRuntimePredicateBody(&code, ctx: ctx)
         case "kk_callable_ref_tag_kfunction", "kk_callable_ref_tag_kproperty":
             let isFunction = name == "kk_callable_ref_tag_kfunction"
             guard argumentCount == (isFunction ? 5 : 4) else { return nil }
