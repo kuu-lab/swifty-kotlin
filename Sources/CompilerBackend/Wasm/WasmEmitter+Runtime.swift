@@ -618,6 +618,9 @@ enum WasmRuntimeHelpers {
         "__kk_system_exitProcess": 1,
         "__kk_wasm_prim_array_sum_uint": 1,
         "__kk_string_codePointCount_from": 2,
+        "__kk_string_firstOrNull_flat": 1,
+        "__kk_string_lastOrNull_flat": 1,
+        "__kk_string_singleOrNull_flat": 1,
         "__kk_string_codePointCount_range": 3,
         "__kk_wasm_prim_array_sum_long": 1,
         "__kk_string_writer_new_default": 0,
@@ -1668,6 +1671,27 @@ enum WasmRuntimeHelpers {
         case "kk_string_get", "__kk_string_get_flat":
             extraLocals = 2
             emitStringUTF16GetBody(&code, ctx: ctx, argumentCount: argumentCount)
+        case "__kk_string_firstOrNull_flat", "__kk_string_lastOrNull_flat", "__kk_string_singleOrNull_flat":
+            extraLocals = 1
+            code.localGet(0)
+            emitHelperCall(&code, ctx: ctx, "kk_string_length", 1)
+            code.localTee(1)
+            if name == "__kk_string_singleOrNull_flat" {
+                code.i64Const(1)
+                code.op(WasmOpcode.i64Ne)
+            } else {
+                code.op(WasmOpcode.i64Eqz)
+            }
+            code.returnIf(L.nullSentinel)
+            code.localGet(0)
+            if name == "__kk_string_lastOrNull_flat" {
+                code.localGet(1)
+                code.i64Const(1)
+                code.op(WasmOpcode.i64Sub)
+            } else {
+                code.i64Const(0)
+            }
+            emitHelperCall(&code, ctx: ctx, "kk_string_get", 2)
         case "__kk_charset_name":
             extraLocals = 0
             emitCharsetNameBody(&code, ctx: ctx)
