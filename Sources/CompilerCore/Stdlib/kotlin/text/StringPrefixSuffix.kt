@@ -48,7 +48,7 @@ public fun CharSequence.endsWith(char: Char, ignoreCase: Boolean = false): Boole
 
 public fun String.removePrefix(prefix: CharSequence): String {
     if (startsWith(prefix)) {
-        return this.substring(__kk_string_struct_get_length(prefix.toString()))
+        return this.substring(prefix.length)
     }
     return this
 }
@@ -56,15 +56,15 @@ public fun String.removePrefix(prefix: CharSequence): String {
 public fun String.removeSuffix(suffix: CharSequence): String {
     if (endsWith(suffix)) {
         val selfLength = __kk_string_struct_get_length(this)
-        return this.substring(0, selfLength - __kk_string_struct_get_length(suffix.toString()))
+        return this.substring(0, selfLength - suffix.length)
     }
     return this
 }
 
 public fun String.removeSurrounding(prefix: CharSequence, suffix: CharSequence): String {
     val selfLength = __kk_string_struct_get_length(this)
-    val prefixLength = __kk_string_struct_get_length(prefix.toString())
-    val suffixLength = __kk_string_struct_get_length(suffix.toString())
+    val prefixLength = prefix.length
+    val suffixLength = suffix.length
     if (selfLength >= prefixLength + suffixLength && startsWith(prefix) && endsWith(suffix)) {
         return this.substring(prefixLength, selfLength - suffixLength)
     }
