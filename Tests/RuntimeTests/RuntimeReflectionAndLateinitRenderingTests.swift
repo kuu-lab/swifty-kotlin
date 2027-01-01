@@ -430,6 +430,10 @@ struct RuntimeKClassStringTests {
 
 @Suite(.serialized, .runtimeIsolation(.gcOnly))
 struct RuntimeLateinitExceptionTests {
+    private func getOrThrow(_ value: Int, thrown: inout Int) -> Int {
+        kk_lateinit_get_or_throw(value, makeRuntimeString("name"), &thrown)
+    }
+
     @Test func lateinitIsInitializedReturnsRawBoolean() {
         #expect(kk_lateinit_is_initialized(runtimeNullSentinelInt) == 0)
         #expect(kk_lateinit_is_initialized(42) == 1)
@@ -439,11 +443,7 @@ struct RuntimeLateinitExceptionTests {
         var thrown = 0
         let initialized = kk_box_int(42)
 
-        let result = kk_lateinit_get_or_throw(
-            initialized,
-            makeRuntimeString("name"),
-            &thrown
-        )
+        let result = getOrThrow(initialized, thrown: &thrown)
 
         #expect(result == initialized)
         #expect(thrown == 0)
@@ -452,11 +452,7 @@ struct RuntimeLateinitExceptionTests {
     @Test func lateinitGetOrThrowCreatesTypedException() throws {
         var thrown = 0
 
-        let result = kk_lateinit_get_or_throw(
-            runtimeNullSentinelInt,
-            makeRuntimeString("name"),
-            &thrown
-        )
+        let result = getOrThrow(runtimeNullSentinelInt, thrown: &thrown)
 
         #expect(result == runtimeNullSentinelInt)
         #expect(thrown != 0)
@@ -475,11 +471,7 @@ struct RuntimeLateinitExceptionTests {
 
     @Test func lateinitExceptionPrintlnIncludesExceptionName() {
         var thrown = 0
-        _ = kk_lateinit_get_or_throw(
-            runtimeNullSentinelInt,
-            makeRuntimeString("name"),
-            &thrown
-        )
+        _ = getOrThrow(runtimeNullSentinelInt, thrown: &thrown)
 
         let rendered = capturePrintln {
             kk_println_any(UnsafeMutableRawPointer(bitPattern: thrown))
@@ -496,23 +488,13 @@ struct RuntimeLateinitExceptionTests {
 
     @Test func lateinitExceptionMatchesExceptionHierarchyTokens() {
         var thrown = 0
-        _ = kk_lateinit_get_or_throw(
-            runtimeNullSentinelInt,
-            makeRuntimeString("name"),
-            &thrown
-        )
+        _ = getOrThrow(runtimeNullSentinelInt, thrown: &thrown)
 
-        #expect(
-            kk_op_is(thrown, nominalTypeToken(for: "kotlin.UninitializedPropertyAccessException")) == 1
-        )
-        #expect(
-            kk_op_is(thrown, nominalTypeToken(for: "kotlin.RuntimeException")) == 1
-        )
-        #expect(
-            kk_op_is(thrown, nominalTypeToken(for: "kotlin.Exception")) == 1
-        )
-        #expect(
-            kk_op_is(thrown, nominalTypeToken(for: "kotlin.Throwable")) == 1
-        )
+        for name in [
+            "kotlin.UninitializedPropertyAccessException", "kotlin.RuntimeException",
+            "kotlin.Exception", "kotlin.Throwable",
+        ] {
+            #expect(kk_op_is(thrown, nominalTypeToken(for: name)) == 1, "type=\(name)")
+        }
     }
 }

@@ -367,6 +367,171 @@ extension CallTypeChecker {
         return commonType
     }
 
+    // Every mapped ordinary receiverless candidate must fix the
+    // exact same literal parameter. This is a contextual type only: the
+    // ordinary resolver still decides applicability and ambiguity.
+    func uniformNumericConditionalParameterType(
+        at index: Int,
+        args: [CallArgument],
+        candidates: [SymbolID],
+        explicitTypeArgs: [TypeID],
+        inferredNonLambdaArgTypes: [Int: TypeID],
+        fixedFunctionArguments: [Int: FixedFunctionArgument],
+        callRange: SourceRange,
+        ctx: TypeInferenceContext
+    ) -> TypeID? {
+        guard !candidates.isEmpty,
+              !explicitTypeArgs.isEmpty || (candidates.count > 1 && ctx.builderInference == nil),
+              !explicitTypeArgs.contains(TypeID.invalid),
+              args.indices.contains(index),
+              !args.contains(where: { $0.isSpread || $0.isTrailingLambda }),
+              case let .ifExpr(condition, thenExpr, elseExpr?, _) = ctx.ast.arena.expr(args[index].expr),
+              ctx.sema.bindings.exprType(for: condition) == ctx.sema.types.booleanType,
+              isContextualizableIntegerLiteral(thenExpr, ast: ctx.ast),
+              isContextualizableIntegerLiteral(elseExpr, ast: ctx.ast)
+        else { return nil }
+        let sema = ctx.sema
+        var common: TypeID?
+        for candidate in candidates {
+            guard sema.symbols.symbol(candidate)?.kind == .function,
+                  let signature = sema.symbols.functionSignature(for: candidate),
+                  signature.receiverType == nil,
+                  signature.classTypeParameterCount == 0,
+                  signature.contextParameterSymbols.isEmpty,
+                  !signature.valueParameterIsVararg.contains(true),
+                  (explicitTypeArgs.isEmpty
+                      || signature.typeParameterSymbols.count == explicitTypeArgs.count),
+                  let mapping = parameterMappingForCallArguments(args, in: signature, callRange: callRange, ctx: ctx),
+                  mapping.count == args.count,
+                  let parameterIndex = mapping[index],
+                  let parameterType = contextualCallArgumentType(
+                      args[index], parameterIndex: parameterIndex, in: signature, ctx: ctx
+                  ),
+                  case let .typeParam(parameter) = sema.types.kind(of: parameterType),
+                  parameter.capture == nil, parameter.nullability == .nonNull,
+                  let typeIndex = signature.typeParameterSymbols.firstIndex(of: parameter.symbol)
+            else { return nil }
+            let fixed: TypeID
+            if !explicitTypeArgs.isEmpty {
+                fixed = explicitTypeArgs[typeIndex]
+            } else {
+                guard let proved = fixedSiblingNumericConditionalType(
+                    index: index, args: args, signature: signature, mapping: mapping,
+                    conditionalParameterType: parameterType, parameter: parameter,
+                    inferredNonLambdaArgTypes: inferredNonLambdaArgTypes,
+                    fixedFunctionArguments: fixedFunctionArguments, callRange: callRange, ctx: ctx
+                ) else { return nil }
+                fixed = proved
+            }
+            guard integerLiteralFitsParameter(thenExpr, parameterType: fixed, ctx: ctx),
+                  integerLiteralFitsParameter(elseExpr, parameterType: fixed, ctx: ctx),
+                  common == nil || common == fixed
+            else { return nil }
+            common = fixed
+        }
+        return common
+    }
+
+    // Only a fixed ordinary function-value sibling whose input and output
+    // prove the very same type variable supplies implicit numeric context.
+    // Unrelated slots do not establish that variable and remain the final
+    // resolver's responsibility; we do not remove any candidate.
+    func fixedSiblingNumericConditionalType(
+        index: Int,
+        args: [CallArgument],
+        signature: FunctionSignature,
+        mapping: [Int: Int],
+        conditionalParameterType: TypeID,
+        parameter: TypeParamType,
+        inferredNonLambdaArgTypes: [Int: TypeID],
+        fixedFunctionArguments: [Int: FixedFunctionArgument],
+        callRange: SourceRange,
+        ctx: TypeInferenceContext
+    ) -> TypeID? {
+        let sema = ctx.sema
+        let types = sema.types
+        guard signature.typeParameterSymbols == [parameter.symbol],
+              signature.contextReceiverTypes.isEmpty,
+              signature.contextParameterTypes.isEmpty
+        else { return nil }
+        var known: [Int: TypeID] = [:]
+        var concrete: TypeID?
+        for sibling in args.indices where sibling != index {
+            guard let slot = mapping[sibling],
+                  let formal = contextualCallArgumentType(
+                      args[sibling], parameterIndex: slot, in: signature, ctx: ctx
+                  )
+            else { return nil }
+            guard types.typeContainsTypeParam(formal, symbol: parameter.symbol) else { continue }
+            guard case let .functionType(declared) = types.kind(of: formal),
+                  declared.receiver == nil, declared.contextReceivers.isEmpty,
+                  !declared.isSuspend, !declared.isCallableReference, declared.throws.isEmpty,
+                  declared.nullability == .nonNull,
+                  declared.params == [conditionalParameterType],
+                  declared.returnType == conditionalParameterType,
+                  let local = fixedFunctionArguments[sibling],
+                  sema.bindings.identifierSymbol(for: args[sibling].expr) == local.symbol,
+                  let actualType = inferredNonLambdaArgTypes[sibling], actualType == local.type,
+                  case let .functionType(actual) = types.kind(of: actualType),
+                  actual.receiver == nil, actual.contextReceivers.isEmpty,
+                  !actual.isSuspend, !actual.isCallableReference, actual.throws.isEmpty,
+                  actual.nullability == .nonNull,
+                  actual.params == [actual.returnType],
+                  concrete == nil || concrete == actual.returnType
+            else { return nil }
+            concrete = actual.returnType
+            known[slot] = actualType
+        }
+        guard let concrete, !known.isEmpty else { return nil }
+        let variables = types.makeTypeVarBySymbol(signature.typeParameterSymbols)
+        guard let variable = variables[parameter.symbol] else { return nil }
+        let substitution = ctx.resolver.probeArgumentTypeSubstitution(
+            signature: signature, typeVarBySymbol: variables,
+            knownArgumentTypes: known, typeSystem: types, blameRange: callRange
+        )
+        guard substitution[variable] == concrete,
+              !ctx.resolver.containsTypeVariable(concrete, typeVarBySymbol: variables, typeSystem: types),
+              !types.typeContainsAnyTypeParam(concrete)
+        else { return nil }
+        return concrete
+    }
+
+    struct FixedFunctionArgument {
+        let symbol: SymbolID
+        let type: TypeID
+    }
+
+    func fixedFunctionArgument(
+        at index: Int, args: [CallArgument], inferredType: TypeID,
+        locals: LocalBindings, ctx: TypeInferenceContext
+    ) -> FixedFunctionArgument? {
+        let sema = ctx.sema
+        let expression = args[index].expr
+        guard case let .functionType(actual) = sema.types.kind(of: inferredType),
+              actual.nullability == .nonNull,
+              case let .nameRef(name, _) = ctx.ast.arena.expr(expression),
+              let local = locals[name], local.isInitialized, local.type == inferredType,
+              !locals.delegatedLocalSymbols.contains(local.symbol),
+              sema.bindings.identifierSymbol(for: expression) == local.symbol,
+              let symbol = ctx.cachedSymbol(local.symbol),
+              symbol.kind == .local || symbol.kind == .valueParameter else { return nil }
+        let fixed = FixedFunctionArgument(symbol: local.symbol, type: local.type)
+        guard local.isMutable else { return fixed }
+        guard symbol.kind == .local, let storage = sema.symbols.propertyType(for: local.symbol) else { return nil }
+        if storage == inferredType { return fixed }
+        guard case let .functionType(declared) = sema.types.kind(of: storage),
+              declared.nullability == .nullable, sema.types.makeNonNullable(storage) == inferredType,
+              let declaration = ctx.dataFlow.localDeclarations[local.symbol],
+              !args[..<index].contains(where: { ctx.dataFlow.localStability.isReassigned(declaration, within: $0.expr) }),
+              let reference = ctx.dataFlow.resolveStableReference(
+                  expression, locals: locals, ast: ctx.ast, sema: sema,
+                  interner: ctx.interner, narrowingType: inferredType
+              ),
+              reference.isStable, reference.symbol.root == local.symbol, reference.type == inferredType
+        else { return nil }
+        return fixed
+    }
+
     func uniformUnsignedLiteralParameterType(
         at index: Int,
         argumentLabel: InternedString?,

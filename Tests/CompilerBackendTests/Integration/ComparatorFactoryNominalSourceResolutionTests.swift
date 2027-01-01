@@ -60,6 +60,7 @@ struct ComparatorFactoryNominalSourceResolutionTests {
             public fun <T> compareBy(vararg selectors: (T) -> Comparable<*>?): Comparator<T> = null!!
             public fun <T, K> compareBy(comparator: Comparator<in K>, selector: (T) -> K): Comparator<T> = null!!
             public fun <T> compareByDescending(selector: (T) -> Comparable<*>?): Comparator<T> = null!!
+            public fun <T, K> compareByDescending(comparator: Comparator<in K>, selector: (T) -> K): Comparator<T> = null!!
             public fun <T : Comparable<T>> naturalOrder(): Comparator<T> = null!!
             public fun <T : Comparable<T>> reverseOrder(): Comparator<T> = null!!
             public fun <T, K> compareValuesBy(a: T, b: T, comparator: Comparator<in K>, selector: (T) -> K): Int = 0
@@ -155,5 +156,230 @@ struct ComparatorFactoryNominalSourceResolutionTests {
         #expect(errors.first?.code == "KSWIFTK-SEMA-0469")
         #expect(errors.first?.primaryRange?.start.offset == 0)
         #expect(errors.first?.primaryRange?.end.offset == 63)
+
+        let badKeys = try write("BadKeys.kt", """
+            import kotlin.comparisons.*
+            fun wrongKey(): Comparator<Int> = compareBy<Int, Int>(kotlin.Comparator("wrong")) { it }
+            fun descending(): Comparator<Int> = compareByDescending<Int, Int>(kotlin.Comparator("bad")) { it }
+            fun scalar(): Comparator<Int> = compareBy<Int, Int>(2) { it }
+            fun absent(): Comparator<Int> = compareBy<Int, Int>(null) { it }
+            fun narrow(c: Comparator<Int>): Comparator<Int> = compareBy<Int, Any>(c) { it }
+            fun nullable(c: Comparator<Int>?): Comparator<Int> = compareBy<Int, Int>(c) { it }
+            fun label(c: Comparator<Int>): Comparator<Int> = compareBy<Int, Int>(other = c) { it }
+            fun inferred(): Comparator<Int> = compareBy(kotlin.Comparator("wrong")) { it }
+            """)
+        let rejected = try context(search.isEmpty ? providers + [badKeys] : [badKeys], search: search)
+        let rejectedSema = try #require(rejected.sema)
+        let badCalls = try comparisonCalls(in: rejected, path: badKeys)
+        try #require(badCalls.count == 8)
+        #expect(rejected.errorDiagnostics.count == badCalls.count, "\(rejected.errorDiagnostics)")
+        for (index, call) in badCalls.enumerated() {
+            let range = try #require(rejected.ast?.arena.exprRange(call))
+            let code = switch index {
+            case 4: "KSWIFTK-TYPE-0001"
+            case 6: "KSWIFTK-SEMA-0002"
+            default: "KSWIFTK-SEMA-0473"
+            }
+            #expect(rejected.errorDiagnostics.contains { $0.code == code && $0.primaryRange == range }, "\(mode) \(index)")
+            #expect(rejectedSema.bindings.callBinding(for: call) == nil)
+            #expect(rejectedSema.bindings.callableTarget(for: call) == nil)
+            #expect(rejectedSema.bindings.exprType(for: call) == rejectedSema.types.errorType)
+        }
+
+        let keys = try write("Keys.kt", """
+            import kotlin.comparisons.*
+            class Rank : Comparator<Int> { override fun compare(a: Int, b: Int): Int = a - b }
+            fun <T> supply(): Comparator<T> = null!!
+            fun child(c: Rank): Comparator<Int> = compareBy<Int, Int>(c) { it }
+            fun broad(c: Comparator<Any>): Comparator<Int> = compareBy<Int, Int>(c) { it }
+            fun projected(c: Comparator<in Int>): Comparator<Int> = compareBy<Int, Int>(c) { it }
+            fun generic(): Comparator<Int> = compareBy<Int, Int>(supply()) { it }
+            fun inferred(c: Comparator<Int>): Comparator<Int> = compareBy(c) { it }
+            fun descending(c: Comparator<Int>): Comparator<Int> = compareByDescending(c) { it }
+            fun sam(): Comparator<Int> = compareBy<Int, Int>({ a, b -> a - b }) { it }
+            fun reverse(c: Comparator<Int>): Comparator<Int> = compareBy<Int, Int>(selector = { it }, comparator = c)
+            fun nullableKey(c: Comparator<Int?>): Comparator<Int?> = compareBy<Int?, Int?>(c) { it }
+            fun descendingSAM(): Comparator<Int> = compareByDescending<Int, Int>({ a, b -> a - b }) { it }
+            """)
+        let accepted = try context(search.isEmpty ? providers + [keys] : [keys], search: search)
+        try #require(accepted.errorDiagnostics.isEmpty, "\(accepted.errorDiagnostics)")
+        let keySema = try #require(accepted.sema)
+        let calls = try comparisonCalls(in: accepted, path: keys)
+        try #require(calls.count == 10)
+        for (index, call) in calls.enumerated() {
+            let binding = try #require(keySema.bindings.callBinding(for: call))
+            let selected = try #require(keySema.symbols.symbol(binding.chosenCallee))
+            let name = index == 5 || index == 9 ? "compareByDescending" : "compareBy"
+            #expect(selected.fqName.map(accepted.interner.resolve) == ["kotlin", "comparisons", name])
+            #expect(selected.flags.contains(.importedLibrary) == !search.isEmpty)
+            #expect(binding.parameterMapping == (index == 7 ? [0: 1, 1: 0] : [0: 0, 1: 1]))
+            let t = index == 8 ? keySema.types.makeNullable(keySema.types.intType) : keySema.types.intType
+            #expect(binding.substitutedTypeArguments == [t, t], "\(mode) \(index)")
+            #expect(keySema.bindings.callableTarget(for: call) == .symbol(binding.chosenCallee))
+        }
+
+        for (name, declaration) in [
+            ("badArity", "fun test(): Comparator<Int> = compareBy<Int, Int>({ it }, { it })"),
+            ("badLambda", "fun test(): Comparator<Int> = compareBy<Int>({ a, b -> a - b }, { it })"),
+        ] {
+            let invalid = try write(name + ".kt", "import kotlin.comparisons.*\n" + declaration)
+            let failed = try context(search.isEmpty ? providers + [invalid] : [invalid], search: search)
+            let failedSema = try #require(failed.sema)
+            let calls = try comparisonCalls(in: failed, path: invalid)
+            try #require(calls.count == 1)
+            let call = try #require(calls.first)
+            let range = try #require(failed.ast?.arena.exprRange(call))
+            #expect(failed.errorDiagnostics.contains { diagnostic in
+                guard let primary = diagnostic.primaryRange else { return false }
+                return primary.start.file == range.start.file &&
+                    primary.start.offset >= range.start.offset && primary.end.offset <= range.end.offset
+            }, "\(mode) \(name): \(failed.errorDiagnostics)")
+            #expect(failedSema.bindings.callBinding(for: call) == nil)
+            #expect(failedSema.bindings.callableTarget(for: call) == nil)
+            #expect(failedSema.bindings.exprType(for: call) == failedSema.types.errorType)
+        }
+
+        let local = try write("Local.kt", """
+            package sample
+            import kotlin.comparisons.*
+            fun <T, K> compareBy(key: String, selector: (T) -> K): String = key
+            fun lexical(): String = compareBy<Int, Int>("local") { it }
+            """)
+        let lexical = try context(search.isEmpty ? providers + [local] : [local], search: search)
+        try #require(lexical.errorDiagnostics.isEmpty, "\(lexical.errorDiagnostics)")
+        let localCall = try #require(comparisonCalls(in: lexical, path: local).first)
+        let localSema = try #require(lexical.sema)
+        let lexicalBinding = try #require(localSema.bindings.callBinding(for: localCall))
+        #expect(localSema.symbols.symbol(lexicalBinding.chosenCallee)?.fqName.map(lexical.interner.resolve) == ["sample", "compareBy"])
+        #expect(localSema.bindings.exprType(for: localCall) == localSema.types.stringType)
+
+        // The context selection is ordinary receiverless overload logic,
+        // not a comparator-name rule. Positional, reversed labels and an
+        // unrelated one-type-argument structural function overload all bind
+        // through the same resolver.
+        let ordinary = try write("OrdinarySAM.kt", """
+            package sample
+            fun interface Reducer<K> { fun reduce(a: K, b: K): K }
+            fun <T> route(first: (T) -> T, second: (T) -> T): Int = 1
+            fun <T, K> route(reducer: Reducer<K>, selector: (T) -> K): Int = 2
+            fun positional(): Int = route<Int, Int>({ a, b -> a - b }) { it }
+            fun reversed(): Int = route<Int, Int>(selector = { it }, reducer = { a, b -> a - b })
+            fun ordinary(): Int = route<Int>({ it }, { it })
+            """)
+        let ordinaryContext = try context(search.isEmpty ? providers + [ordinary] : [ordinary], search: search)
+        try #require(ordinaryContext.errorDiagnostics.isEmpty, "\(ordinaryContext.errorDiagnostics)")
+        let ordinarySema = try #require(ordinaryContext.sema)
+        let ordinaryAST = try #require(ordinaryContext.ast)
+        let ordinaryCalls = allExprIDs(in: ordinaryAST, path: ordinary, ctx: ordinaryContext) { _, expression in
+            guard case let .call(callee, _, _, _) = expression,
+                  case let .nameRef(name, _) = ordinaryAST.arena.expr(callee) else { return false }
+            return ordinaryContext.interner.resolve(name) == "route"
+        }.sorted {
+            (ordinaryAST.arena.exprRange($0)?.start.offset ?? -1) < (ordinaryAST.arena.exprRange($1)?.start.offset ?? -1)
+        }
+        try #require(ordinaryCalls.count == 3)
+        for (index, call) in ordinaryCalls.enumerated() {
+            let binding = try #require(ordinarySema.bindings.callBinding(for: call))
+            let selected = try #require(ordinarySema.symbols.symbol(binding.chosenCallee))
+            #expect(selected.fqName.map(ordinaryContext.interner.resolve) == ["sample", "route"])
+            #expect(binding.parameterMapping == (index == 1 ? [0: 1, 1: 0] : [0: 0, 1: 1]))
+            #expect(binding.substitutedTypeArguments == (index == 2
+                ? [ordinarySema.types.intType] : [ordinarySema.types.intType, ordinarySema.types.intType]))
+            #expect(ordinarySema.bindings.callableTarget(for: call) == .symbol(binding.chosenCallee))
+            #expect(ordinarySema.bindings.exprType(for: call) == ordinarySema.types.intType)
+        }
+    }
+
+    private func comparisonCalls(in ctx: CompilationContext, path: String) throws -> [ExprID] {
+        let ast = try #require(ctx.ast)
+        return allExprIDs(in: ast, path: path, ctx: ctx) { _, expression in
+            guard case let .call(callee, _, _, _) = expression,
+                  case let .nameRef(name, _) = ast.arena.expr(callee) else { return false }
+            return ["compareBy", "compareByDescending"].contains(ctx.interner.resolve(name))
+        }.sorted {
+            (ast.arena.exprRange($0)?.start.offset ?? -1) < (ast.arena.exprRange($1)?.start.offset ?? -1)
+        }
+    }
+}
+
+@Suite(.serialized)
+struct ExplicitSAMMappedLambdaContextTests {
+    @Test(arguments: [false, true])
+    func onlyMappedSAMLambdaUsesUniqueExplicitContext(imported: Bool) throws {
+        let directory = try makeBackendTestTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let library = directory.appendingPathComponent("OrdinarySAM.kklib")
+        let provider = "/virtual/ordinary-sam-provider.kt"
+        let consumer = "/virtual/ordinary-sam-consumer.kt"
+        let source = """
+        package sample
+        fun interface Reducer<K> { fun reduce(a:K,b:K):K }
+        fun <T> route(first:(T)->T, second:(T)->T):Int = 1
+        fun <T,K> route(reducer:Reducer<K>, selector:(T)->K):Int = 2
+        """
+        if imported {
+            let producer = CompilerTestSupport.makeCompilationContext(
+                inputs: [provider], moduleName: "OrdinarySAM", emit: .library,
+                outputPath: library.path, includeStdlib: false, allowDefaultStdlibLibrary: false
+            )
+            _ = producer.sourceManager.addFile(path: provider, contents: Data(source.utf8))
+            try CompilerTestSupport.runToLowering(producer)
+            try #require(!producer.diagnostics.hasError)
+            try CodegenPhase().run(producer)
+            try #require(!producer.diagnostics.hasError)
+            try #require(FileManager.default.fileExists(atPath: library.appendingPathComponent("manifest.json").path))
+        }
+        let ctx = CompilerTestSupport.makeCompilationContext(
+            inputs: imported ? [consumer] : [provider, consumer],
+            searchPaths: imported ? [library.path] : [], includeStdlib: false,
+            allowDefaultStdlibLibrary: false
+        )
+        if !imported { _ = ctx.sourceManager.addFile(path: provider, contents: Data(source.utf8)) }
+        _ = ctx.sourceManager.addFile(path: consumer, contents: Data("""
+            package client
+            import sample.*
+            fun positional():Int = route<Int,Int>({ a,b -> a-b }) { it }
+            fun reversed():Int = route<Int,Int>(selector={it},reducer={ a,b -> a-b })
+            fun ordinary():Int = route<Int>({it},{it})
+            fun fixed(r:Reducer<Int>):Int = route<Int,Int>(r) { it }
+            """.utf8))
+        try CompilerTestSupport.runSema(ctx)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let calls = ast.arena.exprs.enumerated().compactMap { index, expr -> (ExprID, [CallArgument])? in
+            let id = ExprID(rawValue: Int32(index))
+            guard let range = ast.arena.exprRange(id), ctx.sourceManager.path(of: range.start.file) == consumer,
+                  case let .call(callee, _, args, _) = expr,
+                  case let .nameRef(name, _) = ast.arena.expr(callee),
+                  ctx.interner.resolve(name) == "route" else { return nil }
+            return (id, args)
+        }.sorted { ast.arena.exprRange($0.0)!.start.offset < ast.arena.exprRange($1.0)!.start.offset }
+        #expect(calls.count == 4)
+        for (index, row) in calls.enumerated() {
+            let binding = sema.bindings.callBinding(for: row.0)
+            #expect(binding != nil)
+            guard let binding else { continue }
+            let selected = try #require(sema.symbols.symbol(binding.chosenCallee))
+            #expect(selected.fqName.map(ctx.interner.resolve) == ["sample", "route"])
+            #expect(selected.flags.contains(.importedLibrary) == imported)
+            #expect(binding.parameterMapping == (index == 1 ? [0: 1, 1: 0] : [0: 0, 1: 1]))
+            #expect(binding.substitutedTypeArguments == (index == 2
+                ? [sema.types.intType] : [sema.types.intType, sema.types.intType]))
+            #expect(sema.bindings.callableTarget(for: row.0) == .symbol(binding.chosenCallee))
+            #expect(sema.bindings.exprType(for: row.0) == sema.types.intType)
+            for (argIndex, argument) in row.1.enumerated() {
+                let isSAM = index < 2 && argIndex == (index == 1 ? 1 : 0)
+                #expect(sema.bindings.isSamConversion(argument.expr) == isSAM)
+                if isSAM {
+                    let type = try #require(sema.bindings.samUnderlyingFunctionType(for: argument.expr))
+                    guard case let .functionType(function) = sema.types.kind(of: type) else {
+                        Issue.record("Expected ordinary SAM function witness"); continue
+                    }
+                    #expect(function.params == [sema.types.intType, sema.types.intType])
+                    #expect(function.returnType == sema.types.intType)
+                }
+            }
+        }
     }
 }

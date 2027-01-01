@@ -5,38 +5,59 @@ import Foundation
 
 @Suite
 struct NativePlatformOwnershipTests {
-    @Test
-    func nativePlatformFallbackDoesNotClaimBundledNominalWithoutOldMarker() throws {
-        let interner = StringInterner()
-        let platform = ["kotlin", "native", "Platform"].map(interner.intern)
-        let marker = BundledMemberKey(ownerFQName: platform, name: interner.intern("canAccessUnaligned"), arity: 0)
-        let cases: [(BundledDeclarationIndex, Bool)] = [
-            (.init(nominalFQNames: [platform]), false),
-            (.init(keys: [marker]), false),
-            (.empty, true),
-        ]
+    private let names = ["Platform", "OsFamily", "CpuArchitecture", "MemoryModel"]
 
-        for (index, expectsFallback) in cases {
-            let symbols = SymbolTable()
-            let types = TypeSystem()
-            types.symbolTable = symbols
-            DataFlowSemaPhase().registerSyntheticNativePlatformStubs(
-                symbols: symbols, types: types, interner: interner, bundledIndex: index
-            )
-            let object = symbols.lookup(fqName: platform)
-            #expect((object != nil) == expectsFallback)
-            let processors = symbols.lookup(
-                fqName: platform + [interner.intern("getAvailableProcessors")]
-            )
-            #expect((processors != nil) == expectsFallback)
-            if expectsFallback {
-                let callable = try #require(processors)
-                #expect(symbols.parentSymbol(for: callable) == object)
-                #expect(symbols.functionSignature(for: callable)?.parameterTypes.isEmpty == true)
-                #expect(symbols.functionSignature(for: callable)?.returnType == types.intType)
-                #expect(symbols.externalLinkName(for: callable) == "kk_platform_getAvailableProcessors")
+    @Test
+    func nativePlatformTypesRequireStdlib() throws {
+        let ctx = try NativeStdlibOwnershipMode.none.context(for: "class Ordinary")
+        let sema = try #require(ctx.sema)
+        for name in names {
+            let fqName = ["kotlin", "native", name].map(ctx.interner.intern)
+            #expect(sema.symbols.lookupAll(fqName: fqName).isEmpty)
+        }
+    }
+
+    @Test(arguments: NativeStdlibOwnershipMode.sourceBackedCases)
+    func nativePlatformAndEnumMembersComeFromDeclarations(mode: NativeStdlibOwnershipMode) throws {
+        let ctx = try mode.context(for: """
+        @file:OptIn(kotlin.experimental.ExperimentalNativeApi::class)
+        @file:Suppress("DEPRECATION")
+        import kotlin.native.*
+
+        fun processors(): Int = Platform.getAvailableProcessors()
+        fun family(): OsFamily = Platform.osFamily
+        fun architecture(): CpuArchitecture = Platform.cpuArchitecture
+        fun model(): MemoryModel = Platform.memoryModel
+        fun models(): Array<MemoryModel> = MemoryModel.values()
+        fun strict(): MemoryModel = MemoryModel.valueOf("STRICT")
+        fun entries() = MemoryModel.entries
+        """)
+        let sema = try #require(ctx.sema)
+        let symbols = sema.symbols
+        let native = ["kotlin", "native"].map(ctx.interner.intern)
+        for name in names {
+            let fqName = native + [ctx.interner.intern(name)]
+            let symbol = try #require(symbols.lookupNominal(fqName: fqName))
+            let declaration = try #require(symbols.symbol(symbol))
+            #expect(declaration.kind == (name == "Platform" ? .object : .enumClass))
+            #expect(symbols.isSourceBackedSymbol(symbol))
+            #expect(symbols.isImportedStdlibSymbol(symbol) == (mode == .artifact))
+            let annotations = symbols.annotations(for: symbol)
+            #expect(annotations.contains { $0.annotationFQName == "kotlin.experimental.ExperimentalNativeApi" })
+            if name == "MemoryModel" {
+                #expect(annotations.contains {
+                    $0.annotationFQName == "kotlin.Deprecated" && $0.arguments.contains {
+                        $0.contains("MemoryModel.EXPERIMENTAL")
+                    }
+                })
             }
         }
+        let processors = native + ["Platform", "getAvailableProcessors"].map(ctx.interner.intern)
+        let member = try #require(symbols.lookup(fqName: processors))
+        #expect(mode.matchesOrigin(of: member, in: ctx))
+        let signature = try #require(symbols.functionSignature(for: member))
+        #expect(signature.parameterTypes.isEmpty)
+        #expect(signature.returnType == sema.types.intType)
     }
 }
 

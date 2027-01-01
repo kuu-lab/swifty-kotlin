@@ -35,7 +35,7 @@ struct LibraryReflectionInitializationTests {
             let records = decoder.decode(try Data(contentsOf: metadataURL))
             for name in helperNames + authoredNames {
                 let record = try #require(records.first { $0.fqName == "sample.Color." + name })
-                #expect(record.callableBodyOrigin == (helperNames.contains(name) ? .noSourceBody : .unknown))
+                #expect(record.callableBodyOrigin == (helperNames.contains(name) ? .noSourceBody : .compiledSource))
             }
 
             // A real current-format artifact without the newly written
@@ -48,8 +48,12 @@ struct LibraryReflectionInitializationTests {
             let text = encoder.serialize(records)
             let marker = " callableBodyOrigin=noSourceBody"
             #expect(text.components(separatedBy: marker).count - 1 == helperNames.count)
-            let unmarked = decoder.decode(text.replacingOccurrences(of: marker, with: ""))
+            let unmarked = decoder.decode(text.replacingOccurrences(of: marker, with: "")
+                .replacingOccurrences(of: " callableBodyOrigin=compiledSource", with: ""))
             #expect(unmarked.count == records.count)
+            for name in helperNames + authoredNames {
+                #expect(unmarked.first { $0.fqName == "sample.Color." + name }?.callableBodyOrigin == .unknown)
+            }
             try encoder.serializeCompactIndexed(unmarked)
                 .write(to: legacy.appendingPathComponent("metadata.bin"), options: .atomic)
 
@@ -85,6 +89,96 @@ struct LibraryReflectionInitializationTests {
                     }
                 }
             }
+        }
+    }
+
+    @Test
+    func projectLibraryKeepsAuthoredCallableBodyEvidence() throws {
+        let producer = """
+        package floatingprovider
+        fun <T> pick(a: T, b: T): T = a
+        fun concrete(x: Int): Int = x + 1
+        interface Contract { fun required(x: Int): Int }
+        data class Point(val x: Int)
+        enum class Choice(var value: Int) { ONE(1) }
+        """
+        try withCompiledLibrary(
+            source: producer, moduleName: "ProjectOrigins",
+            includeStdlib: false, allowDefaultStdlibLibrary: false
+        ) { library in
+            let artifact = URL(fileURLWithPath: library, isDirectory: true)
+            let metadataURL = artifact.appendingPathComponent("metadata.bin")
+            let decoder = MetadataDecoder()
+            let encoder = MetadataEncoder()
+            let records = decoder.decode(try Data(contentsOf: metadataURL))
+            let authored: [String] = ["floatingprovider.pick", "floatingprovider.concrete"]
+            let abstract = "floatingprovider.Contract.required"
+            let synthetic = "floatingprovider.Point.copy"
+            let generated = [
+                "floatingprovider.Choice.$enumConstructorProperty$value", "floatingprovider.Choice.$enumPropertySetter$value",
+                "floatingprovider.Choice.$enumEnsureInit$"
+            ]
+            for name in authored {
+                let record = try #require(records.first { $0.fqName == name })
+                #expect(record.callableBodyOrigin == .compiledSource)
+                #expect(record.externalLinkName?.isEmpty == false)
+            }
+            #expect(records.first { $0.fqName == abstract }?.callableBodyOrigin == .noSourceBody)
+            #expect(records.first { $0.fqName == synthetic }?.callableBodyOrigin == .unknown)
+            for name in generated {
+                #expect(records.first { $0.fqName == name }?.callableBodyOrigin == .noSourceBody)
+            }
+            let objects = try FileManager.default.contentsOfDirectory(atPath: artifact.appendingPathComponent("objects").path)
+            #expect(objects.contains { $0.hasSuffix(".o") })
+
+            // Only the new authored/abstract evidence is removed here.
+            // Generated enum helpers already carried noSourceBody in old
+            // project writers and must keep that independent contract.
+            let directory = try makeBackendTestTemporaryDirectory()
+            defer { try? FileManager.default.removeItem(at: directory) }
+            let legacy = directory.appendingPathComponent("ProjectOrigins.kklib")
+            try FileManager.default.copyItem(at: artifact, to: legacy)
+            let oldText = encoder.serialize(records).replacingOccurrences(of: " callableBodyOrigin=compiledSource", with: "")
+                .split(separator: "\n", omittingEmptySubsequences: false).map { line in
+                    line.contains(" fq=\(abstract) ") ? line.replacingOccurrences(of: " callableBodyOrigin=noSourceBody", with: "") : String(line)
+                }.joined(separator: "\n")
+            let oldRecords = decoder.decode(oldText)
+            #expect(oldRecords.count == records.count)
+            try encoder.serializeCompactIndexed(oldRecords)
+                .write(to: legacy.appendingPathComponent("metadata.bin"), options: .atomic)
+            for (provider, current) in [(library, true), (legacy.path, false)] {
+                try withTemporaryFile(contents: """
+                package client
+                import floatingprovider.*
+                fun invoke(): Int = pick<Int>(1, 2) + concrete(3)
+                """) { path in
+                    let ctx = makeCompilationContext(inputs: [path], searchPaths: [provider],
+                        includeStdlib: false, allowDefaultStdlibLibrary: false)
+                    try runToKIR(ctx)
+                    try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+                    let sema = try #require(ctx.sema)
+                    let expected: [(String, KotlinCallableBodyOrigin)] =
+                        authored.map { ($0, current ? .compiledSource : .unknown) }
+                        + [(abstract, current ? .noSourceBody : .unknown), (synthetic, .unknown)]
+                        + generated.map { ($0, .noSourceBody) }
+                    for (name, origin) in expected {
+                        let fqName = name.split(separator: ".").map { ctx.interner.intern(String($0)) }
+                        let symbol = try #require(sema.symbols.lookupAll(fqName: fqName).first {
+                            sema.symbols.symbol($0)?.kind == .function
+                        })
+                        #expect(sema.symbols.importedProjectProvider(for: symbol) != nil)
+                        #expect(sema.symbols.importedKotlinCallableBodyOrigin(for: symbol) == origin)
+                    }
+                }
+            }
+        }
+        // User external declarations are rejected, not turned into a
+        // positive body-origin artifact. Abstract declarations above are the
+        // valid project no-body control.
+        try withTemporaryFile(contents: "external fun bridge(x: Int): Int") { path in
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false, allowDefaultStdlibLibrary: false)
+            try runSema(ctx)
+            #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0008" })
         }
     }
 

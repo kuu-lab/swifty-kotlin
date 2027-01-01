@@ -734,6 +734,26 @@ suspend fun boom(): Int {
     throw RuntimeException("boom")
 }
 
+private suspend fun CoroutineScope.observeIndependentFailure(useCollection: Boolean) {
+    val pending = CompletableDeferred<Int>()
+    val problem = IllegalStateException("later")
+    val failed = CompletableDeferred<Int>()
+    failed.completeExceptionally(problem)
+    val observed = async(start = CoroutineStart.UNDISPATCHED) {
+        try {
+            if (useCollection) listOf(pending, failed).awaitAll() else awaitAll(pending, failed)
+            false
+        } catch (ex: Throwable) {
+            ex === problem
+        }
+    }
+    // Complete the first input even on a slow path, so a regression cannot hang the case.
+    println(observed.isCompleted)
+    println(pending.isActive)
+    pending.complete(7)
+    println(observed.await())
+}
+
 private fun caseCollectionAwaitAllAndJoinAllResolveAndRun() = runBlocking {
     val ds = listOf(async { 1 }, async { 2 }, async { 3 })
     println(ds.awaitAll().sum())
@@ -750,6 +770,16 @@ private fun caseCollectionAwaitAllAndJoinAllResolveAndRun() = runBlocking {
     } catch (e: Throwable) {
         println(e.message)
     }
+    observeIndependentFailure(false)
+    observeIndependentFailure(true)
+    val first = CompletableDeferred<Int>()
+    val last = CompletableDeferred<Int>()
+    last.complete(5)
+    first.complete(9)
+    println(awaitAll(first, last, first))
+    println(listOf(first, last, first).awaitAll())
+    println(awaitAll<Int>().size)
+    println(emptyList<Deferred<Int>>().awaitAll().size)
     println("done")
 }
 

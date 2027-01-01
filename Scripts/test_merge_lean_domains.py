@@ -420,6 +420,25 @@ end
             raise AssertionError("changed definition was not detected")
         print("Lean domain wrapper accounting passed")
 
+    def test_merge_lean_domain_zero_wrapper_counts(self):
+        from merge_lean_domains import Source, Bin, module_map_for, render, check_plan
+
+        a = Source("ParserProofs/DomainA.lean", "def first := 1\n", False)
+        b = Source("ParserProofs/DomainB.lean", "def second := 2\n", False)
+        singleton = Bin([a], a.stem)
+        check_plan([a], [singleton], module_map_for([singleton]), {})
+        merged = Bin([a, b], "Domain")
+        mapping = module_map_for([merged])
+        output = render(merged, mapping)
+        check_plan([a, b], [merged], mapping, {merged.rel: output})
+        # Missing inserted wrappers underflow the accounting. Normalizing
+        # positive counts only (e.g. unary +Counter) would conceal this error.
+        without_wrappers = "\n".join(
+            line for line in output.splitlines() if line not in ("section", "end")
+        ) + "\n"
+        with self.assertRaisesRegex(SystemExit, r"payload mismatch missing=4 .* added=0"):
+            check_plan([a, b], [merged], mapping, {merged.rel: without_wrappers})
+
     def test_merge_lean_domains_active_describes(self):
         from merge_lean_domains import describe_names, explicit_describe
 

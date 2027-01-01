@@ -653,8 +653,7 @@ extension CallLowerer {
            finalArguments.count == 4
         {
             for parameterIndex in 0 ..< 2 where normalized.defaultMask & (1 << parameterIndex) != 0 {
-                let zero = arena.appendExpr(.intLiteral(0), type: sema.types.intType)
-                instructions.append(.constValue(result: zero, value: .intLiteral(0)))
+                let zero = emitConstant(.intLiteral(0), type: sema.types.intType, arena: arena, into: &instructions)
                 finalArguments[parameterIndex + 1] = zero
             }
             if let scopeHandle = emitScopeHandleIfAvailable(
@@ -898,6 +897,19 @@ extension CallLowerer {
             arguments: &finalArguments
         )
 
+        if memberExtensionDispatchReceiver == nil, receiver.typeOverride == nil,
+           let linkedName = chosenCallee.flatMap(sema.symbols.externalLinkName(for:)),
+           linkedName == "__kk_range_contains" || linkedName == "__kk_range_isEmpty",
+           let receiverType = receiver.type(in: sema),
+           emitLinkedFloatingOpenRangeDispatch(
+               chosenCallee: chosenCallee, receiverExpr: receiver.expr,
+               receiverType: receiverType, receiverID: receiver.loweredID, ast: ast,
+               arguments: finalArguments, result: result, isSuperCall: isSuperCall,
+               sema: sema, arena: arena, interner: interner, instructions: &instructions
+           ) {
+            return
+        }
+
         // An authoritative selected declaration must not be replaced by a
         // bootstrap selector. The supplied compatibility route is unbound.
         let loweredCallee = (chosenCallee == nil ? unboundCompatibilityCallee : nil) ?? loweredMemberCalleeName(
@@ -926,8 +938,7 @@ extension CallLowerer {
                 if let index = plan.argumentByParameter[parameter] {
                     return sourceArgumentIDs[index]
                 }
-                let value = arena.appendExpr(.intLiteral(defaultValue), type: sema.types.intType)
-                instructions.append(.constValue(result: value, value: .intLiteral(defaultValue)))
+                let value = emitConstant(.intLiteral(defaultValue), type: sema.types.intType, arena: arena, into: &instructions)
                 return value
             }
             finalArguments = [receiver.loweredID, sourceArgumentIDs[sizeIndex],
@@ -1067,28 +1078,6 @@ extension CallLowerer {
                 return
             }
         }
-        if loweredCalleeText == "kk_worker_execute",
-           finalArguments.count == 4,
-           sourceArgExprs.count == 3
-        {
-            let producerArgs = makeClosureThunkExpandedArguments(
-                loweredArgID: finalArguments[2],
-                argExprID: sourceArgExprs[1],
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                instructions: &instructions
-            )
-            let jobArgs = makeCollectionHOFExpandedArguments(
-                loweredArgID: finalArguments[3],
-                argExprID: sourceArgExprs[2],
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                instructions: &instructions
-            )
-            finalArguments = [finalArguments[0], finalArguments[1]] + producerArgs + jobArgs
-        }
         if loweredCalleeText == "kk_worker_execute_after",
            finalArguments.count == 3,
            sourceArgExprs.count == 2,
@@ -1212,28 +1201,6 @@ extension CallLowerer {
             )
             finalArguments = [finalArguments[0]] + callbackArgs
         }
-        if loweredCalleeText == "kk_runtime_result_fold",
-           finalArguments.count == 3,
-           sourceArgExprs.count == 2
-        {
-            let successArgs = makeCollectionHOFExpandedArguments(
-                loweredArgID: finalArguments[1],
-                argExprID: sourceArgExprs[0],
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                instructions: &instructions
-            )
-            let failureArgs = makeCollectionHOFExpandedArguments(
-                loweredArgID: finalArguments[2],
-                argExprID: sourceArgExprs[1],
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                instructions: &instructions
-            )
-            finalArguments = [finalArguments[0]] + successArgs + failureArgs
-        }
         if loweredCalleeText == "kk_channel_send"
             || loweredCalleeText == "kk_channel_receive"
             || loweredCalleeText == "__kk_channel_receive_catching"
@@ -1241,11 +1208,7 @@ extension CallLowerer {
             || loweredCalleeText == "__kk_mutex_lock_owner"
             || loweredCalleeText == "kk_semaphore_acquire"
         {
-            let continuationExpr = arena.appendExpr(
-                .intLiteral(0),
-                type: sema.types.intType
-            )
-            instructions.append(.constValue(result: continuationExpr, value: .intLiteral(0)))
+            let continuationExpr = emitConstant(.intLiteral(0), type: sema.types.intType, arena: arena, into: &instructions)
             finalArguments.append(continuationExpr)
         }
         // Skip virtual dispatch when loweredMemberCalleeName remapped the callee
@@ -1414,10 +1377,9 @@ extension CallLowerer {
         // later; an explicitly bound source call needs neither sentinel.
         if chosenCallee == nil, sourceArgExprs.isEmpty,
            callArguments == [receiver.loweredID],
-           loweredCalleeText == "kk_sequence_any" || loweredCalleeText == "kk_sequence_none"
+           loweredCalleeText == "kk_sequence_any"
         {
-            let zero = arena.appendExpr(.intLiteral(0), type: nil)
-            instructions.append(.constValue(result: zero, value: .intLiteral(0)))
+            let zero = emitConstant(.intLiteral(0), type: nil, arena: arena, into: &instructions)
             callArguments.append(contentsOf: [zero, zero])
         }
         let throwingCallees = Self.throwingMemberCalleeNames
@@ -1676,8 +1638,7 @@ extension CallLowerer {
 
         func makeTag(_ type: TypeID, into instructions: inout [KIRInstruction]) -> KIRExprID {
             let tag = anyFallbackTag(for: type, sema: sema)
-            let tagID = arena.appendExpr(.intLiteral(tag), type: sema.types.intType)
-            instructions.append(.constValue(result: tagID, value: .intLiteral(tag)))
+            let tagID = emitConstant(.intLiteral(tag), type: sema.types.intType, arena: arena, into: &instructions)
             return tagID
         }
 
@@ -1944,16 +1905,13 @@ extension CallLowerer {
                 let kkObjectNew = interner.intern("kk_object_new")
                 let kkArraySet = interner.intern("kk_array_set")
                 let slotCount = Int64(2 + callableInfo.captureArguments.count)
-                let slotCountExpr = arena.appendExpr(.intLiteral(slotCount), type: intType)
-                instructions.append(.constValue(result: slotCountExpr, value: .intLiteral(slotCount)))
-                let classIDExpr = arena.appendExpr(.intLiteral(0), type: intType)
-                instructions.append(.constValue(result: classIDExpr, value: .intLiteral(0)))
+                let slotCountExpr = emitConstant(.intLiteral(slotCount), type: intType, arena: arena, into: &instructions)
+                let classIDExpr = emitConstant(.intLiteral(0), type: intType, arena: arena, into: &instructions)
                 let closureObjExpr = arena.appendTemporary(type: anyType)
                 instructions.append(.call(callee: kkObjectNew, arguments: [slotCountExpr, classIDExpr], result: closureObjExpr, canThrow: false))
                 for (captureIndex, captureArg) in callableInfo.captureArguments.enumerated() {
                     let fieldOffset = Int64(captureIndex + 2)
-                    let offsetExpr = arena.appendExpr(.intLiteral(fieldOffset), type: intType)
-                    instructions.append(.constValue(result: offsetExpr, value: .intLiteral(fieldOffset)))
+                    let offsetExpr = emitConstant(.intLiteral(fieldOffset), type: intType, arena: arena, into: &instructions)
                     let unusedResult = arena.appendTemporary(type: anyType)
                     instructions.append(.call(
                         callee: kkArraySet,
@@ -1966,8 +1924,7 @@ extension CallLowerer {
             } else if let closureRaw = callableInfo.captureArguments.first {
                 envPtrExpr = closureRaw
             } else {
-                let zeroExpr = arena.appendExpr(.intLiteral(0), type: sema.types.intType)
-                instructions.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
+                let zeroExpr = emitConstant(.intLiteral(0), type: sema.types.intType, arena: arena, into: &instructions)
                 envPtrExpr = zeroExpr
             }
         } else {

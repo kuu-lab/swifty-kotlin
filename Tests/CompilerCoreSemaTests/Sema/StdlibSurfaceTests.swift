@@ -352,7 +352,6 @@ struct StdlibSurfaceSpecTests {
             sequence("elementAtOrNull", 1),
             sequence("elementAt", 1),
             sequence("elementAtOrElse", 2),
-            sequence("none", 0),
             sequence("first", 0),
             sequence("firstOrNull", 0),
             sequence("minOrNull", 0),
@@ -360,12 +359,12 @@ struct StdlibSurfaceSpecTests {
             sequence("maxOrNull", 0),
             sequence("indexOfFirst", 1),
             sequence("min", 0),
-            sequence("filterNotNull", 0),
             sequence("requireNoNulls", 0),
             sequence("minus", 1),
         ]
 
         let actual = Set(StdlibSurfaceSpec.collectionHOFMembers.map(SpecKey.init(spec:)))
+        #expect(!actual.contains(sequence("none", 0)))
         #expect(
             expected.isSubset(of: actual),
             "Missing expected stdlib surface specs: \(expected.subtracting(actual))"

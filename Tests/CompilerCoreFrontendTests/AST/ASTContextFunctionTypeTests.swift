@@ -10,7 +10,16 @@ struct ASTContextFunctionTypeTests {
         let successes: [([UInt64], [Int], Int)] = [
             ([1, 2, 0, 3], [], 3),
             ([1, 2, 0, 4, 0, 3], [3], 5),
+            ([1, 2, 0, 4, 3], [3], 4),
+            ([1, 2, 0, 4, 0, 4, 3], [3, 5], 6),
+            ([1, 2, 2, 0, 4, 0, 3, 4, 3], [7], 8),
             ([1, 2, 2, 0, 4, 0, 3, 4, 0, 3], [7], 9),
+            ([1, 2, 0, 11, 0, 4, 0, 12, 3], [], 8),
+            ([1, 2, 0, 11, 0, 4, 0, 11, 0, 12, 12, 4, 0, 3], [11], 13),
+            ([1, 2, 0, 11, 0, 4, 12, 4, 3], [7], 8),
+            ([1, 2, 2, 0, 11, 0, 3, 0, 11, 0, 4, 0, 12, 4, 0, 3], [13], 15),
+            ([1, 2, 0, 11, 5, 0, 12, 0, 6, 0, 4, 0, 12, 4, 0, 3], [13], 15),
+            ([1, 2, 0, 0, 11, 0, 4, 0, 12, 2, 0, 12, 0, 3, 0, 11, 0, 4, 0, 12, 4, 0, 3], [20], 22),
         ]
         for (tokens, commas, closeIndex) in successes {
             let scan = try #require(LeanParser.contextParamsScan(tokens: tokens))
@@ -19,7 +28,9 @@ struct ASTContextFunctionTypeTests {
             #expect(outcome.closeIndex == closeIndex)
         }
         let failures: [[UInt64]] = [
-            [], [1, 2, 3], [1, 2, 0, 4, 3], [1, 2, 0], [0, 2, 0, 3],
+            [], [1, 2, 3], [1, 2, 4, 0, 3], [1, 2, 0, 4, 4, 3],
+            [1, 2, 0, 4, 4, 0, 3], [1, 2, 0], [0, 2, 0, 3],
+            [1, 2, 0, 11, 0, 4, 0, 3], [1, 2, 0, 11, 0, 4, 0, 12, 4, 4, 0, 3],
         ]
         for tokens in failures {
             let scan = try #require(LeanParser.contextParamsScan(tokens: tokens))
@@ -38,6 +49,79 @@ struct ASTContextFunctionTypeTests {
     func testNullableFunctionReceiverIsNotANullableFunction(_ type: String) throws {
         let rendered = try renderedHandlerType(from: "typealias Handler = \(type)")
         #expect(rendered == type.replacingOccurrences(of: "? .", with: "?."))
+    }
+
+    @Test(arguments: [
+        ("context(String,) () -> String", "context(String) () -> String"),
+        ("context(String, Int,) () -> String", "context(String, Int) () -> String"),
+        ("suspend context(String,) () -> String", "context(String) suspend () -> String"),
+        ("context(String,) Int.() -> String", "context(String) Int.() -> String"),
+        ("context(List<String>, (Int, String) -> Unit,) () -> String",
+         "context(List<String>, (Int, String) -> Unit) () -> String"),
+    ])
+    func contextualFunctionTypeTrailingCommaPreservesCanonicalType(type: String, canonical: String) throws {
+        let source = "typealias Handler = \(type)"
+        let (ast, ctx) = try buildASTModule(from: source, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let alias = try #require(firstTypeAliasDecl(named: "Handler", in: ast, interner: ctx.interner))
+        let ref = try #require(alias.underlyingType)
+        let (canonicalAST, canonicalContext) = try buildASTModule(
+            from: "typealias Handler = \(canonical)", includeStdlib: false
+        )
+        #expect(!canonicalContext.diagnostics.hasError)
+        let canonicalAlias = try #require(firstTypeAliasDecl(named: "Handler", in: canonicalAST, interner: canonicalContext.interner))
+        let canonicalRef = try #require(canonicalAlias.underlyingType)
+        #expect(renderTypeRef(ref, in: ast, interner: ctx.interner)
+            == renderTypeRef(canonicalRef, in: canonicalAST, interner: canonicalContext.interner))
+        try JVMSourceValidationPhase().run(ctx)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test(arguments: [
+        "context() () -> Unit",
+        "context(,String) () -> Unit",
+        "context(String,,) () -> Unit",
+        "context(String,, Int) () -> Unit",
+        "context(String, () -> Unit",
+    ])
+    func rejectsMalformedContextFunctionTypeCommaPrefixes(type: String) throws {
+        let source = "typealias Handler = \(type)"
+        let (_, astContext) = try buildASTModule(from: source, includeStdlib: false)
+        #expect(astContext.diagnostics.hasError)
+        let jvmContext = makeContextFromSource(source, emit: .jvmJar, includeStdlib: false)
+        try LexPhase().run(jvmContext)
+        try JVMSourceValidationPhase().run(jvmContext)
+        #expect(jvmContext.diagnostics.hasError)
+    }
+
+    @Test(arguments: [
+        ("context(Map<String, Int>) () -> String", "context(Map<String, Int>) () -> String"),
+        ("context(Map<String, List<Int>>, String) () -> String", "context(Map<String, List<Int>>, String) () -> String"),
+        ("context(Map<String, Int,>, String,) () -> Unit", "context(Map<String, Int>, String) () -> Unit"),
+        ("suspend context(Map<String, List<Int>>, String) () -> String", "context(Map<String, List<Int>>, String) suspend () -> String"),
+        ("context(Map<String, Int>, String) Int.() -> String", "context(Map<String, Int>, String) Int.() -> String"),
+        ("context(Map<String, (Int, String) -> Unit>, String) () -> Unit", "context(Map<String, (Int, String) -> Unit>, String) () -> Unit"),
+        ("context(@Mark(1 < 2) Map<String, Int>, String) () -> Unit", "context(@Mark Map<String, Int>, String) () -> Unit"),
+        ("context(@TypedMark<String, Int>(1 > 0) Map<String, Int>, String) () -> Unit", "context(@TypedMark Map<String, Int>, String) () -> Unit"),
+    ])
+    func contextualFunctionTypeKeepsGenericArgumentsInTheSameSegment(type: String, expected: String) throws {
+        let (ast, ctx) = try buildASTModule(from: "typealias Handler = \(type)", includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let alias = try #require(firstTypeAliasDecl(named: "Handler", in: ast, interner: ctx.interner))
+        let ref = try #require(alias.underlyingType)
+        #expect(renderTypeRef(ref, in: ast, interner: ctx.interner) == expected)
+    }
+
+    @Test(arguments: [
+        "context(Map<String, Int) () -> Unit",
+        "context(Map<,Int>) () -> Unit",
+        "context(Map<String,, Int>) () -> Unit",
+        "context(Map<String, Int>,, String) () -> Unit",
+        "context(Map<String, Int>, String () -> Unit",
+    ])
+    func rejectsMalformedGenericContextFunctionType(type: String) throws {
+        let (_, context) = try buildASTModule(from: "typealias Handler = \(type)", includeStdlib: false)
+        #expect(context.diagnostics.hasError)
     }
 
     @Test

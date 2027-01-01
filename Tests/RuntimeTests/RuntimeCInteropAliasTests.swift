@@ -5,6 +5,62 @@ import Testing
 extension RuntimeCInteropAliasTests {
 
     @Test
+    func pointerStoresPreserveAddressKindAndZeroFallback() {
+        let words = UnsafeMutablePointer<UInt>.allocate(capacity: 3)
+        words.initialize(repeating: 0, count: 3)
+        defer {
+            words.deinitialize(count: 3)
+            words.deallocate()
+        }
+        let base = UInt(bitPattern: words)
+        let address = UInt(bitPattern: words.advanced(by: 2))
+        let typeID = runtimeStableNominalTypeID(fqName: "kotlinx.cinterop.CPointerVar")
+        let variable = registerRuntimeObject(RuntimeCInteropVarBox(
+            address: base, pointeeTypeID: typeID, owner: nil
+        ))
+        let array = registerRuntimeCPointer(RuntimeCPointerBox(address: base, pointeeTypeID: typeID))
+        let typed = registerRuntimeCPointer(RuntimeCPointerBox(address: address))
+        let opaque = registerRuntimeObject(RuntimeCOpaquePointerBox(address: address))
+        let typedZero = registerRuntimeCPointer(RuntimeCPointerBox(address: 0))
+        let opaqueZero = registerRuntimeObject(RuntimeCOpaquePointerBox(address: 0))
+        let wrong = runtimeMakeStringRaw("not a pointer")
+        defer {
+            for handle in [variable, array, typed, opaque, typedZero, opaqueZero, wrong] {
+                _ = runtimeReleaseObject(handle)
+            }
+        }
+        for (value, expected) in [
+            (typed, address), (opaque, address), (typedZero, 0), (opaqueZero, 0),
+            (wrong, 0), (runtimeNullSentinelInt, 0), (0, 0),
+        ] {
+            words[0] = 71
+            words[1] = 72
+            words[2] = 73
+            #expect(kk_cvar_cpointer_store(variable, value) == 0)
+            #expect(words[0] == expected)
+            #expect(words[1] == 72)
+            #expect(kk_cpointer_set_cpointer(array, 1, value) == 0)
+            #expect(words[0] == expected)
+            #expect(words[1] == expected)
+            #expect(words[2] == 73)
+        }
+    }
+
+    @Test
+    func cInteropVarKindAlignmentMatchesEverySize() {
+        let cases: [(RuntimeCInteropVarKind, Int)] = [
+            (.boolean, 1), (.int8, 1), (.uint8, 1), (.int16, 2), (.uint16, 2),
+            (.int32, 4), (.uint32, 4), (.int64, 8), (.uint64, 8), (.float32, 4),
+            (.float64, 8), (.char16, 2), (.pointer, 8), (.aggregate, 8), (.vector128, 16),
+        ]
+        for (kind, expected) in cases {
+            #expect(kind.size == expected)
+            #expect(kind.align == expected)
+        }
+    }
+
+
+    @Test
     func arenaArrayAllocationRejectsOverflowAndPreservesSmallCounts() throws {
         let heap = kk_native_heap_get()
         let arena = kk_arena_new()

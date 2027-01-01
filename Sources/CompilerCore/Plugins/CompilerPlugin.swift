@@ -141,10 +141,6 @@ struct CompilerPluginConfig {
     private(set) var values: [String: [String: [String]]] = [:]
 
     static func parse(frontendFlags: [String]) -> CompilerPluginConfig {
-        parseWithLean(frontendFlags: frontendFlags)
-    }
-
-    private static func parseWithLean(frontendFlags: [String]) -> CompilerPluginConfig {
         let input = LeanCLIArguments.encode(frontendFlags)
         let output = requireLeanResult(LeanParser.pluginOptionsPlan(input))
         guard let entries = decodePluginOptionsOutput(output) else {
@@ -160,43 +156,21 @@ struct CompilerPluginConfig {
     private static func decodePluginOptionsOutput(
         _ bytes: [UInt8]
     ) -> [(pluginID: String, key: String, value: String)]? {
-        var position = 0
-        guard let count = readU64(bytes, position: &position) else { return nil }
+        guard let count = LeanParser.readUInt64LE(bytes, at: 0), count <= UInt64(Int.max) else { return nil }
+        var position = 8
+        func nextText() -> String? {
+            guard let (text, end) = LeanParser.readFramedString(bytes, at: position) else { return nil }
+            position = end
+            return text
+        }
         var entries: [(pluginID: String, key: String, value: String)] = []
-        entries.reserveCapacity(count)
+        entries.reserveCapacity(Int(count))
         for _ in 0 ..< count {
-            guard let pluginID = readFrame(bytes, position: &position),
-                  let key = readFrame(bytes, position: &position),
-                  let value = readFrame(bytes, position: &position)
-            else { return nil }
-            entries.append((
-                pluginID: String(decoding: pluginID, as: UTF8.self),
-                key: String(decoding: key, as: UTF8.self),
-                value: String(decoding: value, as: UTF8.self)
-            ))
+            guard let pluginID = nextText(), let key = nextText(), let value = nextText() else { return nil }
+            entries.append((pluginID: pluginID, key: key, value: value))
         }
         guard position == bytes.count else { return nil }
         return entries
-    }
-
-    private static func readU64(_ bytes: [UInt8], position: inout Int) -> Int? {
-        guard position >= 0, position + 8 <= bytes.count else { return nil }
-        var value: UInt64 = 0
-        for index in 0 ..< 8 {
-            value |= UInt64(bytes[position + index]) << UInt64(index * 8)
-        }
-        guard value <= UInt64(Int.max) else { return nil }
-        position += 8
-        return Int(value)
-    }
-
-    private static func readFrame(_ bytes: [UInt8], position: inout Int) -> [UInt8]? {
-        guard let length = readU64(bytes, position: &position),
-              length <= bytes.count - position
-        else { return nil }
-        let frame = Array(bytes[position ..< position + length])
-        position += length
-        return frame
     }
 
     func optionValues(for pluginID: String, key: String) -> [String] {

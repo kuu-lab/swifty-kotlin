@@ -5,6 +5,12 @@ import Testing
 extension WasmCodegenTests {
     @Test
     func followsAllNominalTypeBranchesForIndependentQueriesUnderNodeWASI() throws {
+        for name in ["__kk_type_register_super", "__kk_type_register_iface"] {
+            #expect(WasmRuntimeHelpers.isEmittedHelperName(name, argumentCount: 2))
+            #expect(!WasmRuntimeHelpers.isEmittedHelperName(name, argumentCount: 1))
+            #expect(!WasmRuntimeHelpers.isEmittedHelperName(name, argumentCount: 3))
+            #expect(!WasmRuntimeHelpers.isEmittedHelperName(String(name.dropFirst(2))))
+        }
         guard nodePath() != nil else { return }
         let arena = KIRArena()
         let main = SymbolID(rawValue: 1)
@@ -33,16 +39,16 @@ extension WasmCodegenTests {
         func edge(_ helper: String, _ source: String, _ target: String) {
             _ = call(helper, [integer(id(source)), integer(id(target))])
         }
-        edge("kk_type_register_iface", "Left", "Top")
-        edge("kk_type_register_iface", "Right", "Top")
-        edge("kk_type_register_iface", "Leaf", "Left")
-        edge("kk_type_register_iface", "Leaf", "Right")
-        edge("kk_type_register_super", "Leaf", "Base")
-        edge("kk_type_register_super", "Leaf", "Base")
+        edge("__kk_type_register_iface", "Left", "Top")
+        edge("__kk_type_register_iface", "Right", "Top")
+        edge("__kk_type_register_iface", "Leaf", "Left")
+        edge("__kk_type_register_iface", "Leaf", "Right")
+        edge("__kk_type_register_super", "Leaf", "Base")
+        edge("__kk_type_register_super", "Leaf", "Base")
         // The valid source diamond stays separate from this graph-level
         // termination control (Kotlin itself rejects circular inheritance).
-        edge("kk_type_register_iface", "CycleA", "CycleB")
-        edge("kk_type_register_iface", "CycleB", "CycleA")
+        edge("__kk_type_register_iface", "CycleA", "CycleB")
+        edge("__kk_type_register_iface", "CycleB", "CycleA")
         let leaf = call("kk_object_new", [integer(0), integer(id("Leaf"))])
         let cyclic = call("kk_object_new", [integer(0), integer(id("CycleA"))])
         let queries: [(KIRExprID, String, Bool)] = [

@@ -171,8 +171,8 @@ extension CallLowerer {
         // The qualifier is not a value receiver. Freeze mutable operands for
         // ordinary source calls just as the unqualified route does.
         let freezesMutableOperands = sema.symbols.isUnlinkedOrdinaryTopLevelSourceFunction(
-            chosen, named: calleeName
-        )
+            chosen, named: calleeName, allowNonReifiedGenericSignature: true
+        ) || sema.symbols.isOrdinaryImportedTopLevelFunction(chosen, named: calleeName)
         let loweredArgIDs = lowerResolvedArgumentOperands(
             args, callBinding: callBinding, chosen: chosen, freezesMutableOperands: freezesMutableOperands,
             ast: ast, sema: sema, arena: arena, interner: interner,

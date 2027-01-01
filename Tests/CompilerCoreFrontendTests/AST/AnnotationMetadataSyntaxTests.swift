@@ -29,6 +29,45 @@ struct AnnotationArgumentLeanTests {
         try checkAnnotation(tokens, interner: interner, arguments: expected)
     }
 
+    @Test(arguments: [
+        (#"'\uD800'"#, UInt32(0xD800), #"'\ud800'"#),
+        (#"'\uDC00'"#, UInt32(0xDC00), #"'\udc00'"#),
+        (#"'\uDFFF'"#, UInt32(0xDFFF), #"'\udfff'"#),
+        (#"'\''"#, UInt32(0x27), #"'\u0027'"#),
+        (#"'\\'"#, UInt32(0x5C), #"'\u005c'"#),
+        (#"'\r'"#, UInt32(0x0D), #"'\u000d'"#),
+        (#"'\n'"#, UInt32(0x0A), #"'\u000a'"#),
+        ("'a'", UInt32(0x61), "'a'"),
+        ("'界'", UInt32(0x754C), "'界'"),
+    ])
+    func charArgumentsRoundTripCanonicalText(literal: String, value: UInt32, expected: String) throws {
+        let (tokens, interner, diagnostics) = lex("@Marker(\(literal), named=\(literal)) class Subject")
+        #expect(!diagnostics.hasError)
+        #expect(tokens.filter { $0.kind == .charLiteral(value) }.count == 2)
+        try checkAnnotation(tokens, interner: interner, arguments: [expected, "named=\(expected)"])
+        let parsed = try #require(AnnotationParsingSupport.parseAnnotation(
+            from: tokens, start: 0, interner: interner, allowUseSiteTarget: true
+        ))
+        let record = MetadataRecord(kind: .class, mangledName: "Subject", fqName: "fixture.Subject", annotations: [
+            MetadataAnnotationRecord(annotationFQName: "fixture.Marker", arguments: parsed.annotation.arguments),
+        ])
+        let decoded = try #require(MetadataDecoder().decode(MetadataEncoder().serialize([record])).first)
+        #expect(decoded.annotations == record.annotations)
+        let argument = try #require(decoded.annotations.first?.arguments.first)
+        let relexed = lex(argument)
+        #expect(!relexed.diagnostics.hasError)
+        #expect(relexed.tokens.map(\.kind) == [.charLiteral(value), .eof])
+    }
+
+    @Test(arguments: [(UInt32(0x1F600), "'😀'"), (UInt32(0x110000), "'?'"), (UInt32.max, "'?'")])
+    func malformedWideCharTokenPreservesPreviousText(value: UInt32, expected: String) throws {
+        let (original, interner, _) = lex("@Marker('a') class Subject")
+        var tokens = original
+        let index = try #require(tokens.firstIndex { $0.kind == .charLiteral(0x61) })
+        tokens[index] = Token(kind: .charLiteral(value), range: tokens[index].range)
+        try checkAnnotation(tokens, interner: interner, arguments: [expected])
+    }
+
     @Test
     func nestedRangesAndSeparatorsAcrossChunks() throws {
         let nested = Array(repeating: "call([a,b],{a,b->a})", count: 11).joined(separator: ",")

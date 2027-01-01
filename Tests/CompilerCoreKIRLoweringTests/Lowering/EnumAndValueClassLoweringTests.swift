@@ -8,6 +8,7 @@ struct EnumEntriesRewriteTests {
         case syntheticWithBothGetters
         case syntheticWithCompanionGetter
         case syntheticWithoutGetter
+        case mismatchedGetter
         case syntheticWithoutEnumOwner
         case userDeclared
         case differentName
@@ -51,6 +52,16 @@ struct EnumEntriesRewriteTests {
                 kind: .function, name: getterName, fqName: [enumName, companionName, getterName],
                 declSite: nil, visibility: .public
             )
+
+        symbols.setPropertyType(types.anyType, for: property)
+        for (getter, owner) in [(classGetter, enumSymbol), (companionGetter, companion)] {
+            guard let getter else { continue }
+            symbols.setParentSymbol(owner, for: getter)
+            symbols.insertFlags([.synthetic, .static], for: getter)
+            symbols.setFunctionSignature(FunctionSignature(
+                parameterTypes: [], returnType: entries == .mismatchedGetter ? types.intType : types.anyType
+            ), for: getter)
+        }
 
         let arena = KIRArena()
         let callResult = arena.appendExpr(.symbolRef(property), type: types.anyType)
@@ -280,7 +291,7 @@ struct ReifiedEnumValuesLoweringTests {
         try ReifiedEnumValuesLoweringPass().run(module: module, ctx: ctx)
         let lowered = try #require(arena.decl(functionID)?.function)
         let calls = loweringCalls(in: lowered.body)
-        #expect(calls.contains { interner.resolve($0.callee) == "kk_enum_values_for_token" }
+        #expect(calls.contains { interner.resolve($0.callee) == "__kk_enum_values_for_token" }
                 == (source.isParameterToken && !isInline))
         #expect(calls.contains { $0.symbol == enumValues } == (!source.isParameterToken || isInline))
         #expect(diagnostics.diagnostics.contains { $0.code == "KSWIFTK-INL-0001" }
@@ -391,12 +402,12 @@ struct ReifiedEnumValuesLoweringTests {
         )
         let calls = loweringCalls(in: lowered.function.body)
         let valuesCall = try #require(calls.first {
-            interner.resolve($0.callee) == "kk_enum_make_values_array"
+            interner.resolve($0.callee) == "__kk_enum_make_values_array"
         })
         #expect(valuesCall.arguments.count == 3)
         #expect(calls.filter { interner.resolve($0.callee) == "kk_enum_box_ordinal" }.count == 2)
         #expect(!calls.contains { $0.symbol == enumValues })
-        #expect(!calls.contains { interner.resolve($0.callee) == "kk_enum_values_for_token" })
+        #expect(!calls.contains { interner.resolve($0.callee) == "__kk_enum_values_for_token" })
         #expect(lowered.function.body.contains { instruction in
             if case let .copy(source, destination) = instruction {
                 return source == valuesCall.result && destination == result
@@ -433,7 +444,7 @@ struct ReifiedEnumValuesLoweringTests {
             arena: arena
         )
         let calls = loweringCalls(in: lowered.function.body)
-        #expect(calls.contains { interner.resolve($0.callee) == "kk_enum_make_values_array" })
+        #expect(calls.contains { interner.resolve($0.callee) == "__kk_enum_make_values_array" })
         #expect(!lowered.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-INL-0001" })
     }
 
@@ -468,7 +479,7 @@ struct ReifiedEnumValuesLoweringTests {
             arena: arena
         )
         let calls = loweringCalls(in: lowered.function.body)
-        #expect(calls.contains { interner.resolve($0.callee) == "kk_enum_make_values_array" })
+        #expect(calls.contains { interner.resolve($0.callee) == "__kk_enum_make_values_array" })
         #expect(!lowered.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-INL-0001" })
     }
 
@@ -505,7 +516,7 @@ struct ReifiedEnumValuesLoweringTests {
             arena: arena
         )
         let calls = loweringCalls(in: lowered.function.body)
-        #expect(!calls.contains { interner.resolve($0.callee) == "kk_enum_make_values_array" })
+        #expect(!calls.contains { interner.resolve($0.callee) == "__kk_enum_make_values_array" })
         #expect(calls.contains { $0.symbol == enumValues })
         #expect(lowered.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-INL-0001" })
     }
@@ -545,7 +556,7 @@ struct ReifiedEnumValuesLoweringTests {
             arena: arena
         )
         let calls = loweringCalls(in: lowered.function.body)
-        #expect(calls.contains { interner.resolve($0.callee) == "kk_enum_values_for_token" } == !isInline)
+        #expect(calls.contains { interner.resolve($0.callee) == "__kk_enum_values_for_token" } == !isInline)
         #expect(calls.contains { $0.symbol == enumValues } == isInline)
         #expect(!lowered.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-INL-0001" })
     }

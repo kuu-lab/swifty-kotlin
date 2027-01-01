@@ -211,3 +211,129 @@ struct CollectionContainsElementArgumentShapeTests {
         }
     }
 }
+
+@Suite
+struct ImplicitContainsVisibilityTests {
+    private static let provider = """
+        package authored
+        class Secret {
+            private fun contains(value:Int): Int = value
+            fun visibleInside(): Int = contains(1)
+        }
+        open class ProtectedOwner {
+            protected fun contains(value:Int): Int = value
+            fun visibleInside(): Int = contains(1)
+        }
+        class Derived: ProtectedOwner() { fun accessible():Int=contains(1) }
+        """
+
+    private static let visible = """
+        package consumer
+        import authored.*
+        fun Secret.contains(value:Int):String="extension"
+        fun ProtectedOwner.contains(value:Int):String="extension"
+        fun Secret.visible(): String = contains(1)
+        fun ProtectedOwner.visible(): String = contains(1)
+        """
+
+    private static let invisible = """
+        package consumer
+        import authored.*
+        fun Secret.invalid(): Int = contains(1)
+        fun ProtectedOwner.invalid(): Int = contains(1)
+        """
+
+    @Test
+    func sourceImplicitContainsRespectsOrdinaryVisibility() throws {
+        try withTemporaryFile(contents: Self.provider) { provider in
+            try withTemporaryFile(contents: Self.visible) { consumer in
+                let context = makeCompilationContext(inputs: [provider, consumer], includeStdlib: false)
+                try runSema(context)
+                try checkVisible(context, consumer: consumer)
+                let inside = try containsCalls(context, path: provider)
+                try #require(inside.count == 3)
+                let sema = try #require(context.sema)
+                let targets = try inside.map { id in
+                    let binding = try #require(sema.bindings.callBinding(for: id))
+                    return try #require(sema.symbols.symbol(binding.chosenCallee))
+                }
+                #expect(targets.filter { $0.visibility == .private }.count == 1)
+                #expect(targets.filter { $0.visibility == .protected }.count == 2)
+                #expect(inside.allSatisfy { sema.bindings.exprType(for: $0) == sema.types.intType })
+            }
+            try withTemporaryFile(contents: Self.invisible) { consumer in
+                let context = makeCompilationContext(inputs: [provider, consumer], includeStdlib: false)
+                try runSema(context)
+                try checkInvisible(context, consumer: consumer)
+            }
+        }
+    }
+
+    @Test
+    func freshProjectImplicitContainsRespectsOrdinaryVisibility() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let library = directory.appendingPathComponent("ContainsVisibility.kklib")
+        try withTemporaryFile(contents: Self.provider) { provider in
+            let options = CompilerOptions(moduleName: "ContainsVisibility", inputs: [provider],
+                outputPath: library.path, emit: .library, target: CompilerTestSupport.defaultTargetTriple(),
+                includeStdlib: false, allowDefaultStdlibLibrary: false)
+            let result = CompilerDriver(backendPhases: makeBackendPhases).runForTesting(options: options)
+            try #require(result.exitCode == 0, "\(result.diagnostics)")
+        }
+        try #require(FileManager.default.fileExists(atPath: library.appendingPathComponent("metadata.bin").path))
+        try withTemporaryFile(contents: Self.visible) { consumer in
+            let context = makeCompilationContext(inputs: [consumer], searchPaths: [directory.path],
+                includeStdlib: false, allowDefaultStdlibLibrary: false)
+            try runSema(context)
+            try checkVisible(context, consumer: consumer)
+        }
+        try withTemporaryFile(contents: Self.invisible) { consumer in
+            let context = makeCompilationContext(inputs: [consumer], searchPaths: [directory.path],
+                includeStdlib: false, allowDefaultStdlibLibrary: false)
+            try runSema(context)
+            try checkInvisible(context, consumer: consumer)
+        }
+    }
+
+    private func containsCalls(_ context: CompilationContext, path: String) throws -> [ExprID] {
+        let ast = try #require(context.ast)
+        let name = context.interner.intern("contains")
+        return ast.arena.exprs.indices.compactMap { index in
+            let id = ExprID(rawValue: Int32(index))
+            guard case let .call(callee, _, _, range) = ast.arena.expr(id),
+                  case let .nameRef(calleeName, _) = ast.arena.expr(callee),
+                  calleeName == name, context.sourceManager.path(of: range.start.file) == path
+            else { return nil }
+            return id
+        }
+    }
+
+    private func checkVisible(_ context: CompilationContext, consumer: String) throws {
+        try #require(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+        let sema = try #require(context.sema)
+        let calls = try containsCalls(context, path: consumer)
+        try #require(calls.count == 2)
+        for id in calls {
+            let binding = try #require(sema.bindings.callBinding(for: id))
+            let target = try #require(sema.symbols.symbol(binding.chosenCallee))
+            #expect(target.fqName.map(context.interner.resolve) == ["consumer", "contains"])
+            #expect(binding.parameterMapping == [0: 0])
+            #expect(sema.bindings.exprType(for: id) == sema.types.stringType)
+        }
+    }
+
+    private func checkInvisible(_ context: CompilationContext, consumer: String) throws {
+        let sema = try #require(context.sema)
+        let ast = try #require(context.ast)
+        let calls = try containsCalls(context, path: consumer)
+        try #require(calls.count == 2)
+        for id in calls {
+            let range = try #require(ast.arena.exprRange(id))
+            #expect(context.errorDiagnostics.contains { $0.primaryRange.map(range.contains) == true })
+            #expect(sema.bindings.callBinding(for: id) == nil)
+            #expect(sema.bindings.exprType(for: id) == sema.types.errorType)
+        }
+    }
+}

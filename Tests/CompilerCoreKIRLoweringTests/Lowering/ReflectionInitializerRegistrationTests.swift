@@ -44,7 +44,7 @@ struct ReflectionInitializerRegistrationTests {
             let symbol = try #require(sema.symbols.lookup(fqName: ["t", name].map(ctx.interner.intern)))
             return RuntimeTypeCheckToken.stableNominalTypeID(symbol: symbol, sema: sema, interner: ctx.interner)
         }
-        let edges = try reflectionInitializerCalls(in: ctx, callee: "kk_type_register_iface")
+        let edges = try reflectionInitializerCalls(in: ctx, callee: "__kk_type_register_iface")
         #expect(edges.contains(ids))
     }
 

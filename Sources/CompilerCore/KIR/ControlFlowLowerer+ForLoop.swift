@@ -1117,8 +1117,7 @@ extension ControlFlowLowerer {
             let encoded = RuntimeTypeCheckToken.encode(
                 type: sema.types.makeNullable(loopClaimType), sema: sema, interner: interner
             )
-            let tokenExpr = arena.appendExpr(.intLiteral(encoded), type: tokenType)
-            instructions.append(.constValue(result: tokenExpr, value: .intLiteral(encoded)))
+            let tokenExpr = emitConstant(.intLiteral(encoded), type: tokenType, arena: arena, into: &instructions)
             let checked = arena.appendTemporary(type: loopClaimType)
             instructions.append(.call(
                 callee: interner.intern("kk_op_cast"),
