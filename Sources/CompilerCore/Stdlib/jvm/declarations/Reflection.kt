@@ -9,7 +9,7 @@ interface KCallable<out R>: KAnnotatedElement {
     fun call(vararg args: Any?): R
     fun callBy(args: Map<KParameter, Any?>): R
 }
-interface KFunction<out R>: KCallable<R> { val isInline: Boolean; val isOperator: Boolean; val isInfix: Boolean; val isExternal: Boolean; override val isSuspend: Boolean }
+interface KFunction<out R>: KCallable<R>, kotlin.Function<R> { val isInline: Boolean; val isOperator: Boolean; val isInfix: Boolean; val isExternal: Boolean; override val isSuspend: Boolean }
 interface KProperty<out V>: KCallable<V> {
     val isLateinit: Boolean
     val isConst: Boolean
@@ -24,9 +24,8 @@ interface KMutableProperty<V>: KProperty<V> {
 interface KProperty0<out V>: KProperty<V>, () -> V {
     fun get(): V
     fun getDelegate(): Any?
-    override operator fun invoke(): V
     override val getter: Getter<V>
-    interface Getter<out V>: KProperty.Getter<V> { operator fun invoke(): V }
+    interface Getter<out V>: KProperty.Getter<V>, () -> V
 }
 interface KProperty1<T, out V>: KProperty<V>, (T) -> V {
     fun get(receiver: T): V
@@ -42,7 +41,7 @@ interface KProperty2<D, E, out V>: KProperty<V>, (D, E) -> V {
 interface KMutableProperty0<V>: KProperty0<V>, KMutableProperty<V> {
     fun set(value: V)
     override val setter: Setter<V>
-    interface Setter<V>: KMutableProperty.Setter<V> { operator fun invoke(value: V) }
+    interface Setter<V>: KMutableProperty.Setter<V>, (V) -> Unit
 }
 interface KMutableProperty1<T, V>: KProperty1<T, V>, KMutableProperty<V> {
     fun set(receiver: T, value: V)
@@ -83,6 +82,7 @@ data class KTypeProjection(val variance: KVariance?, val type: KType?) {
 }
 interface KParameter: KAnnotatedElement {
     val name: String?
+    val type: KType
     val index: Int
     val isOptional: Boolean
     val isVararg: Boolean

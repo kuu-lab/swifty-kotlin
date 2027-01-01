@@ -104,7 +104,8 @@ struct RuntimeWorkerTests {
         let handle = kk_worker_new(0)
         let futureHandle = kk_worker_request_termination(handle, 1)
         #expect(futureHandle != 0)
-        #expect(kk_future_result(futureHandle) == 1)
+        #expect(kk_future_result(futureHandle) == kk_box_unit(0))
+        #expect(kk_future_consume(futureHandle) == kk_box_unit(0))
         #expect(kk_worker_is_terminated(handle) == 1)
     }
 

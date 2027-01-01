@@ -147,7 +147,7 @@ struct EnumLubRangeCompanionTypingTests {
 @Suite
 struct EnumCompanionCallableReferenceTests {
     @Test
-    func enumValueOfBindsTheCompanionImplicitlyAndPreservesOtherReceiverShapes() throws {
+    func generatedEnumValueOfDoesNotCaptureTheCompanion() throws {
         let source = """
         enum class E {
             ENTRY;
@@ -188,6 +188,9 @@ struct EnumCompanionCallableReferenceTests {
 
             let ast = try #require(ctx.ast)
             let sema = try #require(ctx.sema)
+            func expectedNominalType(_ symbol: SymbolID) -> TypeID {
+                sema.types.make(.classType(ClassType(classSymbol: symbol, args: [], nullability: .nonNull)))
+            }
             let references = ast.arena.exprs.indices.compactMap { index -> ExprID? in
                 let exprID = ExprID(rawValue: Int32(index))
                 guard case .callableRef? = ast.arena.expr(exprID) else { return nil }
@@ -206,14 +209,11 @@ struct EnumCompanionCallableReferenceTests {
 
             let enumValueOfType = try functionType(of: enumValueOf, sema: sema)
             #expect(enumValueOfType.params == [sema.types.stringType])
-            #expect(enumValueOfType.returnType == sema.types.make(.classType(ClassType(
-                classSymbol: enumType,
-                args: [],
-                nullability: .nonNull
-            ))))
-            #expect(!sema.bindings.isUnboundCallableRef(enumValueOf))
+            #expect(enumValueOfType.returnType == expectedNominalType(enumType))
+            #expect(sema.bindings.isUnboundCallableRef(enumValueOf))
             let enumValueOfTarget = try #require(sema.bindings.identifierSymbol(for: enumValueOf))
-            #expect(sema.symbols.parentSymbol(for: enumValueOfTarget) == sema.symbols.companionObjectSymbol(for: enumType))
+            #expect(sema.symbols.parentSymbol(for: enumValueOfTarget) == enumType)
+            #expect(sema.symbols.functionSignature(for: enumValueOfTarget)?.receiverType == nil)
 
             let enumLabelType = try functionType(of: enumLabel, sema: sema)
             #expect(enumLabelType.params.count == 1)
@@ -222,12 +222,12 @@ struct EnumCompanionCallableReferenceTests {
 
             let shadowedValueOfType = try functionType(of: shadowedValueOf, sema: sema)
             #expect(shadowedValueOfType.params == [sema.types.stringType])
-            #expect(shadowedValueOfType.returnType == sema.types.make(.classType(ClassType(
-                classSymbol: shadowedType,
-                args: [],
-                nullability: .nonNull
-            ))))
-            #expect(!sema.bindings.isUnboundCallableRef(shadowedValueOf))
+            #expect(shadowedValueOfType.returnType == expectedNominalType(shadowedType))
+            #expect(sema.bindings.isUnboundCallableRef(shadowedValueOf))
+            let generated = try #require(sema.bindings.identifierSymbol(for: shadowedValueOf))
+            #expect(sema.symbols.parentSymbol(for: generated) == shadowedType)
+            let explicit = try #require(sema.bindings.identifierSymbol(for: explicitCompanionValueOf))
+            #expect(sema.symbols.parentSymbol(for: explicit) == sema.symbols.companionObjectSymbol(for: shadowedType))
 
             let explicitCompanionType = try functionType(of: explicitCompanionValueOf, sema: sema)
             #expect(explicitCompanionType.params == [sema.types.stringType])
@@ -235,13 +235,39 @@ struct EnumCompanionCallableReferenceTests {
 
             let plainCompanionType = try functionType(of: plainCompanionFrom, sema: sema)
             #expect(plainCompanionType.params == [sema.types.make(.primitive(.int, .nonNull))])
-            #expect(plainCompanionType.returnType == sema.types.make(.classType(ClassType(
-                classSymbol: plainType,
-                args: [],
-                nullability: .nonNull
-            ))))
+            #expect(plainCompanionType.returnType == expectedNominalType(plainType))
             #expect(!sema.bindings.isUnboundCallableRef(plainCompanionFrom))
         }
+    }
+
+    @Test
+    func rejectsInaccessibleAndAmbiguousCompanionOverloads() throws {
+        _ = try semaContext(from: """
+        enum class Hidden {
+            A;
+            companion object { private fun valueOf(code: Int): Hidden = A }
+        }
+        enum class Choice {
+            A;
+            companion object {
+                fun valueOf(code: Int, other: Int = 0): Choice = A
+                fun valueOf(code: Int, other: String = ""): Choice = A
+            }
+        }
+        fun bad() {
+            Hidden.valueOf(name = "A")
+            Hidden.valueOf(1)
+            Choice.valueOf(1)
+            val hidden: (Int) -> Hidden = Hidden::valueOf
+            val ambiguous: (Int) -> Choice = Choice::valueOf
+        }
+        """, expecting: [
+            .error("KSWIFTK-SEMA-0002"),
+            .error("KSWIFTK-SEMA-0473"),
+            .error("KSWIFTK-SEMA-0003"),
+            .error("KSWIFTK-SEMA-0040"),
+            .error("KSWIFTK-TYPE-0001"),
+        ])
     }
 
     private func functionType(of expression: ExprID, sema: SemaModule) throws -> FunctionType {

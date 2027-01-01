@@ -7,28 +7,6 @@ private struct JVMValueClassInfo {
     let sourceField: JVMField
 }
 
-private enum JVMValueClassConversionPlan: UInt8 {
-    case identity = 0
-    case box = 1
-    case boxWithNullGuard = 2
-    case unbox = 3
-    case unboxWithNullGuard = 4
-    case ordinary = 5
-
-    private static let binding = JVMValueClassConversionScalar(resolve: LeanParser.resolveFeatureSymbol)
-
-    static func select(source: JVMValueType, target: JVMValueType, sourceHasCarrier: Bool, targetHasCarrier: Bool) -> Self {
-        let input = JVMValueClassConversionInput(
-            sameType: source == target ? 1 : 0,
-            sourceHasCarrier: sourceHasCarrier ? 1 : 0,
-            targetHasCarrier: targetHasCarrier ? 1 : 0,
-            sourceNullable: source.isNullable ? 1 : 0,
-            targetNullable: target.isNullable ? 1 : 0
-        )
-        return requireLeanResult(binding?.call(input).flatMap { Self(rawValue: $0.code) })
-    }
-}
-
 extension JVMProgramBuilder {
     func lowerValueClasses(_ input: JVMProgram) throws -> JVMProgram {
         var output = input
@@ -76,11 +54,19 @@ extension JVMProgramBuilder {
             var result = rawFunction(name, name: "$signature", parameters: [], result: info.sourceField.type, access: 9, locals: [], instructions: [])
             result.genericSignature = "()" + logical.underlying
             let reference = JVMFunctionReference(name: "$signature", parameters: [], result: info.underlying)
-            let outputSignature = try adaptedValueSignature(result, reference: reference, receiverOffset: 0, values: valueSignatures).map { String($0.dropFirst(2)) } ?? info.underlying.descriptor
+            let outputSignature = try adaptedValueSignature(
+                signature: result.genericSignature, logicalParameters: result.reference.parameters, logicalResult: result.reference.result,
+                physicalParameters: reference.parameters, physicalResult: reference.result, physicalOwner: reference.owner,
+                receiverOffset: 0, values: valueSignatures
+            ).map { String($0.dropFirst(2)) } ?? info.underlying.descriptor
             var input = rawFunction(name, name: "$signature", parameters: [info.sourceField.type], result: .unit, access: 9, locals: [], instructions: [])
             input.genericSignature = "(" + logical.underlying + ")V"
             let inputRef = JVMFunctionReference(name: "$signature", parameters: [info.underlying], result: .unit)
-            let inputSignature = try adaptedValueSignature(input, reference: inputRef, receiverOffset: 0, values: valueSignatures).map { String($0.dropFirst().dropLast(2)) } ?? info.underlying.descriptor
+            let inputSignature = try adaptedValueSignature(
+                signature: input.genericSignature, logicalParameters: input.reference.parameters, logicalResult: input.reference.result,
+                physicalParameters: inputRef.parameters, physicalResult: inputRef.result, physicalOwner: inputRef.owner,
+                receiverOffset: 0, values: valueSignatures
+            ).map { String($0.dropFirst().dropLast(2)) } ?? info.underlying.descriptor
             valueSignatures[name] = (outputSignature, inputSignature, logical.parameters)
         }
         for name in values.keys { try resolveSignature(name) }
@@ -182,7 +168,11 @@ extension JVMProgramBuilder {
             var result = original; result.reference = reference; result.locals = b.locals; result.instructions = b.instructions
             result.handlers = b.handlers; result.parameterCount = reference.parameters.count + (b.isStaticBody ? 0 : 1)
             result.access = (original.access ?? (original.isPrivate ? 2 : 1)) & ~UInt16(0x0408) | (b.isStaticBody ? 8 : 0)
-            result.genericSignature = try adaptedValueSignature(original, reference: reference, receiverOffset: offset, values: valueSignatures); result.metadataParameterOffset = offset
+            result.genericSignature = try adaptedValueSignature(
+                signature: original.genericSignature, logicalParameters: original.reference.parameters, logicalResult: original.reference.result,
+                physicalParameters: reference.parameters, physicalResult: reference.result, physicalOwner: reference.owner,
+                receiverOffset: offset, values: valueSignatures
+            ); result.metadataParameterOffset = offset
             result.sourceName = original.sourceName ?? original.reference.name
             if offset > 0 {
                 result.parameterAnnotations = Array(repeating: [], count: offset) + original.parameterAnnotations
@@ -373,16 +363,13 @@ extension JVMProgramBuilder {
                 let target = functions.first { candidate in
                     guard candidate.reference.name == base else { return false }
                     let parameters = candidate.reference.parameters
-                    let input = JVMDefaultCallableShapeInput(
-                        parameterCount: UInt64(parameters.count),
-                        defaultParameterCount: UInt64(f.reference.parameters.count),
-                        hasDispatch: (candidate.access ?? (fileFacades.contains(owner) ? 8 : 0)) & 8 == 0 ? 1 : 0,
-                        hasExtension: candidate.kotlinReceiver == nil ? 0 : 1,
-                        isSuspend: candidate.isSuspend ? 1 : 0
-                    )
-                    let shape = requireLeanResult(LeanParser.runWordBatch([input])?.first)
-                    guard shape.parameterStartPlusOne != 0 else { return false }
-                    let start = Int(shape.parameterStartPlusOne) - 1
+                    guard let start = LeanJVMDefaultCallableShape.parameterStart(
+                        parameterCount: parameters.count,
+                        defaultParameterCount: f.reference.parameters.count,
+                        hasDispatch: (candidate.access ?? (fileFacades.contains(owner) ? 8 : 0)) & 8 == 0,
+                        hasExtension: candidate.kotlinReceiver != nil,
+                        isSuspend: candidate.isSuspend
+                    ) else { return false }
                     return f.reference.parameters.dropFirst(start).prefix(parameters.count).elementsEqual(parameters)
                 }
                 var bridged = try bridge(f, owner: owner, properties: properties, baseName: target.flatMap { defaultNames[$0.reference.name + $0.reference.descriptor] })
@@ -477,7 +464,11 @@ extension JVMProgramBuilder {
                     if !isDefault {
                         let returnSignature = info.underlying.referenceName?.hasPrefix("[") == true ? info.underlying.descriptor : valueSignatures[info.name]!.underlying
                         let virtual = JVMFunctionReference(name: name, parameters: params, result: .unit)
-                        let adapted = try adaptedValueSignature(source, reference: virtual, receiverOffset: 0, values: valueSignatures)
+                        let adapted = try adaptedValueSignature(
+                            signature: source.genericSignature, logicalParameters: source.reference.parameters, logicalResult: source.reference.result,
+                            physicalParameters: virtual.parameters, physicalResult: virtual.result, physicalOwner: virtual.owner,
+                            receiverOffset: 0, values: valueSignatures
+                        )
                         if let adapted, let close = adapted.lastIndex(of: ")") {
                             factory.genericSignature = (output.classes[i].typeParameters.isEmpty ? "" : "<" + output.classes[i].typeParameters.map(\.signature).joined() + ">") + String(adapted[...close]) + (returnSignature.hasPrefix("T") ? info.underlying.descriptor : returnSignature)
                         }

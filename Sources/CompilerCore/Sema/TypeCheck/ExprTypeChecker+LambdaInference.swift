@@ -60,16 +60,7 @@ extension ExprTypeChecker {
                 }
             }
         case let .functionType(functionType):
-            var symbols = Set<SymbolID>()
-            for receiver in functionType.contextReceivers {
-                symbols.formUnion(typeParameterSymbols(in: receiver, sema: sema))
-            }
-            if let receiver = functionType.receiver {
-                symbols.formUnion(typeParameterSymbols(in: receiver, sema: sema))
-            }
-            for parameter in functionType.params {
-                symbols.formUnion(typeParameterSymbols(in: parameter, sema: sema))
-            }
+            var symbols = inputTypeParameterSymbols(in: functionType, sema: sema)
             symbols.formUnion(typeParameterSymbols(in: functionType.returnType, sema: sema))
             return symbols
         case let .kClassType(kClassType):
@@ -81,6 +72,20 @@ extension ExprTypeChecker {
         default:
             return []
         }
+    }
+
+    private func inputTypeParameterSymbols(in functionType: FunctionType, sema: SemaModule) -> Set<SymbolID> {
+        var symbols = Set<SymbolID>()
+        for receiver in functionType.contextReceivers {
+            symbols.formUnion(typeParameterSymbols(in: receiver, sema: sema))
+        }
+        if let receiver = functionType.receiver {
+            symbols.formUnion(typeParameterSymbols(in: receiver, sema: sema))
+        }
+        for parameter in functionType.params {
+            symbols.formUnion(typeParameterSymbols(in: parameter, sema: sema))
+        }
+        return symbols
     }
 
     func resolveLambdaParamAnnotations(
@@ -119,6 +124,30 @@ extension ExprTypeChecker {
             resolved.append(type == sema.types.errorType ? nil : type)
         }
         return resolved.contains(where: { $0 != nil }) ? resolved : nil
+    }
+
+    /// Inside the callback a stable reference to the original receiver
+    /// exposes the same captured argument as the lambda parameter. Keep
+    /// that substitution in the lambda's local scope only.
+    private func bindCapturedCallbackReceiver(
+        _ callback: FunctionType?, sema: SemaModule, locals: inout LocalBindings
+    ) {
+        guard let callback, callback.params == [callback.returnType],
+              case let .typeParam(parameter) = sema.types.kind(of: callback.returnType),
+              let capture = parameter.capture, capture.isDeclarationBoundProjection,
+              let origin = capture.origin, let receiver = origin.receiverDeclaration,
+              let name = sema.symbols.symbol(receiver)?.name, let binding = locals[name],
+              binding.symbol == receiver, binding.type == origin.receiverType,
+              !binding.isMutable, !locals.delegatedLocalSymbols.contains(receiver),
+              case let .classType(owner) = sema.types.kind(of: binding.type)
+        else { return }
+        var arguments = sema.types.allTypeArguments(for: owner)
+        guard arguments.indices.contains(origin.argumentIndex) else { return }
+        arguments[origin.argumentIndex] = .invariant(callback.returnType)
+        let scoped = sema.types.make(.classType(sema.types.classType(
+            for: owner.classSymbol, arguments: arguments, nullability: owner.nullability
+        )))
+        locals[name] = (scoped, receiver, binding.isMutable, binding.isInitialized)
     }
 
     func inferLambdaLiteralExpr(
@@ -180,6 +209,7 @@ extension ExprTypeChecker {
         }
 
         var lambdaLocals = locals
+        bindCapturedCallbackReceiver(expectedFunctionType, sema: sema, locals: &lambdaLocals)
         lambdaLocals.preservesShadowedBindings = true
         if ctx.callArgumentExprBeingInferred == id {
             let initializedSymbols = Set(sema.bindings.contractCallsInPlaceInitializedSymbols(for: id))
@@ -359,6 +389,10 @@ extension ExprTypeChecker {
             bodyCtx = bodyCtx.with(implicitReceiverType: receiverType)
             let receiverSymbol = SyntheticSymbolScheme.lambdaReceiverSymbol(for: id)
             bodyCtx.implicitReceiverStack.append((receiverType, receiverSymbol))
+            if let markers = expectedFunctionType?.receiverDslMarkers {
+                bodyCtx.receiverTypeUseDslMarkers[receiverSymbol] = Set(markers)
+                bodyCtx.activeDslMarkerAnnotations.formUnion(markers)
+            }
             lambdaLocals[ctx.interner.intern("this")] = (
                 type: receiverType,
                 symbol: receiverSymbol,
@@ -383,16 +417,7 @@ extension ExprTypeChecker {
             guard !returnTypeParameters.isEmpty else {
                 return false
             }
-            var inputTypeParameters = Set<SymbolID>()
-            for receiver in expectedFunctionType.contextReceivers {
-                inputTypeParameters.formUnion(typeParameterSymbols(in: receiver, sema: sema))
-            }
-            if let receiver = expectedFunctionType.receiver {
-                inputTypeParameters.formUnion(typeParameterSymbols(in: receiver, sema: sema))
-            }
-            for parameter in expectedFunctionType.params {
-                inputTypeParameters.formUnion(typeParameterSymbols(in: parameter, sema: sema))
-            }
+            let inputTypeParameters = self.inputTypeParameterSymbols(in: expectedFunctionType, sema: sema)
             let lexicalParameters = driver.helpers.lexicalTypeParameterSymbols(in: ctx)
             return !returnTypeParameters.subtracting(inputTypeParameters).subtracting(lexicalParameters).isEmpty
         }()
@@ -575,7 +600,8 @@ extension ExprTypeChecker {
                 isSuspend: expectedFunctionType.isSuspend,
                 isCallableReference: expectedFunctionType.isCallableReference,
                 nullability: expectedFunctionType.nullability,
-                throws: expectedFunctionType.throws
+                throws: expectedFunctionType.throws,
+                receiverDslMarkers: expectedFunctionType.receiverDslMarkers
             )
             let underlyingFuncType = sema.types.make(.functionType(underlyingFunctionType))
             sema.bindings.bindSamUnderlyingFunctionType(id, type: underlyingFuncType)
@@ -701,7 +727,8 @@ extension ExprTypeChecker {
                     returnType: optimizedReturnType,
                     isSuspend: expectedFunctionType.isSuspend,
                     nullability: expectedFunctionType.nullability,
-                    throws: expectedFunctionType.throws
+                    throws: expectedFunctionType.throws,
+                    receiverDslMarkers: expectedFunctionType.receiverDslMarkers
                 )))
             } else {
                 sema.types.make(.functionType(expectedFunctionType))

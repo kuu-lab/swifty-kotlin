@@ -173,7 +173,7 @@ theorem scanRun_spec (keep : Nat → Bool) (start fuel : Nat) :
       | .spaces | .tabs => scanRun (fun i => read i == first) (start + 1) (count - (start + 1))
       | .newline => if first == 0x0D && second == 0x0A then start + 2 else start + 1
       | .lineComment | .shebang =>
-        scanRun (fun i => read i != 0x0A) (start + 2) (count - (start + 2))
+        scanRun (fun i => read i != 0x0A && read i != 0x0D) (start + 2) (count - (start + 2))
       | .stop | .blockComment => start
     finish kind endOffset
   else finish .stop start
@@ -214,7 +214,7 @@ theorem scan_shebang_iff {read : Nat → UInt8} :
 theorem scan_lineComment {read : Nat → UInt8} (next : start + 1 < count)
     (slash : read start = 0x2F) (secondSlash : read (start + 1) = 0x2F) :
     scan read count start =
-      ⟨.lineComment, scanRun (fun i => read i != 0x0A) (start + 2) (count - (start + 2))⟩ := by
+      ⟨.lineComment, scanRun (fun i => read i != 0x0A && read i != 0x0D) (start + 2) (count - (start + 2))⟩ := by
   simp [scan, scanWith, classify, ite_eq_left (show start < count by omega), next, slash, secondSlash]
 
 theorem scan_blockComment {read : Nat → UInt8} (next : start + 1 < count)
@@ -261,18 +261,20 @@ theorem scan_nontrivia {read : Nat → UInt8}
     · simp [scan, scanWith, classify, inBounds, next, space, formFeed, tab, cr, lf]
   · simp [scan, scanWith, inBounds]
 
-theorem scan_comment_leaves_first_lf {read : Nat → UInt8} (next : start + 1 < count)
+theorem scan_comment_leaves_first_line_break {read : Nat → UInt8} (next : start + 1 < count)
     (comment : (scan read count start).kind = .lineComment ∨
       (scan read count start).kind = .shebang) :
     let endOffset := (scan read count start).endOffset
     start + 2 ≤ endOffset ∧ endOffset ≤ count ∧
-      (∀ i, start + 2 ≤ i → i < endOffset → read i ≠ 0x0A) ∧
-      (endOffset < count → scan read count endOffset = ⟨.newline, endOffset + 1⟩) := by
-  have spec := scanRun_spec (fun i => read i != 0x0A) (start + 2) (count - (start + 2))
+      (∀ i, start + 2 ≤ i → i < endOffset → read i ≠ 0x0A ∧ read i ≠ 0x0D) ∧
+      (endOffset < count → scan read count endOffset =
+        ⟨.newline, endOffset + if read endOffset = 0x0D ∧
+          endOffset + 1 < count ∧ read (endOffset + 1) = 0x0A then 2 else 1⟩) := by
+  have spec := scanRun_spec (fun i => read i != 0x0A && read i != 0x0D) (start + 2) (count - (start + 2))
   have inBounds : start < count := by omega
   have bound : start + 2 + (count - (start + 2)) = count := by omega
   have endEq : (scan read count start).endOffset =
-      scanRun (fun i => read i != 0x0A) (start + 2) (count - (start + 2)) := by
+      scanRun (fun i => read i != 0x0A && read i != 0x0D) (start + 2) (count - (start + 2)) := by
     simp only [scan, scanWith, inBounds, next, ite_true] at comment ⊢
     rcases comment with comment | comment <;> simp [comment]
   dsimp only
@@ -283,7 +285,25 @@ theorem scan_comment_leaves_first_lf {read : Nat → UInt8} (next : start + 1 < 
   · intro i fromStart beforeEnd
     simpa using consumed i fromStart beforeEnd
   · intro beforeEnd
-    exact scan_lf beforeEnd (by simpa using stop beforeEnd)
+    let endOffset := scanRun (fun i => read i != 0x0A && read i != 0x0D)
+      (start + 2) (count - (start + 2))
+    change endOffset < count at beforeEnd
+    change endOffset < count → (read endOffset != 0x0A && read endOffset != 0x0D) = false at stop
+    change scan read count endOffset =
+      ⟨.newline, endOffset + if read endOffset = 0x0D ∧
+        endOffset + 1 < count ∧ read (endOffset + 1) = 0x0A then 2 else 1⟩
+    by_cases cr : read endOffset = 0x0D
+    · by_cases nextLF : endOffset + 1 < count ∧ read (endOffset + 1) = 0x0A
+      · simpa [cr, nextLF.1, nextLF.2] using scan_crlf nextLF.1 cr nextLF.2
+      · have noLF : endOffset + 1 < count → read (endOffset + 1) ≠ 0x0A :=
+          fun next lf => nextLF ⟨next, lf⟩
+        simpa [cr, nextLF] using scan_lone_cr beforeEnd cr noLF
+    · have lf : read endOffset = 0x0A := by
+        by_cases isLF : read endOffset = 0x0A
+        · exact isLF
+        · have stopped := stop beforeEnd
+          simp [isLF, cr] at stopped
+      simpa [cr] using scan_lf beforeEnd lf
 
 end LexerTrivia
 

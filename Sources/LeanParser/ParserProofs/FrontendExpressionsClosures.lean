@@ -114,6 +114,160 @@ theorem af_unmatched_closer_does_not_reset_signed_depth :
     afStartsAnonymousFunction [2 ^ 0, 2 ^ 2, 2 ^ 6, 2 ^ 1] = false := by
   decide
 
+-- The bounded scan consumes at most its fuel and never reads the appended tail.
+private theorem afSkipParensSuffix_append (front suffix : List Nat) (depth fuel : Nat)
+    (enough : fuel ≤ front.length) :
+    afSkipParensSuffix (front ++ suffix) depth fuel =
+      (afSkipParensSuffix front depth fuel).map (· ++ suffix) := by
+  induction fuel generalizing front depth with
+  | zero => cases front <;> cases suffix <;> rfl
+  | succ fuel ih =>
+    cases front with
+    | nil => simp at enough
+    | cons w rest =>
+      have smaller : fuel ≤ rest.length := by simp at enough; omega
+      simp only [List.cons_append, afSkipParensSuffix]
+      split
+      · exact ih rest (depth + 1) smaller
+      · split
+        · split
+          · rfl
+          · exact ih rest (depth - 1) smaller
+        · split
+          · rfl
+          · exact ih rest depth smaller
+
+private theorem afSkipParensSuffix_length (front rest : List Nat) (depth fuel : Nat)
+    (result : afSkipParensSuffix front depth fuel = some rest) :
+    front.length ≤ rest.length + fuel := by
+  induction fuel generalizing front rest depth with
+  | zero => cases front <;> simp [afSkipParensSuffix] at result
+  | succ fuel ih =>
+    cases front with
+    | nil => simp [afSkipParensSuffix] at result
+    | cons w tail =>
+      simp only [afSkipParensSuffix] at result
+      split at result
+      · have h := ih tail rest (depth + 1) result
+        simp
+        omega
+      · split at result
+        · split at result
+          · simp at result
+            simp [result]
+          · have h := ih tail rest (depth - 1) result
+            simp
+            omega
+        · split at result
+          · simp at result
+            simp [result]
+          · have h := ih tail rest depth result
+            simp
+            omega
+
+-- Once three token words are available, optional ? and separator/name do not
+-- inspect the appended suffix. Keep this in terms of the actual expression.
+private def afAfterParenName (words : List Nat) : Bool :=
+  let afterNullable :=
+    match words with
+    | w :: rest => if afQuestion w then rest else words
+    | [] => []
+  match afterNullable with
+  | separator :: next :: _ =>
+    (afDot separator || afQuestionDot separator) && afIdentifierLike next
+  | _ => false
+
+private theorem afAfterParenName_append (front suffix : List Nat)
+    (enough : 3 ≤ front.length) :
+    afAfterParenName (front ++ suffix) = afAfterParenName front := by
+  cases front with
+  | nil => simp at enough
+  | cons a p =>
+    cases p with
+    | nil => simp at enough
+    | cons b p =>
+      cases p with
+      | nil => simp at enough
+      | cons c p =>
+        by_cases h : afQuestion a = true <;> simp [afAfterParenName, h]
+
+private theorem afParenthesizedReceiverHasName_append (front suffix : List Nat)
+    (enough : 4099 ≤ front.length) :
+    afParenthesizedReceiverHasName (front ++ suffix) = afParenthesizedReceiverHasName front := by
+  cases front with
+  | nil => simp at enough
+  | cons w rest =>
+    have enoughScan : 4096 ≤ (w :: rest).length := by omega
+    have eq := afSkipParensSuffix_append (w :: rest) suffix 0 4096 enoughScan
+    simp only [afParenthesizedReceiverHasName, List.cons_append]
+    by_cases lp : afLParen w = true
+    · simp only [lp, Bool.not_true]
+      rw [show afSkipParensSuffix (w :: (rest ++ suffix)) 0 4096 =
+        (afSkipParensSuffix (w :: rest) 0 4096).map (· ++ suffix) from eq]
+      cases h : afSkipParensSuffix (w :: rest) 0 4096 with
+      | none => rfl
+      | some afterClose =>
+        have hlen := afSkipParensSuffix_length (w :: rest) afterClose 0 4096 h
+        have h3 : 3 ≤ afterClose.length := by omega
+        exact afAfterParenName_append afterClose suffix h3
+    · simp [lp]
+
+private theorem afPreviousAllowsParameterList_append (prev : Option Nat) (front suffix : List Nat)
+    (enough : 4099 ≤ front.length) :
+    afPreviousAllowsParameterList prev (front ++ suffix) = afPreviousAllowsParameterList prev front := by
+  cases prev with
+  | none => rfl
+  | some prev =>
+    simp only [afPreviousAllowsParameterList]
+    rw [afParenthesizedReceiverHasName_append front suffix enough]
+
+private theorem afScanAfterFun_append (front suffix : List Nat) (depth : Int) (prev : Option Nat) (fuel : Nat)
+    (enough : fuel + 4098 ≤ front.length) :
+    afScanAfterFun (front ++ suffix) depth prev fuel =
+      afScanAfterFun front depth prev fuel := by
+  induction fuel generalizing front depth prev with
+  | zero => cases front <;> cases suffix <;> rfl
+  | succ fuel ih =>
+    cases front with
+    | nil => simp at enough
+    | cons w rest =>
+      have smaller : fuel + 4098 ≤ rest.length := by simp at enough; omega
+      have receiverEnough : 4099 ≤ (w :: rest).length := by omega
+      simp only [List.cons_append, afScanAfterFun]
+      split
+      · split
+        · exact afPreviousAllowsParameterList_append prev (w :: rest) suffix receiverEnough
+        · exact ih rest (depth + 1) (some w) smaller
+      · split
+        · exact ih rest (depth - 1) (some w) smaller
+        · split
+          · exact ih rest (depth + 1) (some w) smaller
+          · split
+            · exact ih rest (depth - 1) (some w) smaller
+            · split
+              · rfl
+              · exact ih rest depth (some w) smaller
+
+theorem afStartsAnonymousFunction_append_window (front suffix : List Nat)
+    (enough : 4298 ≤ front.length) :
+    afStartsAnonymousFunction (front ++ suffix) = afStartsAnonymousFunction front := by
+  cases front with
+  | nil => simp at enough
+  | cons first rest =>
+    have enoughScan : 199 + 4098 ≤ rest.length := by simp at enough; omega
+    simp only [List.cons_append, afStartsAnonymousFunction]
+    split
+    · rfl
+    · exact afScanAfterFun_append rest suffix 0 (some first) 199 enoughScan
+
+theorem afStartsAnonymousFunction_prefix_window (words : List Nat) :
+    afStartsAnonymousFunction (words.take 4298) = afStartsAnonymousFunction words := by
+  by_cases short : words.length ≤ 4298
+  · rw [List.take_of_length_le short]
+  · have enough : 4298 ≤ (words.take 4298).length := by simp; omega
+    have h := afStartsAnonymousFunction_append_window (words.take 4298) (words.drop 4298) enough
+    simpa only [List.take_append_drop] using h.symm
+
 end ParserProofs
 
 -- Original module: ParserProofs.ClosureCaptureEnv

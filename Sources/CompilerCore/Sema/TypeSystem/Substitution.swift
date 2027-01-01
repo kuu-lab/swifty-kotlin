@@ -1,3 +1,13 @@
+extension CapturedTypeBounds {
+    /// A projected receiver opened for a mixed callback has a declaration
+    /// identity and a forbidden write. Property projections may also carry
+    /// both, but only an explicitly opened callback owns this scoped authority.
+    var isDeclarationBoundProjection: Bool {
+        writeForbidden && origin?.receiverDeclaration != nil
+            && origin?.role == .openedCallbackReceiver
+    }
+}
+
 public extension TypeSystem {
     internal func nullabilitySuffix(_ nullability: Nullability) -> String {
         switch nullability {
@@ -259,6 +269,11 @@ public extension TypeSystem {
         switch arg {
         case let .invariant(type):
             if case let .typeParam(parameter) = kind(of: type), let capture = parameter.capture {
+                // An opened receiver is already inside the callback. Its
+                // nested member reads must still denote this same capture.
+                if capture.isDeclarationBoundProjection {
+                    return (type, true)
+                }
                 let upper = parameter.nullability == .nullable ? makeNullable(capture.upper) : capture.upper
                 return (upper, capture.writeForbidden)
             }
@@ -272,12 +287,64 @@ public extension TypeSystem {
         }
     }
 
+    /// Only a direct input and output of the same unmarked type parameter
+    /// can be checked by sharing a capture. Nested and invariant carriers
+    /// still require their ordinary variance proof.
+    internal func projectedCallbackParameter(in type: TypeID) -> SymbolID? {
+        guard case let .functionType(callback) = kind(of: type),
+              callback.inputCount == 1, callback.params == [callback.returnType],
+              case let .typeParam(parameter) = kind(of: callback.returnType),
+              parameter.nullability != .nullable, parameter.capture == nil
+        else { return nil }
+        return parameter.symbol
+    }
+
+    private func suppliesCapturedCallback(
+        _ parameter: SymbolID, in type: TypeID, signature: FunctionSignature,
+        substitution: [TypeVarID: TypeID], suppliedIndices: [Int], argumentTypes: [TypeID]
+    ) -> Bool {
+        guard !substitution.isEmpty, !suppliedIndices.isEmpty,
+              projectedCallbackParameter(in: type) == parameter,
+              let variable = makeTypeVarBySymbol(signature.typeParameterSymbols)[parameter],
+              let witness = substitution[variable],
+              case let .typeParam(opened) = kind(of: witness),
+              opened.symbol == parameter, let capture = opened.capture, capture.isDeclarationBoundProjection
+        else { return false }
+        return suppliedIndices.allSatisfy { index in
+            guard argumentTypes.indices.contains(index),
+                  case let .functionType(callback) = kind(of: argumentTypes[index])
+            else { return false }
+            // Compare the actual body result with this receiver's capture.
+            // Equal upper bounds do not make two captures interchangeable.
+            guard callback.params == [witness] else { return false }
+            if callback.returnType == witness || callback.returnType == nothingType { return true }
+            // A non-null assertion on the input can refine T to T & Any.
+            guard case .intersection = kind(of: callback.returnType) else { return false }
+            return isSubtype(callback.returnType, witness)
+        }
+    }
+
     func checkVarianceViolationInParameters(
         signature: FunctionSignature,
         writeForbiddenSymbols: Set<SymbolID>,
         nullableWriteSymbols: Set<SymbolID> = [],
         argumentTypes: [TypeID] = [],
         parameterMapping: [Int: Int] = [:]
+    ) -> Int? {
+        checkVarianceViolationInParameters(
+            signature: signature, writeForbiddenSymbols: writeForbiddenSymbols,
+            nullableWriteSymbols: nullableWriteSymbols, argumentTypes: argumentTypes,
+            parameterMapping: parameterMapping, substitution: [:]
+        )
+    }
+
+    internal func checkVarianceViolationInParameters(
+        signature: FunctionSignature,
+        writeForbiddenSymbols: Set<SymbolID>,
+        nullableWriteSymbols: Set<SymbolID>,
+        argumentTypes: [TypeID],
+        parameterMapping: [Int: Int],
+        substitution: [TypeVarID: TypeID]
     ) -> Int? {
         guard !writeForbiddenSymbols.isEmpty else { return nil }
         let parameterCount = signature.parameterTypes.count
@@ -319,13 +386,14 @@ public extension TypeSystem {
                 guard typeContainsTypeParam(paramType, symbol: symbol),
                       !unsafeVarianceSymbols.contains(symbol)
                 else { return false }
-                // A callback's input is an output occurrence of the member
-                // receiver's captured type. Only the existing composed-variance
-                // proof may exempt it; mixed and invariant occurrences still
-                // require the original write applicability check.
                 if case .functionType = kind(of: paramType) {
+                    // Read-only callbacks accept the upper approximation.
+                    // A write back to T needs the actual captured type.
                     return !canApproximateCapturedUpperBound(
                         in: paramType, parameter: symbol, position: .in
+                    ) && !suppliesCapturedCallback(
+                        symbol, in: paramType, signature: signature, substitution: substitution,
+                        suppliedIndices: suppliedIndices, argumentTypes: argumentTypes
                     )
                 }
                 return true
@@ -460,6 +528,12 @@ public extension TypeSystem {
             case .original:
                 return type
             case .wrapNullable:
+                if case let .typeParam(parameter) = self.kind(of: concrete), let capture = parameter.capture {
+                    return make(.typeParam(TypeParamType(
+                        symbol: parameter.symbol, nullability: .nullable,
+                        capture: capture, isMarkedNullableCapture: true
+                    )))
+                }
                 return makeNullable(concrete)
             case .useConcretePlain:
                 return concrete
@@ -572,7 +646,7 @@ public extension TypeSystem {
             contextReceivers: newContextReceivers,
             receiver: newReceiver, params: newParams, returnType: newReturn,
             isSuspend: functionType.isSuspend, isCallableReference: functionType.isCallableReference,
-            nullability: functionType.nullability
+            nullability: functionType.nullability, receiverDslMarkers: functionType.receiverDslMarkers
         )))
     }
 }

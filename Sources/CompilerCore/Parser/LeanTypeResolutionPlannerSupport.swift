@@ -540,24 +540,18 @@ package enum LeanTextReferenceTargetPlanner {
         }
     }
 
-    private static func appendU64(_ bytes: inout [UInt8], _ value: UInt64) {
-        for shift in stride(from: 0, through: 56, by: 8) {
-            bytes.append(UInt8(truncatingIfNeeded: value >> UInt64(shift)))
-        }
-    }
-
     private static func appendString(_ bytes: inout [UInt8], _ string: String) {
         let stringBytes = [UInt8](string.utf8)
-        appendU64(&bytes, UInt64(stringBytes.count))
+        LeanParser.appendUInt64LE(&bytes, UInt64(stringBytes.count))
         bytes.append(contentsOf: stringBytes)
     }
 
     private static func appendFlag(_ bytes: inout [UInt8], _ value: Bool) {
-        appendU64(&bytes, value ? 1 : 0)
+        LeanParser.appendUInt64LE(&bytes, value ? 1 : 0)
     }
 
     private static func appendOptionalString(_ bytes: inout [UInt8], _ string: String?) {
-        appendU64(&bytes, string == nil ? 0 : 1)
+        LeanParser.appendUInt64LE(&bytes, string == nil ? 0 : 1)
         appendString(&bytes, string ?? "")
     }
 
@@ -577,11 +571,11 @@ package enum LeanTextReferenceTargetPlanner {
         hasFallback: (Parameter) -> Bool
     ) -> OperationTable {
         var bytes: [UInt8] = []
-        appendU64(&bytes, UInt64(operations.count))
+        LeanParser.appendUInt64LE(&bytes, UInt64(operations.count))
         for operation in operations {
             appendString(&bytes, name(operation))
             appendString(&bytes, receiver(operation))
-            appendU64(&bytes, UInt64(parameters(operation).count))
+            LeanParser.appendUInt64LE(&bytes, UInt64(parameters(operation).count))
             for parameter in parameters(operation) {
                 appendString(&bytes, descriptor(parameter))
                 appendFlag(&bytes, variadic(parameter))
@@ -594,8 +588,8 @@ package enum LeanTextReferenceTargetPlanner {
     static func encodeQuery(library: LibraryFacts?, query: Query) -> [UInt8] {
         var bytes: [UInt8] = []
         if let library {
-            appendU64(&bytes, 1)
-            appendU64(&bytes, library.adaptation)
+            LeanParser.appendUInt64LE(&bytes, 1)
+            LeanParser.appendUInt64LE(&bytes, library.adaptation)
             appendFlag(&bytes, library.hasExtensionReceiver)
             appendFlag(&bytes, library.methodIsStatic)
             appendFlag(&bytes, library.methodIsConstructor)
@@ -604,13 +598,13 @@ package enum LeanTextReferenceTargetPlanner {
             appendString(&bytes, library.name)
             appendFlag(&bytes, library.anyVarargDeclarations)
         } else {
-            appendU64(&bytes, 0)
+            LeanParser.appendUInt64LE(&bytes, 0)
         }
         appendFlag(&bytes, query.isTextOperationEligible)
         appendOptionalString(&bytes, query.receiverReferenceName)
         appendFlag(&bytes, query.receiverIsNullable)
         appendString(&bytes, query.functionName)
-        appendU64(&bytes, UInt64(query.parameterDescriptors.count))
+        LeanParser.appendUInt64LE(&bytes, UInt64(query.parameterDescriptors.count))
         for descriptor in query.parameterDescriptors {
             appendString(&bytes, descriptor)
         }
