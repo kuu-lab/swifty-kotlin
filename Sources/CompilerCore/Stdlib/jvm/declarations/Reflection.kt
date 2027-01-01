@@ -68,6 +68,7 @@ interface KClass<T : Any>: KAnnotatedElement, KClassifier, KDeclarationContainer
     val simpleName: String?
     val qualifiedName: String?
     val supertypes: List<KType>
+    val typeParameters: List<KTypeParameter>
     val constructors: Collection<KFunction<T>>
     val sealedSubclasses: List<KClass<out T>>
     val nestedClasses: Collection<KClass<*>>

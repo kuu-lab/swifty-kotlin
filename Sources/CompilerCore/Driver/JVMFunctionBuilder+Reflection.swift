@@ -595,7 +595,9 @@ extension JVMFunctionBuilder {
               let declaring = try catalogReflectionInterface(of: property),
               let result = sema.symbols.propertyType(for: symbol)
         else { return nil }
-        if declaring.id != sema.types.kCallableInterfaceSymbol {
+        if declaring.id == sema.types.kClassInterfaceSymbol {
+            guard try program.type(result).referenceName == "java/util/List" else { return nil }
+        } else if declaring.id != sema.types.kCallableInterfaceSymbol {
             guard case let .classType(accessor) = sema.types.kind(of: result),
                   sema.symbols.parentSymbol(for: accessor.classSymbol) == declaring.id,
                   sema.symbols.symbol(accessor.classSymbol)?.kind == .interface
