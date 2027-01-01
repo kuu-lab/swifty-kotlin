@@ -61,21 +61,26 @@ private func atomicInt32Value(_ value: Int) -> Int32 {
     Int32(truncatingIfNeeded: value)
 }
 
-private func atomicIntBox(from raw: Int) -> AtomicIntBox? {
-    guard raw != 0, let ptr = UnsafeMutableRawPointer(bitPattern: raw) else {
-        return nil
-    }
-    return tryCast(ptr, to: AtomicIntBox.self)
+@inline(__always)
+private func atomicBox<T: AnyObject>(from raw: Int, as type: T.Type) -> T? {
+    UnsafeMutableRawPointer(bitPattern: raw).flatMap { tryCast($0, to: type) }
 }
 
-@_cdecl("kk_atomic_int_create")
-public func kk_atomic_int_create(_ initial: Int) -> Int {
-    let box = AtomicIntBox(initial: initial)
-    let ptr = UnsafeMutableRawPointer(Unmanaged.passRetained(box).toOpaque())
+private func registerAtomicBox(_ box: AnyObject) -> Int {
+    let ptr = Unmanaged.passRetained(box).toOpaque()
     runtimeStorage.withGCLock { state in
         state.objectPointers.insert(UInt(bitPattern: ptr))
     }
     return Int(bitPattern: ptr)
+}
+
+private func atomicIntBox(from raw: Int) -> AtomicIntBox? {
+    atomicBox(from: raw, as: AtomicIntBox.self)
+}
+
+@_cdecl("kk_atomic_int_create")
+public func kk_atomic_int_create(_ initial: Int) -> Int {
+    registerAtomicBox(AtomicIntBox(initial: initial))
 }
 
 @_cdecl("__kk_atomic_int_load")
@@ -192,20 +197,12 @@ final class AtomicLongBox {
 }
 
 private func atomicLongBox(from raw: Int) -> AtomicLongBox? {
-    guard raw != 0, let ptr = UnsafeMutableRawPointer(bitPattern: raw) else {
-        return nil
-    }
-    return tryCast(ptr, to: AtomicLongBox.self)
+    atomicBox(from: raw, as: AtomicLongBox.self)
 }
 
 @_cdecl("kk_atomic_long_create")
 public func kk_atomic_long_create(_ initial: Int) -> Int {
-    let box = AtomicLongBox(initial: initial)
-    let ptr = UnsafeMutableRawPointer(Unmanaged.passRetained(box).toOpaque())
-    runtimeStorage.withGCLock { state in
-        state.objectPointers.insert(UInt(bitPattern: ptr))
-    }
-    return Int(bitPattern: ptr)
+    registerAtomicBox(AtomicLongBox(initial: initial))
 }
 
 @_cdecl("__kk_atomic_long_load")
@@ -315,20 +312,12 @@ final class AtomicBooleanBox: RuntimeErasedStringRenderable {
 }
 
 private func atomicBoolBox(from raw: Int) -> AtomicBooleanBox? {
-    guard raw != 0, let ptr = UnsafeMutableRawPointer(bitPattern: raw) else {
-        return nil
-    }
-    return tryCast(ptr, to: AtomicBooleanBox.self)
+    atomicBox(from: raw, as: AtomicBooleanBox.self)
 }
 
 @_cdecl("kk_atomic_bool_create")
 public func kk_atomic_bool_create(_ initial: Int) -> Int {
-    let box = AtomicBooleanBox(initial: initial != 0)
-    let ptr = UnsafeMutableRawPointer(Unmanaged.passRetained(box).toOpaque())
-    runtimeStorage.withGCLock { state in
-        state.objectPointers.insert(UInt(bitPattern: ptr))
-    }
-    return Int(bitPattern: ptr)
+    registerAtomicBox(AtomicBooleanBox(initial: initial != 0))
 }
 
 @_cdecl("__kk_atomic_bool_load")
@@ -400,17 +389,24 @@ final class AtomicRefBox: RuntimeErasedStringRenderable {
     /// The loop retries on the newly observed value so the swap happens iff
     /// the cell held a matching value at the successful compare-exchange.
     func compareAndExchange(expect: Int, update: Int) -> Int {
-        // Mutation and the payload root snapshot share the collector lock.
-        // The matcher below uses this locked registry without locking again.
-        runtimeStorage.withGCLock { state in
-            var observed = kkrt_atomic_word_load(storage)
-            while runtimeAtomicRefValuesMatch(observed, expect, objectPointers: state.objectPointers) {
-                var exchanged = false
-                observed = kkrt_atomic_word_compare_exchange(storage, observed, update, &exchanged)
-                if exchanged { return expect }
-            }
-            return observed
+        let result = atomicRefCompareExchange(storage, expect: expect, update: update)
+        return result.exchanged ? expect : result.observed
+    }
+}
+
+private func atomicRefCompareExchange(
+    _ cell: UnsafeMutablePointer<Int>, expect: Int, update: Int
+) -> (exchanged: Bool, observed: Int) {
+    // Mutation and the payload root snapshot share the collector lock.
+    // The matcher below uses this locked registry without locking again.
+    runtimeStorage.withGCLock { state in
+        var observed = kkrt_atomic_word_load(cell)
+        while runtimeAtomicRefValuesMatch(observed, expect, objectPointers: state.objectPointers) {
+            var exchanged = false
+            observed = kkrt_atomic_word_compare_exchange(cell, observed, update, &exchanged)
+            if exchanged { return (true, observed) }
         }
+        return (false, observed)
     }
 }
 
@@ -420,14 +416,7 @@ private func atomicRefBox(from raw: Int) -> AtomicRefBox? {
 
 @_cdecl("kk_atomic_ref_create")
 public func kk_atomic_ref_create(_ initial: Int) -> Int {
-    let box = AtomicRefBox(initial: initial)
-    let ptr = UnsafeMutableRawPointer(Unmanaged.passRetained(box).toOpaque())
-    runtimeStorage.withGCLock { state in
-        let key = UInt(bitPattern: ptr)
-        state.objectPointers.insert(key)
-        state.retainedAtomicReferenceHandles.insert(key)
-    }
-    let raw = Int(bitPattern: ptr)
+    let raw = registerAtomicReferenceBox(AtomicRefBox(initial: initial))
     runtimeRegisterObjectType(rawValue: raw, classID: runtimeStableNominalTypeID(fqName: "kotlin.concurrent.AtomicReference"))
     return raw
 }
@@ -517,20 +506,12 @@ final class AtomicIntArrayBox {
 }
 
 private func atomicIntArrayBox(from raw: Int) -> AtomicIntArrayBox? {
-    guard raw != 0, let ptr = UnsafeMutableRawPointer(bitPattern: raw) else {
-        return nil
-    }
-    return tryCast(ptr, to: AtomicIntArrayBox.self)
+    atomicBox(from: raw, as: AtomicIntArrayBox.self)
 }
 
 @_cdecl("kk_atomic_int_array_create")
 public func kk_atomic_int_array_create(_ size: Int) -> Int {
-    let box = AtomicIntArrayBox(size: size)
-    let ptr = UnsafeMutableRawPointer(Unmanaged.passRetained(box).toOpaque())
-    runtimeStorage.withGCLock { state in
-        state.objectPointers.insert(UInt(bitPattern: ptr))
-    }
-    return Int(bitPattern: ptr)
+    registerAtomicBox(AtomicIntArrayBox(size: size))
 }
 
 @_cdecl("kk_atomic_int_array_size")
@@ -638,20 +619,12 @@ final class AtomicLongArrayBox {
 }
 
 private func atomicLongArrayBox(from raw: Int) -> AtomicLongArrayBox? {
-    guard raw != 0, let ptr = UnsafeMutableRawPointer(bitPattern: raw) else {
-        return nil
-    }
-    return tryCast(ptr, to: AtomicLongArrayBox.self)
+    atomicBox(from: raw, as: AtomicLongArrayBox.self)
 }
 
 @_cdecl("kk_atomic_long_array_create")
 public func kk_atomic_long_array_create(_ size: Int) -> Int {
-    let box = AtomicLongArrayBox(size: size)
-    let ptr = UnsafeMutableRawPointer(Unmanaged.passRetained(box).toOpaque())
-    runtimeStorage.withGCLock { state in
-        state.objectPointers.insert(UInt(bitPattern: ptr))
-    }
-    return Int(bitPattern: ptr)
+    registerAtomicBox(AtomicLongArrayBox(size: size))
 }
 
 @_cdecl("kk_atomic_long_array_size")
@@ -744,28 +717,12 @@ final class AtomicRefArrayBox {
 
     func compareAndSet(at index: Int, expect: Int, update: Int) -> Bool {
         guard let cell = cell(at: index) else { return false }
-        return runtimeStorage.withGCLock { state in
-            var observed = kkrt_atomic_word_load(cell)
-            while runtimeAtomicRefValuesMatch(observed, expect, objectPointers: state.objectPointers) {
-                var exchanged = false
-                observed = kkrt_atomic_word_compare_exchange(cell, observed, update, &exchanged)
-                if exchanged { return true }
-            }
-            return false
-        }
+        return atomicRefCompareExchange(cell, expect: expect, update: update).exchanged
     }
 
     func compareAndExchange(at index: Int, expect: Int, update: Int) -> Int {
         guard let cell = cell(at: index) else { return 0 }
-        return runtimeStorage.withGCLock { state in
-            var observed = kkrt_atomic_word_load(cell)
-            while runtimeAtomicRefValuesMatch(observed, expect, objectPointers: state.objectPointers) {
-                var exchanged = false
-                observed = kkrt_atomic_word_compare_exchange(cell, observed, update, &exchanged)
-                if exchanged { break }
-            }
-            return observed
-        }
+        return atomicRefCompareExchange(cell, expect: expect, update: update).observed
     }
 }
 
@@ -773,7 +730,7 @@ private func atomicRefArrayBox(from raw: Int) -> AtomicRefArrayBox? {
     resolveRuntimeHandle(raw, as: AtomicRefArrayBox.self)
 }
 
-private func registerAtomicRefArrayBox(_ box: AtomicRefArrayBox) -> Int {
+private func registerAtomicReferenceBox(_ box: AnyObject) -> Int {
     let ptr = UnsafeMutableRawPointer(Unmanaged.passRetained(box).toOpaque())
     runtimeStorage.withGCLock { state in
         let key = UInt(bitPattern: ptr)
@@ -788,7 +745,7 @@ private func registerAtomicRefArrayBox(_ box: AtomicRefArrayBox) -> Int {
 /// primitive payload, a fresh primitive box (possibly under a tagged static
 /// handle) — so CAS for primitive values compares the decoded payload while
 /// strings and other object references keep word identity.
-private enum AtomicRefWordValue {
+private enum AtomicRefWordValue: Equatable {
     case raw(Int)
     case object
     case bool(Bool)
@@ -859,38 +816,21 @@ private func runtimeAtomicRefValuesMatch(_ lhs: Int, _ rhs: Int, objectPointers:
     let left = runtimeAtomicRefWordValue(lhs, objectPointers: objectPointers)
     let right = runtimeAtomicRefWordValue(rhs, objectPointers: objectPointers)
     switch (left, right) {
-    case let (.bool(l), .bool(r)):
-        return l == r
-    case let (.char(l), .char(r)),
-         let (.long(l), .long(r)),
-         let (.ulong(l), .ulong(r)):
-        return l == r
-    case let (.floatBits(l), .floatBits(r)):
-        return l == r
-    case let (.doubleBits(l), .doubleBits(r)):
-        return l == r
-    case let (.int(lv, lenum), .int(rv, renum)):
-        return lv == rv && lenum == renum
-    case (.unit, .unit):
-        return true
+    case (.object, _), (_, .object):
+        return false
     case let (.raw(l), .raw(r)):
         return runtimeAtomicRefIsNullWord(l) && runtimeAtomicRefIsNullWord(r)
+    case let (.raw(raw), other), let (other, .raw(raw)):
+        return raw == other.primitivePayload
     default:
-        break
+        return left == right
     }
-    if case .raw(let raw) = left, let payload = right.primitivePayload {
-        return raw == payload
-    }
-    if case .raw(let raw) = right, let payload = left.primitivePayload {
-        return raw == payload
-    }
-    return false
 }
 
 @_cdecl("kk_atomic_ref_array_new")
 public func kk_atomic_ref_array_new(_ size: Int) -> Int {
     let box = AtomicRefArrayBox(size: size)
-    return registerAtomicRefArrayBox(box)
+    return registerAtomicReferenceBox(box)
 }
 
 @_cdecl("kk_atomic_ref_array_of")
@@ -900,7 +840,7 @@ public func kk_atomic_ref_array_of(_ arrayRaw: Int) -> Int {
     for (index, element) in elements.enumerated() {
         box.store(at: index, value: element)
     }
-    return registerAtomicRefArrayBox(box)
+    return registerAtomicReferenceBox(box)
 }
 
 @_cdecl("kk_atomic_ref_array_size")

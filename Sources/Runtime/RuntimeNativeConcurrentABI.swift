@@ -259,7 +259,7 @@ public func kk_future_complete(_ futureHandle: Int, _ valueRaw: Int) -> Int {
 }
 
 // Keep the legacy live-handle conversion; no new registration or lease check.
-private func runtimeNativeConcurrentCast<T: AnyObject>(_ raw: Int, to type: T.Type) -> T? {
+func runtimeNativeConcurrentCast<T: AnyObject>(_ raw: Int, to type: T.Type) -> T? {
     guard let pointer = UnsafeMutableRawPointer(bitPattern: raw) else { return nil }
     return tryCast(pointer, to: type)
 }

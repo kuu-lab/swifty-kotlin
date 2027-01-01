@@ -1,3 +1,4 @@
+import struct CompilerJVMABI.JVMImportedComposeCall
 import Foundation
 
 /// The semantic phase consumes only declaration provenance and a binding
@@ -26,7 +27,7 @@ protocol JVMClasspathAttachment: JVMSemaClasspathAttachment {
     var importedConstructorDefaults: [SymbolID: JVMForeignMethod] { get }
     var importedComposableParameters: [SymbolID: Set<Int>] { get }
     var importedTopLevelGetters: [SymbolID: JVMForeignMethod] { get }
-    var importedComposeCalls: [SymbolID: JVMCompose.ImportedCall] { get }
+    var importedComposeCalls: [SymbolID: JVMImportedComposeCall] { get }
     var importedComposableSymbols: Set<SymbolID> { get }
     var composeContentSymbols: Set<SymbolID> { get }
     var fallbackClassFiles: [(String, Data)] { get }
@@ -40,6 +41,7 @@ protocol JVMClasspathAttachment: JVMSemaClasspathAttachment {
 
     func sourceClassName(file: FileID) -> String?
     func method(for symbol: SymbolID) -> JVMForeignMethod?
+    func physicalSuspendInterfaceDefaultMethod(for symbol: SymbolID, name: String, descriptor: String) -> JVMForeignMethod?
     func isExtension(_ symbol: SymbolID) -> Bool
     func hasClassFile(_ name: String) -> Bool
     func hierarchyClassInfo(_ name: String) -> JVMClassInfo?
@@ -69,5 +71,7 @@ extension JVMClasspathIndex: JVMClasspathAttachment {
 
     func needsEarlyNominalHeader(file: FileID) -> Bool {
         sourceClasses[file]?.name.hasPrefix("kotlinx/coroutines/") == true
+            || (declarationFiles.contains(file)
+                && ["java/io/InputStream", "java/io/OutputStream", "java/io/Reader", "java/io/ByteArrayOutputStream", "java/io/BufferedInputStream"].contains(sourceClasses[file]?.name ?? ""))
     }
 }

@@ -10,12 +10,7 @@ public open class InetSocketAddress : SocketAddress {
     public var port: Int
         private set
 
-    public constructor(port: Int) {
-        inetSocketCheckPort(port)
-        this.port = port
-        this.address = InetAddress("0.0.0.0", "0.0.0.0")
-        this.hostname = null
-    }
+    public constructor(port: Int) : this(null as InetAddress?, port)
 
     public constructor(addr: InetAddress?, port: Int) {
         inetSocketCheckPort(port)
@@ -47,11 +42,7 @@ public open class InetSocketAddress : SocketAddress {
     public fun getAddress(): InetAddress? = address
 
     public val hostName: String
-        get() {
-            val addrHost = address?.hostName
-            return hostname ?: (if (addrHost.isNullOrEmpty()) address?.hostAddress ?: "" else addrHost ?: "")
-        }
-
+        get() = hostname ?: address?.hostName?.ifEmpty { null } ?: address?.hostAddress ?: ""
 
     public val hostString: String
         get() = hostname ?: address?.hostAddress ?: ""

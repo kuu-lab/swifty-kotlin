@@ -14,6 +14,16 @@ fun getMemberFunctions(type: KClass<*>): Collection<KFunction<*>> {
     for (member in type.members) if (member is KFunction<*> && !(member is KProperty<*>)) result.add(member)
     return result
 }
+@Suppress("UNCHECKED_CAST")
+public fun <T : Any> KClass<T>.cast(value: Any?): T {
+    if (!isInstance(value)) throw TypeCastException("Value cannot be cast to $qualifiedName")
+    return value as T
+}
+
+@Suppress("UNCHECKED_CAST")
+public fun <T : Any> KClass<T>.safeCast(value: Any?): T? =
+    if (isInstance(value)) value as T else null
+
 fun <T: Any> createInstance(type: KClass<T>): T {
     var target: KFunction<T>? = null
     for (constructor in type.constructors) {

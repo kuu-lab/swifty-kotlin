@@ -346,6 +346,9 @@ struct TemplateScanLeanTests {
             ("}", 10, 1, true, 0, [[3, 10, 11]]),
             ("{}}", 0, 1, true, 0, [[1, 0, 1], [2, 1, 2], [3, 2, 3]]),
             ("// }\n}", 0, 1, true, 0, [[3, 5, 6]]),
+            ("// }\r}", 0, 1, true, 0, [[3, 5, 6]]),
+            ("// }\r\n}", 0, 1, true, 0, [[3, 6, 7]]),
+            ("// }", 0, 1, true, 0, [[4, 4, 4]]),
             ("/* } */ }", 0, 1, true, 0, [[3, 8, 9]]),
             ("/* }", 0, 1, true, 0, [[4, 4, 4]]),
             ("\"}", 0, 1, false, 1, [[5, 0, 1]]),
@@ -407,12 +410,15 @@ struct TemplateScanLeanTests {
         #expect(exprEnd.range == lexerFixtureRange(file, 14, 15))
     }
 
-    @Test
-    func braceInsideLineCommentDoesNotCloseTemplate() throws {
-        let (tokens, diagnostics) = lexInFixture(file, interner, "\"${ // }\n x }\"")
+    @Test(arguments: ["\n", "\r", "\r\n"], ["\"", "\"\"\""])
+    func braceInsideLineCommentDoesNotCloseTemplate(newline: String, delimiter: String) throws {
+        let prefix = delimiter + "${ // }" + newline + " x "
+        let (tokens, diagnostics) = lexInFixture(file, interner, prefix + "}" + delimiter)
         #expect(diagnostics.diagnostics.isEmpty)
         #expect(!tokens.contains { $0.kind == .symbol(.rBrace) })
         #expect(tokens.contains { $0.kind == .identifier(interner.intern("x")) })
+        let end = try #require(tokens.first { $0.kind == .templateExprEnd })
+        #expect(end.range == lexerFixtureRange(file, prefix.utf8.count, prefix.utf8.count + 1))
     }
 
     @Test

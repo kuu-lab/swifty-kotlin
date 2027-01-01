@@ -29,19 +29,20 @@ extension JVMFunctionBuilder {
         }
         if let argument = samConstructorArgument(args, id: id) { return try expression(argument) }
         if let primitiveClass = try staticPrimitiveJavaClassProperty(id, receiver: receiver) { return primitiveClass }
-        if let callee = program.sema.bindings.callBinding(for: id)?.chosenCallee,
+        let binding = program.sema.bindings.callBinding(for: id)
+        if let callee = binding?.chosenCallee,
            isStdlibLazyGetValue(callee) {
             return try lazyGetValueCall(requireValue(receiver), args: args, id: id)
         }
         if context.interner.resolve(name) == "isInitialized", args.isEmpty, let result = try lateinitInitialized(receiver) { return result }
-        if let callee = program.sema.bindings.callBinding(for: id)?.chosenCallee,
+        if let callee = binding?.chosenCallee,
            let intrinsic = try stdlibBitIntrinsic(callee, args: args) {
             if intrinsic.takesArgument {
                 return try emitFromBits(intrinsic, argument: args[0].expr, receiver: receiver, id: id)
             }
             return try emitBitIntrinsic(intrinsic, operand: requireValue(receiver), id: id)
         }
-        if let callee = program.sema.bindings.callBinding(for: id)?.chosenCallee,
+        if let callee = binding?.chosenCallee,
            isStdlibUnsignedArrayViewConversion(callee, args: args) {
             let source = try requireValue(receiver)
             let resultType = try program.expressionType(id)
@@ -50,16 +51,16 @@ extension JVMFunctionBuilder {
             }
             return try convert(source, to: resultType)
         }
-        if let symbol = program.sema.bindings.callBinding(for: id)?.chosenCallee,
+        if let symbol = binding?.chosenCallee,
            let result = try resultCompanionCall(symbol, args: args, id: id) { return result.value }
-        if let symbol = program.sema.bindings.callBinding(for: id)?.chosenCallee,
+        if let symbol = binding?.chosenCallee,
            let result = try stringCompanionFormatCall(symbol, receiver: receiver, args: args, id: id) { return result.value }
         if !arena.isExplicitCall(id), let value = try nominalValue(id) { return value }
         if !arena.isExplicitCall(id), let value = try readCompositionLocal(id, receiver: receiver) { return value }
         if !arena.isExplicitCall(id), context.interner.resolve(name) == "Companion",
            let receiverSymbol = program.sema.bindings.identifierSymbol(for: receiver) {
             if let value = try primitiveCompanionValue(for: receiverSymbol) { return value }
-            if let value = try importedCompanionValue(for: receiverSymbol) { return value }
+            if let value = try externalCompanionValue(for: receiverSymbol) { return value }
         }
         if let result = try durationValueClassPlusCall(args, receiver: receiver, receiverValue: nil, id: id) {
             return result.value
@@ -68,6 +69,13 @@ extension JVMFunctionBuilder {
            let result = try intrinsicMember(receiver, name: name, args: args, id: id) { return result.value }
         if let value = try nominalCall(id, receiver: receiver, name: context.interner.resolve(name), args: args) { return value.value }
         let member = context.interner.resolve(name)
+        if member == "name", !arena.isExplicitCall(id), args.isEmpty,
+           let type = program.sema.bindings.exprType(for: receiver),
+           case let .classType(nominal) = program.sema.types.kind(of: program.specialized(type)),
+           let base = try JVMClasspathIndex.callableReferenceSupertype(nominal, sema: program.sema, ctx: context) {
+            return try jdkCall(program.className(base.classSymbol), "getName", [], .string,
+                               receiver: requireValue(receiver), interface: true)
+        }
         if !arena.isExplicitCall(id), args.isEmpty,
            let receiverType = try? program.expressionType(receiver),
            receiverType.referenceName == "kotlin/reflect/KClass",
@@ -117,7 +125,7 @@ extension JVMFunctionBuilder {
                 arguments: args.map { try requireValue($0.expr) }, resolved: resolved
             )
         }
-        if let binding = program.sema.bindings.callBinding(for: id), var method = program.methods[binding.chosenCallee] ?? context.jvmImports?.method(for: binding.chosenCallee) ?? program.builtinMethod(binding.chosenCallee) {
+        if let binding, var method = program.methods[binding.chosenCallee] ?? context.jvmImports?.method(for: binding.chosenCallee) ?? program.builtinMethod(binding.chosenCallee) {
             guard args.allSatisfy({ $0.label == nil && !$0.isSpread }) else { throw fail("Unsupported JVM foreign arguments.", id) }
             if isSuper(receiver) { method = try superMethod(method, receiver: receiver) }
             let object = method.isStatic || method.isConstructor ? nil : try requireValue(receiver)
@@ -125,7 +133,7 @@ extension JVMFunctionBuilder {
         }
         // Ordinary virtual inherited mapped-interface dispatch; explicit super
         // calls still require their concrete superclass implementation.
-        if !isSuper(receiver), let binding = program.sema.bindings.callBinding(for: id),
+        if !isSuper(receiver), let binding,
            let method = program.inheritedCollectionInterfaceMethod(binding.chosenCallee) {
             guard args.allSatisfy({ $0.label == nil && !$0.isSpread }) else {
                 throw fail("Unsupported JVM foreign arguments.", id)
@@ -167,7 +175,7 @@ extension JVMFunctionBuilder {
         func plan(owner: String, ownerIsCalleeParent: Bool) -> JVMAtomicMethodPlan? {
             JVMAtomicMethodPlan.resolve(
                 owner: owner, member: member, ownerIsCalleeParent: ownerIsCalleeParent,
-                isUserDeclaration: isUserDeclaration, target: context.options.jvmTarget,
+                isUserDeclaration: isUserDeclaration, java8: context.options.jvmTarget == .java8,
                 hasLabels: hasLabels, hasSpread: hasSpread, arity: args.count
             )
         }

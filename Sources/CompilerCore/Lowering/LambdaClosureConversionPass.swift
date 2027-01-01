@@ -58,12 +58,15 @@ final class LambdaClosureConversionPass: LoweringPass {
         module.ensureFeaturesScanned()
         let markerCallee = ctx.interner.intern("<lambda>")
         if module.usedCallees.contains(markerCallee) { return true }
-        let callSiteIndex = CallSiteIndex.build(from: module)
-        cachedCallSiteIndex = (module, callSiteIndex)
+        cachedCallSiteIndex = nil
         return !identifyLambdasWithCaptures(
             module: module,
             ctx: ctx,
-            callSiteIndex: callSiteIndex
+            makeCallSiteIndex: {
+                let index = CallSiteIndex.build(from: module)
+                cachedCallSiteIndex = (module, index)
+                return index
+            }
         ).isEmpty
     }
 
@@ -86,12 +89,10 @@ final class LambdaClosureConversionPass: LoweringPass {
         var anyType: TypeID = TypeID.invalid
 
         if let sema {
-            let callSiteIndex = callSiteIndex(for: module)
-
             let lambdaInfos = identifyLambdasWithCaptures(
                 module: module,
                 ctx: ctx,
-                callSiteIndex: callSiteIndex
+                makeCallSiteIndex: { callSiteIndex(for: module) }
             )
 
             for info in lambdaInfos {
@@ -148,7 +149,7 @@ final class LambdaClosureConversionPass: LoweringPass {
     private func identifyLambdasWithCaptures(
         module: KIRModule,
         ctx: KIRContext,
-        callSiteIndex: CallSiteIndex
+        makeCallSiteIndex: () -> CallSiteIndex
     ) -> [LambdaCaptureInfo] {
         let lambdaPrefix = "kk_lambda_"
         var candidates: [(function: KIRFunction, lambdaExprID: Int64?)] = []
@@ -166,6 +167,8 @@ final class LambdaClosureConversionPass: LoweringPass {
         }
 
         guard !candidates.isEmpty else { return [] }
+        // Only capture-prefix queries consume call-site arities.
+        let callSiteIndex = makeCallSiteIndex()
         let queries = candidates.map { candidate in
             LambdaClosureCapturePrefixQuery(
                 lambdaExprID: candidate.lambdaExprID ?? 0,

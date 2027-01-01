@@ -4,6 +4,39 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar], [false, true])
+    func catalogCompanionCallsUseExactPhysicalSingletons(mode: EmitMode, explicitClasspath: Bool) throws {
+        let source = """
+            import kotlin.time.Instant
+            import kotlin.random.Random
+            class LocalInstant {
+                companion object { fun parse(value: String): String = value }
+            }
+            fun main() {
+                println(Instant.parse("2026-11-13T12:34:56Z"))
+                println(kotlin.time.Instant.parse("2026-11-13T12:34:56Z"))
+                println(Instant.Companion.parse("2026-11-13T12:34:56Z"))
+                println(Instant.fromEpochMilliseconds(0L))
+                println(Instant.DISTANT_PAST.toEpochMilliseconds())
+                println(Random.Default.nextInt(1))
+                println(Random.nextInt(1))
+                println(LocalInstant.parse("ordinary"))
+            }
+            """
+        let runtime = try m11Runtime().components(separatedBy: ":")
+        try withWorkspace { root in
+            let reference = root.appendingPathComponent("reference.jar")
+            try source.write(to: root.appendingPathComponent("Reference.kt"), atomically: true, encoding: .utf8)
+            let compiled = try jvmTool("kotlinc", ["Reference.kt", "-d", reference.path], root: root)
+            try #require(compiled.exitCode == 0, "\(compiled.stderr)")
+            let oracle = try java(["-Xverify:all", "-cp", ([reference.path] + runtime).joined(separator: ":"), "ReferenceKt"])
+            try #require(oracle.exitCode == 0, "\(oracle.stderr)")
+            try assertJVMOutputInWorkspace(source, root: root, expected: oracle.stdout, mode: mode,
+                classpath: explicitClasspath ? runtime : [], runtimeClasspath: explicitClasspath ? [] : runtime,
+                javaOptions: ["-Xverify:all"])
+        }
+    }
+
     @Test
     func instantAndClockLinkAgainstOwnStdlib() throws {
         let own = try ownStdlibLibrary()

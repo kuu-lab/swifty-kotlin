@@ -42,6 +42,21 @@ theorem named_declaration_rejected :
     afStartsAnonymousFunction [funKeyword, identifier, lparen] = false := by
   decide
 
+-- Maximal outer scan and receiver lookahead: the optional nullable separator
+-- followed by the declaration name at index 4297 is the last observable word.
+private def tightWindow : List Nat :=
+  [funKeyword] ++ (List.replicate 99 [lessThan, greaterThan]).flatten ++
+    [lparen] ++ List.replicate 4094 identifier ++ [rparen, bit 14, dot, identifier]
+
+#guard tightWindow.length == 4298
+#guard afStartsAnonymousFunction (tightWindow.take 4297) == true
+#guard afStartsAnonymousFunction tightWindow == false
+#guard afStartsAnonymousFunction (tightWindow ++ [identifier]) == false
+
+example (words : List Nat) :
+    afStartsAnonymousFunction (words.take 4298) = afStartsAnonymousFunction words :=
+  afStartsAnonymousFunction_prefix_window words
+
 end ParserProofs.Tests.AnonymousFunctionStart
 
 end

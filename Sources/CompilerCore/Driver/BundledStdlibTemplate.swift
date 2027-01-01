@@ -28,13 +28,18 @@ internal enum BundledStdlibTemplate {
         ($0.element, UInt64($0.offset + 1))
     })
 
+    private static func directiveWords(_ line: String) -> [String] {
+        line.dropFirst(3).split(separator: " ").map(String.init)
+    }
+
     /// Lean-driven expansion: the host pre-parses each line into a fixed
     /// record (directive class, interned type bit positions, validation
     /// flags) and the verified scan validates the structure, returning
     /// per-line roles and condition snapshots. Stamping uses the plan.
     private static func leanExpand(
         sourceLines: [String],
-        path: String
+        path: String,
+        forWasmTarget: Bool
     ) throws -> [(relativePath: String, contents: Data)] {
         // Intern type names to bit positions as they first appear.
         var typePositions: [String: Int] = [:]
@@ -57,11 +62,10 @@ internal enum BundledStdlibTemplate {
             var cls: UInt64
             var types: [Int] = []
             var flags: UInt64 = 0
-            var fileName: String? = nil
-            var fileTypes: [(name: String, position: Int)] = []
             var unknownDirectiveName: String? = nil
         }
         var parsed: [ParsedLine] = []
+        var outputs: [(name: String, types: [(name: String, position: Int)])] = []
         var fileNamesSeen: Set<String> = []
         for line in sourceLines {
             guard line.hasPrefix("//@") else {
@@ -73,7 +77,7 @@ internal enum BundledStdlibTemplate {
                 parsed.append(ParsedLine(cls: 0, flags: flags))
                 continue
             }
-            let words = line.dropFirst(3).split(separator: " ").map(String.init)
+            let words = directiveWords(line)
             guard let directive = words.first else {
                 parsed.append(ParsedLine(cls: 9))
                 continue
@@ -91,8 +95,7 @@ internal enum BundledStdlibTemplate {
                 let pos = positions(for: typeNames)
                 record.types = pos
                 record.flags = flags
-                record.fileName = name
-                record.fileTypes = zip(typeNames, pos).map { (name: $0.0, position: $0.1) }
+                outputs.append((name, zip(typeNames, pos).map { (name: $0.0, position: $0.1) }))
             case 4, 5:
                 record.types = positions(for: arguments)
             case 10:
@@ -139,7 +142,7 @@ internal enum BundledStdlibTemplate {
             case 8: reason = "unexpected //@ else"
             case 9: reason = "unexpected //@ end"
             case 13:
-                let name = outcome.errorLine >= 1 && outcome.errorLine <= parsed.count ? (parsed[outcome.errorLine - 1].fileName ?? "") : ""
+                let name = errorCls == 1 ? (directiveWords(sourceLines[outcome.errorLine - 1]).dropFirst().first ?? "") : ""
                 reason = "duplicate output \(name)"
             default:
                 if errorCls == 10, outcome.errorLine >= 1, outcome.errorLine <= sourceLines.count {
@@ -151,14 +154,11 @@ internal enum BundledStdlibTemplate {
             throw BundledStdlib.LoadError.templateExpansionFailed(path: path, reason: "line \(outcome.errorLine): \(reason)")
         }
         // Stamp the outputs using the plan roles/conditions.
-        var outputs: [(name: String, types: [(name: String, position: Int)])] = []
         var header: [String] = []
         var bodyLines: [(text: String, mask: UInt64, keeps: Bool)] = []
         for (index, line) in sourceLines.enumerated() {
             let planLine = outcome.lines[index]
-            if parsed[index].cls == 1, let name = parsed[index].fileName {
-                outputs.append((name, parsed[index].fileTypes))
-            } else if planLine.role == 1 {
+            if planLine.role == 1 {
                 header.append(line)
             } else if planLine.role == 2 {
                 bodyLines.append((line, planLine.conditionMask, planLine.keepsListed))
@@ -166,8 +166,17 @@ internal enum BundledStdlibTemplate {
         }
         let directory = (path as NSString).deletingLastPathComponent
         let headerText = header.map { $0 + "\n" }.joined()
-        let result = outputs.map { output -> (relativePath: String, contents: Data) in
-            let bodies = output.types.map { type -> String in
+        let result = try outputs.map { output -> (relativePath: String, contents: Data) in
+            var selected = output.types
+            if output.types.contains(where: { $0.name.hasPrefix("@") }) {
+                guard output.types.count == 2, Set(output.types.map(\.name)) == ["@native", "@wasm"] else {
+                    throw BundledStdlib.LoadError.templateExpansionFailed(
+                        path: path, reason: "target selection requires exactly @native and @wasm"
+                    )
+                }
+                selected = output.types.filter { $0.name == (forWasmTarget ? "@wasm" : "@native") }
+            }
+            let bodies = selected.map { type -> String in
                 let typePos = type.position
                 var lines = bodyLines.compactMap { entry -> String? in
                     if entry.mask != 0 {
@@ -191,13 +200,14 @@ internal enum BundledStdlibTemplate {
 
     static func expand(
         _ template: Data,
-        at path: String
+        at path: String,
+        forWasmTarget: Bool = false
     ) throws -> [(relativePath: String, contents: Data)] {
         guard let text = String(data: template, encoding: .utf8) else {
             throw BundledStdlib.LoadError.templateExpansionFailed(path: path, reason: "not valid UTF-8")
         }
         var sourceLines = text.components(separatedBy: "\n")
         if sourceLines.last == "" { sourceLines.removeLast() }
-        return try leanExpand(sourceLines: sourceLines, path: path)
+        return try leanExpand(sourceLines: sourceLines, path: path, forWasmTarget: forWasmTarget)
     }
 }

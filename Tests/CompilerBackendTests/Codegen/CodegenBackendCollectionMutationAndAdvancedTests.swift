@@ -163,6 +163,7 @@ struct CodegenBackendCollectionMutationAndAdvancedTests {
         let source = "fun main() = 0"
         try withTemporaryFile(contents: source) { path in
             let outputBase = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
+            defer { removeTestExecutable(atPath: outputBase) }
             let options = CompilerOptions(
                 moduleName: "LLVMRequired",
                 inputs: [path],
@@ -209,7 +210,7 @@ struct CodegenBackendCollectionMutationAndAdvancedTests {
         )
 
         let backend = try LLVMBackend(
-            target: defaultTargetTriple(),
+            target: TargetTriple.hostDefault(),
             optLevel: .O0,
             debugInfo: false,
             diagnostics: diagnostics

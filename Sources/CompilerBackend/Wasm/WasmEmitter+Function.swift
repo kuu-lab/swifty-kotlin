@@ -203,7 +203,7 @@ final class WasmFunctionEmission {
 
         var boundaries: [Int] = []
         let arrayGet = ctx.interner.intern("kk_array_get")
-        let enumArrayFactory = ctx.interner.intern("kk_enum_make_values_array")
+        let enumArrayFactory = ctx.interner.intern("__kk_enum_make_values_array")
         let arraySize = ctx.interner.intern("kk_array_size")
         let arraySizeAlias = ctx.interner.intern("__kk_array_size")
         var boxedEnumArrays: Set<KIRExprID> = []

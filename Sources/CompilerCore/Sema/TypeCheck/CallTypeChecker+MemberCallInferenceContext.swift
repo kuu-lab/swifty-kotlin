@@ -1,6 +1,12 @@
 private let legacyRegexReplaceLambdaLinkName = "__kk_regex_replace_lambda"
 
 extension CallTypeChecker {
+    func bindMemberCallType(_ type: TypeID, for request: MemberCallInferenceRequest) -> TypeID {
+        let finalType = request.safeCall ? request.sema.types.makeNullable(type) : type
+        request.sema.bindings.bindExprType(request.id, type: finalType)
+        return finalType
+    }
+
     struct MemberCallInferenceRequest {
         let id: ExprID
         let receiverID: ExprID
@@ -152,6 +158,22 @@ extension CallTypeChecker {
         }
     }
 
+    private func valueShadowsPackageRoot(
+        _ name: InternedString, request: MemberCallInferenceRequest
+    ) -> Bool {
+        request.ctx.cachedScopeLookup(name).contains { candidate in
+            guard let root = request.ctx.cachedSymbol(candidate),
+                  request.symbols.extensionPropertyReceiverType(for: candidate) == nil
+            else { return false }
+            return shadowsPackageRoot(
+                root.kind,
+                hasCompanion: request.symbols.companionObjectSymbol(for: candidate) != nil
+            )
+        } && request.symbols.lookupAll(fqName: [name]).contains {
+            request.symbols.symbol($0)?.kind == .package
+        }
+    }
+
     func tryInferFQNQualifiedValue(
         _ request: MemberCallInferenceRequest,
         locals: LocalBindings
@@ -163,7 +185,8 @@ extension CallTypeChecker {
               !request.isExplicitCall,
               let receiverPath = qualifiedCalleePath(for: request.receiverID, ast: request.ast),
               !receiverPath.isEmpty,
-              locals[receiverPath[0]] == nil
+              locals[receiverPath[0]] == nil,
+              !valueShadowsPackageRoot(receiverPath[0], request: request)
         else {
             return nil
         }
@@ -249,13 +272,6 @@ extension CallTypeChecker {
         }
         if receiverIsClassifier {
             guard classifierSymbol.kind == .object,
-                  !request.ctx.cachedScopeLookup(receiverPath[0]).contains(where: {
-                      guard let root = request.symbols.symbol($0) else { return false }
-                      return shadowsPackageRoot(
-                          root.kind,
-                          hasCompanion: request.symbols.companionObjectSymbol(for: root.id) != nil
-                      )
-                  }),
                   request.symbols.lookupAll(fqName: [receiverPath[0]]).contains(where: {
                       request.symbols.symbol($0)?.kind == .package
                   }) else { return nil }
@@ -315,7 +331,8 @@ extension CallTypeChecker {
         guard request.ctx.classLiteralValueRoot == nil,
               let receiverPath = qualifiedCalleePath(for: request.receiverID, ast: request.ast),
               !receiverPath.isEmpty,
-              locals[receiverPath[0]] == nil
+              locals[receiverPath[0]] == nil,
+              !valueShadowsPackageRoot(receiverPath[0], request: request)
         else { return nil }
 
         let fqnPath = receiverPath + [request.calleeName]
@@ -338,17 +355,9 @@ extension CallTypeChecker {
         // segment), the package root must not be shadowed by an imported value
         // or classifier, and inner classes still need their outer receiver.
         let receiverIsNamespacePath = isQualifiedNamespacePath(for: request.receiverID, ast: request.ast)
-        let packageRootNotShadowed = !request.ctx.cachedScopeLookup(receiverPath[0]).contains(where: { candidate in
-            guard let root = request.ctx.cachedSymbol(candidate) else { return false }
-            return shadowsPackageRoot(
-                root.kind,
-                hasCompanion: request.sema.symbols.companionObjectSymbol(for: candidate) != nil
-            )
-        })
         let packageQualifiedConstructibleClassifier = receiverNamesClassifier
             && receiverIsNamespacePath
             && receiverPath.count > 1
-            && packageRootNotShadowed
             && request.sema.symbols.lookupAll(fqName: [receiverPath[0]]).contains(where: {
                 request.sema.symbols.symbol($0)?.kind == .package
             })

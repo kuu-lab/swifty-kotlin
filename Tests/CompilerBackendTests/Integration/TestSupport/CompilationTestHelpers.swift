@@ -157,13 +157,14 @@ func compileAndRunKotlinSources(
     expectedStderr: String? = nil,
     requireNoCompilerDiagnostics: Bool = false,
     stdlibProfile: StdlibProfile = .full,
-    frontendFlags: [String] = []
+    frontendFlags: [String] = [],
+    outputDirectory: URL = FileManager.default.temporaryDirectory
 ) throws {
     try withTemporaryFiles(contents: sources) { paths in
         let fm = FileManager.default
-        let outputBase = fm.temporaryDirectory
+        let outputBase = outputDirectory
             .appendingPathComponent(UUID().uuidString).path
-        defer { try? fm.removeItem(atPath: outputBase) }
+        defer { removeTestExecutable(atPath: outputBase) }
 
         let options = makeTestOptions(
             moduleName: moduleName,

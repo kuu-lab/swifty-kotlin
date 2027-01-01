@@ -6,6 +6,13 @@ import Testing
 
 @Suite
 struct MemberPropertySmartCastTests {
+    private let panelDeclarations = """
+        interface JPanel { val result: String }
+        open class ActivePanel : JPanel {
+            override var result: String = ""
+            fun fire(event: String) { result = event }
+        }
+        """
     @Test(arguments: [
         "if (args.x != null) println(args.x.length)",
         "if (args.x == null) return; println(args.x.length)",
@@ -223,11 +230,7 @@ struct MemberPropertySmartCastTests {
 
     @Test func initBlockMemberValSmartCast() throws {
         let ctx = try semaContext(from: """
-        interface JPanel { val result: String }
-        open class ActivePanel : JPanel {
-            override var result: String = ""
-            fun fire(event: String) { result = event }
-        }
+        \(panelDeclarations)
         class Holder {
             val panel: JPanel
             init { panel = ActivePanel(); panel.fire("OK") }
@@ -239,11 +242,7 @@ struct MemberPropertySmartCastTests {
 
     @Test func initBlockMemberValSmartCastAnonymousObject() throws {
         let ctx = try semaContext(from: """
-        interface JPanel { val result: String }
-        open class ActivePanel : JPanel {
-            override var result: String = ""
-            fun fire(event: String) { result = event }
-        }
+        \(panelDeclarations)
         class Holder {
             val panel: JPanel
             init {
@@ -258,11 +257,7 @@ struct MemberPropertySmartCastTests {
 
     @Test func initBlockMemberValSmartCastExplicitThis() throws {
         let ctx = try semaContext(from: """
-        interface JPanel { val result: String }
-        open class ActivePanel : JPanel {
-            override var result: String = ""
-            fun fire(event: String) { result = event }
-        }
+        \(panelDeclarations)
         class Holder {
             val panel: JPanel
             init {
@@ -299,11 +294,7 @@ struct MemberPropertySmartCastTests {
 
     @Test func initBlockMemberVarNotSmartCast() throws {
         let ctx = try semaContext(from: """
-        interface JPanel { val result: String }
-        open class ActivePanel : JPanel {
-            override var result: String = ""
-            fun fire(event: String) { result = event }
-        }
+        \(panelDeclarations)
         class Holder {
             var panel: JPanel = ActivePanel()
             init {
@@ -318,11 +309,7 @@ struct MemberPropertySmartCastTests {
 
     @Test func initBlockOpenMemberValNotSmartCast() throws {
         let ctx = try semaContext(from: """
-        interface JPanel { val result: String }
-        open class ActivePanel : JPanel {
-            override var result: String = ""
-            fun fire(event: String) { result = event }
-        }
+        \(panelDeclarations)
         open class BaseHolder {
             open val panel: JPanel
             init {
@@ -337,11 +324,7 @@ struct MemberPropertySmartCastTests {
 
     @Test func initBlockMemberValIncompatibleBranchJoinNotSmartCast() throws {
         let ctx = try semaContext(from: """
-        interface JPanel { val result: String }
-        open class ActivePanel : JPanel {
-            override var result: String = ""
-            fun fire(event: String) { result = event }
-        }
+        \(panelDeclarations)
         class PlainPanel : JPanel {
             override val result: String = "plain"
         }

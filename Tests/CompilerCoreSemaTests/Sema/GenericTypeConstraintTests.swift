@@ -335,8 +335,10 @@ struct GenericSupertypeSmartCastNarrowingTests {
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let call = try #require(firstExprID(in: ast) { _, expr in
-            guard case let .memberCall(_, callee, _, _, _) = expr else { return false }
+        let call = try #require(firstExprID(in: ast) { id, expr in
+            guard isUserSourceExpr(id, in: ctx),
+                  case let .memberCall(_, callee, _, _, _) = expr
+            else { return false }
             return ctx.interner.resolve(callee) == "compareTo"
         })
         let chosen = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)

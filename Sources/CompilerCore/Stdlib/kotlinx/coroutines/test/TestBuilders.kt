@@ -13,19 +13,20 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 
-// KSP-1583: `runTest` is extern so the trailing suspend lambda resolves at
-// the call site: a literal is rewritten by CoroutineLoweringPass into the
-// launcher-continuation convention (`kk_test_run_blocking_with_cont`, scope
-// in launcherArgs[0]); a block held in a variable crosses as the (fnPtr,
-// env) pair suspend function values use at the ABI boundary, and the
-// runtime invokes it with the minted TestScope bound as the receiver.
-
 public typealias TestResult = Unit
 
 @ExperimentalCoroutinesApi
-@KsSymbolName("kk_test_run_blocking")
-public external fun runTest(
+public fun runTest(
     context: CoroutineContext = EmptyCoroutineContext,
     timeout: Duration = 60.seconds,
     testBody: suspend TestScope.() -> Unit
-): TestResult
+): TestResult {
+    @KsSymbolName("kk_test_run_blocking")
+    external fun runTestImpl(
+        context: CoroutineContext,
+        timeout: Duration,
+        testBody: suspend TestScope.() -> Unit
+    ): TestResult
+
+    return runTestImpl(context, timeout, testBody)
+}

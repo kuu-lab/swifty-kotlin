@@ -56,7 +56,7 @@ struct NativeSymbolRefResolutionTests {
         let inputPath = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString + ".kt").path
         try source.write(toFile: inputPath, atomically: true, encoding: .utf8)
-        defer { try? FileManager.default.removeItem(atPath: outputPath) }
+        defer { removeTestExecutable(atPath: outputPath) }
         defer { try? FileManager.default.removeItem(atPath: inputPath) }
 
         let ctx = try runCodegenPipeline(

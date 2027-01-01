@@ -365,33 +365,20 @@ public func kk_system_arraycopy(
 
         let sourceKind = runtimePrimitiveArrayElementKind(rawValue: sourceRaw)
         let destinationKind = runtimePrimitiveArrayElementKind(rawValue: destinationRaw)
-        switch (sourceKind, destinationKind) {
-        case let (sourceKind?, destinationKind?) where sourceKind == destinationKind:
-            break
-        case (nil, nil):
-            break
-        default:
+        guard sourceKind == destinationKind else {
             throw RuntimeThrownHandle(runtimeAllocateArrayStoreException(message: nil))
         }
 
         let copiedValues = Array(source.values[sourcePosition ..< sourcePosition + length])
-        if destinationKind == nil {
-            let targetComponent = destination.componentType
-            let sourceComponent = source.componentType
-            for (offset, value) in copiedValues.enumerated() {
-                guard runtimeArrayElementIsAssignable(
-                    value,
-                    sourceComponent: sourceComponent,
-                    to: targetComponent
-                ) else {
-                    throw RuntimeThrownHandle(runtimeAllocateArrayStoreException(message: nil))
-                }
-                destination.setValue(value, at: destinationPosition + offset)
+        let components: (target: Int?, source: Int?)? = destinationKind == nil
+            ? (destination.componentType, source.componentType) : nil
+        for (offset, value) in copiedValues.enumerated() {
+            if let components, !runtimeArrayElementIsAssignable(
+                value, sourceComponent: components.source, to: components.target
+            ) {
+                throw RuntimeThrownHandle(runtimeAllocateArrayStoreException(message: nil))
             }
-        } else {
-            for (offset, value) in copiedValues.enumerated() {
-                destination.setValue(value, at: destinationPosition + offset)
-            }
+            destination.setValue(value, at: destinationPosition + offset)
         }
         return 0
     }

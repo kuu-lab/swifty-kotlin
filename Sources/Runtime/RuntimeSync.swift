@@ -272,6 +272,19 @@ private func runtimeMutexNormalizeOwner(_ owner: Int) -> Int {
     owner == runtimeNullSentinelInt ? 0 : owner
 }
 
+private func runtimeMutexSourceOwner(_ owner: Int) -> Int {
+    owner == 0 ? runtimeNullSentinelInt : owner
+}
+
+// A generated suspend wrapper binds its child to the ambient caller, not
+// the explicit continuation argument carried by the legacy runtime ABI.
+private func runtimeMatchesAmbientSyncContinuation(_ continuation: Int) -> Bool {
+    let caller = RuntimeContinuationState.current
+    if continuation == 0 { return caller == nil }
+    guard let explicitCaller = runtimeContinuationState(from: continuation) else { return false }
+    return explicitCaller === caller
+}
+
 @_cdecl("__kk_mutex_lock_owner")
 public func __kk_mutex_lock_owner(
     _ handle: Int,
@@ -280,12 +293,36 @@ public func __kk_mutex_lock_owner(
     _ outThrown: UnsafeMutablePointer<Int>? = nil
 ) -> Int {
     return runtimeThrowingBridge(outThrown) {
-        let mutex = runtimeSyncHandle(handle, as: RuntimeMutexHandle.self, "__kk_mutex_lock_owner", "mutex")
-        return mutex.lockSync(
-            continuation: continuation,
-            owner: runtimeMutexNormalizeOwner(owner),
-            outThrown: outThrown
-        )
+        if let mutex = resolveRuntimeHandle(handle, as: RuntimeMutexHandle.self) {
+            return mutex.lockSync(
+                continuation: continuation,
+                owner: runtimeMutexNormalizeOwner(owner),
+                outThrown: outThrown
+            )
+        }
+        guard runtimeMatchesAmbientSyncContinuation(continuation) else {
+            invalidContainerPanic("__kk_mutex_lock_owner", "continuation")
+        }
+        var sourceThrown = 0
+        guard let receiver = resolveRuntimeHandle(handle, as: RuntimeObjectBox.self),
+              let result = withExtendedLifetime(receiver, {
+                  runtimeSourceInterfaceCall1(
+                      handle, runtimeMutexSourceOwner(owner),
+                      interfaceTypeID: runtimeMutexInterfaceTypeID,
+                      methodSlot: RuntimeSynchronizationInterfaceSlots.Mutex.lockOwner,
+                      context: "Mutex.lock(owner) dispatch",
+                      outThrown: &sourceThrown
+                  )
+              })
+        else {
+            invalidContainerPanic("__kk_mutex_lock_owner", "mutex")
+        }
+        if sourceThrown != 0 {
+            runtimeSetThrown(outThrown, sourceThrown)
+        }
+        // The ordinary wrapper boxes Unit on immediate success. Preserve
+        // the legacy status word or the exact suspension token.
+        return result == Int(bitPattern: kk_coroutine_suspended()) ? result : 0
     }
 }
 
@@ -311,7 +348,7 @@ public func __kk_mutex_unlock_owner(
         // Kotlin implementation owns the selected owner overload's itable
         // slot instead of the factory's private storage. Legacy zero denotes
         // a null owner; generated nullable arguments use the null sentinel.
-        let sourceOwner = owner == 0 ? runtimeNullSentinelInt : owner
+        let sourceOwner = runtimeMutexSourceOwner(owner)
         var sourceThrown = 0
         guard let receiver = resolveRuntimeHandle(handle, as: RuntimeObjectBox.self),
               withExtendedLifetime(receiver, {
@@ -447,20 +484,8 @@ public func kk_semaphore_acquire(_ handle: Int, _ continuation: Int) -> Int {
     if let semaphore = resolveRuntimeHandle(handle, as: RuntimeSemaphoreHandle.self) {
         return semaphore.acquireSync(continuation: continuation)
     }
-    // The generated itable entry is the ordinary suspend wrapper, not the
-    // lowered entry point. The wrapper binds its child to the ambient caller,
-    // so an explicit continuation must match that caller exactly.
-    let caller = RuntimeContinuationState.current
-    if continuation == 0 {
-        guard caller == nil else {
-            invalidContainerPanic("kk_semaphore_acquire", "continuation")
-        }
-    } else {
-        guard let explicitCaller = runtimeContinuationState(from: continuation),
-              explicitCaller === caller
-        else {
-            invalidContainerPanic("kk_semaphore_acquire", "continuation")
-        }
+    guard runtimeMatchesAmbientSyncContinuation(continuation) else {
+        invalidContainerPanic("kk_semaphore_acquire", "continuation")
     }
     guard let receiver = resolveRuntimeHandle(handle, as: RuntimeObjectBox.self),
           let result = withExtendedLifetime(receiver, {

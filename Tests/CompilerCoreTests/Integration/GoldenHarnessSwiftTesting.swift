@@ -334,7 +334,7 @@ private func runGoldenTests(suiteName: String, batch: GoldenHarnessCaseBatch) th
         // RF-GOLDEN-012: the profile a spec pins must be the profile the
         // worker actually ran with — a silent downgrade would verify the
         // golden against a different stdlib surface than the spec records.
-        let expectedProfile = caseFile.spec?.stdlibProfile?.rawValue
+        let expectedProfile = caseFile.spec?.stdlibProfile.rawValue
         if result.resolvedProfile != expectedProfile {
             let specProfile = expectedProfile ?? "implicit"
             let workerProfile = result.resolvedProfile ?? "implicit"

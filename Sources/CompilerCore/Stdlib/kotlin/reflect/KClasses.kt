@@ -32,13 +32,13 @@ private external fun __kk_kclass_is_object(kclass: KClass<*>): Boolean
 // @LowPriorityInOverloadResolution so the kotlin.reflect.full overloads win
 // when both are visible (stdlib KClasses.kt). Mirroring that here keeps
 // unqualified `k.cast(v)` unambiguous now that both packages declare them.
-@kotlin.internal.LowPriorityInOverloadResolution
 @Suppress("UNCHECKED_CAST")
+@kotlin.internal.LowPriorityInOverloadResolution
 public fun <T : Any> KClass<T>.cast(value: Any?): T =
     __kk_kclass_cast(this, value) as T
 
-@kotlin.internal.LowPriorityInOverloadResolution
 @Suppress("UNCHECKED_CAST")
+@kotlin.internal.LowPriorityInOverloadResolution
 public fun <T : Any> KClass<T>.safeCast(value: Any?): T? =
     __kk_kclass_safeCast(this, value) as T?
 

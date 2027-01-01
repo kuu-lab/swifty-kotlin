@@ -24,8 +24,9 @@ internal fun <T> Sequence<T>.streamLimit(maxSize: Long): Sequence<T> {
 
             override fun next(): T {
                 if (!hasNext()) throw NoSuchElementException()
+                val element = iterator.next()
                 remaining--
-                return iterator.next()
+                return element
             }
         }
     }

@@ -22,7 +22,7 @@ struct NativeDirectCallSymbolSelectionTests {
         try withTemporaryFile(contents: source) { inputPath in
             let outputPath = FileManager.default.temporaryDirectory
                 .appendingPathComponent("direct-call-function-value-\(UUID().uuidString)").path
-            defer { try? FileManager.default.removeItem(atPath: outputPath) }
+            defer { removeTestExecutable(atPath: outputPath) }
             let sourceManager = SourceManager()
             _ = sourceManager.addFile(path: "__bundled_direct_call_symbol_selection.kt", contents: Data("""
             package kotlin

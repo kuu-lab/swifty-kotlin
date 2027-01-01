@@ -60,6 +60,24 @@ struct RuntimeRegexSurrogateMarkerTests {
     }
 
     @Test
+    func subjectICURoundTripPreservesUnitsAndBoundaryMappings() {
+        let cases: [[UInt16]] = [
+            [], [0x41, 0, 0x42], [0xD800], [0xDC00],
+            [0xD83D, 0xDE00], [0xE000, 0xE800, 0xE801, 0xE802],
+            [0x41, 0xD800, 0xE005, 0x42, 0xDC00, 0],
+        ]
+        for units in cases {
+            let original = RegexSubject(units: units)
+            let decoded = RegexSubject(icuSubject: original.icu)
+            #expect(decoded.units == units)
+            #expect(decoded.icu == original.icu)
+            #expect(decoded.icuUnits == original.icuUnits)
+            #expect(decoded.icuToUnit == original.icuToUnit)
+            #expect(decoded.unitToIcu == original.unitToIcu)
+        }
+    }
+
+    @Test
     func surrogateCategoryMatchesIsolatedSurrogates() {
         let regex = makeRegex("\\p{Cs}")
         // "xa\uD800b\uDC00" — two isolated surrogates, index 2 and 4.

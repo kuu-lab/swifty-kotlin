@@ -64,149 +64,14 @@ func applyFilterStep(
     _ elements: [Int],
     fnPtr: Int,
     closureRaw: Int,
+    negated: Bool,
     outThrown: UnsafeMutablePointer<Int>?
 ) -> [Int] {
     var filtered: [Int] = []
     for elem in elements {
-        let step = runtimeApplyPredicateElement(elem, fnPtr: fnPtr, closureRaw: closureRaw, outThrown: outThrown)
+        let step = runtimeApplyPredicateElement(elem, fnPtr: fnPtr, closureRaw: closureRaw, negated: negated, outThrown: outThrown)
         if step.thrown != 0 { return [] }
         if step.keep {
-            filtered.append(elem)
-        }
-    }
-    return filtered
-}
-
-func applyFilterNotStep(
-    _ elements: [Int],
-    fnPtr: Int,
-    closureRaw: Int,
-    outThrown: UnsafeMutablePointer<Int>?
-) -> [Int] {
-    var filtered: [Int] = []
-    for elem in elements {
-        let step = runtimeApplyPredicateElement(
-            elem,
-            fnPtr: fnPtr,
-            closureRaw: closureRaw,
-            negated: true,
-            outThrown: outThrown
-        )
-        if step.thrown != 0 { return [] }
-        if step.keep {
-            filtered.append(elem)
-        }
-    }
-    return filtered
-}
-
-func applyMapNotNullStep(
-    _ elements: [Int],
-    fnPtr: Int,
-    closureRaw: Int,
-    outThrown: UnsafeMutablePointer<Int>?
-) -> [Int] {
-    var mapped: [Int] = []
-    mapped.reserveCapacity(elements.count)
-    for elem in elements {
-        var thrown = 0
-        let result = runtimeInvokeCollectionLambda1(
-            fnPtr: fnPtr,
-            closureRaw: closureRaw,
-            value: elem,
-            outThrown: &thrown
-        )
-        if thrown != 0 {
-            runtimeSetThrown(outThrown, thrown)
-            return []
-        }
-        if let normalized = runtimeMapNotNullResultValue(result) {
-            mapped.append(normalized)
-        }
-    }
-    return mapped
-}
-
-func applyFilterNotNullStep(_ elements: [Int]) -> [Int] {
-    elements.filter { runtimeNormalizeNullableCollectionValue($0) != nil }
-}
-
-func applyMapIndexedStep(
-    _ elements: [Int],
-    fnPtr: Int,
-    closureRaw: Int,
-    outThrown: UnsafeMutablePointer<Int>?
-) -> [Int] {
-    var mapped: [Int] = []
-    mapped.reserveCapacity(elements.count)
-    for (idx, elem) in elements.enumerated() {
-        var thrown = 0
-        let result = runtimeInvokeCollectionLambda2(
-            fnPtr: fnPtr,
-            closureRaw: closureRaw,
-            lhs: idx,
-            rhs: elem,
-            outThrown: &thrown
-        )
-        if thrown != 0 {
-            runtimeSetThrown(outThrown, thrown)
-            return []
-        }
-        mapped.append(result)
-    }
-    return mapped
-}
-
-func applyMapIndexedNotNullStep(
-    _ elements: [Int],
-    fnPtr: Int,
-    closureRaw: Int,
-    outThrown: UnsafeMutablePointer<Int>?
-) -> [Int] {
-    var mapped: [Int] = []
-    mapped.reserveCapacity(elements.count)
-    for (idx, elem) in elements.enumerated() {
-        var thrown = 0
-        let result = runtimeInvokeCollectionLambda2(
-            fnPtr: fnPtr,
-            closureRaw: closureRaw,
-            lhs: idx,
-            rhs: elem,
-            outThrown: &thrown
-        )
-        if thrown != 0 {
-            runtimeSetThrown(outThrown, thrown)
-            return []
-        }
-        if let normalized = runtimeMapNotNullResultValue(result) {
-            mapped.append(normalized)
-        }
-    }
-    return mapped
-}
-
-func applyFilterIndexedStep(
-    _ elements: [Int],
-    fnPtr: Int,
-    closureRaw: Int,
-    outThrown: UnsafeMutablePointer<Int>?
-) -> [Int] {
-    var filtered: [Int] = []
-    filtered.reserveCapacity(elements.count)
-    for (idx, elem) in elements.enumerated() {
-        var thrown = 0
-        let predicate = runtimeInvokeCollectionLambda2(
-            fnPtr: fnPtr,
-            closureRaw: closureRaw,
-            lhs: idx,
-            rhs: elem,
-            outThrown: &thrown
-        )
-        if thrown != 0 {
-            runtimeSetThrown(outThrown, thrown)
-            return []
-        }
-        if runtimeCollectionBool(predicate) {
             filtered.append(elem)
         }
     }
@@ -262,67 +127,13 @@ func runtimeApplyFoldIndexedStep(
 }
 
 @inline(__always)
-func runtimeApplyFoldRightStep(
-    element: Int,
-    accumulator: Int,
-    fnPtr: Int,
-    closureRaw: Int,
-    outThrown: UnsafeMutablePointer<Int>?
-) -> (accumulator: Int, thrown: Int) {
-    var thrown = 0
-    let nextAcc = runtimeInvokeCollectionLambda2(
-        fnPtr: fnPtr,
-        closureRaw: closureRaw,
-        lhs: element,
-        rhs: accumulator,
-        outThrown: &thrown
-    )
-    if thrown != 0 {
-        runtimeSetThrown(outThrown, thrown)
-        return (accumulator, thrown)
-    }
-    return (maybeUnbox(nextAcc), 0)
-}
-
-@inline(__always)
-func runtimeApplyFoldRightIndexedStep(
-    index: Int,
-    element: Int,
-    accumulator: Int,
-    fnPtr: Int,
-    closureRaw: Int,
-    outThrown: UnsafeMutablePointer<Int>?
-) -> (accumulator: Int, thrown: Int) {
-    var thrown = 0
-    let nextAcc = runtimeInvokeCollectionLambda3(
-        fnPtr: fnPtr,
-        closureRaw: closureRaw,
-        arg1: index,
-        arg2: element,
-        arg3: accumulator,
-        outThrown: &thrown
-    )
-    if thrown != 0 {
-        runtimeSetThrown(outThrown, thrown)
-        return (accumulator, thrown)
-    }
-    return (maybeUnbox(nextAcc), 0)
-}
-
-
-
-
-
-
-
-func runtimeReduceRightElements(
+private func runtimeReduceRight(
     _ elements: [Int],
-    fnPtr: Int,
-    closureRaw: Int,
     emptyResult: Int,
     throwResult: Int,
     emptyMessage: String?,
-    outThrown: UnsafeMutablePointer<Int>?
+    outThrown: UnsafeMutablePointer<Int>?,
+    combine: (_ index: Int, _ element: Int, _ accumulator: Int, _ thrown: UnsafeMutablePointer<Int>) -> Int
 ) -> Int {
     guard let last = elements.last else {
         if let emptyMessage {
@@ -333,17 +144,35 @@ func runtimeReduceRightElements(
     var acc = maybeUnbox(last)
     guard elements.count > 1 else { return acc }
     for idx in stride(from: elements.count - 2, through: 0, by: -1) {
-        let step = runtimeApplyFoldRightStep(
-            element: elements[idx],
-            accumulator: acc,
-            fnPtr: fnPtr,
-            closureRaw: closureRaw,
-            outThrown: outThrown
-        )
-        if step.thrown != 0 { return throwResult }
-        acc = step.accumulator
+        var thrown = 0
+        let nextAcc = combine(idx, elements[idx], acc, &thrown)
+        if thrown != 0 {
+            runtimeSetThrown(outThrown, thrown)
+            return throwResult
+        }
+        acc = maybeUnbox(nextAcc)
     }
     return acc
+}
+
+func runtimeReduceRightElements(
+    _ elements: [Int],
+    fnPtr: Int,
+    closureRaw: Int,
+    emptyResult: Int,
+    throwResult: Int,
+    emptyMessage: String?,
+    outThrown: UnsafeMutablePointer<Int>?
+) -> Int {
+    runtimeReduceRight(
+        elements, emptyResult: emptyResult, throwResult: throwResult,
+        emptyMessage: emptyMessage, outThrown: outThrown
+    ) { _, element, accumulator, thrown in
+        runtimeInvokeCollectionLambda2(
+            fnPtr: fnPtr, closureRaw: closureRaw,
+            lhs: element, rhs: accumulator, outThrown: thrown
+        )
+    }
 }
 
 func runtimeReduceRightIndexedElements(
@@ -355,25 +184,13 @@ func runtimeReduceRightIndexedElements(
     emptyMessage: String?,
     outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
-    guard let last = elements.last else {
-        if let emptyMessage {
-            runtimeSetThrown(outThrown, runtimeAllocateUnsupportedOperationException(message: emptyMessage))
-        }
-        return emptyResult
-    }
-    var acc = maybeUnbox(last)
-    guard elements.count > 1 else { return acc }
-    for idx in stride(from: elements.count - 2, through: 0, by: -1) {
-        let step = runtimeApplyFoldRightIndexedStep(
-            index: idx,
-            element: elements[idx],
-            accumulator: acc,
-            fnPtr: fnPtr,
-            closureRaw: closureRaw,
-            outThrown: outThrown
+    runtimeReduceRight(
+        elements, emptyResult: emptyResult, throwResult: throwResult,
+        emptyMessage: emptyMessage, outThrown: outThrown
+    ) { index, element, accumulator, thrown in
+        runtimeInvokeCollectionLambda3(
+            fnPtr: fnPtr, closureRaw: closureRaw,
+            arg1: index, arg2: element, arg3: accumulator, outThrown: thrown
         )
-        if step.thrown != 0 { return throwResult }
-        acc = step.accumulator
     }
-    return acc
 }

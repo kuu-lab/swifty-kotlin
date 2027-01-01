@@ -18,16 +18,16 @@ extension CallTypeChecker {
         let receiverType: TypeID
         let receiverClassifier: ReceiverClassifier
         let receiverClassification: ReceiverClassification
-        let isCollectionReceiver: Bool
-        let isIterableReceiver: Bool
-        let isArrayReceiver: Bool
-        let isMapReceiver: Bool
-        let isMutableListReceiver: Bool
-        let isListReceiver: Bool
-        let isListFactoryReceiver: Bool
-        let isSyntheticSequenceReceiver: Bool
-        let isSequenceReceiver: Bool
-        let isSetReceiver: Bool
+        var isCollectionReceiver: Bool { receiverClassification.isCollectionReceiver }
+        var isIterableReceiver: Bool { receiverClassification.isIterableReceiver }
+        var isArrayReceiver: Bool { receiverClassification.isArrayReceiver }
+        var isMapReceiver: Bool { receiverClassification.isMapReceiver }
+        var isMutableListReceiver: Bool { receiverClassification.isMutableListReceiver }
+        var isListReceiver: Bool { receiverClassification.isListReceiver }
+        var isListFactoryReceiver: Bool { receiverClassification.isListFactoryReceiver }
+        var isSyntheticSequenceReceiver: Bool { receiverClassification.isSyntheticSequenceReceiver }
+        var isSequenceReceiver: Bool { receiverClassification.isSequenceReceiver }
+        var isSetReceiver: Bool { receiverClassification.isSetReceiver }
         let isEnumEntriesReceiver: Bool
         let isRangeReceiver: Bool
         let calleeStr: String
@@ -49,16 +49,6 @@ extension CallTypeChecker {
             receiverType: TypeID,
             receiverClassifier: ReceiverClassifier,
             receiverClassification: ReceiverClassification,
-            isCollectionReceiver: Bool,
-            isIterableReceiver: Bool,
-            isArrayReceiver: Bool,
-            isMapReceiver: Bool,
-            isMutableListReceiver: Bool,
-            isListReceiver: Bool,
-            isListFactoryReceiver: Bool,
-            isSyntheticSequenceReceiver: Bool,
-            isSequenceReceiver: Bool,
-            isSetReceiver: Bool,
             isEnumEntriesReceiver: Bool,
             isRangeReceiver: Bool,
             calleeStr: String,
@@ -84,16 +74,6 @@ extension CallTypeChecker {
             self.receiverType = receiverType
             self.receiverClassifier = receiverClassifier
             self.receiverClassification = receiverClassification
-            self.isCollectionReceiver = isCollectionReceiver
-            self.isIterableReceiver = isIterableReceiver
-            self.isArrayReceiver = isArrayReceiver
-            self.isMapReceiver = isMapReceiver
-            self.isMutableListReceiver = isMutableListReceiver
-            self.isListReceiver = isListReceiver
-            self.isListFactoryReceiver = isListFactoryReceiver
-            self.isSyntheticSequenceReceiver = isSyntheticSequenceReceiver
-            self.isSequenceReceiver = isSequenceReceiver
-            self.isSetReceiver = isSetReceiver
             self.isEnumEntriesReceiver = isEnumEntriesReceiver
             self.isRangeReceiver = isRangeReceiver
             self.calleeStr = calleeStr
@@ -152,21 +132,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
         interner: StringInterner
     ) -> TypeID {
         checker.extractIterableOrSequenceElementType(type, sema: sema, interner: interner)
-    }
-
-    func resolvedCollectionElementType(
-        receiverID: ExprID,
-        receiverType: TypeID,
-        sema: SemaModule,
-        interner: StringInterner,
-        ctx: TypeInferenceContext
-    ) -> TypeID {
-        checker.resolvedCollectionElementType(
-            receiverID: receiverID,
-            receiverType: receiverType,
-            sema: sema,
-            interner: interner,
-            ctx: ctx)
     }
 
     func mutableCollectionDestinationExpectedType(

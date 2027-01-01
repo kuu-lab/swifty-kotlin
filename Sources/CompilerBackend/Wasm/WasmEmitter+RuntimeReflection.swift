@@ -344,8 +344,9 @@ extension WasmRuntimeHelpers {
         "__kk_kclass_is_fun": 1 << 12,
     ]
 
-    static func emitKClassMetadataFlagBody(_ code: inout WasmCode, ctx: WasmModuleContext, mask: Int64) {
-        let entry = 1
+    static func emitKClassRegistrationHead(
+        _ code: inout WasmCode, ctx: WasmModuleContext, entry: Int, minimumBytes: Int64, missing: Int64
+    ) {
         code.localGet(0)
         code.globalGet(ctx.dataEndGlobal)
         code.i64Const(16)
@@ -353,24 +354,29 @@ extension WasmRuntimeHelpers {
         code.op(WasmOpcode.i64LtU)
         code.localGet(0)
         code.globalGet(ctx.heapGlobal)
-        code.i64Const(24)
+        code.i64Const(minimumBytes)
         code.op(WasmOpcode.i64Sub)
         code.op(WasmOpcode.i64GtU)
         code.op(WasmOpcode.i32Or)
-        code.returnIf(0)
+        code.returnIf(missing)
         emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
         code.i64Const(L.kclassTypeID)
         code.op(WasmOpcode.i64Ne)
-        code.returnIf(0)
+        code.returnIf(missing)
         // KClass metadata is keyed by its exact type token, just like
         // RuntimeKClassBox.metadata. Do not derive flags from names or tags.
         emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
         emitHelperCall(&code, ctx: ctx, "$__kk_wasm_token_record_get", 1)
         code.localTee(entry)
         code.op(WasmOpcode.i64Eqz)
-        code.returnIf(0)
+        code.returnIf(missing)
         emitLoadAt(&code, baseLocal: entry, byteOffset: L.regHeadOffset)
         code.localSet(entry)
+    }
+
+    static func emitKClassMetadataFlagBody(_ code: inout WasmCode, ctx: WasmModuleContext, mask: Int64) {
+        let entry = 1
+        emitKClassRegistrationHead(&code, ctx: ctx, entry: entry, minimumBytes: 24, missing: 0)
         emitBeginReglistLoop(&code, entryLocal: entry)
         // reglist_add prepends records, so the first complete metadata row
         // wins (matching register_metadata's last-write-wins registry).
@@ -466,59 +472,21 @@ extension WasmRuntimeHelpers {
         )
     }
 
+    private static func emitNonStarProjectionGuard(_ code: inout WasmCode, ctx: WasmModuleContext) {
+        emitBoxReceiverGuard(&code, ctx: ctx, typeID: L.ktypeProjectionTypeID, minimumWords: 4, missing: L.nullSentinel)
+        emitLoadAt(&code, baseLocal: 0, byteOffset: 24)
+        code.i64Const(-1)
+        code.op(WasmOpcode.i64Eq)
+        code.returnIf(L.nullSentinel)
+    }
+
     /// Map internal IN/OUT/INVARIANT ordinals to the Kotlin enum declaration
     /// and return its canonical boxed entry. STAR has no variance.
     static func emitKTypeProjectionVarianceBody(
         _ code: inout WasmCode,
         ctx: WasmModuleContext
     ) {
-        code.globalGet(ctx.heapGlobal)
-        code.op(WasmOpcode.i64Eqz)
-        code.openIf()
-        code.i64Const(L.nullSentinel)
-        code.op(WasmOpcode.return)
-        code.end()
-        code.localGet(0)
-        code.globalGet(ctx.dataEndGlobal)
-        code.i64Const(16)
-        code.op(WasmOpcode.i64Add)
-        code.op(WasmOpcode.i64LtU)
-        code.localGet(0)
-        code.globalGet(ctx.heapGlobal)
-        code.i64Const(32)
-        code.op(WasmOpcode.i64Sub)
-        code.op(WasmOpcode.i64GtU)
-        code.op(WasmOpcode.i32Or)
-        code.localGet(0)
-        code.i64Const(7)
-        code.op(WasmOpcode.i64And)
-        code.i64Truthy()
-        code.op(WasmOpcode.i32Or)
-        code.openIf()
-        code.i64Const(L.nullSentinel)
-        code.op(WasmOpcode.return)
-        code.end()
-        emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
-        code.i64Const(L.ktypeProjectionTypeID)
-        code.op(WasmOpcode.i64Ne)
-        code.openIf()
-        code.i64Const(L.nullSentinel)
-        code.op(WasmOpcode.return)
-        code.end()
-        emitLoadAt(&code, baseLocal: 0, byteOffset: L.metaOffset)
-        code.i64Const(4)
-        code.op(WasmOpcode.i64LtU)
-        code.openIf()
-        code.i64Const(L.nullSentinel)
-        code.op(WasmOpcode.return)
-        code.end()
-        emitLoadAt(&code, baseLocal: 0, byteOffset: 24)
-        code.i64Const(-1)
-        code.op(WasmOpcode.i64Eq)
-        code.openIf()
-        code.i64Const(L.nullSentinel)
-        code.op(WasmOpcode.return)
-        code.end()
+        emitNonStarProjectionGuard(&code, ctx: ctx)
         emitLoadAt(&code, baseLocal: 0, byteOffset: 24)
         code.localSet(1)
         // Internal order is IN, OUT, INVARIANT; Kotlin ordinals are
@@ -752,53 +720,7 @@ extension WasmRuntimeHelpers {
         _ code: inout WasmCode,
         ctx: WasmModuleContext
     ) {
-        code.globalGet(ctx.heapGlobal)
-        code.op(WasmOpcode.i64Eqz)
-        code.openIf()
-        code.i64Const(L.nullSentinel)
-        code.op(WasmOpcode.return)
-        code.end()
-        code.localGet(0)
-        code.globalGet(ctx.dataEndGlobal)
-        code.i64Const(16)
-        code.op(WasmOpcode.i64Add)
-        code.op(WasmOpcode.i64LtU)
-        code.localGet(0)
-        code.globalGet(ctx.heapGlobal)
-        code.i64Const(32)
-        code.op(WasmOpcode.i64Sub)
-        code.op(WasmOpcode.i64GtU)
-        code.op(WasmOpcode.i32Or)
-        code.localGet(0)
-        code.i64Const(7)
-        code.op(WasmOpcode.i64And)
-        code.i64Truthy()
-        code.op(WasmOpcode.i32Or)
-        code.openIf()
-        code.i64Const(L.nullSentinel)
-        code.op(WasmOpcode.return)
-        code.end()
-        emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
-        code.i64Const(L.ktypeProjectionTypeID)
-        code.op(WasmOpcode.i64Ne)
-        code.openIf()
-        code.i64Const(L.nullSentinel)
-        code.op(WasmOpcode.return)
-        code.end()
-        emitLoadAt(&code, baseLocal: 0, byteOffset: L.metaOffset)
-        code.i64Const(4)
-        code.op(WasmOpcode.i64LtU)
-        code.openIf()
-        code.i64Const(L.nullSentinel)
-        code.op(WasmOpcode.return)
-        code.end()
-        emitLoadAt(&code, baseLocal: 0, byteOffset: 24)
-        code.i64Const(-1)
-        code.op(WasmOpcode.i64Eq)
-        code.openIf()
-        code.i64Const(L.nullSentinel)
-        code.op(WasmOpcode.return)
-        code.end()
+        emitNonStarProjectionGuard(&code, ctx: ctx)
         emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
         code.localTee(1)
         code.op(WasmOpcode.i64Eqz)
@@ -843,11 +765,11 @@ extension WasmRuntimeHelpers {
         code.localSet(boxLocal)
         code.i64Const(lazyImplTID)
         code.i64Const(lazyTID)
-        emitHelperCall(&code, ctx: ctx, "kk_type_register_iface", 2)
+        emitHelperCall(&code, ctx: ctx, "__kk_type_register_iface", 2)
         code.op(WasmOpcode.drop)
         code.i64Const(lazyImplTID)
         code.i64Const(anyTID)
-        emitHelperCall(&code, ctx: ctx, "kk_type_register_super", 2)
+        emitHelperCall(&code, ctx: ctx, "__kk_type_register_super", 2)
         code.op(WasmOpcode.drop)
         code.localGet(boxLocal)
         code.i64Const(lazyTID)
@@ -1014,7 +936,7 @@ extension WasmRuntimeHelpers {
         // nine kind/nullability bits (same encoding as the Wasm is check).
         code.i64Const(9)
         code.op(WasmOpcode.i64ShrU)
-        emitHelperCall(&code, ctx: ctx, "kk_enum_make_values_array", 3)
+        emitHelperCall(&code, ctx: ctx, "__kk_enum_make_values_array", 3)
     }
 
     private static func emitEnumSafeCount(_ code: inout WasmCode, safeLocal: Int) {

@@ -416,7 +416,22 @@ struct TypeCheckScopeBuilder {
             else { return false }
             switch symbol.kind {
             case .function:
-                return sema.symbols.functionSignature(for: id)?.receiverType != nil
+                guard !symbol.flags.contains(.overrideMember),
+                      sema.symbols.isSyntheticStubSymbol(id),
+                      sema.symbols.functionSignature(for: id)?.receiverType != nil
+                else { return false }
+                // A generated data/value-class method has a dispatch receiver
+                // even when it lacks the override flag. It supplies no package
+                // extension. Preserve linked stubs and actual extension aliases.
+                if symbol.declSite == nil,
+                   symbol.flags.intersection([.memberExtension, .extensionMemberAlias]).isEmpty,
+                   sema.symbols.externalLinkName(for: id) == nil,
+                   let ownerID = sema.symbols.parentSymbol(for: id),
+                   let owner = sema.symbols.symbol(ownerID),
+                   !owner.flags.intersection([.dataType, .valueType]).isEmpty {
+                    return false
+                }
+                return true
             case .property:
                 return symbol.flags.contains(.memberExtension)
             default:
@@ -466,7 +481,7 @@ struct TypeCheckScopeBuilder {
             }
             wildcardImportScope.addPackage(path, include: include)
         }
-        func validateExplicitImport(_ resolved: [SymbolID], range: SourceRange?) -> Bool {
+        func shouldBindExplicitImport(_ resolved: [SymbolID], range: SourceRange?) -> Bool {
             guard validatesImports else { return true }
             let declarations = resolved.compactMap { sema.symbols.symbol($0) }.filter { $0.kind != .package }
             func inaccessibleOwner(of symbol: SemanticSymbol) -> SemanticSymbol? {
@@ -479,7 +494,7 @@ struct TypeCheckScopeBuilder {
                     current = owner
                 }
                 return chain.reversed().first {
-                    !visibility.isAccessible($0, fromFile: file.fileID, enclosingClass: nil)
+                    !visibility.isAccessible($0, fromFile: file.fileID, enclosingClass: nil, usageRange: range)
                 }
             }
             guard !declarations.isEmpty, declarations.allSatisfy({ inaccessibleOwner(of: $0) != nil }),
@@ -489,9 +504,6 @@ struct TypeCheckScopeBuilder {
                let parent = sema.symbols.parentSymbol(for: inaccessible.id),
                let owner = sema.symbols.symbol(parent),
                owner.kind != .package {
-                return true
-            }
-            if inaccessible.visibility == .internal {
                 return true
             }
             let code: String = switch inaccessible.visibility {
@@ -504,7 +516,7 @@ struct TypeCheckScopeBuilder {
                 code, "Cannot import inaccessible declaration '\(interner.resolve(inaccessible.name))'.",
                 range: range
             )
-            return false
+            return inaccessible.visibility == .internal
         }
 
         for importDecl in file.imports {
@@ -569,7 +581,7 @@ struct TypeCheckScopeBuilder {
                     }
                     return symbol.kind != .package
                 }
-                guard validateExplicitImport(importedSymbols, range: importDecl.range) else { continue }
+                guard shouldBindExplicitImport(importedSymbols, range: importDecl.range) else { continue }
 
                 for importedSymbol in importedSymbols {
                     explicitImportScope.insertWithAlias(importedSymbol, asName: alias)
@@ -710,7 +722,7 @@ struct TypeCheckScopeBuilder {
                 return symbol.kind != .package && !wildcardClassifierOwners.contains(symbolID)
             }
             if !importedSymbols.isEmpty {
-                guard validateExplicitImport(importedSymbols, range: importDecl.range) else { continue }
+                guard shouldBindExplicitImport(importedSymbols, range: importDecl.range) else { continue }
                 for importedSymbol in importedSymbols {
                     explicitImportScope.insert(importedSymbol)
                 }
@@ -773,6 +785,7 @@ struct TypeCheckScopeBuilder {
               symbol.kind == .function,
               symbol.flags.contains(.operatorFunction),
               symbol.flags.contains(.synthetic),
+              !symbol.flags.contains(.requiresLexicalExtensionScope),
               !sema.symbols.isSourceBackedSymbol(symbolID),
               let signature = sema.symbols.functionSignature(for: symbolID),
               signature.receiverType != nil

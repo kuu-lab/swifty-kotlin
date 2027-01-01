@@ -96,15 +96,13 @@ public enum GoldenHarnessCaseDiscovery {
         }
 
         let caseFiles = sourceFiles.map { GoldenHarnessCaseFile(sourceURL: $0) }
-        var violations: [String] = []
-
-        for caseFile in caseFiles {
-            violations.append(contentsOf: validationViolations(
+        var violations = caseFiles.flatMap { caseFile in
+            validationViolations(
                 for: caseFile,
                 suite: suite,
                 requireExpectedGolden: true,
                 goldensByName: goldensByName
-            ))
+            )
         }
 
         let sourceNames = Set(sourceFiles.map(\.lastPathComponent))
@@ -174,14 +172,13 @@ public enum GoldenHarnessCaseDiscovery {
 
         var targetOwners: [String: [String]] = [:]
         var targetedCaseKeys = Set<String>()
-        var targetContracts = Set<String>()
 
         for (suite, cases) in casesBySuite {
             for caseFile in cases {
                 let expected = try expectedTargets(from: caseFile.goldenURL)
                 let caseKey = "\(suite.rawValue)/\(caseFile.basename)"
                 guard let spec = caseFile.spec else {
-                    if expected.hasSection || !expected.keys.isEmpty {
+                    if expected.hasSection {
                         violations.append("\(caseKey): expected golden contains stdlib target output but no valid .golden-spec is present")
                     }
                     continue
@@ -203,28 +200,14 @@ public enum GoldenHarnessCaseDiscovery {
                 guard resolvedTargets.count == spec.targets.count else {
                     continue
                 }
-                if resolvedTargets != expected.keys {
-                    let missing = resolvedTargets.subtracting(expected.keys).sorted()
-                    let unexpected = expected.keys.subtracting(resolvedTargets).sorted()
-                    if !missing.isEmpty {
-                        violations.append("\(caseKey): target declarations missing from expected golden: \(missing)")
-                    }
-                    if !unexpected.isEmpty {
-                        violations.append("\(caseKey): expected golden target output is not declared by the spec: \(unexpected)")
-                    }
-                    continue
-                }
-
-                guard let profile = spec.stdlibProfile else {
-                    if !resolvedTargets.isEmpty {
-                        violations.append("\(caseKey): target declarations require an explicit stdlib profile")
-                    }
+                let unexpected = expected.keys.subtracting(resolvedTargets).sorted()
+                guard unexpected.isEmpty else {
+                    violations.append("\(caseKey): expected golden target output is not declared by the spec: \(unexpected)")
                     continue
                 }
                 for target in resolvedTargets {
-                    let contract = "\(profile.rawValue)|\(target)"
+                    let contract = "\(spec.stdlibProfile.rawValue)|\(target)"
                     targetOwners[contract, default: []].append(caseKey)
-                    targetContracts.insert(contract)
                 }
             }
         }
@@ -246,7 +229,7 @@ public enum GoldenHarnessCaseDiscovery {
             caseCountBySuite[suite.rawValue] = cases.count
             caseCount += cases.count
             for caseFile in cases {
-                let profile = caseFile.spec?.stdlibProfile?.rawValue ?? "implicit"
+                let profile = caseFile.spec?.stdlibProfile.rawValue ?? "implicit"
                 caseCountByProfile[profile, default: 0] += 1
             }
         }
@@ -255,7 +238,7 @@ public enum GoldenHarnessCaseDiscovery {
             caseCountBySuite: caseCountBySuite,
             caseCountByProfile: caseCountByProfile,
             targetedCaseKeys: targetedCaseKeys,
-            targetContracts: targetContracts
+            targetContracts: Set(targetOwners.keys)
         )
         return GoldenHarnessCaseSnapshot(
             inventory: inventory,

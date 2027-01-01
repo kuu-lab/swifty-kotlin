@@ -40,11 +40,7 @@ public open class InputEvent(
     public fun isShiftDown(): Boolean = modifiers and SHIFT_MASK != 0 || modifiers and SHIFT_DOWN_MASK != 0
     public fun isControlDown(): Boolean = modifiers and CTRL_MASK != 0 || modifiers and CTRL_DOWN_MASK != 0
     public fun isMetaDown(): Boolean = modifiers and META_MASK != 0 || modifiers and META_DOWN_MASK != 0
-    public fun consume() {
-        consumed = true
-    }
-
-    private var consumed = false
+    public fun consume() = Unit
 
     public companion object {
         public const val SHIFT_MASK: Int = 1

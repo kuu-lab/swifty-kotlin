@@ -14,6 +14,7 @@ import subprocess
 import sys
 
 script, tmp = map(Path, sys.argv[1:])
+tmp = tmp.resolve()
 sha = "a" * 64
 rev = "b" * 40
 provenance = {

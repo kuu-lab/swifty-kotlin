@@ -98,10 +98,7 @@ struct KClassInvariantReceiverTests {
     ]
 
     private func makeKClassContext(_ source: String) -> CompilationContext {
-        let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".kt").path
-        let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-        _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
-        return ctx
+        makeContextFromSource(source, includeStdlib: false, allowDefaultStdlibLibrary: false)
     }
 
     @Test func exactStarReceiverReproducerIsRejected() throws {
@@ -368,11 +365,17 @@ struct KClassIsInstanceTests {
         let sema = try #require(ctx.sema)
         let member = ["kotlin", "reflect", "KClass", "isInstance"].map(ctx.interner.intern)
         let user = ["sample", "isInstance"].map(ctx.interner.intern)
-        let bindings = sema.bindings.callBindings.values
+        let ast = try #require(ctx.ast)
+        let bindings = sema.bindings.callBindings.filter { entry in
+            guard let range = ast.arena.exprRange(entry.key) else { return false }
+            return ctx.sourceManager.path(of: range.start.file) == ctx.inputPath()
+        }.values
         let memberCalls = bindings.filter { sema.symbols.symbol($0.chosenCallee)?.fqName == member }
         #expect(memberCalls.count == 3)
         #expect(memberCalls.allSatisfy { $0.parameterMapping == [0: 0] })
-        let extensionCall = try #require(bindings.first { sema.symbols.symbol($0.chosenCallee)?.fqName == user })
+        let extensionCalls = bindings.filter { sema.symbols.symbol($0.chosenCallee)?.fqName == user }
+        #expect(extensionCalls.count == 1)
+        let extensionCall = try #require(extensionCalls.first)
         #expect(extensionCall.parameterMapping == [0: 1, 1: 0])
     }
 
@@ -678,6 +681,17 @@ struct KClassCaptureInferenceTests {
 
 @Suite
 struct KClassConstructorBootstrapTests {
+    @Test(arguments: ["*", "in Box", "out Any"])
+    func projectedConstructorsCannotReturnNarrowerType(projection: String) throws {
+        _ = try semaContext(from: """
+        import kotlin.reflect.KClass
+        import kotlin.reflect.KFunction
+        class Box
+        fun wrong(k: KClass<\(projection)>): Collection<KFunction<Box>> = k.constructors
+        fun KClass<\(projection)>.implicit(): Collection<KFunction<Box>> = constructors
+        """, expecting: [.error("KSWIFTK-SEMA-0469", count: 2)], includeStdlib: false)
+    }
+
     @Test func bootstrapPropertyUsesOrdinaryGenericMemberLookup() throws {
         let ctx = try semaContext(from: """
         import kotlin.reflect.KCallable

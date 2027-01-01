@@ -49,6 +49,7 @@ import Testing
         try withTemporaryFile(contents: source) { path in
             let tempDir = FileManager.default.temporaryDirectory
             let libBase = tempDir.appendingPathComponent(UUID().uuidString).path
+            defer { try? FileManager.default.removeItem(atPath: libBase + ".kklib") }
             let ctx = try runCodegenPipeline(
                 inputPath: path, moduleName: "LibMod", emit: .library, outputPath: libBase,
                 allowDefaultStdlibLibrary: false, includeStdlib: false
@@ -110,6 +111,7 @@ import Testing
         try withTemporaryFile(contents: source) { path in
             let tempDir = FileManager.default.temporaryDirectory
             let libBase = tempDir.appendingPathComponent(UUID().uuidString).path
+            defer { try? FileManager.default.removeItem(atPath: libBase + ".kklib") }
             _ = try runCodegenPipeline(inputPath: path, moduleName: "MetadataLib", emit: .library, outputPath: libBase, stdlibLibraryPath: try testStdlibArtifactPath())
 
             let metadataPath = libBase + ".kklib/metadata.bin"
@@ -171,6 +173,7 @@ import Testing
 
         try withTemporaryFile(contents: source) { path in
             let outputBase = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
+            defer { removeTestExecutable(atPath: outputBase) }
             let ctx = try runCodegenPipeline(
                 inputPath: path,
                 moduleName: "StringStdlibMixedThrowCalls",
@@ -201,6 +204,7 @@ import Testing
 
         try withTemporaryFile(contents: source) { path in
             let outputBase = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
+            defer { removeTestExecutable(atPath: outputBase) }
             let ctx = try runCodegenPipeline(
                 inputPath: path,
                 moduleName: "MathTopLevelCalls",

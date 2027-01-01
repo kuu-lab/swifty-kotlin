@@ -19,6 +19,43 @@ extension DeclTypeChecker {
         }
     }
 
+    private func positionalPrecheckArgumentTypes(
+        _ args: [CallArgument], in ctx: TypeInferenceContext, locals: LocalBindings
+    ) -> [TypeID]? {
+        guard args.allSatisfy({ $0.label == nil && !$0.isSpread }) else {
+            return nil
+        }
+        var argumentTypes: [TypeID] = []
+        argumentTypes.reserveCapacity(args.count)
+        for argument in args {
+            guard let argumentType = safePrecheckExpressionType(
+                argument.expr, in: ctx, locals: locals
+            ) else {
+                return nil
+            }
+            argumentTypes.append(argumentType)
+        }
+        return argumentTypes
+    }
+
+    private func precheckTopLevelFunctions(
+        _ candidates: [SymbolID], in ctx: TypeInferenceContext, requiresZeroArgumentCall: Bool
+    ) -> [SymbolID] {
+        return candidates.filter { candidate in
+            guard let symbol = ctx.cachedSymbol(candidate),
+                  symbol.kind == .function,
+                  let signature = ctx.sema.symbols.functionSignature(for: candidate),
+                  !ctx.isExpectDeclarationSupersededByActual(candidate),
+                  !ctx.isImportedSymbolShadowedBySource(candidate)
+            else {
+                return false
+            }
+            return signature.receiverType == nil
+                && signature.contextReceiverTypes.isEmpty
+                && (!requiresZeroArgumentCall || canBeCalledWithoutArguments(signature))
+        }
+    }
+
     func makeInterfaceTypeCheckContext(
         interfaceDecl: InterfaceDecl,
         symbol: SymbolID,
@@ -1083,18 +1120,8 @@ extension DeclTypeChecker {
         }
         guard typeArgs.isEmpty else { return nil }
         if !args.isEmpty {
-            guard args.allSatisfy({ $0.label == nil && !$0.isSpread }) else {
+            guard let argumentTypes = positionalPrecheckArgumentTypes(args, in: ctx, locals: locals) else {
                 return nil
-            }
-            var argumentTypes: [TypeID] = []
-            argumentTypes.reserveCapacity(args.count)
-            for argument in args {
-                guard let argumentType = safePrecheckExpressionType(
-                    argument.expr, in: ctx, locals: locals
-                ) else {
-                    return nil
-                }
-                argumentTypes.append(argumentType)
             }
             for receiver in ctx.implicitReceiverMemberLookupEntries() {
                 let receiverType = ctx.sema.types.makeNonNullable(receiver.type)
@@ -1207,18 +1234,9 @@ extension DeclTypeChecker {
                 }
                 scopeLevel = level.parent as? BaseScope
             }
-            let candidates = scopeCandidates.filter { candidate in
-                guard let symbol = ctx.cachedSymbol(candidate),
-                      symbol.kind == .function,
-                      let signature = ctx.sema.symbols.functionSignature(for: candidate),
-                      !ctx.isExpectDeclarationSupersededByActual(candidate),
-                      !ctx.isImportedSymbolShadowedBySource(candidate)
-                else {
-                    return false
-                }
-                return signature.receiverType == nil
-                    && signature.contextReceiverTypes.isEmpty
-            }
+            let candidates = precheckTopLevelFunctions(
+                scopeCandidates, in: ctx, requiresZeroArgumentCall: false
+            )
             if !candidates.isEmpty {
                 return safePrecheckCallResultType(
                     candidates,
@@ -1302,19 +1320,9 @@ extension DeclTypeChecker {
             }
             scopeLevel = level.parent as? BaseScope
         }
-        let candidates = scopeCandidates.filter { candidate in
-            guard let symbol = ctx.cachedSymbol(candidate),
-                  symbol.kind == .function,
-                  let signature = ctx.sema.symbols.functionSignature(for: candidate),
-                  !ctx.isExpectDeclarationSupersededByActual(candidate),
-                  !ctx.isImportedSymbolShadowedBySource(candidate)
-            else {
-                return false
-            }
-            return signature.receiverType == nil
-                && signature.contextReceiverTypes.isEmpty
-                && canBeCalledWithoutArguments(signature)
-        }
+        let candidates = precheckTopLevelFunctions(
+            scopeCandidates, in: ctx, requiresZeroArgumentCall: true
+        )
         if !candidates.isEmpty {
             return safePrecheckCallResultType(candidates, in: ctx)
         }
@@ -1488,18 +1496,8 @@ extension DeclTypeChecker {
 
         var argumentTypes: [TypeID]? = nil
         if !args.isEmpty {
-            guard args.allSatisfy({ $0.label == nil && !$0.isSpread }) else {
+            guard let collected = positionalPrecheckArgumentTypes(args, in: ctx, locals: locals) else {
                 return nil
-            }
-            var collected: [TypeID] = []
-            collected.reserveCapacity(args.count)
-            for argument in args {
-                guard let argumentType = safePrecheckExpressionType(
-                    argument.expr, in: ctx, locals: locals
-                ) else {
-                    return nil
-                }
-                collected.append(argumentType)
             }
             argumentTypes = collected
         }

@@ -229,7 +229,7 @@ package enum LeanJVMScalarConstant {
         }
     }
 
-    static func plan(
+    package static func plan(
         components: [String], member: String, nonUserOrigin: Bool
     ) -> Result<Plan?, Failure> {
         guard let result = LeanParser.runScan(JVMScalarConstantInput(

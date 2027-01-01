@@ -62,8 +62,7 @@ private func runNativeStreamLazinessConsumer(
             .appendingPathComponent(UUID().uuidString)
             .path
         defer {
-            try? FileManager.default.removeItem(atPath: outputBase)
-            try? FileManager.default.removeItem(atPath: outputBase + ".o")
+            removeTestExecutable(atPath: outputBase)
         }
 
         let context = CompilationContext(

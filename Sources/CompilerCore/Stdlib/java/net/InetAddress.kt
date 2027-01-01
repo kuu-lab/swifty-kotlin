@@ -48,24 +48,14 @@ public open class InetAddress internal constructor(
     public companion object {
         public fun getByName(host: String?): InetAddress {
             if (host == null || host.isEmpty()) return getLoopbackAddress()
-            val addresses = netResolveAddresses(host)
-            val first = addresses[0]
-            val name = if (inetAddressIsNumericLiteral(host)) {
-                netReverseLookup(first) ?: host
-            } else {
-                host
-            }
-            return InetAddress(name, first)
+            val first = netResolveAddresses(host)[0]
+            return InetAddress(resolvedHostName(host, first), first)
         }
 
         public fun getAllByName(host: String?): Array<InetAddress> {
             if (host == null || host.isEmpty()) return arrayOf(getLoopbackAddress())
             val addresses = netResolveAddresses(host)
-            val name = if (inetAddressIsNumericLiteral(host)) {
-                netReverseLookup(addresses[0]) ?: host
-            } else {
-                host
-            }
+            val name = resolvedHostName(host, addresses[0])
             return Array(addresses.size) { InetAddress(name, addresses[it]) }
         }
 
@@ -91,11 +81,8 @@ public open class InetAddress internal constructor(
     }
 }
 
-private fun inetAddressIsNumericLiteral(host: String): Boolean {
-    if (host.isEmpty()) return false
-    if (host.all { it.isDigit() || it == '.' }) return true
-    return host.contains(':')
-}
+private fun resolvedHostName(host: String, first: String): String =
+    if (host.contains(':') || host.all { it.isDigit() || it == '.' }) netReverseLookup(first) ?: host else host
 
 private fun inetAddressV4FirstOctetIn(address: String, low: Int, high: Int): Boolean {
     val dot = address.indexOf('.')

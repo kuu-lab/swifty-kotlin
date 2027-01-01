@@ -27,7 +27,7 @@ struct JavaLangClassLoaderTests {
         """
         let output = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString).path
-        defer { try? FileManager.default.removeItem(atPath: output) }
+        defer { removeTestExecutable(atPath: output) }
 
         try withTemporaryFile(contents: source) { input in
             let options = CompilerOptions(
@@ -67,7 +67,7 @@ struct NestedWorkflowMapArgumentsTests {
             try withTemporaryFile(contents: source) { inputPath in
                 let outputPath = FileManager.default.temporaryDirectory
                     .appendingPathComponent(UUID().uuidString).path
-                defer { try? FileManager.default.removeItem(atPath: outputPath) }
+                defer { removeTestExecutable(atPath: outputPath) }
 
                 let context = try runCodegenPipeline(
                     inputPath: inputPath,

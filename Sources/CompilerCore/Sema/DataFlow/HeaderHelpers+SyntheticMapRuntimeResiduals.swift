@@ -1,30 +1,51 @@
 extension DataFlowSemaPhase {
     static let sourceMapEntriesLink = "__kk_map_entries_checked"
 
+    func importedMapNominalTypeParameters(
+        owner: SymbolID, symbols: SymbolTable, types: TypeSystem
+    ) -> (SymbolID, SymbolID)? {
+        guard symbols.symbol(owner)?.flags.contains(.importedLibrary) == true else { return nil }
+        // This query loads the imported nominal metadata before bootstrap can
+        // overwrite its binder identity. Partial legacy metadata falls back.
+        let parameters = types.nominalTypeParameterSymbols(for: owner)
+        guard parameters.count == 2 else { return nil }
+        return (parameters[0], parameters[1])
+    }
+
+    private func mapRuntimeOwnerParameters(
+        owner: SymbolID, fqName: [InternedString],
+        importedParameters: (SymbolID, SymbolID)?,
+        legacyVariances: [TypeVariance],
+        symbols: SymbolTable, types: TypeSystem, interner: StringInterner
+    ) -> (SymbolID, SymbolID) {
+        if let importedParameters { return importedParameters }
+        let key = ensureSyntheticTypeParameterSymbol(
+            named: "K", in: fqName, symbols: symbols, interner: interner
+        )
+        let value = ensureSyntheticTypeParameterSymbol(
+            named: "V", in: fqName, symbols: symbols, interner: interner
+        )
+        types.setNominalTypeParameterSymbols([key, value], for: owner)
+        types.setNominalTypeParameterVariances(legacyVariances, for: owner)
+        return (key, value)
+    }
+
     func registerSyntheticMapRuntimeResiduals(
         symbols: SymbolTable,
         types: TypeSystem,
         interner: StringInterner,
         kotlinCollectionsPkg: [InternedString],
-        bundledIndex: BundledDeclarationIndex = .empty
+        bundledIndex: BundledDeclarationIndex = .empty,
+        importedMapParameters: (SymbolID, SymbolID)? = nil
     ) {
         let mapFQName = kotlinCollectionsPkg + [interner.intern("Map")]
         guard let mapSymbol = symbols.lookup(fqName: mapFQName) else { return }
 
-        let mapKeySymbol = ensureSyntheticTypeParameterSymbol(
-            named: "K",
-            in: mapFQName,
-            symbols: symbols,
-            interner: interner
+        let (mapKeySymbol, mapValueSymbol) = mapRuntimeOwnerParameters(
+            owner: mapSymbol, fqName: mapFQName,
+            importedParameters: importedMapParameters, legacyVariances: [.invariant, .out],
+            symbols: symbols, types: types, interner: interner
         )
-        let mapValueSymbol = ensureSyntheticTypeParameterSymbol(
-            named: "V",
-            in: mapFQName,
-            symbols: symbols,
-            interner: interner
-        )
-        types.setNominalTypeParameterSymbols([mapKeySymbol, mapValueSymbol], for: mapSymbol)
-        types.setNominalTypeParameterVariances([.invariant, .out], for: mapSymbol)
 
         func readOnlyMapProperty(_ name: String, type: TypeID, link: String) {
             registerSyntheticMapProperty(
@@ -94,38 +115,38 @@ extension DataFlowSemaPhase {
 
         let mutableMapFQName = kotlinCollectionsPkg + [interner.intern("MutableMap")]
         guard let mutableMapSymbol = symbols.lookup(fqName: mutableMapFQName) else { return }
-        let mutableKeySymbol = ensureSyntheticTypeParameterSymbol(
-            named: "K",
-            in: mutableMapFQName,
-            symbols: symbols,
-            interner: interner
+        let importedMutableParameters = importedMapNominalTypeParameters(
+            owner: mutableMapSymbol, symbols: symbols, types: types
         )
-        let mutableValueSymbol = ensureSyntheticTypeParameterSymbol(
-            named: "V",
-            in: mutableMapFQName,
-            symbols: symbols,
-            interner: interner
+        let (mutableKeySymbol, mutableValueSymbol) = mapRuntimeOwnerParameters(
+            owner: mutableMapSymbol, fqName: mutableMapFQName,
+            importedParameters: importedMutableParameters, legacyVariances: [.invariant, .invariant],
+            symbols: symbols, types: types, interner: interner
         )
-        types.setNominalTypeParameterSymbols([mutableKeySymbol, mutableValueSymbol], for: mutableMapSymbol)
-        types.setNominalTypeParameterVariances([.invariant, .invariant], for: mutableMapSymbol)
         let mutableKeyType = types.make(.typeParam(TypeParamType(symbol: mutableKeySymbol, nullability: .nonNull)))
         let mutableValueType = types.make(.typeParam(TypeParamType(symbol: mutableValueSymbol, nullability: .nonNull)))
         let mutableMapSupertypeArgs: [TypeArg] = [
             .invariant(mutableKeyType),
             .out(mutableValueType),
         ]
-        symbols.setDirectSupertypes([mapSymbol], for: mutableMapSymbol)
-        types.setNominalDirectSupertypes([mapSymbol], for: mutableMapSymbol)
-        symbols.setSupertypeTypeArgs(
-            mutableMapSupertypeArgs,
-            for: mutableMapSymbol,
-            supertype: mapSymbol
-        )
-        types.setNominalSupertypeTypeArgs(
-            mutableMapSupertypeArgs,
-            for: mutableMapSymbol,
-            supertype: mapSymbol
-        )
+        // An actual imported edge already carries its declared projections
+        // and binder references. Keep the old edge only when absent.
+        if importedMutableParameters == nil
+            || types.nominalSupertypeTypeArgs(for: mutableMapSymbol, supertype: mapSymbol).isEmpty
+        {
+            symbols.setDirectSupertypes([mapSymbol], for: mutableMapSymbol)
+            types.setNominalDirectSupertypes([mapSymbol], for: mutableMapSymbol)
+            symbols.setSupertypeTypeArgs(
+                mutableMapSupertypeArgs,
+                for: mutableMapSymbol,
+                supertype: mapSymbol
+            )
+            types.setNominalSupertypeTypeArgs(
+                mutableMapSupertypeArgs,
+                for: mutableMapSymbol,
+                supertype: mapSymbol
+            )
+        }
         func mutableMapProperty(_ name: String, type: TypeID, link: String) {
             registerSyntheticMapProperty(
                 symbols: symbols, interner: interner,

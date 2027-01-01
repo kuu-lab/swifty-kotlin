@@ -132,7 +132,7 @@ enum CLIParser {
       --batch <manifest>     Compile many cases in one process (see BatchMode.swift)
     """
 
-    private static let inlineAndroidValueOptions = [
+    private static let inlineAndroidValueOptions: Set<String> = [
         "--android-sdk", "--android-build-tools", "--android-compile-sdk",
         "--android-min-api", "--manifest", "--android-res", "--android-assets",
         "--android-keystore", "--android-key-alias", "--android-store-pass", "--android-key-pass",
@@ -192,13 +192,15 @@ enum CLIParser {
 
         var index = 0
         while index < args.count {
-            let rawArg = args[index]
-            // Match exactly the existing inline prefixes and retain their
-            // dropFirst semantics (including empty values and later "=").
-            let inlineAndroidOption = rawArg.hasPrefix("--")
-                ? inlineAndroidValueOptions.first(where: { rawArg.hasPrefix($0 + "=") })
-                : nil
-            let arg = inlineAndroidOption ?? rawArg
+            var arg = args[index]
+            var inlineValue: String?
+            if arg.hasPrefix("--"), let separator = arg.firstIndex(of: "=") {
+                let option = String(arg[..<separator])
+                if inlineAndroidValueOptions.contains(option) {
+                    inlineValue = String(arg[arg.index(after: separator)...])
+                    arg = option
+                }
+            }
 
             switch arg {
             case "-h", "--help":
@@ -218,12 +220,7 @@ enum CLIParser {
                 guard !paths.isEmpty, !paths.hasPrefix("-") else { throw CLIParseError.missingValue(arg) }
                 jvmClasspath += paths.split(separator: ":", omittingEmptySubsequences: false).map { $0.isEmpty ? "." : String($0) }
             case _ where inlineAndroidValueOptions.contains(arg):
-                let value: String
-                if let inlineAndroidOption {
-                    value = String(rawArg.dropFirst(inlineAndroidOption.count + 1))
-                } else {
-                    value = try requireValue(option: arg, args: args, index: &index)
-                }
+                let value = try inlineValue ?? requireValue(option: arg, args: args, index: &index)
                 switch arg {
                 case "--android-sdk": android.sdkPath = value
                 case "--android-build-tools": android.buildToolsVersion = value
@@ -325,12 +322,12 @@ enum CLIParser {
                 try frontendFlags.append(requireValue(option: arg, args: args, index: &index))
             case "-Xplugin":
                 let value = try requireValue(option: arg, args: args, index: &index)
-                for path in value.split(separator: ",").map(String.init) where !path.isEmpty {
+                for path in value.split(separator: ",") {
                     frontendFlags.append("-Xplugin=\(path)")
                 }
             case _ where arg.hasPrefix("-Xplugin="):
                 let value = String(arg.dropFirst("-Xplugin=".count))
-                let paths = value.split(separator: ",").map(String.init).filter { !$0.isEmpty }
+                let paths = value.split(separator: ",")
                 guard !paths.isEmpty else {
                     throw CLIParseError.missingValue("-Xplugin=")
                 }
@@ -519,12 +516,11 @@ enum CLIParser {
                  "--android-namespace", "--android-application-id", "--android-target-sdk",
                  "--android-version-code", "--android-version-name", "--android-debuggable"].contains($0)
             }
-            if let flag = apkOnly.sorted().first {
+            if let flag = apkOnly.min() {
                 throw CLIParseError.androidPackagingRequiresAPK("\(flag) requires --emit apk")
             }
         }
-        if !isAndroidEmit, !explicitAndroidOptions.isEmpty {
-            let flag = explicitAndroidOptions.sorted().first ?? "--android-*"
+        if !isAndroidEmit, let flag = explicitAndroidOptions.min() {
             throw CLIParseError.androidOptionsRequireDEXOrAPK("\(flag) requires --emit dex or apk")
         }
 
