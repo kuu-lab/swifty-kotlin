@@ -18,6 +18,10 @@ on:
           - restore-first
           - cold-first
         default: restore-first
+      measure_cas_layout:
+        description: "Optional CAS layout telemetry (exclude separate telemetry step timings from arm comparison)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -113,11 +117,13 @@ jobs:
         uses: ./.github/actions/ci-cas-experiment-arm
         with:
           mode: ${{ inputs.order == 'restore-first' && 'restore' || 'cold' }}
+          measure-cas-layout: ${{ inputs.measure_cas_layout }}
       - name: Second arm
         id: second
         uses: ./.github/actions/ci-cas-experiment-arm
         with:
           mode: ${{ inputs.order == 'restore-first' && 'cold' || 'restore' }}
+          measure-cas-layout: ${{ inputs.measure_cas_layout }}
       - name: Validate same selected workload
         env:
           FIRST_SELECTION: ${{ steps.first.outputs.selection }}

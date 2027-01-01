@@ -8,6 +8,7 @@ import re
 import shutil
 import stat
 import sys
+import time
 
 GIB = 1 << 30
 DONOR = {
@@ -99,6 +100,52 @@ def populated(cas):
     return False
 
 
+
+def cas_layout(cas, build):
+    """Aggregate inode sizes only; do not read contents or report path names."""
+    result = {"exists": checked_cas(cas, build), "regular_paths": 0,
+              "unique_regular_files": 0, "hardlink_duplicates": 0,
+              "ignored_symlinks": 0, "ignored_special_entries": 0,
+              "logical_bytes": 0, "allocated_bytes": 0}
+    if not result["exists"]:
+        return result
+    seen = set()
+
+    def fail(error):
+        raise error
+
+    for root, dirs, files in os.walk(cas, followlinks=False, onerror=fail):
+        for name in dirs[:]:
+            info = (Path(root) / name).lstat()
+            if not stat.S_ISDIR(info.st_mode):
+                dirs.remove(name)
+                result["ignored_symlinks" if stat.S_ISLNK(info.st_mode)
+                       else "ignored_special_entries"] += 1
+        for name in files:
+            info = (Path(root) / name).lstat()
+            if not stat.S_ISREG(info.st_mode):
+                result["ignored_symlinks" if stat.S_ISLNK(info.st_mode)
+                       else "ignored_special_entries"] += 1
+                continue
+            result["regular_paths"] += 1
+            identity = (info.st_dev, info.st_ino)
+            if identity in seen:
+                result["hardlink_duplicates"] += 1
+                continue
+            seen.add(identity)
+            result["unique_regular_files"] += 1
+            result["logical_bytes"] += info.st_size
+            result["allocated_bytes"] += info.st_blocks * 512
+    return result
+
+
+def report_cas_layout(cas, build, mode, phase):
+    started = time.monotonic_ns()
+    result = cas_layout(cas, build)
+    result.update(mode=mode, phase=phase, elapsed_ns=time.monotonic_ns() - started)
+    print("CAS-PAIR layout " + json.dumps(result, sort_keys=True), flush=True)
+
+
 def lifecycle(operation, mode, env, cwd):
     require(mode in {"restore", "cold"}, "invalid arm mode")
     workspace, build, cas, marker = workspace_paths(env, cwd)
@@ -118,6 +165,11 @@ def lifecycle(operation, mode, env, cwd):
         else:
             require(not exists or not any(cas.iterdir()), "cold arm CAS is not empty")
         check_space(workspace, 16, f"{mode}-after-restore-or-empty")
+    elif operation == "measure-start":
+        report_cas_layout(cas, build, mode, "post-restore-or-empty")
+    elif operation == "measure-before-tests":
+        # This is the normal CI publisher's stage, but experiments never publish.
+        report_cas_layout(cas, build, mode, "after-build-before-cleanup")
     elif operation == "before-tests":
         check_space(workspace, 16, f"{mode}-after-build")
         if checked_cas(cas, build):
@@ -139,7 +191,14 @@ def main():
     elif operation == "validate-donor" and not args:
         print(json.dumps(validate_donor(json.load(sys.stdin)), sort_keys=True))
     elif len(args) == 1:
-        lifecycle(operation, args[0], os.environ, Path.cwd())
+        try:
+            lifecycle(operation, args[0], os.environ, Path.cwd())
+        except OSError as error:
+            if operation in {"measure-start", "measure-before-tests"}:
+                # OSError may include an arbitrary filename in its message.
+                code = error.errno if isinstance(error.errno, int) else "unknown"
+                raise ValueError(f"CAS layout telemetry failed (errno={code})") from None
+            raise
     else:
         raise ValueError("invalid experiment invocation")
 
