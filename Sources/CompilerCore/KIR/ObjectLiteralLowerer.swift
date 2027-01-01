@@ -486,16 +486,36 @@ final class ObjectLiteralLowerer {
         else {
             return
         }
+        if driver.isRuntimeThrowableSuperConstructor(superCtorSymbol, sema: sema) {
+            // Other runtime factories also return a new box. Only Throwable
+            // subclasses can transfer its state to the allocated object.
+            guard let throwable = sema.symbols.lookup(fqName: [interner.intern("kotlin"), interner.intern("Throwable")]),
+                  sema.types.isNominalSubtypeSymbol(superclassSymbol, of: throwable)
+            else { return }
+            let args = objectDecl.superTypeConstructorArgs
+            var body = KIRLoweringEmitContext(instructions)
+            let values = args.map { driver.lowerExpr($0.expr, shared: shared, emit: &body) }
+            driver.emitRuntimeThrowableSuperInitialization(
+                superCtorSymbol: superCtorSymbol,
+                superclassSymbol: superclassSymbol,
+                receiver: objectValue,
+                loweredArgs: values,
+                spreadFlags: args.map(\.isSpread),
+                argumentLabels: args.map(\.label),
+                callBinding: callBinding,
+                shared: shared,
+                body: &body
+            )
+            instructions = body.instructions
+            return
+        }
         // Source-backed constructors — bundled stdlib or imported .kklib
         // declarations — carry a linkable external body, so their non-empty
         // externalLinkName must not suppress the call (the same rule
         // emitSuperConstructorDelegation applies for named classes). Only
-        // synthetic shells with no real body and runtime factory constructors
-        // (whose ABI returns a fresh box instead of initializing `this`) are
-        // skipped.
+        // synthetic shells with no real body are skipped here.
         guard !(sema.symbols.symbol(superCtorSymbol)?.flags.contains(.synthetic) ?? false)
-            || sema.symbols.isSourceBackedSymbol(superCtorSymbol),
-            !driver.callLowerer.isRuntimeFactoryConstructor(superCtorSymbol, sema: sema)
+            || sema.symbols.isSourceBackedSymbol(superCtorSymbol)
         else {
             return
         }
