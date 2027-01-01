@@ -10,7 +10,7 @@ file fstdlib_kotlin_collections_Map_count package=_
   decl mapCount[kind=fun;params=kotlin.collections.Map<String?,Int?>;ret=Int;names=[values];origin=fixture] fun mapCount sym=mapCount[kind=fun;params=kotlin.collections.Map<String?,Int?>;ret=Int;names=[values];origin=fixture]
   decl mapPredicateCount[kind=fun;params=kotlin.collections.Map<String?,Int?>;ret=Int;names=[values];origin=fixture] fun mapPredicateCount sym=mapPredicateCount[kind=fun;params=kotlin.collections.Map<String?,Int?>;ret=Int;names=[values];origin=fixture]
   decl customMapCount[kind=fun;params=;ret=Int;origin=fixture] fun customMapCount sym=customMapCount[kind=fun;params=;ret=Int;origin=fixture]
-expr e@7:17 call callee=e@7:17#1 args=[] type=kotlin.collections.Map<String?, out Int?> call=kotlin.collections.emptyMap[kind=fun;params=;ret=kotlin.collections.Map<T0,T1>;gen=2] targs=[String?,Int?]
+expr e@7:17 call callee=e@7:17#1 args=[] type=kotlin.collections.Map<String?, Int?> call=kotlin.collections.emptyMap[kind=fun;params=;ret=kotlin.collections.Map<T0,T1>;gen=2] targs=[String?,Int?]
 expr e@7:17#2 memberCall recv=e@7:17 callee=entries args=[] type=kotlin.collections.Set<kotlin.collections.Map.Entry<String?, Int?>> ref=kotlin.collections.Map.entries[kind=prop;type=kotlin.collections.Set<kotlin.collections.Map.Entry<T0,T1>>]
 expr e@10:17 int(2) type=Int
 expr e@15:12 name(values) type=kotlin.collections.Map<String?, Int?> ref=mapCount.$0.values[kind=vparam;origin=fixture]
