@@ -1,5 +1,12 @@
+//@ file SequenceAggregateHOF @bundled @jvm
+//@ header
+//@ body
+//@ only @jvm
+@file:kotlin.jvm.JvmName("SequencesKt")
+//@ end
 package kotlin.sequences
 
+//@ only @bundled
 import kotlin.sequences.indexOf as sequenceIndexOf
 import kotlin.comparisons.minOf as comparisonMinOf
 import kotlin.sequences.groupByTo as sequenceGroupByTo
@@ -446,27 +453,39 @@ public operator fun <@kotlin.internal.OnlyInputTypes T> Sequence<T>.contains(ele
 // still resolve to the generic overloads through the receiver element-type
 // filter.
 @SinceKotlin("1.4")
+//@ end
 public fun Sequence<Double>.maxOrNull(): Double? {
     val iterator = iterator()
     if (!iterator.hasNext()) return null
     var max = iterator.next()
     while (iterator.hasNext()) {
+//@ only @bundled
         max = kk_max_double(max, iterator.next())
+//@ else
+        max = kotlin.math.max(max, iterator.next())
+//@ end
     }
     return max
 }
 
+//@ only @bundled
 @SinceKotlin("1.4")
+//@ end
 public fun Sequence<Float>.maxOrNull(): Float? {
     val iterator = iterator()
     if (!iterator.hasNext()) return null
     var max = iterator.next()
     while (iterator.hasNext()) {
+//@ only @bundled
         max = kk_max_float(max, iterator.next())
+//@ else
+        max = kotlin.math.max(max, iterator.next())
+//@ end
     }
     return max
 }
 
+//@ only @bundled
 @SinceKotlin("1.7")
 @kotlin.jvm.JvmName("maxOrThrow")
 @Suppress("CONFLICTING_OVERLOADS")
@@ -498,27 +517,39 @@ public fun <T : Comparable<T>> Sequence<T>.max(): T = maxOrNull() ?: throw NoSuc
 // receivers; other element types still resolve to the generic overloads
 // through the receiver element-type filter.
 @SinceKotlin("1.4")
+//@ end
 public fun Sequence<Double>.minOrNull(): Double? {
     val iterator = iterator()
     if (!iterator.hasNext()) return null
     var min = iterator.next()
     while (iterator.hasNext()) {
+//@ only @bundled
         min = comparisonMinOf(min, iterator.next())
+//@ else
+        min = kotlin.math.min(min, iterator.next())
+//@ end
     }
     return min
 }
 
+//@ only @bundled
 @SinceKotlin("1.4")
+//@ end
 public fun Sequence<Float>.minOrNull(): Float? {
     val iterator = iterator()
     if (!iterator.hasNext()) return null
     var min = iterator.next()
     while (iterator.hasNext()) {
+//@ only @bundled
         min = comparisonMinOf(min, iterator.next())
+//@ else
+        min = kotlin.math.min(min, iterator.next())
+//@ end
     }
     return min
 }
 
+//@ only @bundled
 @SinceKotlin("1.7")
 @kotlin.jvm.JvmName("minOrThrow")
 @Suppress("CONFLICTING_OVERLOADS")
@@ -542,6 +573,10 @@ public fun <T : Comparable<T>> Sequence<T>.minOrNull(): T? {
 
 public fun <T : Comparable<T>> Sequence<T>.min(): T = minOrNull() ?: throw NoSuchElementException()
 
+//@ end
+//@ only @jvm
+@kotlin.jvm.JvmName("sumOfInt")
+//@ end
 public fun Sequence<Int>.sum(): Int {
     var sum = 0
     for (element in this) sum += element

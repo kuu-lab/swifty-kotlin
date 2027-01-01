@@ -1,3 +1,5 @@
+//@ file Uuid @bundled @jvm
+//@ header
 /*
  * Portions of this file (the generateV7()/generateV7NonMonotonicAt() UUID
  * version 7 generation algorithm) are derived from kotlin-stdlib
@@ -7,7 +9,9 @@
  */
 package kotlin.uuid
 
+//@ body
 import java.nio.ByteBuffer
+//@ only @bundled
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.concurrent.atomics.load
@@ -16,6 +20,10 @@ import kotlin.time.Clock
 import kotlin.time.Instant
 import kotlin.time.toEpochMilliseconds
 
+//@ else
+import java.nio.BufferOverflowException
+
+//@ end
 private const val UUID_HEX_DIGITS: String = "0123456789abcdef"
 
 @SinceKotlin("2.4")
@@ -23,13 +31,18 @@ private const val UUID_HEX_DIGITS: String = "0123456789abcdef"
 public class Uuid private constructor(
     msb: Long,
     lsb: Long,
+//@ only @bundled
 ) : Comparable<Uuid> {
+//@ else
+) : Comparable<Uuid>, java.io.Serializable {
+//@ end
     @PublishedApi internal val mostSignificantBits: Long = msb
     @PublishedApi internal val leastSignificantBits: Long = lsb
     public companion object {
         public const val SIZE_BITS: Int = 128
         public const val SIZE_BYTES: Int = 16
 
+//@ only @bundled
         // Initialize the companion value directly; the public zero factory reuses it.
         public val NIL: Uuid = __kk_uuid_fromLongs(0L, 0L)
 
@@ -48,6 +61,10 @@ public class Uuid private constructor(
 
         public fun random(): Uuid = __kk_uuid_random()
 
+//@ else
+        public val NIL: Uuid = Uuid(0L, 0L)
+
+//@ end
         public fun parse(uuidString: String): Uuid = when (uuidString.length) {
             36 -> parseHexDash(uuidString)
             32 -> parseHex(uuidString)
@@ -87,7 +104,11 @@ public class Uuid private constructor(
                 lsb = (lsb shl 4) or digit.toLong()
                 i += 1
             }
+//@ only @bundled
             return Uuid(msb, lsb)
+//@ else
+            return fromLongs(msb, lsb)
+//@ end
         }
 
         public fun parseHexDash(hexDashString: String): Uuid {
@@ -128,12 +149,18 @@ public class Uuid private constructor(
         }
 
         public fun fromLongs(mostSignificantBits: Long, leastSignificantBits: Long): Uuid =
+//@ only @bundled
             if (mostSignificantBits == 0L && leastSignificantBits == 0L) NIL
             else __kk_uuid_fromLongs(mostSignificantBits, leastSignificantBits)
 
         public fun fromULongs(mostSignificantBits: ULong, leastSignificantBits: ULong): Uuid =
             fromLongs(mostSignificantBits.toLong(), leastSignificantBits.toLong())
 
+//@ else
+            if (mostSignificantBits == 0L && leastSignificantBits == 0L) NIL
+            else Uuid(mostSignificantBits, leastSignificantBits)
+
+//@ end
         public fun fromByteArray(byteArray: ByteArray): Uuid {
             if (byteArray.size != SIZE_BYTES) {
                 throw invalidUuidByteArraySize(byteArray)
@@ -149,9 +176,14 @@ public class Uuid private constructor(
                 lsb = (lsb shl 8) or (byteArray[i].toLong() and 0xffL)
                 i += 1
             }
+//@ only @bundled
             return Uuid(msb, lsb)
+//@ else
+            return fromLongs(msb, lsb)
+//@ end
         }
 
+//@ only @bundled
         @ExperimentalUnsignedTypes
         public fun fromUByteArray(ubyteArray: UByteArray): Uuid {
             if (ubyteArray.size != SIZE_BYTES) {
@@ -160,6 +192,7 @@ public class Uuid private constructor(
             return fromByteArray(ubyteArray.asByteArray())
         }
 
+//@ end
         private fun invalidUuidByteArraySize(bytes: ByteArray): IllegalArgumentException {
             // Match ByteArray.joinToString(limit = 32) without traversing the
             // entire array; the bundled primitive overload has no limit.
@@ -176,6 +209,7 @@ public class Uuid private constructor(
             return IllegalArgumentException("Expected exactly $SIZE_BYTES bytes, but was $preview of size ${bytes.size}")
         }
 
+//@ only @bundled
         @SinceKotlin("2.3")
         @ExperimentalUuidApi
         public fun generateV4(): Uuid = random()
@@ -218,6 +252,7 @@ public class Uuid private constructor(
             return fromLongs(tsVerAndRandA, variantAndRandB)
         }
 
+//@ end
         private fun hexFromHexDashString(hexDashString: String): String? {
             if (hexDashString.length != 36) return null
             val sb = StringBuilder()
@@ -268,14 +303,20 @@ public class Uuid private constructor(
 
     public fun toHexDashString(): String = toString()
 
+//@ only @bundled
     public inline fun <T> toLongs(action: (Long, Long) -> T): T =
         action(mostSignificantBits, leastSignificantBits)
 
     public inline fun <T> toULongs(action: (ULong, ULong) -> T): T =
         action(mostSignificantBits.toULong(), leastSignificantBits.toULong())
 
+//@ end
     public fun toByteArray(): ByteArray {
+//@ only @bundled
         val bytes = ByteArray(SIZE_BYTES) { 0 }
+//@ else
+        val bytes = ByteArray(SIZE_BYTES)
+//@ end
         val msb = mostSignificantBits
         val lsb = leastSignificantBits
         var i = 0
@@ -290,10 +331,13 @@ public class Uuid private constructor(
         return bytes
     }
 
+//@ only @bundled
     @ExperimentalUnsignedTypes
     public fun toUByteArray(): UByteArray = toByteArray().asUByteArray()
 
+//@ end
     public override fun compareTo(other: Uuid): Int {
+//@ only @bundled
         val msbSelf = mostSignificantBits.toULong()
         val msbOther = other.mostSignificantBits.toULong()
         if (msbSelf != msbOther) return if (msbSelf < msbOther) -1 else 1
@@ -311,6 +355,20 @@ public class Uuid private constructor(
             leastSignificantBits == that.leastSignificantBits
     }
 
+//@ else
+        val msb = mostSignificantBits xor Long.MIN_VALUE
+        val otherMsb = other.mostSignificantBits xor Long.MIN_VALUE
+        if (msb != otherMsb) return if (msb < otherMsb) -1 else 1
+        val lsb = leastSignificantBits xor Long.MIN_VALUE
+        val otherLsb = other.leastSignificantBits xor Long.MIN_VALUE
+        return if (lsb == otherLsb) 0 else if (lsb < otherLsb) -1 else 1
+    }
+
+    public override fun equals(other: Any?): Boolean =
+        other is Uuid && mostSignificantBits == other.mostSignificantBits &&
+            leastSignificantBits == other.leastSignificantBits
+
+//@ end
     public override fun hashCode(): Int {
         val hilo = mostSignificantBits xor leastSignificantBits
         return ((hilo ushr 32) xor hilo).toInt()
@@ -325,6 +383,7 @@ public class Uuid private constructor(
         }
     }
 }
+//@ only @bundled
 
 // Ported from kotlin-stdlib's UuidV7Generator (see file header for
 // attribution). Last-used (timestamp << 16 | version | counter) value is
@@ -411,13 +470,22 @@ public fun java.util.UUID.toKotlinUuid(): Uuid =
 public inline fun Uuid.toJavaUuid(): java.util.UUID = toLongs { mostSignificantBits, leastSignificantBits ->
     java.util.UUID(mostSignificantBits, leastSignificantBits)
 }
+//@ end
 
 private fun readUuidFromByteBuffer(buffer: ByteBuffer, offset: Int): Uuid {
+//@ only @bundled
     if (offset < 0 || offset + 15 >= buffer.limit()) {
         throw IndexOutOfBoundsException(
             "offset $offset is out of bounds for buffer of limit ${buffer.limit()}"
         )
     }
+//@ else
+    if (offset < 0) throw IndexOutOfBoundsException("Negative index: $offset")
+    if (offset > Int.MAX_VALUE - Uuid.SIZE_BYTES) throw IndexOutOfBoundsException()
+    if (offset + Uuid.SIZE_BYTES > buffer.limit()) {
+        throw IndexOutOfBoundsException("Not enough bytes to read a uuid at index: $offset, with limit: ${buffer.limit()} ")
+    }
+//@ end
     var msb = 0L
     var i = 0
     while (i < 8) {
@@ -445,6 +513,7 @@ private fun writeUuidToByteBuffer(buffer: ByteBuffer, offset: Int, uuid: Uuid) {
 @SinceKotlin("2.4")
 @WasExperimental(ExperimentalUuidApi::class)
 public fun ByteBuffer.getUuid(): Uuid {
+//@ only @bundled
     val p = position()
     if (p + 15 >= limit()) {
         throw IndexOutOfBoundsException(
@@ -454,6 +523,11 @@ public fun ByteBuffer.getUuid(): Uuid {
     val uuid = readUuidFromByteBuffer(this, p)
     position(p + 16)
     return uuid
+//@ else
+    val bytes = ByteArray(Uuid.SIZE_BYTES)
+    get(bytes)
+    return Uuid.fromByteArray(bytes)
+//@ end
 }
 
 @SinceKotlin("2.4")
@@ -464,6 +538,7 @@ public fun ByteBuffer.getUuid(index: Int): Uuid = readUuidFromByteBuffer(this, i
 @WasExperimental(ExperimentalUuidApi::class)
 @IgnorableReturnValue
 public fun ByteBuffer.putUuid(uuid: Uuid): ByteBuffer {
+//@ only @bundled
     val p = position()
     if (p + 15 >= limit()) {
         throw IndexOutOfBoundsException(
@@ -472,6 +547,10 @@ public fun ByteBuffer.putUuid(uuid: Uuid): ByteBuffer {
     }
     writeUuidToByteBuffer(this, p, uuid)
     position(p + 16)
+//@ else
+    if (remaining() < Uuid.SIZE_BYTES) throw BufferOverflowException()
+    put(uuid.toByteArray())
+//@ end
     return this
 }
 
@@ -479,6 +558,13 @@ public fun ByteBuffer.putUuid(uuid: Uuid): ByteBuffer {
 @WasExperimental(ExperimentalUuidApi::class)
 @IgnorableReturnValue
 public fun ByteBuffer.putUuid(index: Int, uuid: Uuid): ByteBuffer {
+//@ only @jvm
+    if (index < 0) throw IndexOutOfBoundsException("Negative index: $index")
+    if (index > Int.MAX_VALUE - Uuid.SIZE_BYTES) throw IndexOutOfBoundsException()
+    if (index + Uuid.SIZE_BYTES > limit()) {
+        throw IndexOutOfBoundsException("Not enough capacity to write a uuid at index: $index, with limit: ${limit()} ")
+    }
+//@ end
     writeUuidToByteBuffer(this, index, uuid)
     return this
 }

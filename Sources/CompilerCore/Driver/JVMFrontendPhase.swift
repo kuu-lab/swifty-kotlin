@@ -43,7 +43,15 @@ final class JVMPreparationPhase: CompilerPhase {
             var classpath = o.jvmClasspath
             var lazyPaths: Set<String> = []
             var jdkClasspath: JVMJDKClasspath?
-            if !o.stdlibOnly && (o.emit == .jvmClass || o.emit == .jvmJar) {
+            if o.stdlibOnly {
+                let manifest = try JVMStdlibCatalog.manifest()
+                let common = Set(manifest.commonSources)
+                let classes = Set(manifest.declarations.filter { $0.commonSource == true && common.contains($0.path) }
+                    .flatMap { $0.requiredJDKClasses ?? [] })
+                if !classes.isEmpty {
+                    jdkClasspath = try JVMJDKClasspath.prepare(for: ctx, requiredClasses: classes)
+                }
+            } else if o.emit == .jvmClass || o.emit == .jvmJar {
                 lazyPaths.formUnion(o.jvmClasspath.map {
                     URL(fileURLWithPath: $0).standardizedFileURL.path
                 })
@@ -129,8 +137,6 @@ final class JVMPreparationPhase: CompilerPhase {
         if o.stdlibOnly {
             ctx.jvmRuntimeClassAliases = try JVMStdlibCatalog.manifest().runtimeClassAliases ?? [:]
             try injectJVMStdlibSources(ctx)
-            // The stdlib-only build has no JDK classpath, so the kotlin.io.path
-            // helpers need synthetic java.nio.file contracts.
             try imports.injectJDKPathPlatformDeclarations(into: ctx)
         }
         try JVMStdlibCatalog.injectDeclarations(into: ctx, selected: selectedCatalogDeclarations)
