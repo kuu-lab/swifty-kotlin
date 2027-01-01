@@ -236,6 +236,7 @@ open TypeArguments.FFI
 opaque emitItem (context : USize) (isAnnotation : UInt8)
     (start nameStart nameEnd argumentsStart endIndex : USize) : IO Unit
 
+-- @describe borrowedQueryScan ParserProofs.Runtime.PrimaryConstructorHeaderFFI.scanFrom ParserProofs.Runtime.PrimaryConstructorHeaderFFI.emitItem
 @[export kswiftk_lean_primary_constructor_header]
 def scanFrom (context count start : USize) : IO UInt64 := do
   let scan := PrimaryConstructorHeader.scan (callbackInput context count) start.toNat
