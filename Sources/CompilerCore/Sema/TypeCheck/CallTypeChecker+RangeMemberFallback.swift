@@ -377,22 +377,12 @@ extension CallTypeChecker {
             knownNames: knownNames,
             argCount: args.count,
             sema: sema,
+            interner: interner,
             rangeKind: rangeKind
         )
-        // The existing one-callback bootstrap contract uses the
-        // declaration's transform or Boolean predicate parameter name.
-        // Ordinary source overloads were considered above.
-        let callbackLabel: InternedString? = if calleeName == knownNames.mapMember {
-            knownNames.transform
-        } else if let callbackExpectation, args.count == 1, callbackExpectation.argumentIndex == 0,
-                  case let .functionType(expectedFunction) = sema.types.kind(of: callbackExpectation.expectedType),
-                  expectedFunction.returnType == sema.types.booleanType
+        if let callbackLabel = callbackExpectation?.singleParameterName,
+           let argument = args.first, argument.label != nil || argument.isSpread
         {
-            interner.intern("predicate")
-        } else {
-            nil
-        }
-        if let callbackLabel, let argument = args.first, argument.label != nil || argument.isSpread {
             guard let callRange = ctx.ast.arena.exprRange(id),
                   case .success = OverloadResolver.mapArgumentShape(
                       names: [callbackLabel], hasDefaults: [false], isVararg: [false],
@@ -581,8 +571,7 @@ extension CallTypeChecker {
             {
                 return nil
             }
-            if calleeName == knownNames.mapMember || calleeName == knownNames.mapIndexed
-                || calleeName == knownNames.mapNotNull {
+            if expectation.singleParameterName == knownNames.transform {
                 // The existing function witness checks input applicability
                 // and preserves the actual result for every expression form.
                 // Do not send an incompatible callable into the range ABI.
@@ -977,59 +966,59 @@ extension CallTypeChecker {
         )
     }
 
+    private struct RangeCallbackExpectation {
+        let argumentIndex: Int
+        let expectedType: TypeID
+        let singleParameterName: InternedString?
+    }
+
     private func rangeMemberLambdaExpectation(
         calleeName: InternedString,
         knownNames: KnownCompilerNames,
         argCount: Int,
         sema: SemaModule,
+        interner: StringInterner,
         rangeKind: MemberDispatchReceiverKind
-    ) -> (argumentIndex: Int, expectedType: TypeID)? {
+    ) -> RangeCallbackExpectation? {
         let elementType = rangeMemberElementType(sema: sema, rangeKind: rangeKind)
-        let expectation: (Int, [TypeID], TypeID)?
+        let int = sema.types.intType
+        func callback(
+            _ params: [TypeID],
+            returning result: TypeID,
+            named name: InternedString? = nil,
+            at index: Int = 0
+        ) -> RangeCallbackExpectation? {
+            guard argCount == index + 1 else { return nil }
+            let type = sema.types.make(.functionType(FunctionType(
+                params: params, returnType: result, isSuspend: false, nullability: .nonNull
+            )))
+            return RangeCallbackExpectation(argumentIndex: index, expectedType: type, singleParameterName: name)
+        }
+
         switch calleeName {
         case knownNames.forEach:
-            guard argCount == 1 else { return nil }
-            expectation = (0, [elementType], sema.types.unitType)
-        case knownNames.mapMember:
-            guard argCount == 1 else { return nil }
-            expectation = (0, [elementType], sema.types.nullableAnyType)
-        case knownNames.mapNotNull:
-            guard argCount == 1 else { return nil }
-            expectation = (0, [elementType], sema.types.nullableAnyType)
+            return callback([elementType], returning: sema.types.unitType)
+        case knownNames.mapMember, knownNames.mapNotNull:
+            return callback([elementType], returning: sema.types.nullableAnyType, named: knownNames.transform)
+        case knownNames.mapIndexed:
+            return callback([int, elementType], returning: sema.types.nullableAnyType, named: knownNames.transform)
         case knownNames.filter, knownNames.filterNot, knownNames.find, knownNames.findLast,
              knownNames.first, knownNames.firstOrNull, knownNames.last, knownNames.lastOrNull,
              knownNames.anyMember, knownNames.allMember, knownNames.noneMember:
-            guard argCount == 1 else { return nil }
-            expectation = (0, [elementType], sema.types.booleanType)
-        case knownNames.mapIndexed:
-            guard argCount == 1 else { return nil }
-            expectation = (0, [sema.types.intType, elementType], sema.types.nullableAnyType)
+            return callback([elementType], returning: sema.types.booleanType, named: interner.intern("predicate"))
         case knownNames.filterIndexed:
-            guard argCount == 1 else { return nil }
-            expectation = (0, [sema.types.intType, elementType], sema.types.booleanType)
+            return callback([int, elementType], returning: sema.types.booleanType, named: interner.intern("predicate"))
         case knownNames.reduce:
-            guard argCount == 1 else { return nil }
-            expectation = (0, [elementType, elementType], elementType)
+            return callback([elementType, elementType], returning: elementType)
         case knownNames.reduceIndexed:
-            guard argCount == 1 else { return nil }
-            expectation = (0, [sema.types.intType, elementType, elementType], elementType)
+            return callback([int, elementType, elementType], returning: elementType)
         case knownNames.fold:
-            guard argCount == 2 else { return nil }
-            expectation = (1, [sema.types.anyType, elementType], sema.types.anyType)
+            return callback([sema.types.anyType, elementType], returning: sema.types.anyType, at: 1)
         case knownNames.foldIndexed:
-            guard argCount == 2 else { return nil }
-            expectation = (1, [sema.types.intType, sema.types.anyType, elementType], sema.types.anyType)
+            return callback([int, sema.types.anyType, elementType], returning: sema.types.anyType, at: 1)
         default:
-            expectation = nil
+            return nil
         }
-        guard let expectation else { return nil }
-        let expectedType = sema.types.make(.functionType(FunctionType(
-            params: expectation.1,
-            returnType: expectation.2,
-            isSuspend: false,
-            nullability: .nonNull
-        )))
-        return (argumentIndex: expectation.0, expectedType: expectedType)
     }
 
     private func bindBootstrapRangeStep(
