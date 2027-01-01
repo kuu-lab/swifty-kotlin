@@ -39,7 +39,7 @@ expr e@8:71 name(null) type=Nothing?
 expr e@8:56#2 binary(equal) lhs=e@8:56#1 rhs=e@8:71 type=Boolean
 expr e@8:35#3 binary(logicalAnd) lhs=e@8:35#2 rhs=e@8:56#2 type=Boolean
 expr e@8:24 lambda params=[entry] body=e@8:35#3 label=none type=(kotlin.collections.Map.Entry<String?, Int?>) -> Boolean
-expr e@8:12#1 memberCall recv=e@8:12 callee=none args=[_:e@8:24] type=Boolean call=kotlin.collections.none[kind=fun;recv=kotlin.collections.Map<T0,T1>;params=fn{p=kotlin.collections.Map.Entry<T0,T1>;ret=Boolean};ret=Boolean;gen=2;names=[predicate]] targs=[String?,Int?]
+expr e@8:12#1 memberCall recv=e@8:12 callee=none args=[_:e@8:24] type=Boolean call=kotlin.collections.none[kind=fun;recv=kotlin.collections.Map<out T0,T1>;params=fn{p=kotlin.collections.Map.Entry<T0,T1>;ret=Boolean};ret=Boolean;gen=2;names=[predicate]] targs=[String?,Int?]
 expr e@8:5 return value=e@8:12#1 type=Nothing
 expr e@12:12 name(values) type=kotlin.collections.Map<Any?, kotlin.Number> ref=projected.$6.values[kind=vparam;origin=fixture]
 expr e@12:12#1 memberCall recv=e@12:12 callee=none args=[] type=Boolean call=kotlin.collections.none[kind=fun;recv=kotlin.collections.Map<out T0,T1>;params=;ret=Boolean;gen=2] targs=[Any?,kotlin.Number]
@@ -54,7 +54,7 @@ expr e@24:12 name(values) type=kotlin.collections.Collection<Int?> ref=collectio
 expr e@24:12#1 memberCall recv=e@24:12 callee=none args=[] type=Boolean call=kotlin.collections.none[kind=fun;recv=kotlin.collections.Iterable<T0>;params=;ret=Boolean;gen=1] targs=[Int?]
 expr e@24:5 return value=e@24:12#1 type=Nothing
 expr e@28:12 name(values) type=kotlin.sequences.Sequence<Int?> ref=sequenceNone.$7.values[kind=vparam;origin=fixture]
-expr e@28:12#1 memberCall recv=e@28:12 callee=none args=[] type=Boolean call=kotlin.collections.none[kind=fun;recv=kotlin.sequences.Sequence<T0>;params=;ret=Boolean;gen=1]
+expr e@28:12#1 memberCall recv=e@28:12 callee=none args=[] type=Boolean call=kotlin.sequences.none[kind=fun;recv=kotlin.sequences.Sequence<T0>;params=;ret=Boolean;gen=1] targs=[Int?]
 expr e@28:5 return value=e@28:12#1 type=Nothing
 expr e@32:12 name(values) type=ProbeMap ref=customMap.$1.values[kind=vparam;origin=fixture]
 expr e@32:12#1 memberCall recv=e@32:12 callee=none args=[] type=Boolean call=kotlin.collections.none[kind=fun;recv=kotlin.collections.Map<out T0,T1>;params=;ret=Boolean;gen=2] targs=[String?,Int?]

@@ -1,3 +1,19 @@
+struct BoxingPlan: Equatable {
+    enum ValueClassStorage: Equatable {
+        case tagged
+        case nominal
+        case nonNullLong(isUnsigned: Bool, isStatic: Bool)
+    }
+
+    let callee: InternedString
+    let valueClassStorage: ValueClassStorage
+
+    init(_ callee: InternedString, valueClassStorage: ValueClassStorage = .tagged) {
+        self.callee = callee
+        self.valueClassStorage = valueClassStorage
+    }
+}
+
 struct BoxingCalleeTable {
     private struct InternedPrimitiveCallees {
         let box: InternedString
@@ -202,27 +218,41 @@ struct BoxingCalleeTable {
         requireNonNull: Bool,
         preferStaticPrimitive: Bool = false
     ) -> InternedString? {
+        boxingPlan(
+            for: kind, requireNonNull: requireNonNull, preferStaticPrimitive: preferStaticPrimitive
+        )?.callee
+    }
+
+    func boxingPlan(
+        for kind: TypeKind,
+        requireNonNull: Bool,
+        preferStaticPrimitive: Bool = false
+    ) -> BoxingPlan? {
         if kind == .unit || kind == .nullableUnit || kind == .platformUnit {
-            return unitCallee
+            return BoxingPlan(unitCallee)
         }
         if requireNonNull, Self.isNonNullableStringStruct(kind) {
-            return stringCallees.box
+            return BoxingPlan(stringCallees.box)
         }
         guard let primitive = Self.primitive(for: kind, requireNonNull: requireNonNull) else {
             return nil
         }
-        if preferStaticPrimitive {
-            if Self.isProvablyNonNull(kind),
-               let override = staticNonNullOnlyBoxOverridesByPrimitive[primitive]
-            {
-                return override
+        if Self.isProvablyNonNull(kind) {
+            let overrides = preferStaticPrimitive
+                ? staticNonNullOnlyBoxOverridesByPrimitive : nonNullOnlyBoxOverridesByPrimitive
+            if let override = overrides[primitive] {
+                switch primitive {
+                case .long, .ulong:
+                    return BoxingPlan(override, valueClassStorage: .nonNullLong(
+                        isUnsigned: primitive == .ulong, isStatic: preferStaticPrimitive
+                    ))
+                default:
+                    return BoxingPlan(override)
+                }
             }
-            return staticBoxCalleesByPrimitive[primitive]
         }
-        if Self.isProvablyNonNull(kind), let override = nonNullOnlyBoxOverridesByPrimitive[primitive] {
-            return override
-        }
-        return boxCallee(for: primitive)
+        let callee = preferStaticPrimitive ? staticBoxCalleesByPrimitive[primitive] : boxCallee(for: primitive)
+        return callee.map { BoxingPlan($0) }
     }
 
     func unboxCallee(

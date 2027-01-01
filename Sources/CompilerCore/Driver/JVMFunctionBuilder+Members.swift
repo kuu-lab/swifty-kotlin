@@ -237,7 +237,8 @@ extension JVMFunctionBuilder {
                         .flatMap { context.jvmImports?.classes[$0] }
                     for fieldOwner in [info, containing].compactMap({ $0 }) {
                         guard let field = fieldOwner.fields.first(where: {
-                            $0.name == name && $0.isStatic && $0.isPublic && $0.constantValue == nil && $0.descriptor == type.descriptor
+                            $0.name == name && $0.isStatic && $0.isPublic && $0.descriptor == type.descriptor
+                                && ($0.constantValue == nil || program.textLibraryFields[symbol]?.owner == fieldOwner.name)
                         }) else { continue }
                         let getter = JVMForeignMethod(owner: fieldOwner.name, name: name, descriptor: "()" + type.descriptor,
                             parameters: [], result: type, isStatic: true, isInterface: fieldOwner.isInterface, isAbstract: false)
@@ -656,7 +657,8 @@ extension JVMProgramBuilder {
             accessorTypeParameters = try typeParameters(propertyParameterSymbols, declarations: declaration.typeParams)
         }
         var functions: [JVMFunction] = []
-        for setter in [false, true] where !declaration.modifiers.contains(.const) && !property.usesPrivateBackingField && !property.isDirectField {
+        for setter in [false, true] where !declaration.modifiers.contains(.const) && !property.usesPrivateBackingField
+            && !property.isDirectField && !property.isAccessorlessMemberField {
             guard let method = setter ? property.setter : property.getter else { continue }
             let accessor = setter ? declaration.setter : declaration.getter
             var modifiers = declaration.modifiers

@@ -8,13 +8,6 @@ import Testing
 /// string_unicode_case_split_edges.kt are the end-to-end counterparts).
 @Suite
 struct RuntimeStringJVMEdgeCaseTests {
-    private func makeString(_ value: String) -> Int {
-        value.withCString { cstr in
-            cstr.withMemoryRebound(to: UInt8.self, capacity: max(1, value.utf8.count)) { ptr in
-                Int(bitPattern: kk_string_from_utf8(ptr, Int32(value.utf8.count)))
-            }
-        }
-    }
 
     // MARK: integer parsing
 
@@ -51,16 +44,16 @@ struct RuntimeStringJVMEdgeCaseTests {
 
     @Test func toLongRadixBridges() {
         var thrown = 0
-        #expect(__kk_string_toLong_radix(makeString("zz"), 36, &thrown) == 1295)
+        #expect(__kk_string_toLong_radix(runtimeTestStringRawWithNonemptyBuffer("zz"), 36, &thrown) == 1295)
         #expect(thrown == 0)
-        #expect(__kk_string_toLong_radix(makeString("-101"), 2, &thrown) == -5)
-        #expect(kk_unbox_long(__kk_string_toLongOrNull_radix(makeString("ff"), 16, &thrown)) == 255)
-        #expect(__kk_string_toLongOrNull_radix(makeString("12"), 2, &thrown) == runtimeNullSentinelInt)
+        #expect(__kk_string_toLong_radix(runtimeTestStringRawWithNonemptyBuffer("-101"), 2, &thrown) == -5)
+        #expect(kk_unbox_long(__kk_string_toLongOrNull_radix(runtimeTestStringRawWithNonemptyBuffer("ff"), 16, &thrown)) == 255)
+        #expect(__kk_string_toLongOrNull_radix(runtimeTestStringRawWithNonemptyBuffer("12"), 2, &thrown) == runtimeNullSentinelInt)
         thrown = 0
-        _ = __kk_string_toLong_radix(makeString("12"), 2, &thrown)
+        _ = __kk_string_toLong_radix(runtimeTestStringRawWithNonemptyBuffer("12"), 2, &thrown)
         #expect(thrown != 0)
         thrown = 0
-        _ = __kk_string_toLong_radix(makeString("1"), 99, &thrown)
+        _ = __kk_string_toLong_radix(runtimeTestStringRawWithNonemptyBuffer("1"), 99, &thrown)
         #expect(thrown != 0)
     }
 
@@ -91,7 +84,7 @@ struct RuntimeStringJVMEdgeCaseTests {
             }
         }
         for (text, radix, expectedInt, expectedLong) in valid {
-            let raw = makeString(text)
+            let raw = runtimeTestStringRawWithNonemptyBuffer(text)
             let message = radix == 10 ? "For input string: \"\(text)\"" : "For input string: \"\(text)\" under radix \(radix)"
             var thrown = -1
             let intResult = __kk_string_toInt_radix(raw, radix, &thrown)
@@ -109,7 +102,7 @@ struct RuntimeStringJVMEdgeCaseTests {
             }
         }
         for (text, radix) in [("", 10), ("+", 10), (" 1", 10), ("12", 2), ("8000000000000000", 16)] {
-            let raw = makeString(text)
+            let raw = runtimeTestStringRawWithNonemptyBuffer(text)
             let message = radix == 10 ? "For input string: \"\(text)\"" : "For input string: \"\(text)\" under radix \(radix)"
             var thrown = -1
             let intResult = __kk_string_toInt_radix(raw, radix, &thrown)
@@ -127,7 +120,7 @@ struct RuntimeStringJVMEdgeCaseTests {
             }
         }
         for radix in [1, 37] {
-            let raw = makeString("+")
+            let raw = runtimeTestStringRawWithNonemptyBuffer("+")
             var thrown = -1
             #expect(__kk_string_toInt_radix(raw, radix, &thrown) == 0)
             #expect(Runtime.runtimeThrowableBox(from: thrown)?.exceptionFQName == "kotlin.IllegalArgumentException")
@@ -140,8 +133,8 @@ struct RuntimeStringJVMEdgeCaseTests {
     }
 
     @Test func radixGuardPreservesCheckedAndNullableFailures() {
-        let valid = makeString("1")
-        let malformed = makeString("+")
+        let valid = runtimeTestStringRawWithNonemptyBuffer("1")
+        let malformed = runtimeTestStringRawWithNonemptyBuffer("+")
         for radix in [Int.min, 0, 1, 37, Int.max] {
             for raw in [valid, malformed] {
                 var thrown = -1
@@ -167,7 +160,7 @@ struct RuntimeStringJVMEdgeCaseTests {
     // MARK: floating parsing
 
     private func doubleOrNull(_ text: String) -> Double? {
-        let raw = __kk_string_toDoubleOrNull(makeString(text))
+        let raw = __kk_string_toDoubleOrNull(runtimeTestStringRawWithNonemptyBuffer(text))
         return raw == runtimeNullSentinelInt ? nil : Double(bitPattern: UInt64(UInt(bitPattern: kk_unbox_double(raw))))
     }
 
@@ -177,11 +170,11 @@ struct RuntimeStringJVMEdgeCaseTests {
         #expect(doubleOrNull("") == nil)
         #expect(doubleOrNull("not-a-number") == nil)
 
-        let floatRaw = __kk_string_toFloatOrNull(makeString("-0.0"))
+        let floatRaw = __kk_string_toFloatOrNull(runtimeTestStringRawWithNonemptyBuffer("-0.0"))
         #expect(floatRaw != runtimeNullSentinelInt)
         #expect(UInt32(truncatingIfNeeded: kk_unbox_float(floatRaw)) == Float(-0.0).bitPattern)
-        #expect(__kk_string_toFloatOrNull(makeString("")) == runtimeNullSentinelInt)
-        #expect(__kk_string_toFloatOrNull(makeString("not-a-number")) == runtimeNullSentinelInt)
+        #expect(__kk_string_toFloatOrNull(runtimeTestStringRawWithNonemptyBuffer("")) == runtimeNullSentinelInt)
+        #expect(__kk_string_toFloatOrNull(runtimeTestStringRawWithNonemptyBuffer("not-a-number")) == runtimeNullSentinelInt)
     }
 
     @Test func floatingParsersAcceptSignedNaNAndTrimOnlyControlAndSpace() {
@@ -211,7 +204,7 @@ struct RuntimeStringJVMEdgeCaseTests {
             ("1.00000005960464477539062500001", 0x3f800001, 0x3ff0000010000000),
         ]
         for (source, expectedFloat, expectedDouble) in cases {
-            let raw = makeString(source)
+            let raw = runtimeTestStringRawWithNonemptyBuffer(source)
             var thrown = 99
             let floatBits = __kk_string_toFloat(raw, &thrown)
             #expect(thrown == 0)
@@ -229,7 +222,7 @@ struct RuntimeStringJVMEdgeCaseTests {
         }
 
         for source in ["", " \t", "nan", "1.2.3", "0x1.8", "\u{A0}1"] {
-            let raw = makeString(source)
+            let raw = runtimeTestStringRawWithNonemptyBuffer(source)
             #expect(__kk_string_toFloatOrNull(raw) == runtimeNullSentinelInt)
             #expect(__kk_string_toDoubleOrNull(raw) == runtimeNullSentinelInt)
             let expectedMessage = source.isEmpty || source == " \t"

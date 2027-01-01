@@ -8,27 +8,11 @@ extension TokenKind {
 
 enum TypeRefParserCore {
     struct Options {
-        var allowQualifiedPath: Bool
         var allowFunctionType: Bool
-        var allowKeywordIdentifiers: Bool
         var reserveVarianceKeywords: Bool
-        var allowTypeAnnotations: Bool
 
-        static let declaration = Options(
-            allowQualifiedPath: true,
-            allowFunctionType: true,
-            allowKeywordIdentifiers: true,
-            reserveVarianceKeywords: true,
-            allowTypeAnnotations: true
-        )
-
-        static let expressionInline = Options(
-            allowQualifiedPath: true,
-            allowFunctionType: false,
-            allowKeywordIdentifiers: true,
-            reserveVarianceKeywords: false,
-            allowTypeAnnotations: true
-        )
+        static let declaration = Options(allowFunctionType: true, reserveVarianceKeywords: true)
+        static let expressionInline = Options(allowFunctionType: false, reserveVarianceKeywords: false)
     }
 
     struct TypeRefParseResult {
@@ -36,14 +20,20 @@ enum TypeRefParserCore {
         let consumed: Int
     }
 
-    private final class TokenBuffer {
+    private final class ParseInput {
         let slice: ArraySlice<Token>
+        let interner: StringInterner
+        let astArena: ASTArena
+        let options: Options
         lazy var array = Array(slice)
 
         var count: Int { slice.count }
 
-        init(_ slice: ArraySlice<Token>) {
+        init(_ slice: ArraySlice<Token>, interner: StringInterner, astArena: ASTArena, options: Options) {
             self.slice = slice
+            self.interner = interner
+            self.astArena = astArena
+            self.options = options
         }
 
         subscript(index: Int) -> Token {
@@ -152,15 +142,9 @@ enum TypeRefParserCore {
         guard !tokens.isEmpty else {
             return nil
         }
-        let buffer = TokenBuffer(tokens)
+        let input = ParseInput(tokens, interner: interner, astArena: astArena, options: options)
         guard let parsed = parseTypeRefPrefix(
-            buffer,
-            from: 0,
-            interner: interner,
-            astArena: astArena,
-            options: options,
-            diagnostics: diagnostics,
-            recursionDepth: recursionDepth
+            input, from: 0, diagnostics: diagnostics, recursionDepth: recursionDepth
         ) else {
             return nil
         }
@@ -168,30 +152,21 @@ enum TypeRefParserCore {
     }
 
     private static func parseTypeRefPrefix(
-        _ tokens: TokenBuffer,
+        _ input: ParseInput,
         from start: Int,
-        interner: StringInterner,
-        astArena: ASTArena,
-        options: Options,
         diagnostics: DiagnosticEngine?,
         recursionDepth: Int
     ) -> (ref: TypeRefID, next: Int)? {
         guard recursionDepth <= maxRecursionDepth else {
             reportTypeRecursionDepthExceeded(
                 diagnostics: diagnostics,
-                range: start < tokens.count ? tokens[start].range : nil
+                range: start < input.count ? input[start].range : nil
             )
             return nil
         }
 
         guard let first = parseSingleTypeRefPrefix(
-            tokens,
-            from: start,
-            interner: interner,
-            astArena: astArena,
-            options: options,
-            diagnostics: diagnostics,
-            recursionDepth: recursionDepth
+            input, from: start, diagnostics: diagnostics, recursionDepth: recursionDepth
         ) else {
             return nil
         }
@@ -199,17 +174,11 @@ enum TypeRefParserCore {
         var next = first.next
         var parts: [TypeRefID] = [first.ref]
 
-        while next < tokens.count, tokens[next].kind == .symbol(.amp) {
+        while next < input.count, input[next].kind == .symbol(.amp) {
             let saved = next
             next += 1
             guard let part = parseSingleTypeRefPrefix(
-                tokens,
-                from: next,
-                interner: interner,
-                astArena: astArena,
-                options: options,
-                diagnostics: diagnostics,
-                recursionDepth: recursionDepth
+                input, from: next, diagnostics: diagnostics, recursionDepth: recursionDepth
             ) else {
                 next = saved
                 break
@@ -222,38 +191,35 @@ enum TypeRefParserCore {
             return (first.ref, next)
         }
 
-        let intersection = astArena.appendTypeRef(.intersection(parts: parts))
+        let intersection = input.astArena.appendTypeRef(.intersection(parts: parts))
         return (intersection, next)
     }
 
     private static func parseSingleTypeRefPrefix(
-        _ tokens: TokenBuffer,
+        _ input: ParseInput,
         from start: Int,
-        interner: StringInterner,
-        astArena: ASTArena,
-        options: Options,
         diagnostics: DiagnosticEngine?,
         recursionDepth: Int
     ) -> (ref: TypeRefID, next: Int)? {
-        guard start < tokens.count else {
+        guard start < input.count else {
             return nil
         }
 
         guard recursionDepth <= maxRecursionDepth else {
             reportTypeRecursionDepthExceeded(
                 diagnostics: diagnostics,
-                range: start < tokens.count ? tokens[start].range : nil
+                range: start < input.count ? input[start].range : nil
             )
             return nil
         }
 
-        if options.allowTypeAnnotations, tokens[start].kind == .symbol(.at) {
+        if input[start].kind == .symbol(.at) {
             var annotations: [AnnotationNode] = []
             var next = start
             while let parsedAnnotation = AnnotationParsingSupport.parseAnnotation(
-                from: tokens.array,
+                from: input.array,
                 start: next,
-                interner: interner,
+                interner: input.interner,
                 allowUseSiteTarget: false,
                 typeContext: true
             ) {
@@ -269,55 +235,31 @@ enum TypeRefParserCore {
             }
             guard !annotations.isEmpty,
                   let base = parseSingleTypeRefPrefix(
-                      tokens,
-                      from: next,
-                      interner: interner,
-                      astArena: astArena,
-                      options: Options(
-                          allowQualifiedPath: options.allowQualifiedPath,
-                          allowFunctionType: options.allowFunctionType,
-                          allowKeywordIdentifiers: options.allowKeywordIdentifiers,
-                          reserveVarianceKeywords: options.reserveVarianceKeywords,
-                          allowTypeAnnotations: true
-                      ),
-                      diagnostics: diagnostics,
-                      recursionDepth: recursionDepth + 1
+                      input, from: next, diagnostics: diagnostics, recursionDepth: recursionDepth + 1
                   )
             else {
                 return nil
             }
-            let annotated = astArena.appendTypeRef(.annotated(base: base.ref, annotations: annotations))
+            let annotated = input.astArena.appendTypeRef(.annotated(base: base.ref, annotations: annotations))
             return (annotated, base.next)
         }
 
-        if options.allowFunctionType,
+        if input.options.allowFunctionType,
            let functionType = parseFunctionTypeRefPrefix(
-               tokens,
-               from: start,
-               interner: interner,
-               astArena: astArena,
-               options: options,
-               diagnostics: diagnostics,
-               recursionDepth: recursionDepth
+               input, from: start, diagnostics: diagnostics, recursionDepth: recursionDepth
            )
         {
             return functionType
         }
 
-        if tokens[start].kind == .symbol(.lParen) {
+        if input[start].kind == .symbol(.lParen) {
             guard let header = LeanParser.functionTypeParenHeader(
-                in: tokens.array,
+                in: input.array,
                 from: start,
                 diagnostics: diagnostics
             ), case let .grouped(closeParen) = header,
                 let inner = parseTypeRefPrefix(
-                    tokens,
-                    from: start + 1,
-                    interner: interner,
-                    astArena: astArena,
-                    options: options,
-                    diagnostics: diagnostics,
-                    recursionDepth: recursionDepth + 1
+                    input, from: start + 1, diagnostics: diagnostics, recursionDepth: recursionDepth + 1
                 ),
                 inner.next == closeParen
             else {
@@ -326,14 +268,14 @@ enum TypeRefParserCore {
 
             var next = closeParen + 1
             var ref = inner.ref
-            if next < tokens.count, tokens[next].kind == .symbol(.question) {
+            if next < input.count, input[next].kind == .symbol(.question) {
                 next += 1
-                guard let rewritten = rewriteTypeRef(ref, astArena: astArena, diagnostics: diagnostics) else {
+                guard let rewritten = rewriteTypeRef(ref, astArena: input.astArena, diagnostics: diagnostics) else {
                     return nil
                 }
                 ref = rewritten
             }
-            if next < tokens.count, tokens[next].kind == .symbol(.arrow) {
+            if next < input.count, input[next].kind == .symbol(.arrow) {
                 // `(T) -> U` reaching here means the caller disallowed function
                 // types; returning just `T` would leave `-> U` dangling.
                 return nil
@@ -341,73 +283,47 @@ enum TypeRefParserCore {
             return (ref, next)
         }
 
-        guard let firstName = identifier(
-            from: tokens[start],
-            interner: interner,
-            options: options
-        ) else {
+        guard let firstName = identifier(from: input[start], in: input) else {
             return nil
         }
 
         var segments: [NamedTypeSegment] = [NamedTypeSegment(name: firstName)]
         var next = start + 1
 
-        if next < tokens.count,
+        if next < input.count,
            let parsedArgs = parseTypeArgRefsPrefix(
-               tokens,
-               from: next,
-               interner: interner,
-               astArena: astArena,
-               options: options,
-               diagnostics: diagnostics,
-               recursionDepth: recursionDepth
+               input, from: next, diagnostics: diagnostics, recursionDepth: recursionDepth
            )
         {
             segments[0] = NamedTypeSegment(name: firstName, args: parsedArgs.args)
             next = parsedArgs.next
         }
 
-        if options.allowQualifiedPath {
-            while next + 1 < tokens.count,
-                  tokens[next].kind == .symbol(.dot),
-                  let name = identifier(from: tokens[next + 1], interner: interner, options: options)
-            {
-                segments.append(NamedTypeSegment(name: name))
-                next += 2
+        while next + 1 < input.count,
+              input[next].kind == .symbol(.dot),
+              let name = identifier(from: input[next + 1], in: input)
+        {
+            segments.append(NamedTypeSegment(name: name))
+            next += 2
 
-                if next < tokens.count,
-                   let parsedArgs = parseTypeArgRefsPrefix(
-                       tokens,
-                       from: next,
-                       interner: interner,
-                       astArena: astArena,
-                       options: options,
-                       diagnostics: diagnostics,
-                       recursionDepth: recursionDepth
-                   )
-                {
-                    segments[segments.count - 1] = NamedTypeSegment(name: name, args: parsedArgs.args)
-                    next = parsedArgs.next
-                }
+            if next < input.count,
+               let parsedArgs = parseTypeArgRefsPrefix(
+                   input, from: next, diagnostics: diagnostics, recursionDepth: recursionDepth
+               )
+            {
+                segments[segments.count - 1] = NamedTypeSegment(name: name, args: parsedArgs.args)
+                next = parsedArgs.next
             }
         }
 
-        let receiverTypeRef: TypeRef = if segments.dropLast().contains(where: { !$0.args.isEmpty }) {
-            .qualifiedNamed(segments: segments, nullable: false)
-        } else {
-            .named(path: segments.map(\.name), args: segments.last?.args ?? [], nullable: false)
-        }
-        let receiverRef = astArena.appendTypeRef(receiverTypeRef)
-        if options.allowFunctionType {
+        let receiverRef = input.astArena.appendTypeRef(nominalTypeRef(segments, nullable: false))
+        if input.options.allowFunctionType {
             if let receiverFnType = parseReceiverFunctionTypeRefSuffix(
-                tokens,
+                input,
                 from: next,
                 contextReceivers: [],
                 receiver: receiverRef,
                 isSuspend: false,
-                interner: interner,
-                astArena: astArena,
-                options: options,
                 diagnostics: diagnostics,
                 recursionDepth: recursionDepth
             ) {
@@ -415,8 +331,8 @@ enum TypeRefParserCore {
             }
         }
 
-        if next < tokens.count, tokens[next].kind == .symbol(.question) {
-            guard let rewritten = rewriteTypeRef(receiverRef, astArena: astArena, diagnostics: diagnostics) else {
+        if next < input.count, input[next].kind == .symbol(.question) {
+            guard let rewritten = rewriteTypeRef(receiverRef, astArena: input.astArena, diagnostics: diagnostics) else {
                 return nil
             }
             return (rewritten, next + 1)
@@ -424,18 +340,22 @@ enum TypeRefParserCore {
         return (receiverRef, next)
     }
 
+    private static func nominalTypeRef(_ segments: [NamedTypeSegment], nullable: Bool) -> TypeRef {
+        if segments.dropLast().contains(where: { !$0.args.isEmpty }) {
+            return .qualifiedNamed(segments: segments, nullable: nullable)
+        }
+        return .named(path: segments.map(\.name), args: segments.last?.args ?? [], nullable: nullable)
+    }
+
     private static func parseTypeArgRefsPrefix(
-        _ tokens: TokenBuffer,
+        _ input: ParseInput,
         from start: Int,
-        interner: StringInterner,
-        astArena: ASTArena,
-        options: Options,
         diagnostics: DiagnosticEngine?,
         recursionDepth: Int
     ) -> (args: [TypeArgRef], next: Int)? {
-        guard start < tokens.count,
+        guard start < input.count,
               let opening = typeRefArgumentAction(
-                  in: tokens, at: start, phase: .opening, diagnostics: diagnostics
+                  in: input, at: start, phase: .opening, diagnostics: diagnostics
               ),
               opening == .opened
         else { return nil }
@@ -446,7 +366,7 @@ enum TypeRefParserCore {
 
         while true {
             guard let action = typeRefArgumentAction(
-                in: tokens, at: next, phase: phase, diagnostics: diagnostics
+                in: input, at: next, phase: phase, diagnostics: diagnostics
             ) else {
                 return nil
             }
@@ -464,40 +384,16 @@ enum TypeRefParserCore {
                 next += 1
                 phase = .afterArgument
             case .invariant, .inProjection, .outProjection:
-                let variance: TypeVariance
-                let typeStart: Int
-                switch action {
-                case .invariant:
-                    variance = .invariant
-                    typeStart = next
-                case .inProjection:
-                    variance = .in
-                    typeStart = next + 1
-                case .outProjection:
-                    variance = .out
-                    typeStart = next + 1
-                default:
-                    return nil
-                }
-
+                let typeStart = action == .invariant ? next : next + 1
                 guard let inner = parseTypeRefPrefix(
-                    tokens,
-                    from: typeStart,
-                    interner: interner,
-                    astArena: astArena,
-                    options: options,
-                    diagnostics: diagnostics,
-                    recursionDepth: recursionDepth + 1
-                ), inner.next > typeStart, inner.next <= tokens.count else {
+                    input, from: typeStart, diagnostics: diagnostics, recursionDepth: recursionDepth + 1
+                ), inner.next > typeStart, inner.next <= input.count else {
                     return nil
                 }
-                switch variance {
-                case .invariant:
-                    args.append(.invariant(inner.ref))
-                case .out:
-                    args.append(.out(inner.ref))
-                case .in:
-                    args.append(.in(inner.ref))
+                switch action {
+                case .inProjection: args.append(.in(inner.ref))
+                case .outProjection: args.append(.out(inner.ref))
+                default: args.append(.invariant(inner.ref))
                 }
                 next = inner.next
                 phase = .afterArgument
@@ -506,12 +402,12 @@ enum TypeRefParserCore {
     }
 
     private static func typeRefArgumentAction(
-        in tokens: TokenBuffer,
+        in input: ParseInput,
         at index: Int,
         phase: LeanParser.TypeRefArgumentPhase,
         diagnostics: DiagnosticEngine?
     ) -> LeanParser.TypeRefArgumentAction? {
-        let token = index >= 0 && index < tokens.count ? tokens[index] : nil
+        let token = index >= 0 && index < input.count ? input[index] : nil
         return LeanParser.typeRefArgumentAction(
             for: token?.kind ?? .eof,
             phase: phase,
@@ -521,16 +417,13 @@ enum TypeRefParserCore {
     }
 
     private static func parseFunctionTypeRefPrefix(
-        _ tokens: TokenBuffer,
+        _ input: ParseInput,
         from start: Int,
-        interner: StringInterner,
-        astArena: ASTArena,
-        options: Options,
         diagnostics: DiagnosticEngine?,
         recursionDepth: Int
     ) -> (ref: TypeRefID, next: Int)? {
         guard let prefix = LeanParser.functionTypePrefix(
-            in: tokens.array,
+            in: input.array,
             from: start,
             diagnostics: diagnostics
         ) else {
@@ -544,13 +437,7 @@ enum TypeRefParserCore {
             }
             let contextStart = parameterRange.lowerBound - 2
             guard let parsedContext = parseContextFunctionTypeParams(
-                tokens,
-                from: contextStart,
-                interner: interner,
-                astArena: astArena,
-                options: options,
-                diagnostics: diagnostics,
-                recursionDepth: recursionDepth
+                input, from: contextStart, diagnostics: diagnostics, recursionDepth: recursionDepth
             ), parsedContext.next == parameterRange.upperBound + 1 else {
                 return nil
             }
@@ -566,40 +453,25 @@ enum TypeRefParserCore {
             // into the parsed type. Re-dispatch only when the result is a
             // function type so `suspend @A Int` stays an error, as in kotlinc.
             guard let parsed = parseSingleTypeRefPrefix(
-                tokens,
-                from: prefix.bodyStart,
-                interner: interner,
-                astArena: astArena,
-                options: options,
-                diagnostics: diagnostics,
-                recursionDepth: recursionDepth + 1
+                input, from: prefix.bodyStart, diagnostics: diagnostics, recursionDepth: recursionDepth + 1
             ), let wrapped = rewriteTypeRef(
                 parsed.ref,
-                astArena: astArena,
+                astArena: input.astArena,
                 diagnostics: diagnostics,
                 group: TypeRefGroup(contextReceivers: contextReceivers, isSuspend: true, nullable: false)
-            ), unwrapsToFunctionType(wrapped, astArena: astArena) else {
+            ), unwrapsToFunctionType(wrapped, astArena: input.astArena) else {
                 return nil
             }
             return (wrapped, parsed.next)
         case .receiver:
             guard let receiverParse = parseNamedTypeOnly(
-                tokens,
-                from: prefix.bodyStart,
-                interner: interner,
-                astArena: astArena,
-                options: options,
-                diagnostics: diagnostics,
-                recursionDepth: recursionDepth
+                input, from: prefix.bodyStart, diagnostics: diagnostics, recursionDepth: recursionDepth
             ), let receiverFunctionType = parseReceiverFunctionTypeRefSuffix(
-                tokens,
+                input,
                 from: receiverParse.next,
                 contextReceivers: contextReceivers,
                 receiver: receiverParse.ref,
                 isSuspend: prefix.isSuspend,
-                interner: interner,
-                astArena: astArena,
-                options: options,
                 diagnostics: diagnostics,
                 recursionDepth: recursionDepth
             ) else {
@@ -608,7 +480,7 @@ enum TypeRefParserCore {
             return receiverFunctionType
         case .parenthesized:
             guard let header = LeanParser.functionTypeParenHeader(
-                in: tokens.array,
+                in: input.array,
                 from: prefix.bodyStart,
                 diagnostics: diagnostics
             ) else {
@@ -618,26 +490,17 @@ enum TypeRefParserCore {
             switch header {
             case let .function(closeParen):
                 guard let params = parseFunctionParamRefs(
-                    in: tokens,
+                    in: input,
                     range: (prefix.bodyStart + 1) ..< closeParen,
-                    interner: interner,
-                    astArena: astArena,
-                    options: options,
                     diagnostics: diagnostics,
                     recursionDepth: recursionDepth
                 ), let returnRef = parseTypeRefPrefix(
-                    tokens,
-                    from: closeParen + 2,
-                    interner: interner,
-                    astArena: astArena,
-                    options: options,
-                    diagnostics: diagnostics,
-                    recursionDepth: recursionDepth + 1
+                    input, from: closeParen + 2, diagnostics: diagnostics, recursionDepth: recursionDepth + 1
                 ) else {
                     return nil
                 }
 
-                let ref = astArena.appendTypeRef(.functionType(
+                let ref = input.astArena.appendTypeRef(.functionType(
                     contextReceivers: contextReceivers,
                     receiver: nil,
                     params: params,
@@ -649,16 +512,13 @@ enum TypeRefParserCore {
 
             case let .grouped(closeParen):
                 guard let inner = parseTypeRefPrefix(
-                    tokens,
+                    input,
                     from: prefix.bodyStart + 1,
-                    interner: interner,
-                    astArena: astArena,
-                    options: options,
                     diagnostics: diagnostics,
                     recursionDepth: recursionDepth + 1
                 ), inner.next == closeParen,
                     let end = LeanParser.functionTypeNullableSuffixEnd(
-                        in: tokens.array,
+                        in: input.array,
                         from: closeParen + 1,
                         diagnostics: diagnostics
                     )
@@ -667,20 +527,17 @@ enum TypeRefParserCore {
                 }
                 let nullable = end > closeParen + 1
                 guard let receiver = nullable
-                    ? rewriteTypeRef(inner.ref, astArena: astArena, diagnostics: diagnostics)
+                    ? rewriteTypeRef(inner.ref, astArena: input.astArena, diagnostics: diagnostics)
                     : inner.ref
                 else {
                     return nil
                 }
                 if let receiverFnType = parseReceiverFunctionTypeRefSuffix(
-                    tokens,
+                    input,
                     from: end,
                     contextReceivers: contextReceivers,
                     receiver: receiver,
                     isSuspend: prefix.isSuspend,
-                    interner: interner,
-                    astArena: astArena,
-                    options: options,
                     diagnostics: diagnostics,
                     recursionDepth: recursionDepth
                 ) {
@@ -688,7 +545,7 @@ enum TypeRefParserCore {
                 }
                 guard let grouped = rewriteTypeRef(
                     inner.ref,
-                    astArena: astArena,
+                    astArena: input.astArena,
                     diagnostics: diagnostics,
                     group: TypeRefGroup(
                         contextReceivers: contextReceivers,
@@ -838,20 +695,25 @@ enum TypeRefParserCore {
     /// Lean-driven scan: the comma boundaries and close position come from
     /// the verified scan; each segment is validated by parsing it as a type
     /// reference exactly covering the segment, as in the original.
-    private static func leanScanContextParams(
-        _ tokens: TokenBuffer,
+    private static func parseContextFunctionTypeParams(
+        _ input: ParseInput,
         from start: Int,
-        interner: StringInterner,
-        astArena: ASTArena,
-        options: Options,
         diagnostics: DiagnosticEngine?,
         recursionDepth: Int
     ) -> (refs: [TypeRefID], next: Int)? {
-        let count = tokens.count - start
+        guard start < input.count,
+              case .softKeyword(.context) = input[start].kind,
+              start + 1 < input.count,
+              input[start + 1].kind == .symbol(.lParen)
+        else {
+            return nil
+        }
+
+        let count = input.count - start
         var words: [UInt64] = []
         words.reserveCapacity(count)
-        for index in start ..< tokens.count {
-            words.append(classifyContextParamToken(tokens[index].kind))
+        for index in start ..< input.count {
+            words.append(classifyContextParamToken(input[index].kind))
         }
         let scanOutcome = requireLeanResult(LeanParser.contextParamsScan(tokens: words))
         guard let outcome = scanOutcome else { return nil }
@@ -866,13 +728,7 @@ enum TypeRefParserCore {
             let absEnd = start + boundary
             guard absStart < absEnd,
                   let parsed = parseTypeRefPrefix(
-                      tokens,
-                      from: absStart,
-                      interner: interner,
-                      astArena: astArena,
-                      options: options,
-                      diagnostics: diagnostics,
-                      recursionDepth: recursionDepth + 1
+                      input, from: absStart, diagnostics: diagnostics, recursionDepth: recursionDepth + 1
                   ),
                   parsed.next == absEnd
             else {
@@ -885,35 +741,9 @@ enum TypeRefParserCore {
         return (refs, start + outcome.closeIndex + 1)
     }
 
-    private static func parseContextFunctionTypeParams(
-        _ tokens: TokenBuffer,
-        from start: Int,
-        interner: StringInterner,
-        astArena: ASTArena,
-        options: Options,
-        diagnostics: DiagnosticEngine?,
-        recursionDepth: Int
-    ) -> (refs: [TypeRefID], next: Int)? {
-        guard start < tokens.count,
-              case .softKeyword(.context) = tokens[start].kind,
-              start + 1 < tokens.count,
-              tokens[start + 1].kind == .symbol(.lParen)
-        else {
-            return nil
-        }
-
-        return leanScanContextParams(
-            tokens, from: start, interner: interner, astArena: astArena,
-            options: options, diagnostics: diagnostics, recursionDepth: recursionDepth
-        )
-    }
-
     private static func parseFunctionParamRefs(
-        in tokens: TokenBuffer,
+        in input: ParseInput,
         range: Range<Int>,
-        interner: StringInterner,
-        astArena: ASTArena,
-        options: Options,
         diagnostics: DiagnosticEngine?,
         recursionDepth: Int
     ) -> [TypeRefID]? {
@@ -925,17 +755,14 @@ enum TypeRefParserCore {
         var segmentStart = range.lowerBound
         while segmentStart < range.upperBound {
             guard let boundary = LeanParser.nextFunctionParameterBoundary(
-                in: tokens.array,
+                in: input.array,
                 from: segmentStart,
                 to: range.upperBound
             ),
                   boundary.typeStart < boundary.separator,
                   let parsed = parseTypeRefPrefix(
-                      tokens,
+                      input,
                       from: boundary.typeStart,
-                      interner: interner,
-                      astArena: astArena,
-                      options: options,
                       diagnostics: diagnostics,
                       recursionDepth: recursionDepth + 1
                   ),
@@ -950,12 +777,8 @@ enum TypeRefParserCore {
         return refs
     }
 
-    private static func identifier(
-        from token: Token,
-        interner: StringInterner,
-        options: Options
-    ) -> InternedString? {
-        guard isTypeNameToken(token.kind, options: options) else {
+    private static func identifier(from token: Token, in input: ParseInput) -> InternedString? {
+        guard isTypeNameToken(token.kind, options: input.options) else {
             return nil
         }
 
@@ -963,77 +786,41 @@ enum TypeRefParserCore {
         case let .identifier(name), let .backtickedIdentifier(name):
             return name
         case let .keyword(keyword):
-            return interner.intern(keyword.rawValue)
+            return input.interner.intern(keyword.rawValue)
         case let .softKeyword(keyword):
-            return interner.intern(keyword.rawValue)
+            return input.interner.intern(keyword.rawValue)
         default:
             return nil
         }
     }
 
     private static func isTypeNameToken(_ kind: TokenKind, options: Options) -> Bool {
-        switch kind {
-        case .identifier, .backtickedIdentifier:
-            true
-        case .softKeyword(.out):
-            options.allowKeywordIdentifiers && !options.reserveVarianceKeywords && kind.isLabelName
-        case .keyword, .softKeyword:
-            options.allowKeywordIdentifiers && kind.isLabelName
-        default:
-            false
-        }
+        kind.isLabelName && !(options.reserveVarianceKeywords && kind == .softKeyword(.out))
     }
 
-    private static func classifyNamedTypeToken(
-        _ token: Token, interner: StringInterner, options: Options
-    ) -> UInt64 {
-        if identifier(from: token, interner: interner, options: options) != nil {
+    private static func classifyNamedTypeToken(_ token: Token, in input: ParseInput) -> UInt64 {
+        if identifier(from: token, in: input) != nil {
             return 1
         }
         switch token.kind {
-        case .symbol(.dot): return options.allowQualifiedPath ? 2 : 0
+        case .symbol(.dot): return 2
         case .symbol(.lessThan): return 3
         case .symbol(.question): return 4
         default: return 0
         }
     }
 
-    private static func parseNamedTypeOnly(
-        _ tokens: TokenBuffer,
-        from start: Int,
-        interner: StringInterner,
-        astArena: ASTArena,
-        options: Options,
-        diagnostics: DiagnosticEngine?,
-        recursionDepth: Int
-    ) -> (ref: TypeRefID, next: Int)? {
-        leanParseNamedTypeOnly(
-            tokens, from: start, interner: interner, astArena: astArena,
-            options: options, diagnostics: diagnostics, recursionDepth: recursionDepth
-        )
-    }
-
     /// Lean-driven implementation: token classes and type-argument widths are
     /// precomputed host-side (the recursive type-argument parse stays in
     /// Swift), while the segment boundary loop, nullable suffix consumption,
     /// and final stop position come from the verified Lean scan.
-    private static func leanParseNamedTypeOnly(
-        _ tokens: TokenBuffer,
+    private static func parseNamedTypeOnly(
+        _ input: ParseInput,
         from start: Int,
-        interner: StringInterner,
-        astArena: ASTArena,
-        options: Options,
         diagnostics: DiagnosticEngine?,
         recursionDepth: Int
     ) -> (ref: TypeRefID, next: Int)? {
-        guard recursionDepth <= maxRecursionDepth else {
-            reportTypeRecursionDepthExceeded(
-                diagnostics: diagnostics,
-                range: start < tokens.count ? tokens[start].range : nil
-            )
-            return nil
-        }
-        let windowCount = tokens.count - start
+        let windowCount = input.count - start
         guard windowCount > 0 else { return nil }
 
         var pairs: [UInt64] = []
@@ -1041,12 +828,11 @@ enum TypeRefParserCore {
         var cachedArgs: [Int: (args: [TypeArgRef], next: Int)] = [:]
         for offset in 0 ..< windowCount {
             let pos = start + offset
-            let cls = classifyNamedTypeToken(tokens[pos], interner: interner, options: options)
+            let cls = classifyNamedTypeToken(input[pos], in: input)
             var width: UInt64 = 0
             if cls == 3,
                let parsedArgs = parseTypeArgRefsPrefix(
-                   tokens, from: pos, interner: interner, astArena: astArena,
-                   options: options, diagnostics: nil, recursionDepth: recursionDepth
+                   input, from: pos, diagnostics: nil, recursionDepth: recursionDepth
                )
             {
                 width = UInt64(parsedArgs.next - pos)
@@ -1056,23 +842,21 @@ enum TypeRefParserCore {
             pairs.append(width)
         }
         guard let outcome = LeanParser.namedTypeScan(pairs: pairs) else {
-            LeanParser.reportUnavailable(diagnostics, at: tokens[start].range)
+            LeanParser.reportUnavailable(diagnostics, at: input[start].range)
             return nil
         }
         guard outcome.success else { return nil }
         guard outcome.consumed <= windowCount else {
-            LeanParser.reportUnavailable(diagnostics, at: tokens[start].range)
+            LeanParser.reportUnavailable(diagnostics, at: input[start].range)
             return nil
         }
 
         // Replay the scan's decisions to build the real type reference.
         var segments: [NamedTypeSegment] = []
         var cursor = 0
-        var stepCount = 0
-        let maxSteps = outcome.segments
-        while stepCount < maxSteps {
+        while segments.count < outcome.segments {
             guard cursor < outcome.consumed,
-                  let name = identifier(from: tokens[start + cursor], interner: interner, options: options)
+                  let name = identifier(from: input[start + cursor], in: input)
             else {
                 return nil
             }
@@ -1080,57 +864,46 @@ enum TypeRefParserCore {
             var args: [TypeArgRef] = []
             if cursor < outcome.consumed, cachedArgs[cursor] != nil,
                let reparsed = parseTypeArgRefsPrefix(
-                   tokens, from: start + cursor, interner: interner, astArena: astArena,
-                   options: options, diagnostics: diagnostics, recursionDepth: recursionDepth
+                   input, from: start + cursor, diagnostics: diagnostics, recursionDepth: recursionDepth
                )
             {
                 args = reparsed.args
                 cursor = reparsed.next - start
             }
             segments.append(NamedTypeSegment(name: name, args: args))
-            stepCount += 1
             if cursor + 1 < outcome.consumed,
-               tokens[start + cursor].kind == .symbol(.dot)
+               input[start + cursor].kind == .symbol(.dot)
             {
                 cursor += 1
             } else {
                 break
             }
         }
-        guard stepCount == outcome.segments, cursor <= outcome.consumed else {
-            return nil
-        }
-        if cursor != outcome.consumed - (outcome.nullable ? 1 : 0) {
+        guard segments.count == outcome.segments,
+              cursor == outcome.consumed - (outcome.nullable ? 1 : 0)
+        else {
             return nil
         }
         let next = start + outcome.consumed
-        let typeRef: TypeRef = if segments.dropLast().contains(where: { !$0.args.isEmpty }) {
-            .qualifiedNamed(segments: segments, nullable: outcome.nullable)
-        } else {
-            .named(path: segments.map(\.name), args: segments.last?.args ?? [], nullable: outcome.nullable)
-        }
-        let ref = astArena.appendTypeRef(typeRef)
+        let ref = input.astArena.appendTypeRef(nominalTypeRef(segments, nullable: outcome.nullable))
         return (ref, next)
     }
 
     private static func parseReceiverFunctionTypeRefSuffix(
-        _ tokens: TokenBuffer,
+        _ input: ParseInput,
         from receiverEnd: Int,
         contextReceivers: [TypeRefID],
         receiver: TypeRefID,
         isSuspend: Bool,
-        interner: StringInterner,
-        astArena: ASTArena,
-        options: Options,
         diagnostics: DiagnosticEngine?,
         recursionDepth: Int
     ) -> (ref: TypeRefID, next: Int)? {
         guard let delimiter = LeanParser.receiverFunctionTypeDelimiter(
-            in: tokens.array,
+            in: input.array,
             from: receiverEnd,
             diagnostics: diagnostics
         ), let header = LeanParser.functionTypeParenHeader(
-            in: tokens.array,
+            in: input.array,
             from: delimiter.parenStart,
             diagnostics: diagnostics
         ), case let .function(closeParen) = header else {
@@ -1139,11 +912,8 @@ enum TypeRefParserCore {
         let parenStart = delimiter.parenStart
 
         guard let params = parseFunctionParamRefs(
-            in: tokens,
+            in: input,
             range: (parenStart + 1) ..< closeParen,
-            interner: interner,
-            astArena: astArena,
-            options: options,
             diagnostics: diagnostics,
             recursionDepth: recursionDepth
         ) else {
@@ -1152,24 +922,18 @@ enum TypeRefParserCore {
 
         let returnStart = closeParen + 2
         guard let returnRef = parseTypeRefPrefix(
-            tokens,
-            from: returnStart,
-            interner: interner,
-            astArena: astArena,
-            options: options,
-            diagnostics: diagnostics,
-            recursionDepth: recursionDepth + 1
+            input, from: returnStart, diagnostics: diagnostics, recursionDepth: recursionDepth + 1
         ) else {
             return nil
         }
 
         guard let rewrittenReceiver = delimiter.nullable
-            ? rewriteTypeRef(receiver, astArena: astArena, diagnostics: diagnostics)
+            ? rewriteTypeRef(receiver, astArena: input.astArena, diagnostics: diagnostics)
             : receiver
         else {
             return nil
         }
-        let ref = astArena.appendTypeRef(.functionType(
+        let ref = input.astArena.appendTypeRef(.functionType(
             contextReceivers: contextReceivers,
             receiver: rewrittenReceiver,
             params: params,

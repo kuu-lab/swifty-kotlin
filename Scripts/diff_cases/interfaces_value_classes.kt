@@ -669,8 +669,12 @@ private fun caseConcreteEnumStringification() {
 }
 
 @JvmInline private value class Counter(val raw: ULong)
+@JvmInline private value class SignedCounter(val raw: Long)
+@JvmInline private value class OtherCounter(val raw: Long)
 
 private fun boxed(counter: Counter): Any = counter
+private fun boxedSigned(counter: SignedCounter): Any = counter
+private fun erasedCounter(value: Any?): Any? = value
 
 private fun caseBoxedULongValueClassIdentity() {
     val value: Any = boxed(Counter(7uL))
@@ -681,6 +685,15 @@ private fun caseBoxedULongValueClassIdentity() {
     println((value as? Counter)?.raw)
     println(primitive is ULong)
     println((primitive as? ULong)?.toString())
+    val signed = boxedSigned(SignedCounter(Long.MIN_VALUE))
+    val unsigned = boxed(Counter(9223372036854775808uL))
+    println(signed == erasedCounter(SignedCounter(Long.MIN_VALUE)))
+    println(signed != erasedCounter(OtherCounter(Long.MIN_VALUE)))
+    println(unsigned == erasedCounter(Counter(9223372036854775808uL)))
+    println(unsigned != signed)
+    println((signed as SignedCounter).raw == Long.MIN_VALUE)
+    println((unsigned as Counter).raw == 9223372036854775808uL)
+    println(boxedSigned(SignedCounter(7L)) != erasedCounter(7L))
 }
 
 interface EnumInterfaceDefaultsLambdasRefsJ {

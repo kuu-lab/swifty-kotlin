@@ -1,7 +1,12 @@
 extension TypeSystem {
     public func isSubtype(_ subtype: TypeID, _ supertype: TypeID) -> Bool {
         attribution?.increment(.subtypeChecks)
+        let sameInput = subtype == supertype
         let (subtype, lhs) = normalizedBuiltinDisguisedClassTypeAndKind(subtype)
+        // Preserve the first normalization (including any canonical type
+        // interning). A second normalization of the identical raw TypeID
+        // cannot change its canonical identity within this TypeSystem.
+        if sameInput { return true }
         let (supertype, rhs) = normalizedBuiltinDisguisedClassTypeAndKind(supertype)
         if subtype == supertype {
             return true

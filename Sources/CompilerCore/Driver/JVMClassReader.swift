@@ -763,6 +763,12 @@ struct JVMClassReader {
                 let hasExplicitMemberAccessorName = property.hasGetterSignature && property.isSourceVisible
                     && !property.hasExtensionReceiver && getter.isFinal && !getter.isStatic && getter.parameters.isEmpty
                     && (getter.hasExplicitJvmNameAnnotation || setter?.hasExplicitJvmNameAnnotation == true)
+                let mutableStaticField = getter.isAccessorlessField && property.isVar && property.isSourceVisible
+                    && !property.isProtected && !property.hasExtensionReceiver && !property.hasGetterSignature
+                    && property.setterName == nil && property.setterDescriptor == nil && property.fieldName == property.name
+                    && (name.hasSuffix("$Companion") && physicalField == nil
+                        || info.isKotlinObject && physicalField?.isStatic == true
+                            && physicalField?.isPublic == true && physicalField?.isFinal == false)
                 if isKotlinObject && getter.isStatic && getter.parameters.isEmpty {
                     // Kotlin objects may expose a property's accessor only as @JvmStatic.
                     info.kotlinStaticProperties[property.name] = (getter, property.isNullable)
@@ -770,6 +776,7 @@ struct JVMClassReader {
                           (name.hasSuffix("$Companion") || getter.name.contains("-")
                               || isJvmSyntheticPropertyGetter
                               || hasExplicitMemberAccessorName
+                              || mutableStaticField
                               || isKotlinObject && property.isSourceVisible && !property.isVar
                               || hasReadOnlyMapSupertype && !property.isVar && ["keys", "values", "entries"].contains(property.name)
                               || flags & 0x0200 != 0 && getter.isAbstract && !property.isVar && property.isSourceVisible
@@ -787,6 +794,11 @@ struct JVMClassReader {
                         getter, hasHiddenSetter ? nil : setter, hasHiddenSetter ? setter : nil,
                         property.isVar, sourceType
                     )
+                    if mutableStaticField {
+                        info.kotlinFieldProperties[property.name] = JVMKotlinFieldProperty(
+                            name: property.name, isVar: true, isSourceVisible: true, isProtected: false, sourceType: sourceType
+                        )
+                    }
                 }
             }
         }

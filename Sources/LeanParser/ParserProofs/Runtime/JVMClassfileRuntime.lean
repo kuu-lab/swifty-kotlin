@@ -4,32 +4,48 @@ import ParserProofs.Runtime.DescriptionTransport
 
 set_option warningAsError true
 
-namespace ParserProofs.Runtime.JVMClassCursorFFI
+namespace ParserProofs.Runtime.JVMClassCursor
 
 open ParserProofs.JVMClassCursor
 
-@[extern "kswiftk_lean_jvm_class_cursor_byte"]
-opaque readByte (context : USize) (index : USize) : UInt8
+structure Input where
+  size : UInt64
+  offset : UInt64
+  width : UInt8
+  distance : UInt64
+  b0 : UInt8
+  b1 : UInt8
+  b2 : UInt8
+  b3 : UInt8
 
-@[extern "kswiftk_lean_jvm_class_cursor_position"]
-opaque writePosition (context : USize) (position : USize) : IO Unit
+structure Result where
+  valid : Bool
+  value : UInt64
+  next : UInt64
 
-@[export kswiftk_lean_jvm_class_cursor_scan]
-def scan (context size offset : USize) (width : UInt8) (distance : UInt64) : IO UInt64 := do
-  let readWidth (width : Width) :=
-    read width size.toNat (fun index => readByte context (USize.ofNat index)) offset.toNat
-  let (value, next) ← match width with
-    | 0 => pure (skip size.toNat offset.toNat distance.toInt64.toInt)
-    | 1 => pure (readWidth .u1)
-    | 2 => pure (readWidth .u2)
-    | 4 => pure (readWidth .u4)
-    | _ => throw (IO.userError "invalid JVM class cursor width")
-  writePosition context (USize.ofNat next)
-  return match value with
-    | some word => UInt64.ofNat word
-    | none => 4294967296
+private def byteAt (input : Input) (index : Nat) : UInt8 :=
+  match index - input.offset.toNat with
+  | 0 => input.b0
+  | 1 => input.b1
+  | 2 => input.b2
+  | _ => input.b3
 
-end ParserProofs.Runtime.JVMClassCursorFFI
+-- @describe word ParserProofs.Runtime.JVMClassCursor.run
+def run (input : Input) : Result :=
+  let size := input.size.toNat
+  let offset := input.offset.toNat
+  let readWidth (width : Width) := read width size (byteAt input) offset
+  let (value, next) := match input.width with
+    | 0 => skip size offset input.distance.toInt64.toInt
+    | 1 => readWidth .u1
+    | 2 => readWidth .u2
+    | 4 => readWidth .u4
+    | _ => (none, offset)
+  match value with
+  | some word => ⟨true, word.toUInt64, next.toUInt64⟩
+  | none => ⟨false, 4294967296, next.toUInt64⟩
+
+end ParserProofs.Runtime.JVMClassCursor
 
 namespace ParserProofs.Runtime.JVMClassfileScalar
 

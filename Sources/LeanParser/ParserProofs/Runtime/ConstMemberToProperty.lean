@@ -73,18 +73,9 @@ structure Input where
   annotation : AnnotationKind
   isNonNull : Bool
 
-structure Result where
-  mutableProperty : Bool
-  customGetter : Bool
-  missingInitializer : Bool
-  invalidType : Bool
-
 -- @describe scalar ParserProofs.Runtime.ConstPropertyHeader.run
-def run (input : Input) : Result :=
-  let diagnostics := headerDiagnostics input.isVar input.hasGetter
-    input.hasInitializer input.annotation input.isNonNull
-  ⟨diagnostics.mutableProperty, diagnostics.customGetter,
-    diagnostics.missingInitializer, diagnostics.invalidType⟩
+def run (input : Input) : HeaderDiagnostics :=
+  headerDiagnostics input.isVar input.hasGetter input.hasInitializer input.annotation input.isNonNull
 
 end ParserProofs.Runtime.ConstPropertyHeader
 end

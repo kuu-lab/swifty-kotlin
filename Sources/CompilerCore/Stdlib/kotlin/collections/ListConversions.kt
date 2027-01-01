@@ -19,9 +19,3 @@ public fun <K, V> List<Pair<K, V>>.toMap(): Map<K, V> {
     for (entry in this) result[entry.first] = entry.second
     return result as Map<K, V>
 }
-
-// Extension properties with generic receivers are not accepted by the bundled
-// parser. Zero-argument functions participate in property-style member lookup.
-public fun <T> List<T>.lastIndex(): Int = size - 1
-
-public fun <T> List<T>.indices(): IntRange = 0..lastIndex()

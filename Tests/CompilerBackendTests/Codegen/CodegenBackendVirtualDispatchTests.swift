@@ -1,7 +1,6 @@
 #if canImport(Testing)
 @testable import CompilerCore
 @testable import CompilerBackend
-@testable import CompilerTestSupport
 import Foundation
 import Testing
 
@@ -33,46 +32,6 @@ struct CodegenBackendVirtualDispatchTests {
             moduleName: "KUU2315PropertyFunctionCallableReferenceSource",
             expected: "1\n1\nOK\n",
             optLevel: .O0,
-            allowDefaultStdlibLibrary: false
-        )
-    }
-
-    // Cached-stdlib execution is covered in classes_delegation.kt.
-    @Test
-    func testNestedObjectGenericReturnUsesErasedDispatchABI() throws {
-        for optLevel in [OptimizationLevel.O0, .O2] {
-            try assertKotlinOutput(
-                try diffCaseSource("nested_object_generic_return.kt"),
-                moduleName: "KUU1966NestedObjectGenericReturn",
-                expected: "conv=hi\nname=objname\nnum=7\n",
-                optLevel: optLevel,
-                allowDefaultStdlibLibrary: false
-            )
-        }
-    }
-
-    // Cached-stdlib execution uses the same exact Kotlin source in the Native diff lane.
-    @Test
-    func testNestedObjectGenericReturnAcrossDeclarationAndValueShapes() throws {
-        for optLevel in [OptimizationLevel.O0, .O2] {
-            try assertKotlinOutput(
-                try CompilerTestSupport.repositoryFileSource("Scripts/diff_cases/nested_object_generic_return_matrix.kt"),
-                moduleName: "KUU1966NestedObjectGenericReturnMatrix",
-                expected: "direct\nbase\ngeneric\nin.txt\n42\n43\ntrue\nfalse\nSECOND\npair:7\necho\n8\nplain\nnested-class\ntop\nobject-nested\n",
-                optLevel: optLevel,
-                allowDefaultStdlibLibrary: false
-            )
-        }
-    }
-
-    // Cached-stdlib execution is covered in classes_delegation.kt.
-    @Test
-    func testInterfaceBlockBodiesDispatchAcrossImplementations() throws {
-        let source = try diffCaseSource("kuu947_interface_method_bodies.kt")
-        try assertKotlinOutput(
-            source,
-            moduleName: "Kuu947InterfaceBlockBodyDispatch",
-            expected: "1\n1\n7\n3\n3\n1\n42\ntotal:41\n43\n",
             allowDefaultStdlibLibrary: false
         )
     }

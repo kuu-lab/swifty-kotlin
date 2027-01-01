@@ -264,14 +264,6 @@ func boxValueForAnySlot<C: RangeReplaceableCollection>(
     into instructions: inout C
 ) -> KIRExprID where C.Element == KIRInstruction {
     let rawKind = types.kind(of: sourceType)
-    // A nullable-underlying value class has no primitive box callee; its `Any`
-    // representation is the nominal `kk_value_class_box` box (KUU-3115).
-    // A reference payload needs the same nominal wrapper: the underlying
-    // object may be shared outside the value class, so it cannot be tagged
-    // in place. `boxingCallee` emits the `kk_value_class_box` marker for
-    // these at reference boundaries; an erased `Any` slot needs it too, or
-    // `V(obj)` would arrive as the bare `obj` handle and compare equal to it
-    // (KUU-3616).
     if let symbols,
        let vcSymbol = nullableUnderlyingValueClassSymbol(of: rawKind, types: types, symbols: symbols)
            ?? referenceBackedValueClassSymbol(of: rawKind, types: types, symbols: symbols)
@@ -286,13 +278,13 @@ func boxValueForAnySlot<C: RangeReplaceableCollection>(
     }
     let resolvedKind = resolveValueClassKind(rawKind, types: types, symbols: symbols)
     let table = boxingCalleeTable ?? BoxingCalleeTable.forLowering(interner: interner, arena: arena)
-    guard let boxCallee = table.boxCallee(for: resolvedKind, requireNonNull: requireNonNull) else {
+    guard let boxPlan = table.boxingPlan(for: resolvedKind, requireNonNull: requireNonNull) else {
         return value
     }
     let effectiveResultType = resultType ?? types.anyType
     let boxedResult = arena.appendTemporary(type: effectiveResultType)
     emitBoxCallWithValueClassTag(
-        boxCallee: boxCallee,
+        boxPlan: boxPlan,
         value: value,
         rawSourceKind: rawKind,
         result: boxedResult,
@@ -503,7 +495,7 @@ func boxEnumOperandForEquality<C: RangeReplaceableCollection>(
     }
     let boxed = arena.appendTemporary(type: sema.types.anyType)
     emitBoxCallWithValueClassTag(
-        boxCallee: ABILoweringPass.primitiveBoxingCallee(for: .int, interner: interner),
+        boxPlan: BoxingPlan(ABILoweringPass.primitiveBoxingCallee(for: .int, interner: interner)),
         value: exprID,
         rawSourceKind: sema.types.kind(of: staticType),
         result: boxed,
@@ -809,7 +801,7 @@ func unboxedValueClassReceiverExpr<C: RangeReplaceableCollection>(
 /// primitive box path cannot keep a null payload apart from a null wrapper,
 /// so they box through `kk_value_class_box` instead of `kk_box_*` + tag.
 func emitBoxCallWithValueClassTag<C: RangeReplaceableCollection>(
-    boxCallee: InternedString,
+    boxPlan: BoxingPlan,
     value: KIRExprID,
     rawSourceKind: TypeKind,
     result: KIRExprID,
@@ -823,7 +815,7 @@ func emitBoxCallWithValueClassTag<C: RangeReplaceableCollection>(
     into instructions: inout C
 ) where C.Element == KIRInstruction {
     func emitPlainBoxCall() {
-        instructions.append(.call(callee: boxCallee, arguments: [value], result: result, canThrow: false))
+        instructions.append(.call(callee: boxPlan.callee, arguments: [value], result: result, canThrow: false))
     }
     guard case let .classType(classType) = rawSourceKind,
           classType.nullability == .nonNull,
@@ -863,13 +855,7 @@ func emitBoxCallWithValueClassTag<C: RangeReplaceableCollection>(
         emitPlainBoxCall()
         return
     }
-    let primitiveBoxCallees: Set<InternedString> = [
-        interner.intern("kk_box_long_nonnull"),
-        interner.intern("kk_box_long_nonnull_static"),
-        interner.intern("kk_box_ulong_nonnull"),
-        interner.intern("kk_box_ulong_nonnull_static"),
-    ]
-    if primitiveBoxCallees.contains(boxCallee) {
+    if case let .nonNullLong(isUnsigned, isStatic) = boxPlan.valueClassStorage {
         let classID = RuntimeTypeCheckToken.stableNominalTypeID(
             symbol: classType.classSymbol, symbols: symbols, interner: interner
         )
@@ -879,10 +865,6 @@ func emitBoxCallWithValueClassTag<C: RangeReplaceableCollection>(
         }
         let intType = types.make(.primitive(.int, .nonNull))
         let classIDExpr = emitConstant(.intLiteral(classID), type: intType, arena: arena, into: &instructions)
-        let isUnsigned = boxCallee == interner.intern("kk_box_ulong_nonnull")
-            || boxCallee == interner.intern("kk_box_ulong_nonnull_static")
-        let isStatic = boxCallee == interner.intern("kk_box_long_nonnull_static")
-            || boxCallee == interner.intern("kk_box_ulong_nonnull_static")
         let isUnsignedExpr = emitConstant(.intLiteral(isUnsigned ? 1 : 0), type: intType, arena: arena, into: &instructions)
         let isStaticExpr = emitConstant(.intLiteral(isStatic ? 1 : 0), type: intType, arena: arena, into: &instructions)
         instructions.append(.call(
@@ -896,7 +878,7 @@ func emitBoxCallWithValueClassTag<C: RangeReplaceableCollection>(
     // A nullable payload needs a nominal wrapper to distinguish `V(null)`
     // from null. A reference payload also needs a wrapper rather than tagging
     // the original object, which may be shared outside the value class.
-    if boxCallee == interner.intern("kk_value_class_box")
+    if boxPlan.valueClassStorage == .nominal
         || nullableUnderlyingValueClassSymbol(of: rawSourceKind, types: types, symbols: symbols) != nil
     {
         emitValueClassBoxCall(
@@ -913,7 +895,7 @@ func emitBoxCallWithValueClassTag<C: RangeReplaceableCollection>(
         return
     }
     let boxedTemp = arena.appendTemporary(type: resultType)
-    instructions.append(.call(callee: boxCallee, arguments: [value], result: boxedTemp, canThrow: false))
+    instructions.append(.call(callee: boxPlan.callee, arguments: [value], result: boxedTemp, canThrow: false))
     let intType = types.make(.primitive(.int, .nonNull))
     let classIDExpr = emitConstant(.intLiteral(classID), type: intType, arena: arena, into: &instructions)
     let tagCallee = interner.intern("kk_tag_value_class_box")

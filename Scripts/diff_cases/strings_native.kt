@@ -1416,6 +1416,19 @@ private fun case_string_decode_to_string() {
     } catch (e: Throwable) {
         println("bounds")
     }
+    val bytes = byteArrayOf(65, 66, 67)
+    for ((start, end) in listOf(-1 to 0, 0 to 4, 2 to 1, 4 to 3, 1 to -1, -1 to -2, -1 to 4, 5 to 4, 0 to 0, 3 to 3)) {
+        for (strict in listOf(false, true)) {
+            try {
+                val decoded = if (strict) bytes.decodeToString(start, end, true) else bytes.decodeToString(start, end)
+                println("decode:$start:$end:$strict:${decoded.length}")
+            } catch (e: IndexOutOfBoundsException) {
+                println("decode:$start:$end:$strict:bounds:${e.message}")
+            } catch (e: IllegalArgumentException) {
+                println("decode:$start:$end:$strict:argument:${e.message}")
+            }
+        }
+    }
 }
 
 private fun case_match_group_index() {
@@ -1839,6 +1852,16 @@ private fun case_string_ignore_case_final_sigma() {
     println("ς".endsWith("σ", ignoreCase = true))
     println("aςb".indexOf("σ", ignoreCase = true))
     println("aςb".lastIndexOf("σ", ignoreCase = true))
+    val supplementarySearch = "x\uD801\uDC00\uD801\uDC28y"
+    println(supplementarySearch.indexOf("\uD801\uDC28", ignoreCase = true))
+    println(supplementarySearch.lastIndexOf("\uD801\uDC00", ignoreCase = true))
+    println(supplementarySearch.indexOf("\uD801\uDC28", startIndex = 2, ignoreCase = true))
+    println(supplementarySearch.lastIndexOf("\uD801\uDC28", startIndex = 2, ignoreCase = true))
+    println(supplementarySearch.indexOf("\uD801\uDC28", ignoreCase = false))
+    println(supplementarySearch.indexOf("\uD801", startIndex = 2, ignoreCase = true))
+    println("x\uD801\uDC00\uD801".contains("\uD801\uDC28", ignoreCase = true))
+    val indexedSupplementary: CharSequence = StringBuilder("x\uD801\uDC00")
+    println(indexedSupplementary.indexOf("\uD801\uDC28", ignoreCase = true))
     println("ς".contentEquals("σ", ignoreCase = true))
     println("ς".equals("σ", ignoreCase = true))
     println("ς".compareTo("σ", ignoreCase = true))
@@ -2557,6 +2580,14 @@ private fun case_string_unicode_case_split_edges() {
     println('ᾀ'.uppercaseChar().code)
     println('ß'.uppercaseChar().code)
     println("İ".equals("i", ignoreCase = true))
+    println("\uD801\uDC00".equals("\uD801\uDC28", ignoreCase = true))
+    println("\uD801\uDCB0".equals("\uD801\uDCD8", ignoreCase = true))
+    println("\uD801\uDC00".equals("\uD801\uDC28", ignoreCase = false))
+    println("\uD801\uDC00".equals("\uD801\uDC29", ignoreCase = true))
+    println("x\uD801\uDC00Y".equals("X\uD801\uDC28y", ignoreCase = true))
+    println("\uD801".equals("\uD801", ignoreCase = true))
+    println("\uDC00".equals("\uDC28", ignoreCase = true))
+    println("ß".equals("SS", ignoreCase = true))
 
     // replace(Char, Char, ignoreCase) compares like Char.equals(ignoreCase).
     println("ςσΣ".replace('σ', '*', ignoreCase = true))
