@@ -41,6 +41,7 @@ struct CPointerConversionOwnershipTests {
         try runToLowering(producer)
         try #require(!producer.diagnostics.hasError, "\(producer.diagnostics.diagnostics)")
         try CodegenPhase().run(producer)
+        try #require(!producer.diagnostics.hasError, "\(producer.diagnostics.diagnostics)")
         return library.path
     }
 
