@@ -50,15 +50,9 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 sema.bindings.markCollectionHOFLambdaExpr(args[0].expr)
             }
             _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: lambdaExpectedType)
-            let selectorType: TypeID = if case let .lambdaLiteral(_, bodyExpr, _, _) = ast.arena.expr(args[0].expr) {
-                sema.types.makeNonNullable(sema.bindings.exprType(for: bodyExpr) ?? sema.types.anyType)
-            } else if let lambdaExprType = sema.bindings.exprType(for: args[0].expr),
-                      case let .functionType(fnType) = sema.types.kind(of: lambdaExprType)
-            {
-                sema.types.makeNonNullable(fnType.returnType)
-            } else {
-                sema.types.anyType
-            }
+            let selectorType = sema.types.makeNonNullable(
+                inferredLambdaReturnType(argExpr: args[0].expr, ast: ast, sema: sema)
+            )
             if selectorType != sema.types.anyType {
                 let primitiveComparableTypes: Set<TypeID> = [
                     sema.types.intType,
@@ -307,15 +301,9 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 sema.bindings.markCollectionHOFLambdaExpr(args[1].expr)
             }
             _ = driver.inferExpr(args[1].expr, ctx: ctx, locals: &locals, expectedType: selectorExpectedType)
-            let selectorResultType: TypeID = if case let .lambdaLiteral(_, bodyExpr, _, _) = ast.arena.expr(args[1].expr) {
-                sema.types.makeNonNullable(sema.bindings.exprType(for: bodyExpr) ?? sema.types.anyType)
-            } else if let lambdaExprType = sema.bindings.exprType(for: args[1].expr),
-                      case let .functionType(fnType) = sema.types.kind(of: lambdaExprType)
-            {
-                sema.types.makeNonNullable(fnType.returnType)
-            } else {
-                sema.types.anyType
-            }
+            let selectorResultType = sema.types.makeNonNullable(
+                inferredLambdaReturnType(argExpr: args[1].expr, ast: ast, sema: sema)
+            )
             let usesIterableMinComparator = (calleeName == knownNames.minOfWith || calleeName == knownNames.minOfWithOrNull)
                 && !isSequenceReceiver
                 && !isMapReceiver

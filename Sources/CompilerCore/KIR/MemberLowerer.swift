@@ -97,7 +97,6 @@ final class MemberLowerer {
         let sema = shared.sema
         let arena = shared.arena
         let interner = shared.interner
-        let propertyConstantInitializers = shared.propertyConstantInitializers
         var directMembers: [KIRDeclID] = []
         var allDecls: [KIRDeclID] = []
         let nestedDecls = nestedClasses + nestedObjects
@@ -171,11 +170,7 @@ final class MemberLowerer {
                     propertyType: propType,
                     accessorKind: .getter,
                     setterParamName: nil,
-                    ast: ast,
-                    sema: sema,
-                    arena: arena,
-                    interner: interner,
-                    propertyConstantInitializers: propertyConstantInitializers,
+                    shared: shared,
                     allDecls: &allDecls
                 )
             }
@@ -187,11 +182,7 @@ final class MemberLowerer {
                     propertyType: propType,
                     accessorKind: .setter,
                     setterParamName: setter.parameterName,
-                    ast: ast,
-                    sema: sema,
-                    arena: arena,
-                    interner: interner,
-                    propertyConstantInitializers: propertyConstantInitializers,
+                    shared: shared,
                     allDecls: &allDecls
                 )
             }
@@ -620,37 +611,6 @@ final class MemberLowerer {
             allDecls.append(stubID)
         }
         allDecls.append(contentsOf: driver.ctx.drainGeneratedCallableDecls())
-    }
-
-    func lowerAccessorBody(
-        accessorBody: FunctionBody,
-        propertySymbol: SymbolID,
-        propertyType: TypeID,
-        accessorKind: PropertyAccessorKind,
-        setterParamName: InternedString?,
-        ast: ASTModule,
-        sema: SemaModule,
-        arena: KIRArena,
-        interner: StringInterner,
-        propertyConstantInitializers: [SymbolID: KIRExprKind],
-        allDecls: inout [KIRDeclID]
-    ) {
-        let shared = KIRLoweringSharedContext(
-            ast: ast,
-            sema: sema,
-            arena: arena,
-            interner: interner,
-            propertyConstantInitializers: propertyConstantInitializers
-        )
-        lowerAccessorBody(
-            accessorBody: accessorBody,
-            propertySymbol: propertySymbol,
-            propertyType: propertyType,
-            accessorKind: accessorKind,
-            setterParamName: setterParamName,
-            shared: shared,
-            allDecls: &allDecls
-        )
     }
 
     private func bindFunctionParameterLocals(

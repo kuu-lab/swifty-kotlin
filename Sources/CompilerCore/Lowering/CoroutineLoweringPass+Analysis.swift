@@ -31,11 +31,6 @@ extension CoroutineLoweringPass {
             runtimeSuspendCallNames: runtimeSuspendCallNames,
             identityPolicy: identityPolicy
         )
-        let liveOutByInstruction = computeLiveOutByInstruction(
-            originalBody,
-            arena: module.arena
-        )
-
         var transitionsByResumeLabel: [Int64: SuspendTransition] = [:]
         var transitionSourceIndexes: Set<Int> = []
         for (block, nextBlock) in zip(stateBlocks, stateBlocks.dropFirst()) {
@@ -63,6 +58,11 @@ extension CoroutineLoweringPass {
             transitionsByResumeLabel[nextResumeLabel] = transition
             transitionSourceIndexes.insert(tailInstruction.sourceIndex)
         }
+        // Spill rows are consumed only at reachable suspension transitions.
+        // Keep the Lean control-flow/reachability plan above for every body;
+        // a suspend declaration with no transition needs no liveness matrix.
+        let liveOutByInstruction = transitionSourceIndexes.isEmpty
+            ? [:] : computeLiveOutByInstruction(originalBody, arena: module.arena)
         let spillPlan = buildSpillPlan(
             transitionSourceIndexes: transitionSourceIndexes,
             liveOutByInstruction: liveOutByInstruction,

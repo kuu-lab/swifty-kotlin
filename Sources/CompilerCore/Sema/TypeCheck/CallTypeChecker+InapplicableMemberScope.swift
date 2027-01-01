@@ -241,12 +241,13 @@ extension CallTypeChecker {
             return true
         }
 
-        func fixedInputCall() -> CallExpr? {
+        func fixedInputCall(allowImplicitNumericLiteral: Bool = false) -> CallExpr? {
             // Boolean and String inputs have a fixed final type. The
             // package-function case can also probe known nonnull primitive
             // locals. Explicit generic calls may additionally use a fixed
-            // nongeneric nominal local. Leave contextual arguments and numeric literals (which
-            // may acquire their width from a candidate) to ordinary inference.
+            // nongeneric nominal local. Only the deferred explicit-import
+            // package-function probe may supply implicit numeric literals,
+            // with ordinary signed-literal evidence, not a guessed width.
             var callArgs: [CallArg] = []
             for argument in args {
                 guard !argument.isSpread, !argument.isTrailingLambda else { return nil }
@@ -257,7 +258,7 @@ extension CallTypeChecker {
                     type = sema.types.booleanType
                 case .stringLiteral:
                     type = sema.types.stringType
-                case .longLiteral where !explicitTypeArgs.isEmpty:
+                case .longLiteral where !explicitTypeArgs.isEmpty || allowImplicitNumericLiteral:
                     // A parsed Long is already fixed (including wide
                     // unsuffixed literals); do not give it narrowing evidence.
                     type = sema.types.longType
@@ -290,7 +291,7 @@ extension CallTypeChecker {
                     }
                     type = known
                 default:
-                    guard !explicitTypeArgs.isEmpty,
+                    guard !explicitTypeArgs.isEmpty || allowImplicitNumericLiteral,
                           isContextualizableIntegerLiteral(argument.expr, ast: ctx.ast),
                           let value = integerLiteralValues(argument.expr, ast: ctx.ast).signed
                     else { return nil }
@@ -383,7 +384,9 @@ extension CallTypeChecker {
                     // though its actual inputs are fixed. Probe the same
                     // ordinary tier without inventing an input type, then let
                     // normal resolution choose among all of its declarations.
-                    guard let call = explicitFixedCall ?? fixedInputCall(),
+                    guard let call = explicitFixedCall ?? fixedInputCall(
+                        allowImplicitNumericLiteral: originalPackageFunctions
+                    ),
                           !ctx.resolver.probeCall(
                               candidates: tier, call: call, expectedType: nil,
                               implicitReceiverType: entry.type, ctx: sema

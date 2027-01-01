@@ -55,16 +55,20 @@ extension DataFlowSemaPhase {
             )
         }
 
-        registerAtomicMember(
-            ownerSymbol: symbol,
-            ownerType: ownerType,
-            name: "loadAt",
-            externalLinkName: "\(prefix)_loadAt",
-            returnType: valueType,
-            parameters: [(name: "index", type: types.intType)],
-            symbols: symbols,
-            interner: interner
-        )
+        // Only JVM has a method-plan target for the bootstrap loadAt.
+        // Native/Wasm require the ordinary bounds-checked declaration.
+        if isJVMTarget {
+            registerAtomicMember(
+                ownerSymbol: symbol,
+                ownerType: ownerType,
+                name: "loadAt",
+                externalLinkName: "\(prefix)_loadAt",
+                returnType: valueType,
+                parameters: [(name: "index", type: types.intType)],
+                symbols: symbols,
+                interner: interner
+            )
+        }
         registerAtomicMember(
             ownerSymbol: symbol,
             ownerType: ownerType,

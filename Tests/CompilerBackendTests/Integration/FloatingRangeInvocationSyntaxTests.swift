@@ -210,6 +210,19 @@ extension UserRangeInterfaceDispatchTests {
             fun directFactoryFloat(): Boolean = (1.0f..<3.0f).contains(2.0f)
             fun directFactoryDouble(): Boolean = 2.0 in (1.0..<3.0)
             fun safeClosed(r: ClosedFloatingPointRange<Float>?): Boolean? = r?.isEmpty()
+            fun endpointParamFloat(r: OpenEndRange<Float>): Float = r.start
+            fun endpointParamDouble(r: OpenEndRange<Double>): Double = r.endExclusive
+            fun endpointSafeFloat(r: OpenEndRange<Float>?): Float? = r?.endExclusive
+            fun endpointSafeDouble(r: OpenEndRange<Double>?): Double? = r?.start
+            fun endpointLocalFloat(): Float { val r: OpenEndRange<Float> = ownFloat(); return r.endExclusive }
+            fun endpointLocalDouble(): Double { val r: OpenEndRange<Double> = ownDouble(); return r.start }
+            fun OpenEndRange<Float>.endpointReceiver(): Float = this.start
+            fun endpointReturnedFloat(): Float = ownFloat().start
+            fun endpointReturnedDouble(): Double = ownDouble().endExclusive
+            fun endpointFactoryFloat(): Float = (1.0f..<3.0f).start
+            fun endpointFactoryDouble(): Double = (1.0..<3.0).endExclusive
+            fun endpointSafeFactoryDouble(): Double? = doubleOpen()?.endExclusive
+            fun endpointReturnedFactoryFloat(): Float = floatOpen().start
             fun genericAny(r: Any): Any = r
             fun genericControl(): Any = genericAny(floatClosed())
             fun selectedLexical(): String {
@@ -268,8 +281,10 @@ extension UserRangeInterfaceDispatchTests {
         try #require(!client.diagnostics.hasError, "\(client.diagnostics.diagnostics)")
         try checkFloatingProducerSignatures(client, imported: imported)
         try checkFloatingConsumerCalls(client, imported: imported)
+        try checkFloatingEndpointConsumerCalls(client)
         try LoweringPhase().run(client)
         try checkFloatingConsumerCalls(client, imported: imported)
+        try checkFloatingEndpointConsumerCalls(client)
 
         // Float/Double scalar overloads and the former Int carrier overload
         // are independent negative controls. Never accept an erased marker

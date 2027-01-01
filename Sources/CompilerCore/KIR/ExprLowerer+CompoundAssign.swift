@@ -505,8 +505,7 @@ extension ExprLowerer {
                     && (parentKind == nil || parentKind == .package)
                 let globalRef: KIRExprID?
                 if setterSymbol == nil && writeBackingFieldSymbol == nil && !directPackageStore {
-                    let ref = arena.appendExpr(.symbolRef(symbol), type: propType)
-                    instructions.append(.constValue(result: ref, value: .symbolRef(symbol)))
+                    let ref = emitConstant(.symbolRef(symbol), type: propType, arena: arena, into: &instructions)
                     globalRef = ref
                 } else {
                     globalRef = nil
@@ -839,8 +838,7 @@ extension ExprLowerer {
                 } else {
                     let symbolType = driver.ctx.localDeclaredType(for: symbol)
                         ?? driver.lambdaLowerer.typeForSymbolReference(symbol, sema: sema)
-                    let lhsID = arena.appendExpr(.symbolRef(symbol), type: symbolType)
-                    instructions.append(.constValue(result: lhsID, value: .symbolRef(symbol)))
+                    let lhsID = emitConstant(.symbolRef(symbol), type: symbolType, arena: arena, into: &instructions)
                     let rhsID = lowerRHS()
                     applyCompoundStore(lhs: lhsID, lhsType: symbolType, rhs: rhsID) { resultID in
                         driver.ctx.setLocalValue(resultID, for: symbol)

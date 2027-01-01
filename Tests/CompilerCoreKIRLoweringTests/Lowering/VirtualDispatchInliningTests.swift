@@ -202,6 +202,8 @@ extension VirtualDispatchTests {
             isInline: false
         )
 
+        let markerName = interner.intern("unrelatedIteratorFixtureMarker")
+        let markerSymbol = defineLoweringFunction(markerName, in: symbols)
         let markerResult = arena.appendExpr(.temporary(1), type: anyType)
         let unrelatedIteratorFn = KIRFunction(
             symbol: SymbolID(rawValue: 8002),
@@ -210,7 +212,8 @@ extension VirtualDispatchTests {
             returnType: anyType,
             body: [
                 .call(
-                    callee: interner.intern("unrelatedIteratorFixtureMarker"),
+                    symbol: markerSymbol,
+                    callee: markerName,
                     arguments: [],
                     result: markerResult,
                     canThrow: false
@@ -529,19 +532,18 @@ extension VirtualDispatchTests {
             for: methodSym
         )
 
-        let receiverExpr = arena.appendExpr(.temporary(0), type: anyType)
-        let arg1 = arena.appendExpr(.temporary(1), type: anyType)
-        let arg2 = arena.appendExpr(.temporary(2), type: anyType)
+        let params = [8011, 8012, 8013].map {
+            KIRParameter(symbol: SymbolID(rawValue: $0), type: anyType)
+        }
+        let receiverExpr = arena.appendExpr(.symbolRef(params[0].symbol), type: anyType)
+        let arg1 = arena.appendExpr(.symbolRef(params[1].symbol), type: anyType)
+        let arg2 = arena.appendExpr(.symbolRef(params[2].symbol), type: anyType)
         let resultExpr = arena.appendExpr(.temporary(3), type: types.unitType)
 
         let callerFn = KIRFunction(
             symbol: SymbolID(rawValue: 8010),
             name: interner.intern("multiArgCaller"),
-            params: [
-                KIRParameter(symbol: SymbolID(rawValue: 8011), type: anyType),
-                KIRParameter(symbol: SymbolID(rawValue: 8012), type: anyType),
-                KIRParameter(symbol: SymbolID(rawValue: 8013), type: anyType),
-            ],
+            params: params,
             returnType: types.unitType,
             body: [
                 .virtualCall(

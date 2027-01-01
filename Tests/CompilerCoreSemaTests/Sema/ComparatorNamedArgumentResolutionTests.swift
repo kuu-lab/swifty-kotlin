@@ -207,4 +207,99 @@ struct ComparatorNamedArgumentResolutionTests {
         #expect(callbackCount == 6)
         #expect(comparatorCount == 2)
     }
+
+    @Test(arguments: [false, true])
+    func twoArgumentCompositionUsesRealKotlinBodies(aliased: Bool) throws {
+        let declarations = """
+        package kotlin.comparisons
+
+        public fun <T, K> Comparator<T>.thenBy(comparator: Comparator<in K>, selector: (T) -> K): Comparator<T> {
+            val self = this
+            return Comparator { a, b ->
+                val r = self.compare(a, b)
+                if (r != 0) r else comparator.compare(selector(a), selector(b))
+            }
+        }
+
+        public fun <T, K> Comparator<T>.thenByDescending(comparator: Comparator<in K>, selector: (T) -> K): Comparator<T> {
+            val self = this
+            return Comparator { a, b ->
+                val r = self.compare(a, b)
+                if (r != 0) r else comparator.compare(selector(b), selector(a))
+            }
+        }
+        """
+        var source = """
+        data class P(val score: Int)
+        fun score(p: P): Int = p.score
+        fun positional(c: Comparator<P>, k: Comparator<Int>): Comparator<P> = c.thenBy(k, { it.score })
+        fun descending(c: Comparator<P>, k: Comparator<Int>): Comparator<P> = c.thenByDescending(k, ::score)
+        fun stored(c: Comparator<P>, k: Comparator<Int>, s: (P) -> Int): Comparator<P> = c.thenBy(k, s)
+        fun explicit(c: Comparator<P>, k: Comparator<Int>): Comparator<P> = c.thenBy<P, Int>(k, { it.score })
+        fun reversed(c: Comparator<P>?, k: Comparator<Int>): Comparator<P>? = c?.thenByDescending(selector = ::score, comparator = k)
+        """
+        if aliased {
+            source = """
+            import kotlin.comparisons.thenBy as ascending
+            import kotlin.comparisons.thenByDescending as descending
+
+            """ + source
+                .replacingOccurrences(of: ".thenByDescending(", with: ".descending(")
+                .replacingOccurrences(of: ".thenBy", with: ".ascending")
+        }
+        let ctx = makeContextFromSource(source)
+        _ = ctx.sourceManager.addFile(path: "__bundled_kotlin/Comparator.kt", contents: Data("""
+        package kotlin
+        public fun interface Comparator<in T> {
+            public fun compare(a: T, b: T): Int
+        }
+        """.utf8), origin: .bundledStdlib)
+        _ = ctx.sourceManager.addFile(path: "__bundled_kotlin/comparisons/Comparators.kt", contents: Data(declarations.utf8), origin: .bundledStdlib)
+        try runSema(ctx)
+        try #require(!ctx.diagnostics.hasError, "\(ctx.errorDiagnostics)")
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        var observed = 0
+        for (index, expression) in ast.arena.exprs.enumerated() {
+            let args: [CallArgument]
+            let range: SourceRange
+            switch expression {
+            case let .memberCall(_, _, _, arguments, site), let .safeMemberCall(_, _, _, arguments, site):
+                (args, range) = (arguments, site)
+            default: continue
+            }
+            guard args.count == 2, ctx.sourceManager.origin(of: range.start.file) == .user else { continue }
+            let id = ExprID(rawValue: Int32(index))
+            let binding = try #require(sema.bindings.callBinding(for: id))
+            let chosen = try #require(sema.symbols.symbol(binding.chosenCallee))
+            let signature = try #require(sema.symbols.functionSignature(for: chosen.id))
+            #expect(chosen.fqName.dropLast().map(ctx.interner.resolve) == ["kotlin", "comparisons"])
+            #expect(sema.symbols.isSourceBackedSymbol(chosen.id))
+            #expect(signature.parameterTypes.count == 2)
+            #expect(binding.substitutedTypeArguments.count == 2)
+            #expect(binding.substitutedTypeArguments.last == sema.types.intType)
+            #expect(binding.parameterMapping == (args[0].label == nil ? [0: 0, 1: 1] : [0: 1, 1: 0]))
+            let result = try #require(sema.bindings.exprType(for: id))
+            let isSafe = if case .safeMemberCall = expression { true } else { false }
+            #expect(sema.types.nullability(of: result) == (isSafe ? .nullable : .nonNull))
+            observed += 1
+        }
+        #expect(observed == 5)
+    }
+
+    @Test
+    func missingTwoArgumentCompositionCannotInventADeclaration() throws {
+        let ctx = makeContextFromSource("""
+        fun missing(c: Comparator<Int>, k: Comparator<Int>): Any? = c.thenBy(k) { it }
+        fun missingSafe(c: Comparator<Int>?, k: Comparator<Int>): Any? = c?.thenByDescending(k) { it }
+        """, includeStdlib: false)
+        _ = ctx.sourceManager.addFile(path: "__bundled_kotlin/Comparator.kt", contents: Data("""
+        package kotlin
+        public fun interface Comparator<in T> {
+            public fun compare(a: T, b: T): Int
+        }
+        """.utf8), origin: .bundledStdlib)
+        try? runSema(ctx)
+        #expect(ctx.errorDiagnostics.filter { $0.code == "KSWIFTK-SEMA-0024" }.count == 2)
+    }
 }

@@ -51,6 +51,7 @@ package struct MetadataRecord {
     package let valueParameterHasDefaultValues: [Bool]
     package let canThrow: Bool
     package let valueParameterNames: [String]
+    package let parameterReceiverDslMarkers: [[String]]
     package let hasStableParameterNames: Bool
     package let reifiedTypeParameterIndices: Set<Int>
     let defaultStubExternalLinkName: String?
@@ -131,6 +132,7 @@ package struct MetadataRecord {
         contractImplicationEffects: [ContractImplicationEffect] = [],
         canThrow: Bool = false,
         valueParameterNames: [String] = [],
+        parameterReceiverDslMarkers: [[String]] = [],
         hasStableParameterNames: Bool = true,
         reifiedTypeParameterIndices: Set<Int> = [],
         defaultStubExternalLinkName: String? = nil,
@@ -198,6 +200,7 @@ package struct MetadataRecord {
         self.contractImplicationEffects = contractImplicationEffects
         self.canThrow = canThrow
         self.valueParameterNames = valueParameterNames
+        self.parameterReceiverDslMarkers = parameterReceiverDslMarkers
         self.hasStableParameterNames = hasStableParameterNames
         self.reifiedTypeParameterIndices = reifiedTypeParameterIndices
         self.defaultStubExternalLinkName = defaultStubExternalLinkName

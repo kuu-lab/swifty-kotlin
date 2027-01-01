@@ -162,14 +162,9 @@ extension CallTypeChecker {
                 }
             }
             func ordinaryMembers(of receiverType: TypeID) -> [SymbolID] {
-                var members = driver.helpers.collectMemberFunctionCandidates(
+                let members = driver.helpers.collectMemberFunctionCandidates(
                     named: calleeName, receiverType: receiverType, sema: sema, interner: interner
                 )
-                if members.isEmpty {
-                    members = collectWorkerMemberCandidates(
-                        named: calleeName, receiverType: receiverType, sema: sema, interner: interner
-                    )
-                }
                 return members.filter {
                     !scopeSelection.excludedMembers.contains($0)
                         && isOrdinaryImplicitMember($0, ctx: ctx)
@@ -448,6 +443,7 @@ extension CallTypeChecker {
                 candidates = preferCollectionToListCandidates(
                     candidates,
                     receiverType: implicitReceiverType,
+                    argumentCount: args.count,
                     sema: sema,
                     interner: interner
                 )
