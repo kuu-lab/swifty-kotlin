@@ -32,11 +32,11 @@ enum WasmRuntimeHelpers {
         "__kk_time_source_monotonic_mark_now": (1, .monotonic),
         "__kk_time_mark_now_reading_nanos": (0, .monotonic),
         "kk_clock_system_now": (0, nil),
-        "__kk_system_currentTimeMillis": (0, nil),
-        "__kk_system_getTimeMillis": (0, nil),
-        "__kk_system_nanoTime": (0, nil),
-        "__kk_system_getTimeNanos": (0, nil),
-        "__kk_system_getTimeMicros": (0, nil),
+        "__kk_system_currentTimeMillis": (0, .realtime),
+        "__kk_system_getTimeMillis": (0, .realtime),
+        "__kk_system_nanoTime": (0, .monotonic),
+        "__kk_system_getTimeNanos": (0, .monotonic),
+        "__kk_system_getTimeMicros": (0, .monotonic),
     ]
 
     static let instantAccessorOffsets = [
@@ -2371,8 +2371,12 @@ enum WasmRuntimeHelpers {
                 code.i64Store(offset: 0)
                 code.localGet(1)
             } else if name == "__kk_system_currentTimeMillis" || name == "__kk_system_getTimeMillis" {
-                code.i64Const(0) // WASI CLOCKID_REALTIME
-                emitHelperCall(&code, ctx: ctx, "$__kk_wasm_clock_timestamp", 1)
+                if let clock = ctx.jsClockImports[.realtime] {
+                    code.call(clock)
+                } else {
+                    code.i64Const(0)
+                    emitHelperCall(&code, ctx: ctx, "$__kk_wasm_clock_timestamp", 1)
+                }
                 code.i64Const(1_000_000)
                 code.op(WasmOpcode.i64DivU)
             } else {
