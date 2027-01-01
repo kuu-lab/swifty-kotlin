@@ -119,7 +119,7 @@ internal class RuntimeProperty2Setter(private val owner: MutablePropertyReferenc
     override val name: String get() = "<set-" + owner.name + ">"
     override val parameters: List<KParameter> get() {
         val result = owner.parameters.toMutableList()
-        result.add(RuntimeParameter(owner, result.size, null, false, false, emptyList(), KParameter.Kind.VALUE))
+        result.add(RuntimeParameter(owner, result.size, null, false, false, emptyList(), KParameter.Kind.VALUE, owner.returnType))
         return result
     }
     override val returnType: KType get() = RuntimeClassType(__jvmClassOf(Unit))
