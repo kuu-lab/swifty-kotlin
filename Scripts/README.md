@@ -353,10 +353,18 @@ for opt in O0 O2; do
 done
 ```
 
-The script runs each fixture sequentially in the `AnonymousObjectOuterRun`
-module. It consumes the supplied artifact, then clears artifact overrides for
-the source runs. Each compilation has a 900-second timeout by default. Each
-executable has 10 seconds. The script requires GNU `timeout` or `gtimeout`.
+Nightly runs these commands sequentially on a dedicated Native matrix row.
+The script compiles both fixtures as `AnonymousObjectOuterRun` with the supplied
+artifact, then clears artifact overrides and recompiles both from source.
+Artifact runs allow 900 seconds per compile and 10 seconds per executable.
+Source runs allow 2100 seconds per compile at O0 and 4200 at O2, with 60 seconds
+per executable. A positive `DIFF_COMPILE_TIMEOUT` overrides the compile limit
+in both modes. GNU `timeout` or `gtimeout` is required.
+
+Keep `StdlibArtifactRegressionTests.testAnonymousObjectOuterRun` for now.
+The debug test builds its own stdlib artifact, drives the compiler phases
+in process and enforces a 10-second execution limit in both modes. The release
+CLI also handles diagnostics separately from that test harness.
 
 For repeated local Native runs with spare memory/CPU, set
 `DIFF_PARALLEL_NATIVE_COMPILE=1` to overlap the independent official and
