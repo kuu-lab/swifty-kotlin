@@ -55,22 +55,6 @@ public fun {{T}}Range.reduceIndexed(operation: (Int, {{T}}, {{T}}) -> {{T}}): {{
     return accumulator
 }
 
-public fun <R> {{T}}Range.fold(initial: R, operation: (R, {{T}}) -> R): R {
-    var accumulator = initial
-    for (element in this) accumulator = operation(accumulator, element)
-    return accumulator
-}
-
-public fun <R> {{T}}Range.foldIndexed(initial: R, operation: (Int, R, {{T}}) -> R): R {
-    var accumulator = initial
-    var index = 0
-    for (element in this) {
-        accumulator = operation(index, accumulator, element)
-        index++
-    }
-    return accumulator
-}
-
 public fun {{T}}Range.find(predicate: ({{T}}) -> Boolean): {{T}}? = firstOrNull(predicate)
 public fun {{T}}Range.findLast(predicate: ({{T}}) -> Boolean): {{T}}? = lastOrNull(predicate)
 
