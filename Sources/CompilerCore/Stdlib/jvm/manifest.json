@@ -1057,7 +1057,14 @@
       },
       "runtimeFacade": "kotlin/uuid/UuidKt",
       "legacyTextLibraryBinding": "nominalMembers",
-      "consumerIdentifiers": ["Uuid"]
+      "consumerIdentifiers": ["Uuid", "getUuid", "putUuid"],
+      "authoredFacadeMethods": [
+        "getUuid(Ljava/nio/ByteBuffer;)Lkotlin/uuid/Uuid;",
+        "getUuid(Ljava/nio/ByteBuffer;I)Lkotlin/uuid/Uuid;",
+        "putUuid(Ljava/nio/ByteBuffer;Lkotlin/uuid/Uuid;)Ljava/nio/ByteBuffer;",
+        "putUuid(Ljava/nio/ByteBuffer;ILkotlin/uuid/Uuid;)Ljava/nio/ByteBuffer;"
+      ],
+      "requiredJDKClasses": ["java/nio/Buffer", "java/nio/ByteBuffer", "java/nio/BufferOverflowException"]
     },
     {
       "path": "declarations/Pair.kt",

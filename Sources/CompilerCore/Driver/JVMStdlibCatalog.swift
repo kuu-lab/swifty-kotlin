@@ -60,6 +60,7 @@ package enum JVMStdlibCatalog {
         let consumerIdentifiers: Set<String>?
         /// Exact JDK classfiles needed by the selected declaration's source body.
         let requiredJDKClasses: Set<String>?
+        let authoredFacadeMethods: Set<String>?
         /// Optional library availability is declared by the catalog, never
         /// inferred from the declaration's physical or virtual filename.
         let consumerCapability: ConsumerCapability?
