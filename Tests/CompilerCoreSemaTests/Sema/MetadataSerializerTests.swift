@@ -788,16 +788,24 @@ struct MetadataSerializerTests {
         symbols.setPropertyType(types.intType, for: value)
 
         let getter = SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: value)
-        let serialized = encoder.serializeVTableSlots(
-            [getter: 3],
-            symbols: symbols,
-            interner: interner,
-            includedSymbolIDs: Set<SymbolID>(),
-            mangler: NameMangler(),
-            types: types
-        )
+        func serialize(including includedSymbolIDs: Set<SymbolID>?) -> String {
+            encoder.serializeVTableSlots(
+                [getter: 3],
+                symbols: symbols,
+                interner: interner,
+                includedSymbolIDs: includedSymbolIDs,
+                mangler: NameMangler(),
+                types: types
+            )
+        }
 
+        // Exported metadata includes the protected owning property, not the
+        // synthetic accessor ID. An explicit empty inclusion set excludes it.
+        let serialized = serialize(including: [value])
         #expect(serialized == "v2:pget:demo.Box.value@3")
+        #expect(serialize(including: nil) == serialized)
+        #expect(serialize(including: []).isEmpty)
+        #expect(serialize(including: [getter]).isEmpty)
     }
 
     @Test func testSerializeITableSlotsPreservesDependencyInterfaces() {
