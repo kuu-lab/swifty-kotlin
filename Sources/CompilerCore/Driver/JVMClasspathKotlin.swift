@@ -407,6 +407,7 @@ extension JVMClasspathIndex {
             }
             if name == "kotlin/Any" { return "Ljava/lang/Object;" }
             if name == "kotlin/String" { return "Ljava/lang/String;" }
+            if name == "kotlin/Result", nullable { return "Lkotlin/Result;" }
             return "L" + (Self.builtinName(name) ?? name) + ";"
         case .parameter(let id, _, _):
             guard let bound = parameters.last(where: { $0.id == id })?.bounds.first,

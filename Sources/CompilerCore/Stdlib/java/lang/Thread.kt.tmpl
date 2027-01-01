@@ -1,5 +1,8 @@
+//@ file Thread @native @wasm
+//@ header
 package java.lang
 
+//@ body
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.CountDownLatch
 import kotlinx.atomicfu.locks.SynchronizedObject
@@ -48,7 +51,9 @@ public open class Thread private constructor(
             if (value < 1 || value > 10) throw IllegalArgumentException("Invalid thread priority")
             field = value
         }
+//@ only @native
     public var contextClassLoader: ClassLoader? = null
+//@ end
     private val stateLock = SynchronizedObject()
     private val finished = CountDownLatch(1)
     private var started: kotlin.Boolean = currentThread
@@ -63,9 +68,11 @@ public open class Thread private constructor(
             val parent = currentThread()
             isDaemon = parent.isDaemon
             priority = parent.priority
+//@ only @native
             contextClassLoader = parent.contextClassLoader
         } else {
             contextClassLoader = getSystemClassLoader()
+//@ end
         }
     }
 
