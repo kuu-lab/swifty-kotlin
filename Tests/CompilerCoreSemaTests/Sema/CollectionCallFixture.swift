@@ -45,7 +45,7 @@ struct CollectionCallFixture {
         return (call, receiver, arguments)
     }
 
-    func initializer(_ name: String) throws -> ExprID {
+    func local(_ name: String) throws -> (symbol: SymbolID, initializer: ExprID) {
         let declaration = firstExprID(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expr in
             guard case let .localDecl(local, _, _, _, _, _, _) = expr else { return false }
             return ctx.interner.resolve(local) == name
@@ -53,7 +53,13 @@ struct CollectionCallFixture {
         let id = try #require(declaration, "Missing local \(name)")
         let expression = try #require(ast.arena.expr(id))
         let initializer: ExprID? = if case let .localDecl(_, _, _, value, _, _, _) = expression { value } else { nil }
-        return try #require(initializer, "Missing initializer for \(name)")
+        let symbol = try #require(sema.bindings.identifierSymbol(for: id))
+        let value = try #require(initializer, "Missing initializer for \(name)")
+        return (symbol, value)
+    }
+
+    func initializer(_ name: String) throws -> ExprID {
+        try local(name).initializer
     }
 
     func checkCall(
