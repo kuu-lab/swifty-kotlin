@@ -804,8 +804,8 @@ struct MetadataSerializerTests {
         let serialized = serialize(including: [value])
         #expect(serialized == "v2:pget:demo.Box.value@3")
         #expect(serialize(including: nil) == serialized)
-        #expect(serialize(including: []).isEmpty)
-        #expect(serialize(including: [getter]).isEmpty)
+        #expect(serialize(including: []) == "v2:")
+        #expect(serialize(including: [getter]) == "v2:")
     }
 
     @Test func testSerializeITableSlotsPreservesDependencyInterfaces() {
