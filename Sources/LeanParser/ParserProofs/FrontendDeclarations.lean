@@ -1172,23 +1172,10 @@ def annotationRange (input : Input) (index : Nat) : Option AnnotationRange := do
       else argumentsStart
     some ⟨index, nameStart, nameEnd, argumentsStart, endIndex⟩
 
-structure Depth where
-  angles : Nat := 0
-  groups : GroupDepth := {}
-
-def Depth.isTopLevel (depth : Depth) : Bool :=
-  depth.angles == 0 && depth.groups.paren == 0 && depth.groups.bracket == 0 && depth.groups.brace == 0
-
-def Depth.step (depth : Depth) (kind : Kind) : Depth :=
-  match kind with
-  | .openAngle => { depth with angles := depth.angles + 1 }
-  | .closeAngle => { depth with angles := depth.angles - 1 }
-  | _ => { depth with groups := depth.groups.step kind }
-
 def stopsHeader (kind : Kind) : Bool :=
   kind == .constructorKeyword || kind == .openParen || kind == .colon || kind == .openBrace
 
-def scanHeader (input : Input) (index : Nat) (depth : Depth)
+def scanHeader (input : Input) (index : Nat) (depth : WhenSubjectTypeDepth)
     (modifiers : List Nat) (annotations : List AnnotationRange) : Nat → Scan
   | 0 => ⟨index, modifiers.reverse, annotations.reverse⟩
   | fuel + 1 =>
@@ -1216,11 +1203,11 @@ def scanAfterClass (input : Input) (index : Nat) : Nat → Scan
 def scan (input : Input) (start : Nat) : Scan :=
   scanAfterClass input start (input.count - start)
 
-theorem insideTypeArgumentsAdvances (inBounds : index < input.count) (nested : 0 < depth.angles) :
+theorem insideTypeArgumentsAdvances (inBounds : index < input.count) (nested : 0 < depth.angle) :
     scanHeader input index depth modifiers annotations (fuel + 1) =
       scanHeader input (index + 1) (depth.step (input.get index).kind) modifiers annotations fuel := by
-  have nonzero : depth.angles ≠ 0 := by omega
-  simp [scanHeader, Nat.not_le.mpr inBounds, Depth.isTopLevel, nonzero]
+  have nonzero : depth.angle ≠ 0 := by omega
+  simp [scanHeader, Nat.not_le.mpr inBounds, WhenSubjectTypeDepth.isTopLevel, nonzero]
 
 theorem outerTerminatorStops (inBounds : index < input.count) (top : depth.isTopLevel = true)
     (terminator : stopsHeader (input.get index).kind = true) :
