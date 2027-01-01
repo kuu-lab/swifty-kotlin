@@ -282,7 +282,10 @@ public extension TypeSystem {
         case let .out(type):
             return (type, true)
         case .in:
-            return (effectiveUpperBound(for: tpSymbol), false)
+            return (effectiveUpperBound(of: declaredUpperBounds(
+                forNominal: owner, parameter: tpSymbol, parameterIndex: slot,
+                includeEnclosingParameters: true
+            )), false)
         case .star:
             return (effectiveUpperBound(of: declaredUpperBounds(
                 forNominal: owner, parameter: tpSymbol, parameterIndex: slot,
