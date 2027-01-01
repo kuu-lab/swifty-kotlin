@@ -14,7 +14,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.__kkEnsureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
@@ -200,29 +202,49 @@ public fun <T, R, V> Flow<T>.zip(
     return flow {
         coroutineScope {
             val otherValues = Channel<R>(Channel.RENDEZVOUS)
+            var busy = false
+            var leftJob: Job? = null
+            var otherEnded = false
             val otherJob = launch {
                 try {
                     other.collect { value -> otherValues.send(value) }
                     otherValues.close()
+                    if (!busy) {
+                        otherEnded = true
+                        leftJob?.cancel()
+                    }
                 } catch (failure: Throwable) {
                     otherValues.close(failure)
                     throw failure
                 }
             }
-            val zipOwner = Any()
             val collector = SendingCollector<T> { left ->
+                busy = true
                 val received = otherValues.receiveCatching()
                 if (!received.isSuccess) {
                     val failure = received.exceptionOrNull()
                     if (failure != null) throw failure
-                    throw AbortFlowException(zipOwner)
+                    otherEnded = true
+                    leftJob?.cancel()
+                    currentCoroutineContext().ensureActive()
+                } else {
+                    emit(transform(left, received.getOrThrow()))
+                    busy = false
+                    if (otherValues.isClosedForReceive) {
+                        otherEnded = true
+                        leftJob?.cancel()
+                        currentCoroutineContext().ensureActive()
+                    }
                 }
-                emit(transform(left, received.getOrThrow()))
             }
             try {
-                source.collect { value -> collector.emit(value) }
-            } catch (failure: AbortFlowException) {
-                if (failure.owner !== zipOwner) throw failure else Unit
+                coroutineScope {
+                    leftJob = currentCoroutineContext()[Job]
+                    source.collect { value -> collector.emit(value) }
+                }
+            } catch (failure: CancellationException) {
+                if (!otherEnded) throw failure
+                currentCoroutineContext().ensureActive()
             } finally {
                 otherJob.cancel()
                 otherValues.cancel()
