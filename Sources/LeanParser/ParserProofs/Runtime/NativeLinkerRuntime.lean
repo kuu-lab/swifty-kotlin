@@ -2,6 +2,7 @@ import ParserProofs.NativeLinker
 import ParserProofs.NominalLayoutOrder
 import ParserProofs.Runtime.DescriptionTransport
 import ParserProofs.Runtime.WordReader
+import ParserProofs.Runtime.WordPlan
 
 set_option warningAsError true
 
@@ -88,12 +89,6 @@ namespace ParserProofs.Runtime.LinkPhaseObjectSelectionFFI
 
 open ParserProofs.LinkPhaseObjectSelection
 
-@[extern "kswiftk_lean_word_plan_read_input"]
-opaque readInput (context : USize) (index : UInt64) : UInt64
-
-@[extern "kswiftk_lean_word_plan_write_output"]
-opaque writeOutput (context : USize) (index value : UInt64) : IO Unit
-
 private def readOptionalNat (read : Nat → UInt64) (inputCount start : Nat) :
     Option (Option Nat × Nat) := do
   if start > inputCount || inputCount - start < 2 then failure
@@ -178,9 +173,9 @@ private def sourceCode : Source → Nat
 
 @[export kswiftk_lean_link_phase_object_selection_compute]
 def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
-  let some input := parseInput (fun index => readInput context index.toUInt64) inputCount.toNat
+  let some input := parseInput (fun index => WordPlan.readWord context index.toUInt64) inputCount.toNat
     | return 0xFFFFFFFFFFFFFFFF
-  writeOutput context 0 (UInt64.ofNat (sourceCode (selectSource input)))
+  WordPlan.writeWord context 0 (UInt64.ofNat (sourceCode (selectSource input)))
   return 1
 
 structure ScanInput where
@@ -325,12 +320,6 @@ namespace ParserProofs.Runtime.NativeAssignmentTargetsFFI
 
 open ParserProofs.NativeAssignmentTargets
 
-@[extern "kswiftk_lean_word_plan_read_input"]
-opaque readInput (context : USize) (index : UInt64) : UInt64
-
-@[extern "kswiftk_lean_word_plan_write_output"]
-opaque writeOutput (context : USize) (index value : UInt64) : IO Unit
-
 private def sentinel : UInt64 := 18446744073709551615
 
 private def readTarget (value : UInt64) : Except String (Option UInt32) := do
@@ -400,12 +389,12 @@ def run (input : Input) : Result :=
 
 @[export kswiftk_lean_native_assignment_targets_compute]
 def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
-  match assignmentWords inputCount.toNat (fun index => readInput context index.toUInt64) with
+  match assignmentWords inputCount.toNat (fun index => WordPlan.readWord context index.toUInt64) with
   | .error message => throw (IO.userError message)
   | .ok output =>
     let mut index : UInt64 := 0
     for word in output do
-      writeOutput context index word
+      WordPlan.writeWord context index word
       index := index + 1
     return UInt64.ofNat output.size
 
@@ -420,12 +409,6 @@ set_option warningAsError true
 namespace ParserProofs.Runtime.NativeCFunctionSymbolFFI
 
 open ParserProofs.NativeCFunctionSymbol
-
-@[extern "kswiftk_lean_word_plan_read_input"]
-opaque readInput (context : USize) (index : UInt64) : UInt64
-
-@[extern "kswiftk_lean_word_plan_write_output"]
-opaque writeOutput (context : USize) (index value : UInt64) : IO Unit
 
 private def readSegment (wordAt : Nat → UInt64) (size start : Nat) (decode : UInt64 → α) :
     Except String (List α × Nat) := do
@@ -454,7 +437,7 @@ private def decodeScalar (word : UInt64) : NameScalar :=
 
 private def writeBytes (context : USize) (bytes : List UInt8) : IO UInt64 := do
   for (byte, i) in bytes.zipIdx do
-    writeOutput context (UInt64.ofNat i) byte.toUInt64
+    WordPlan.writeWord context (UInt64.ofNat i) byte.toUInt64
   return UInt64.ofNat bytes.length
 
 private def jvmNameBytes (size : Nat) (wordAt : Nat → UInt64) : Except String (List UInt8) := do
@@ -486,13 +469,13 @@ private def bindingResult (value : Except String (List UInt8)) : Result :=
 
 @[export kswiftk_lean_native_jvm_name_compute]
 def computeJvmName (context : USize) (size : UInt64) : IO UInt64 := do
-  match jvmNameBytes size.toNat (fun index => readInput context index.toUInt64) with
+  match jvmNameBytes size.toNat (fun index => WordPlan.readWord context index.toUInt64) with
   | .error message => throw (IO.userError message)
   | .ok bytes => writeBytes context bytes
 
 @[export kswiftk_lean_native_c_function_symbol_compute]
 def computeFunctionSymbol (context : USize) (size : UInt64) : IO UInt64 := do
-  match functionSymbolBytes size.toNat (fun index => readInput context index.toUInt64) with
+  match functionSymbolBytes size.toNat (fun index => WordPlan.readWord context index.toUInt64) with
   | .error message => throw (IO.userError message)
   | .ok bytes => writeBytes context bytes
 
@@ -597,12 +580,6 @@ namespace ParserProofs.Runtime.NativeVTableRootABIFFI
 
 open ParserProofs.NativeVTableRootABI
 
-@[extern "kswiftk_lean_word_plan_read_input"]
-opaque readInput (context : USize) (index : UInt64) : UInt64
-
-@[extern "kswiftk_lean_word_plan_write_output"]
-opaque writeOutput (context : USize) (index value : UInt64) : IO Unit
-
 structure Input where
   words : Array UInt64
 
@@ -645,10 +622,10 @@ def run (input : Input) : Result :=
 
 @[export kswiftk_lean_native_vtable_root_abi_compute]
 def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
-  match selectEncoded inputCount.toNat (fun index => readInput context index.toUInt64) with
+  match selectEncoded inputCount.toNat (fun index => WordPlan.readWord context index.toUInt64) with
   | .error message => throw (IO.userError message)
   | .ok encoded =>
-    writeOutput context 0 encoded
+    WordPlan.writeWord context 0 encoded
     return 1
 
 end ParserProofs.Runtime.NativeVTableRootABIFFI

@@ -1,4 +1,5 @@
 import Foundation
+import RuntimeABI
 
 
 final class RuntimeRegexBox {
@@ -532,6 +533,23 @@ func translateJavaPatternForICU(_ pattern: String, unicodeCharacterClassesInitia
             index += 2
             continue
         }
+        if c == "\u{E800}", index + 1 < chars.count {
+            let marker = chars[index + 1]
+            if marker == c {
+                out.append(contentsOf: chars[index ... index + 1])
+                index += 2
+                continue
+            }
+            if marker.unicodeScalars.count == 1, let scalar = marker.unicodeScalars.first,
+               let unit = KotlinStringSurrogateEncoding.codeUnitValue(for: scalar.value),
+               (0xDC00 ... 0xDFFF).contains(unit),
+               let replacement = regexMarkerSpaceScalarReplacement(Int(unit))
+            {
+                out.append(classDepth == 0 ? replacement : regexMarkerScalarEscape(Int(unit)))
+                index += 2
+                continue
+            }
+        }
         if classDepth > 0 {
             if c == "[" {
                 classDepth += 1
@@ -1019,12 +1037,12 @@ public func kk_regex_create_flat(
 
 
 private func runtimeRegexCreate(pattern: String) throws -> Int {
-    guard let regex = try? compileRegexPattern(pattern, options: []) else {
+    guard let box = createRegexBox(pattern: pattern, options: [], optionOrdinals: [], outThrown: nil) else {
         throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(
             message: "Illegal pattern: \(pattern)"
         ))
     }
-    return registerRuntimeObject(RuntimeRegexBox(regex: regex, pattern: pattern))
+    return registerRuntimeObject(box)
 }
 
 @_cdecl("__kk_string_matches_regex_flat")
@@ -1715,7 +1733,11 @@ private func regexMarkerScalarEscape(_ value: Int) -> String {
 
 private func regexMarkerSpaceScalarReplacement(_ value: Int) -> String? {
     if (0xD800 ... 0xDFFF).contains(value) {
-        return "\\uE800" + regexMarkerScalarEscape(0xE000 + value - 0xD800)
+        let marker = "\\uE800" + regexMarkerScalarEscape(0xE000 + value - 0xD800)
+        if value >= 0xDC00 {
+            return "(?:\(regexMarkerScalarEscape(value))|\(marker))"
+        }
+        return marker
     }
     if (0xE000 ... 0xE801).contains(value) {
         return "\\uE801" + regexMarkerScalarEscape(value)

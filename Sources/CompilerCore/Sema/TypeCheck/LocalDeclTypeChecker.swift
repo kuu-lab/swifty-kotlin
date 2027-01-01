@@ -147,12 +147,19 @@ final class LocalDeclTypeChecker {
                     }
                 }
             } else if let initializerType {
-                let retypedInitializerType = initializer.flatMap {
+                var retypedInitializerType = initializer.flatMap {
                     driver.helpers.retypeClassNameAsCompanionValue(
                         $0, currentType: initializerType, ast: ast, sema: sema
                     )
                 } ?? initializerType
-                localType = isMutable
+                // A new local has the denotable read type. It cannot carry
+                // an opened receiver's write authority out of a callback.
+                if case let .typeParam(parameter) = sema.types.kind(of: retypedInitializerType),
+                   let capture = parameter.capture, capture.isDeclarationBoundProjection {
+                    retypedInitializerType = parameter.nullability == .nullable
+                        ? sema.types.makeNullable(capture.upper) : capture.upper
+                }
+                let inferredType = isMutable
                     ? inferredMutableLocalStorageType(
                         initializer: initializer,
                         initializerType: initializerType,
@@ -160,6 +167,7 @@ final class LocalDeclTypeChecker {
                         locals: locals
                     ) ?? retypedInitializerType
                     : retypedInitializerType
+                localType = sema.types.approximatingInferredLocalType(inferredType)
             } else {
                 localType = sema.types.errorType
             }

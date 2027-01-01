@@ -9,7 +9,7 @@ interface KCallable<out R>: KAnnotatedElement {
     fun call(vararg args: Any?): R
     fun callBy(args: Map<KParameter, Any?>): R
 }
-interface KFunction<out R>: KCallable<R> { val isInline: Boolean; val isOperator: Boolean; val isInfix: Boolean; val isExternal: Boolean; override val isSuspend: Boolean }
+interface KFunction<out R>: KCallable<R>, kotlin.Function<R> { val isInline: Boolean; val isOperator: Boolean; val isInfix: Boolean; val isExternal: Boolean; override val isSuspend: Boolean }
 interface KProperty<out V>: KCallable<V> {
     val isLateinit: Boolean
     val isConst: Boolean
@@ -24,7 +24,6 @@ interface KMutableProperty<V>: KProperty<V> {
 interface KProperty0<out V>: KProperty<V>, () -> V {
     fun get(): V
     fun getDelegate(): Any?
-    override operator fun invoke(): V
     override val getter: Getter<V>
     interface Getter<out V>: KProperty.Getter<V>, () -> V
 }
@@ -83,6 +82,7 @@ data class KTypeProjection(val variance: KVariance?, val type: KType?) {
 }
 interface KParameter: KAnnotatedElement {
     val name: String?
+    val type: KType
     val index: Int
     val isOptional: Boolean
     val isVararg: Boolean

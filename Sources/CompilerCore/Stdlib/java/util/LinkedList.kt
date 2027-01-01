@@ -106,7 +106,7 @@ public class LinkedList<E> private constructor(
     public fun removeFirstOccurrence(element: Any?): Boolean {
         var index = 0
         while (index < storage.size) {
-            if (__valuesEqual(storage[index], element)) {
+            if (__valuesEqual(element, storage[index])) {
                 storage.removeAt(index)
                 return true
             }
@@ -119,7 +119,7 @@ public class LinkedList<E> private constructor(
     public fun removeLastOccurrence(element: Any?): Boolean {
         var index = storage.size - 1
         while (index >= 0) {
-            if (__valuesEqual(storage[index], element)) {
+            if (__valuesEqual(element, storage[index])) {
                 storage.removeAt(index)
                 return true
             }

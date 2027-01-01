@@ -1,6 +1,7 @@
 @testable import CompilerBackend
 @testable import CompilerCore
 import Testing
+import RuntimeABI
 
 extension WasmCodegenTests {
     @Test
@@ -68,6 +69,8 @@ extension WasmCodegenTests {
         const fBits = n => { dv.setFloat32(0,n,true); return BigInt(dv.getUint32(0,true)); };
         const bool = n => n === 1n;
         const nullWord = -(1n << 63n);
+        const openStart = \(RuntimeFloatingRangeEndpointSelector.openStart.rawValue)n;
+        const openEnd = \(RuntimeFloatingRangeEndpointSelector.openEndExclusive.rawValue)n;
         function check(ok, message) { if (!ok) throw new Error(message); }
         const cases = [
             [-1,3,-1],[-1,3,3],[4,-1,0],[0,-0,-0],[NaN,3,1],[-1,NaN,1],[-1,3,NaN],
@@ -87,12 +90,21 @@ extension WasmCodegenTests {
                     check(e.probeEmpty(r)===empty,"empty probe");
                     check(e.probeLess(r,e[prefix+"Box"](bits(a)),e[prefix+"Box"](bits(b)))===less,"less probe");
                     if(open) {
-                        check(e.probeEndpoint(r,0n)===nullWord,"open endpoint must defer");
+                        for (const code of [nullWord,-1n,0n,1n,4n,(1n<<63n)-1n]) {
+                            check(e.probeEndpoint(r,code)===nullWord,"open legacy/unknown endpoint must defer");
+                        }
+                        const s=e.probeEndpoint(r,openStart), t=e.probeEndpoint(r,openEnd);
+                        check(s!==nullWord && t!==nullWord,"explicit open endpoints must be boxed");
+                        check(rawBits(e[prefix+"Unbox"](s))===start &&
+                              rawBits(e[prefix+"Unbox"](t))===end,"open endpoint unboxing");
                     } else {
                         const s=e.probeEndpoint(r,0n), t=e.probeEndpoint(r,1n);
                         check(s!==nullWord && t!==nullWord,"closed endpoints must be boxed");
                         check(rawBits(e[prefix+"Unbox"](s))===start &&
                               rawBits(e[prefix+"Unbox"](t))===end,"endpoint unboxing");
+                        for (const code of [nullWord,-1n,openStart,openEnd,4n,(1n<<63n)-1n]) {
+                            check(rawBits(e[prefix+"Unbox"](e.probeEndpoint(r,code)))===end,"closed legacy nonzero endpoint");
+                        }
                     }
                     const closedType=bool(e.isType(r,\(closedToken)n));
                     const openType=bool(e.isType(r,\(openToken)n));
@@ -115,7 +127,9 @@ extension WasmCodegenTests {
             check(e.probeContains(value,0n)===nullWord,"non-runtime contains must defer");
             check(e.probeEmpty(value)===nullWord,"non-runtime empty must defer");
             check(e.probeLess(value,0n,0n)===nullWord,"non-runtime comparison must defer");
-            check(e.probeEndpoint(value,0n)===nullWord,"non-runtime endpoint must defer");
+            for (const code of [0n,1n,openStart,openEnd,4n]) {
+                check(e.probeEndpoint(value,code)===nullWord,"non-runtime endpoint must defer");
+            }
         }
         let trapped=false;
         try { e.dContains(userRange,0n); } catch (err) { trapped=err instanceof WebAssembly.RuntimeError; }

@@ -296,9 +296,8 @@ bash Scripts/diff_kotlinc.sh Scripts/diff_cases/calls_generics.kt
 The default backend is native. `DIFF_BACKEND=jvm` runs suites marked
 `// DIFF_JVM`; `DIFF_BACKEND=wasm` runs `// DIFF_WASM` cases. The JVM lane
 checks collection and sequence behavior, numeric boxing, erased interface
-dispatch, and JVM bug reproductions; the native lane also covers Java interop,
-while WASM checks unsigned progression boundaries and tracks the known
-`IntArray.joinToString` mismatch as an XFAIL.
+dispatch, and JVM bug reproductions. The native lane also covers Java interop.
+WASM checks unsigned progression boundaries and `IntArray.joinToString` output.
 `// XFAIL: reason` allows only a stdout mismatch when both programs compile and
 exit successfully; matching output reports XPASS and fails the run.
 Catch expected exceptions in Kotlin and print the exception class in the case
@@ -346,6 +345,32 @@ done
 The same fixture is expected to print `1.0` three times and then
 `[1, s, 1.0]`. This is an opt-in parity command, not a claim of equivalence
 to the original Swift test or the cached/fresh artifact lanes.
+
+For a single Native input, `DIFF_NATIVE_EXPECT_STDOUT=path/to/file.expected`
+requires both executables to exit 0, write no stderr and match the file byte
+for byte, including line endings. To check the two shared anonymous object
+capture fixtures, use a release compiler paired with its fresh Native library.
+
+```bash
+for opt in O0 O2; do
+  KSWIFTC="$release_bin_dir/kswiftc" DIFF_STDLIB_LIBRARY="$release_bin_dir/KSwiftKStdlib.kklib" \
+    bash Scripts/diff_native_anonymous_object_outer_run.sh "$opt" || exit
+done
+```
+
+Nightly runs these commands sequentially on a dedicated Native matrix row.
+The script compiles both fixtures as `AnonymousObjectOuterRun` with the supplied
+artifact, then clears artifact overrides and recompiles both from source.
+Artifact runs allow 900 seconds per compile and 10 seconds per executable.
+Source runs allow 2100 seconds per compile at O0 and 4200 at O2, with 60 seconds
+per executable. A positive `DIFF_COMPILE_TIMEOUT` overrides the compile limit
+in both modes. GNU `timeout` or `gtimeout` is required.
+
+Keep `StdlibArtifactRegressionTests.testAnonymousObjectOuterRun` for now.
+The debug test builds its own stdlib artifact, drives the compiler phases
+in process and enforces a 10-second execution limit in both modes. The release
+CLI also handles diagnostics separately from that test harness.
+
 For repeated local Native runs with spare memory/CPU, set
 `DIFF_PARALLEL_NATIVE_COMPILE=1` to overlap the independent official and
 candidate compiles for each ordinary execution case. Both compilers still run

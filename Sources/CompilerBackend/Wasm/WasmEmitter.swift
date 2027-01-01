@@ -177,11 +177,15 @@ final class WasmModuleContext {
         // Opaque Instant payload follows the ordinary object dispatch slots.
         static let instantEpochSecondsOffset: Int64 = 16
         static let instantNanoOfSecondOffset: Int64 = 24
+        static let uuidMostSignificantBitsOffset: Int64 = 16
+        static let uuidLeastSignificantBitsOffset: Int64 = 24
         static let arrayTypeID: Int64 = -9_001
         static let stringTypeID: Int64 = -9_002
         static let listTypeID: Int64 = -9_010
         static let arrayListTypeID: Int64 = -9_011
         static let listIteratorTypeID: Int64 = -9_012
+        // Explicit read-only ListIterator shares the forward cursor layout.
+        static let bidirectionalListIteratorTypeID: Int64 = -9_046
         /// List/iterator body slot offsets (object slots 2/3/4): slot2 holds
         /// the backing array (or the list, for iterators), slot3 the element
         /// count (or iterator index), slot4 flags (or expected modCount).
@@ -233,9 +237,10 @@ final class WasmModuleContext {
         /// `{kind@16, argc@24, a0@32..a7@88, next@96}`.
         static let regEntryTypeID: Int64 = -9_020
         /// `kotlin.reflect.KClass` box: `{token@16, name@24, displayName@32,
-        /// ..., regHead@80}` — same head offset as metadata records so
+        /// arrayComponent@40, ..., regHead@80}` — same head offset as metadata records so
         /// `reglist_add` works uniformly.
         static let kclassTypeID: Int64 = -9_021
+        static let kclassArrayComponentOffset: Int64 = 40
         /// `kotlin.reflect.KType` box: `{classifier@16, args@24, nullable@32}`.
         static let ktypeTypeID: Int64 = -9_022
         /// `kotlin.reflect.KTypeProjection` box: `{type@16, variance@24}`.
@@ -273,9 +278,13 @@ final class WasmModuleContext {
         static let openFloatRangeTypeID: Int64 = -9_035
         // Private handle behind java.lang.ThreadLocal's source Long field.
         static let threadLocalBoxTypeID: Int64 = -9_036
+        // Private synchronous coroutine Mutex handle: held@16, owner@24.
+        static let mutexBoxTypeID: Int64 = -9_044
         static let valueClassBoxMarker: Int64 = -9_030
         static let valueClassBoxMarkerOffset: Int64 = metaOffset
         static let valueClassBoxPayloadOffset: Int64 = 16
+        // Private synchronous coroutine Semaphore handle: remaining@16, capacity@24.
+        static let semaphoreBoxTypeID: Int64 = -9_045
         /// Data-class marker bit OR'd into a type record's s3 slot by
         /// `kk_runtime_register_data_class`; the low bits carry the
         /// `kk_runtime_register_data_class_fields` slot mask.
@@ -371,8 +380,22 @@ final class WasmModuleContext {
             // not displace a hand-written wasm helper for the same stdlib
             // function (`downTo`, `step`, range iterators, ...): those bodies
             // are only the fallback for callees that would otherwise stub.
+            let shimName: String
+            if !name.hasPrefix("kk_fn_"),
+               let declaration = symbols?.symbol(symbol),
+               declaration.kind == .function, declaration.flags.contains(.importedLibrary),
+               declaration.fqName.first == interner.intern("kotlin"),
+               declaration.name == interner.intern(name),
+               let linkName = symbols?.externalLinkNameIfKnown(for: symbol),
+               functionIndexByNameArity["\(linkName)/\(argumentCount)"] == index,
+               Self.demangleKkFnName(linkName) == name
+            {
+                shimName = linkName
+            } else {
+                shimName = name
+            }
             if let helper = preferredShimOverMaterializedBody(
-                name: name, symbol: symbol, argumentCount: argumentCount, argumentTypes: argumentTypes
+                name: shimName, symbol: symbol, argumentCount: argumentCount, argumentTypes: argumentTypes
             ) {
                 return helper
             }

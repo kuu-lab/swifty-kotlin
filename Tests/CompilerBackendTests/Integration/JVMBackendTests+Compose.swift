@@ -23,9 +23,9 @@ extension JVMBackendTests {
                 moduleName: "SignatureProbe", inputs: [source.path], outputPath: root.appendingPathComponent("unused.jar").path,
                 emit: .jvmJar, target: .hostDefault(), jvmClasspath: [dependency.path] + runtime
             ))
-            // The source-admission gate is deliberately still closed. Exercise
-            // the description boundary with real selected declarations and the
-            // physical callback shape, not a new source-lowering route.
+            // The broader argument and receiver callback shapes are still
+            // rejected at source admission; describe their physical shapes
+            // separately without extending the admitted zero-argument route.
             #expect(frontend.diagnostics.filter { $0.severity == .error }.map(\.message) == [
                 "JVM @Composable supports ordinary top-level functions with at most ten parameters and without vararg parameters."
             ])
@@ -53,7 +53,7 @@ extension JVMBackendTests {
                 let contract = try #require(expected[name])
                 let parameter = try #require(signature.valueParameterSymbols.first)
                 #expect(sema.composableFunctionParameters.contains(parameter) == contract.composable)
-                if contract.composable {
+                if name == "withArg" || name == "receiver" {
                     #expect(throws: JVMFrontendError.self) {
                         try builder.functionReference(declaration, symbol: symbol, member: false, allowComposable: true)
                     }
@@ -61,6 +61,10 @@ extension JVMBackendTests {
                 let carrier = JVMValueType.reference("kotlin/jvm/functions/Function" + String(contract.arity), nullable: false)
                 let physical = [carrier] + JVMCompose.suffix
                 let reference = JVMFunctionReference(name: name, parameters: physical, result: .unit)
+                if name != "withArg" && name != "receiver" {
+                    let admitted = try builder.functionReference(declaration, symbol: symbol, member: false, allowComposable: true)
+                    #expect(admitted.descriptor == reference.descriptor)
+                }
                 var function = JVMFunction(reference: reference, isPrivate: false,
                     locals: physical.enumerated().map { JVMValue(slot: $0.offset, type: $0.element) },
                     parameterCount: physical.count, instructions: [.returnValue(nil)],
@@ -87,7 +91,7 @@ extension JVMBackendTests {
             #expect(Set(functions.map { $0.reference.name }) == Set(expected.keys))
 
             // Explicitly unsupported semantic shapes must not produce a
-            // physical carrier plan, independently of the closed source gate.
+            // physical carrier plan, independently of source admission.
             let unsupported = [
                 FunctionType(params: [], returnType: sema.types.unitType, nullability: .nullable),
                 FunctionType(params: [], returnType: sema.types.unitType, isSuspend: true),
@@ -148,6 +152,87 @@ extension JVMBackendTests {
             #expect(run.exitCode == 0, "\(run.stderr)")
             #expect(run.stdout == "signature\n")
             #expect(run.stderr.isEmpty)
+        }
+    }
+
+    @Test
+    func admittedSourceComposableCallbackRoundTripsThroughProducer() throws {
+        try withWorkspace { root in
+            let runtime = try m11Runtime().components(separatedBy: ":")
+            let stdlib = URL(fileURLWithPath: try #require(runtime.first))
+            let dependency = try composeJVMFixture(root, stdlib: stdlib)
+            let classpath = [dependency.path] + runtime
+            let producer = """
+                package producer
+                import androidx.compose.runtime.Composable
+                @Composable fun invokeContent(content: @Composable () -> Unit) { content() }
+                """
+            let consumer = """
+                import androidx.compose.runtime.Composable
+                import androidx.compose.runtime.currentComposer
+                import androidx.compose.ui.platform.ComposeView
+                import fixture.Bridge
+                import producer.invokeContent
+                @Composable fun forward(content: @Composable () -> Unit) {
+                    ComposeView().setContent { invokeContent(content) }
+                }
+                @Composable fun screen() {
+                    val label = "rendered"
+                    forward {
+                        println(label)
+                        Bridge.depth(currentComposer)
+                    }
+                }
+                """
+            let driver = """
+                public final class Driver {
+                    public static void main(String[] args) {
+                        ScreenKt.screen(fixture.Bridge.COMPOSER, 0);
+                    }
+                }
+                """
+            try driver.write(to: root.appendingPathComponent("Driver.java"), atomically: true, encoding: .utf8)
+            for mode: EmitMode in [.jvmClass, .jvmJar] {
+                let suffix = mode == .jvmClass ? "-classes" : ".jar"
+                let (library, producerExit, producerDiagnostics) = try m22Build(
+                    root: root, sources: [("Library.kt", producer)], name: "producer" + suffix,
+                    mode: mode, classpath: classpath)
+                try #require(producerExit == 0, "\(producerDiagnostics.map(\.message))")
+                let producerCP = ([library.path] + classpath).joined(separator: ":")
+                let physical = try jvmTool("javap", ["-classpath", producerCP, "-s", "-v", "producer.LibraryKt"], root: root)
+                try #require(physical.exitCode == 0, "\(physical.stderr)")
+                #expect(physical.stdout.contains("(Lkotlin/jvm/functions/Function2;Landroidx/compose/runtime/Composer;I)V"))
+                #expect(physical.stdout.contains("Lkotlin/jvm/functions/Function2<-Landroidx/compose/runtime/Composer;-Ljava/lang/Integer;Lkotlin/Unit;>;"))
+                let (app, consumerExit, consumerDiagnostics) = try m22Build(
+                    root: root, sources: [("Screen.kt", consumer)], name: "consumer" + suffix,
+                    mode: mode, classpath: [library.path] + classpath)
+                try #require(consumerExit == 0, "\(consumerDiagnostics.map(\.message))")
+                let executionCP = [app.path, producerCP].joined(separator: ":")
+                let compiled = try jvmTool("javac", ["-cp", executionCP, "-d", "driver", "Driver.java"], root: root)
+                try #require(compiled.exitCode == 0, "\(compiled.stderr)")
+                let run = try java(["-Xverify:all", "-cp", executionCP + ":" + root.appendingPathComponent("driver").path, "Driver"])
+                #expect(run.exitCode == 0, "\(run.stderr)")
+                #expect(run.stdout == "rendered\n")
+            }
+            let excluded = [
+                "@Composable fun reject(content: @Composable (String) -> Unit) {}",
+                "@Composable fun reject(content: @Composable String.() -> Unit) {}",
+                "@Composable fun reject(content: (@Composable () -> Unit)?) {}",
+                "@Composable fun reject(content: @Composable suspend () -> Unit) {}",
+                "@Composable fun <T> reject(content: @Composable () -> Unit, value: T) {}",
+                "@Composable fun reject(content: @Composable () -> Unit, value: Int = 0) {}",
+                "@Composable fun reject(content: @Composable () -> Unit, vararg values: Int) {}",
+                "@Composable inline fun reject(content: @Composable () -> Unit) {}",
+                "@Composable fun String.reject(content: @Composable () -> Unit) {}",
+                "context(c: String) @Composable fun reject(content: @Composable () -> Unit) {}",
+            ]
+            for (index, declaration) in excluded.enumerated() {
+                let (_, exit, diagnostics) = try m22Build(root: root,
+                    sources: [("Reject.kt", "import androidx.compose.runtime.Composable\n" + declaration)],
+                    name: "reject-\(index).jar", classpath: classpath)
+                #expect(exit != 0, declaration)
+                #expect(diagnostics.contains { $0.severity == .error })
+            }
         }
     }
 
