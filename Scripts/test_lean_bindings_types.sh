@@ -193,6 +193,22 @@ for feature, fixed in (("SourceLineStarts", []), ("CompactMetadataStrings", [["f
     uses_helper = "Self.encodeByteInvocationWords" in rendered
     assert uses_helper == (feature != "OrdinaryShortScan")
 
+pair = [["names", "ByteArray"], ["nodes", "Array UInt64"]]
+pair_result = [["valid", "Bool"], ["byteCount", "UInt64"], ["packedBytes", "Array UInt64"]]
+framed = "\n".join(Generate.lean_operation("Demo.pair", pair, pair_result, 1, {}, {}))
+assert "if size.toNat < 2 + packedWords" in framed
+assert "for j in [start:size.toNat]" in framed and "nodes := tail" in framed
+sender = "\n".join(Generate.swift_operation("Pair", pair, pair_result, 1))
+assert "encodeByteInvocationWords(self.names, fixedWordCount: self.nodes.count)" in sender
+assert "words.append(contentsOf: self.nodes)" in sender
+for malformed in [pair[::-1], pair + [["count", "UInt64"]], [pair[0], pair[0]]]:
+    try:
+        Generate.lean_operation("Demo.invalid", malformed, pair_result, 1, {}, {})
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("unexpected multi-array frame")
+
 # Nullary legacy table export must keep its two-argument C ABI even though
 # the generated typed caller has a one-field request.
 table_op = {

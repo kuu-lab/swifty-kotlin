@@ -107,10 +107,8 @@ struct LeanFFITests {
         typealias Spans = @convention(c) (UnsafePointer<UInt8>?, Int, UnsafeMutablePointer<Int>?) -> UnsafeMutablePointer<Int>?
         typealias Window = @convention(c) (UnsafePointer<Int>?, Int, Int, Int, Int, UInt8,
                                           UnsafeMutablePointer<Int>?, UnsafeMutablePointer<Int>?, UnsafeMutablePointer<Int>?) -> Int32
-        typealias Display = @convention(c) (UnsafePointer<UInt64>?, Int, UnsafePointer<UInt8>?, Int, UnsafeMutablePointer<Int>?) -> UnsafeMutablePointer<UInt8>?
         let spans = try #require(LeanParser.featureSymbol("kswiftk_lean_parser_declaration_identifier_spans", as: Spans.self))
         let window = try #require(LeanParser.featureSymbol("kswiftk_lean_source_window", as: Window.self))
-        let display = try #require(LeanParser.featureSymbol("kswiftk_lean_type_display", as: Display.self))
 
         var output = 17
         #expect(spans(nil, 1, &output) == nil)
@@ -125,11 +123,6 @@ struct LeanFFITests {
         #expect(window(nil, 0, 0, 0, 0, 0, &line, nil, &stop) == 0)
         #expect(window(nil, 0, 0, 0, 0, 0, &line, &start, nil) == 0)
         #expect(line == 11 && start == 12 && stop == 13)
-
-        #expect(display(nil, 1, nil, 0, &output) == nil)
-        #expect(display(nil, 0, nil, 1, &output) == nil)
-        #expect(display(nil, 0, nil, 0, nil) == nil)
-        #expect(output == 17)
     }
 
     @Test

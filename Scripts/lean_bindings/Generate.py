@@ -33,6 +33,7 @@ BULK_WORD_SCAN_OUTPUTS = {
     "ParserProofs.Runtime.CompactMetadataStrings.run",
     "ParserProofs.Runtime.DeflateHuffman.run",
     "ParserProofs.Runtime.SourceLineStarts.run",
+    "ParserProofs.Runtime.TypeDisplayPlan.run",
 }
 
 # A migrated typed operation may still have an already-shipped raw word-plan
@@ -603,6 +604,7 @@ BULK_BYTE_SCAN_INPUTS = {
     "ParserProofs.Runtime.JSONRPCFrame.run",
     "ParserProofs.Runtime.KotlinMetadataD1Decode.run",
     "ParserProofs.Runtime.SourceLineStarts.run",
+    "ParserProofs.Runtime.TypeDisplayPlan.run",
 }
 
 
@@ -669,14 +671,21 @@ def lean_single_row_result(function, outputs, field_assigns, encode_enums, has_a
     return lean
 
 
+def has_trailing_word_array(inputs):
+    """A packed byte span followed by words that occupy the rest of the request."""
+    return len(inputs) == 2 and inputs[0][1] == "ByteArray" and inputs[1][1] == "Array UInt64"
+
+
 def lean_scan_operation(function, inputs, outputs, key, decode_enums, encode_enums):
     """Single-row word operation whose first input field is a variable-length
     sequence (ByteArray, Array UInt64 or List Nat).
 
     Layout: word 1 is the element count, then the data words (packed
     little-endian for bytes, verbatim for UInt64), then each remaining fixed
-    field (1 word for scalars/enums, 2 words for Option)."""
-    fixed = inputs[1:]
+    field (1 word for scalars/enums, 2 words for Option). A single trailing
+    word array after a byte span consumes the remainder without a count."""
+    trailing_words = has_trailing_word_array(inputs)
+    fixed = [] if trailing_words else inputs[1:]
     fixed_in_words = sum(field_word_width(typ) for _, typ in fixed)
     byte_field, byte_type = inputs[0]
     wordlist = byte_type != "ByteArray"
@@ -699,13 +708,22 @@ def lean_scan_operation(function, inputs, outputs, key, decode_enums, encode_enu
                   "      arr := arr.push (((readWord ctx (2 + j / 8).toUInt64) >>> (8 * (j % 8)).toUInt64) &&& 255).toUInt8",
                   "    let byteArray := ByteArray.mk arr"]
     packed = "byteCount" if wordlist else "(byteCount + 7) / 8"
+    size_check = "<" if trailing_words else "!="
     lean = [f"@[export kswiftk_typed_op_{key}]",
             f"def op_{key} (ctx : USize) (size : UInt64) : IO UInt64 := do",
             "  let byteCount := (readWord ctx 1).toNat",
             f"  let packedWords := {packed}",
-            f"  if size.toNat != 2 + packedWords + {fixed_in_words} then return 0xffffffffffffffff"] + [line[2:] for line in decode]
+            f"  if size.toNat {size_check} 2 + packedWords + {fixed_in_words} then return 0xffffffffffffffff"] + [line[2:] for line in decode]
 
     field_assigns = [f"{lean_ident(byte_field)} := " + ("values" if byte_type == "List Nat" else "byteArray")]
+    if trailing_words:
+        lean.extend([
+            "  let start := 2 + packedWords",
+            "  let mut tail : Array UInt64 := Array.mkEmpty (size.toNat - start)",
+            "  for j in [start:size.toNat] do",
+            "    tail := tail.push (readWord ctx j.toUInt64)",
+        ])
+        field_assigns.append(f"{lean_ident(inputs[1][0])} := tail")
     prelude, fixed_assigns = lean_decode_inputs(
         fixed, lambda offset: f"(readWord ctx (2 + packedWords + {offset}).toUInt64)", decode_enums, "  "
     )
@@ -752,7 +770,9 @@ def lean_operation(function, inputs, outputs, key, decode_enums, encode_enums):
         raise ValueError(f"List Nat is only supported as an input field in {function}")
     if any(isinstance(typ, str) and typ in SCAN_INPUT_TYPES for _, typ in inputs):
         variable = [typ for _, typ in inputs if isinstance(typ, str) and typ in SCAN_INPUT_TYPES]
-        if not (isinstance(inputs[0][1], str) and inputs[0][1] in SCAN_INPUT_TYPES) or len(variable) != 1:
+        if not has_trailing_word_array(inputs) and (
+            not (isinstance(inputs[0][1], str) and inputs[0][1] in SCAN_INPUT_TYPES) or len(variable) != 1
+        ):
             raise ValueError(f"variable-length input must be the only such field and come first in {function}")
         return lean_scan_operation(function, inputs, outputs, key, decode_enums, encode_enums)
     if any(typ == "Array UInt64" for _, typ in outputs):
@@ -964,6 +984,11 @@ def swift_scan_operation(name, inputs, outputs, key):
     has_array = any(typ == "Array UInt64" for _, typ in outputs)
     wordlist = inputs[0][1] != "ByteArray"
     first_field = swift_ident(inputs[0][0])
+    if has_trailing_word_array(inputs):
+        tail = swift_ident(inputs[1][0])
+        encode = [f"        var words = Self.encodeByteInvocationWords(self.{first_field}, fixedWordCount: self.{tail}.count)",
+                  f"        words.append(contentsOf: self.{tail})"]
+        return swift_single_row_operation(name, inputs, outputs, key, [], encode, has_array)
     if wordlist:
         encode = ["        var words: [UInt64] = []",
                   f"        words.reserveCapacity(self.{first_field}.count + {2 + fixed_in_words})",
