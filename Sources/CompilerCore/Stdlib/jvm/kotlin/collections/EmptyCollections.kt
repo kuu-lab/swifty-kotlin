@@ -5,6 +5,7 @@ import kotlin.jvm.internal.markers.KMappedMarker
 private fun readOnlyCollection(): Unit = throw UnsupportedOperationException("Operation is not supported for read-only collection")
 
 internal object RepositoryEmptyList: java.util.AbstractList<Any?>(), KMappedMarker, java.io.Serializable, java.util.RandomAccess {
+    private fun readResolve(): Any = RepositoryEmptyList
     override val size: Int get() = 0
     fun size(): Int = 0
     override fun get(index: Int): Any? = throw IndexOutOfBoundsException("Empty list doesn't contain element at index $index.")
@@ -32,6 +33,7 @@ internal object RepositoryEmptyList: java.util.AbstractList<Any?>(), KMappedMark
 }
 
 internal object RepositoryEmptySet: java.util.AbstractSet<Any?>(), KMappedMarker, java.io.Serializable {
+    private fun readResolve(): Any = RepositoryEmptySet
     override val size: Int get() = 0
     fun size(): Int = 0
     fun iterator(): Iterator<Any?> = RepositoryEmptyIterator
@@ -44,6 +46,7 @@ internal object RepositoryEmptySet: java.util.AbstractSet<Any?>(), KMappedMarker
 }
 
 internal object RepositoryEmptyMap: java.util.AbstractMap<Any?, Any?>(), KMappedMarker, java.io.Serializable {
+    private fun readResolve(): Any = RepositoryEmptyMap
     override val size: Int get() = 0
     // Map's JVM ABI uses size/keySet/values rather than Kotlin property getters.
     fun size(): Int = 0

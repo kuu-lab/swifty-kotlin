@@ -56,7 +56,7 @@ expr e@18:9 lambda params=[] body=e@18:11 label=groupByTo type=(Int) -> String
 expr e@15:63#1 memberCall recv=e@15:63 callee=groupByTo args=[_:e@16:9,_:e@17:9,_:e@18:9] type=kotlin.collections.MutableMap<Any, kotlin.collections.MutableList<String>> call=kotlin.sequences.groupByTo[kind=fun;recv=kotlin.sequences.Sequence<T0>;params=T3,fn{p=T0;ret=T1},fn{p=T0;ret=T2};ret=T3;gen=4;bounds=[_,_,_,kotlin.collections.MutableMap<in T1,kotlin.collections.MutableList<T2>>];names=[destination,keySelector,valueTransform]] targs=[Int,Int,String,kotlin.collections.MutableMap<Any, kotlin.collections.MutableList<String>>]
 expr e@15:5 localDecl transformedTo mutable=0 type=MutableMap<Any,MutableList<String>> init=e@15:63#1 type=Unit ref=__local_4.transformedTo[kind=local;type=kotlin.collections.MutableMap<Any,kotlin.collections.MutableList<String>>;origin=fixture]
 expr e@20:44 name(list) type=kotlin.collections.List<Int> ref=groupFamily.$0.list[kind=vparam;origin=fixture]
-expr e@20:44#1 memberCall recv=e@20:44 callee=asSequence args=[] type=kotlin.sequences.Sequence<Int> call=kotlin.sequences.asSequence[kind=fun;recv=kotlin.collections.Iterable<T0>;params=;ret=kotlin.sequences.Sequence<T0>;gen=1] targs=[Int]
+expr e@20:44#1 memberCall recv=e@20:44 callee=asSequence args=[] type=kotlin.sequences.Sequence<Int> call=kotlin.collections.asSequence[kind=fun;recv=kotlin.collections.Iterable<T0>;params=;ret=kotlin.sequences.Sequence<T0>;gen=1] targs=[Int]
 expr e@20:72 name(it) type=Int ref=s-7
 expr e@20:77 int(2) type=Int
 expr e@20:72#1 binary(modulo) lhs=e@20:72 rhs=e@20:77 type=Int

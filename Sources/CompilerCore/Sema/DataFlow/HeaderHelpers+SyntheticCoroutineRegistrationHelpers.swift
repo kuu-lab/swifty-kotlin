@@ -424,33 +424,6 @@ extension DataFlowSemaPhase {
         return fqName
     }
 
-    func attachRestrictsSuspensionAnnotationMetadata(
-        to symbol: SymbolID,
-        symbols: SymbolTable
-    ) {
-        let targetRecord = MetadataAnnotationRecord(
-            annotationFQName: "kotlin.annotation.Target",
-            arguments: ["AnnotationTarget.CLASS"]
-        )
-        let retentionRecord = MetadataAnnotationRecord(
-            annotationFQName: "kotlin.annotation.Retention",
-            arguments: ["AnnotationRetention.BINARY"]
-        )
-        let sinceKotlinRecord = MetadataAnnotationRecord(
-            annotationFQName: "kotlin.SinceKotlin",
-            arguments: ["1.3"]
-        )
-        if symbols.deferUntilAfterImportedShellMaterializes(symbol, work: { [self] in
-            attachRestrictsSuspensionAnnotationMetadata(to: symbol, symbols: symbols)
-        }) {
-            return
-        }
-        var annotations = symbols.annotations(for: symbol)
-        for record in [targetRecord, retentionRecord, sinceKotlinRecord] where !annotations.contains(record) {
-            annotations.append(record)
-        }
-        symbols.setAnnotations(annotations, for: symbol)
-    }
 
 }
 struct SyntheticCoroutineMemberRows {

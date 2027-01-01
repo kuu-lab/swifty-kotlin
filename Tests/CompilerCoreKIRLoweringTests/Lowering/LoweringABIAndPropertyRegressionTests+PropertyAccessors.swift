@@ -80,14 +80,16 @@ extension LoweringABIAndPropertyRegressionTests {
             visibility: .public
         )
 
-        let receiver = arena.appendExpr(.temporary(0), type: types.anyType)
-        let value = arena.appendExpr(.temporary(1), type: types.anyType)
+        let receiverParam = KIRParameter(symbol: SymbolID(rawValue: 62), type: types.anyType)
+        let valueParam = KIRParameter(symbol: SymbolID(rawValue: 63), type: types.anyType)
+        let receiver = arena.appendExpr(.symbolRef(receiverParam.symbol), type: receiverParam.type)
+        let value = arena.appendExpr(.symbolRef(valueParam.symbol), type: valueParam.type)
         let result = arena.appendExpr(.temporary(2), type: types.unitType)
 
         let callerFn = KIRFunction(
             symbol: callerSym,
             name: interner.intern("setter_caller"),
-            params: [],
+            params: [receiverParam, valueParam],
             returnType: types.unitType,
             body: [
                 .call(
@@ -151,7 +153,13 @@ extension LoweringABIAndPropertyRegressionTests {
         let fnID = arena.appendDecl(.function(callerFn))
         let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [fnID])], arena: arena)
 
-        try runLowering(module: module, interner: interner, moduleName: "PropNoSym")
+        // This call deliberately has neither a symbol nor a definition.
+        try runLowering(
+            module: module, interner: interner, moduleName: "PropNoSym",
+            expecting: KIRVerifier.isEnabled ? [
+                .error("KSWIFTK-KIR-0003", containing: "no_sym_caller: call to 'get' does not resolve"),
+            ] : []
+        )
 
         let lowered = try requireTestValue(module.arena.decl(fnID)?.function, "expected function")
 

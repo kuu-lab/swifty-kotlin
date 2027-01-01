@@ -68,7 +68,7 @@ struct RuntimeExternalVTableArtifactTests {
         try assertCompilationSucceeded(makeTestDriver().runForTesting(options: consumer))
         let llvm = try String(contentsOf: output, encoding: .utf8)
         #expect(llvm.contains("ptrtoint (ptr @__kk_input_stream_read_bytes"))
-        #expect(llvm.range(of: #"call i64 @kk_vtable_lookup\(i64 [^,]+, i64 5\)"#, options: .regularExpression) != nil)
+        #expect(llvm.range(of: #"call i64 @__kk_vtable_lookup\(i64 [^,]+, i64 5\)"#, options: .regularExpression) != nil)
 
         // A forged slot retains the real producer object, compact index and
         // body extent; only the authenticated declaration's numeric slot is

@@ -68,15 +68,10 @@ class ClassReference<T : Any>(val jClass: java.lang.Class<T>): KClass<T> {
                 result.add(RuntimeType(metadata, type, parameters))
             }
             val superclass = (jClass as java.lang.Class<*>).getSuperclass()
-            if (superclass == null || __jvmClassName(superclass) == "java.lang.Object") {
-                var hasAny = false
-                for (supertype in result) {
-                    if (reflectionTypeClassifierName(supertype) == "kotlin.Any") {
-                        hasAny = true
-                        break
-                    }
-                }
-                if (!hasAny) result.add(javaRuntimeType(__jvmLoadClass("java.lang.Object", false, null)))
+            if ((superclass == null || __jvmClassName(superclass) == "java.lang.Object")
+                && result.none { reflectionTypeClassifierName(it) == "kotlin.Any" }
+            ) {
+                result.add(javaRuntimeType(__jvmLoadClass("java.lang.Object", false, null)))
             }
             return result
         }
@@ -92,17 +87,10 @@ class ClassReference<T : Any>(val jClass: java.lang.Class<T>): KClass<T> {
             if (isPrimitive && (classifierName == "java.lang.constant.Constable" || classifierName == "java.lang.constant.ConstantDesc")) continue
             result.add(supertype)
         }
-        if (isPrimitive && (primitiveName == "byte" || primitiveName == "short" || primitiveName == "char"
-                || primitiveName == "int" || primitiveName == "long" || primitiveName == "float"
-                || primitiveName == "double" || primitiveName == "boolean")) {
-            var hasSerializable = false
-            for (supertype in result) {
-                if (reflectionTypeClassifierName(supertype) == "java.io.Serializable") {
-                    hasSerializable = true
-                    break
-                }
-            }
-            if (!hasSerializable) result.add(javaRuntimeType(__jvmLoadClass("java.io.Serializable", false, null)))
+        if (isPrimitive && primitiveName != "void"
+            && result.none { reflectionTypeClassifierName(it) == "java.io.Serializable" }
+        ) {
+            result.add(javaRuntimeType(__jvmLoadClass("java.io.Serializable", false, null)))
         }
         if ((reflectionClass as java.lang.Class<*>).isInterface() && result.none { it.classifier == ClassReference(__jvmLoadClass("java.lang.Object", false, null) as java.lang.Class<Any>) }) {
             result.add(javaRuntimeType(__jvmLoadClass("java.lang.Object", false, null)))

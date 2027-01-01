@@ -1,0 +1,414 @@
+//@ file ArrayUtilities Byte Short Int Long Float Double Boolean Char UByte UShort UInt ULong
+//@ header
+@file:kotlin.jvm.JvmName("ArraysKt")
+
+package kotlin.collections
+
+public operator fun <T> Array<out T>.plus(element: T): Array<T> {
+    @Suppress("UNCHECKED_CAST")
+    val result = java.util.Arrays.copyOf(this, size + 1) as Array<T>
+    result[size] = element
+    return result
+}
+
+public operator fun <T> Array<out T>.plus(elements: Array<out T>): Array<T> {
+    @Suppress("UNCHECKED_CAST")
+    val result = java.util.Arrays.copyOf(this, size + elements.size) as Array<T>
+    java.lang.System.arraycopy(elements, 0, result, size, elements.size)
+    return result
+}
+
+public infix fun <T> Array<out T>?.contentEquals(other: Array<out T>?): Boolean =
+    java.util.Arrays.equals(this, other)
+
+public fun <T> Array<out T>?.contentHashCode(): Int = java.util.Arrays.hashCode(this)
+
+public fun <T> Array<out T>?.contentToString(): String = java.util.Arrays.toString(this)
+
+public infix fun <T> Array<out T>?.contentDeepEquals(other: Array<out T>?): Boolean =
+    java.util.Arrays.deepEquals(this, other)
+
+public fun <T> Array<out T>?.contentDeepHashCode(): Int = java.util.Arrays.deepHashCode(this)
+
+public fun <T> Array<out T>?.contentDeepToString(): String = java.util.Arrays.deepToString(this)
+
+public fun <T> Array<T>.reversedArray(): Array<T> {
+    @Suppress("UNCHECKED_CAST")
+    val result = java.util.Arrays.copyOf(this, size) as Array<T>
+    result.reverseInPlace(0, result.size)
+    return result
+}
+
+private fun <T> Array<T>.reverseInPlace(fromIndex: Int, toIndex: Int) {
+    var left = fromIndex
+    var right = toIndex - 1
+    while (left < right) {
+        val value = this[left]
+        this[left] = this[right]
+        this[right] = value
+        left++
+        right--
+    }
+}
+
+private fun checkArrayBinarySearchBounds(size: Int, fromIndex: Int, toIndex: Int) {
+    if (fromIndex > toIndex) {
+        throw IllegalArgumentException("fromIndex ($fromIndex) is greater than toIndex ($toIndex).")
+    }
+    if (fromIndex < 0) {
+        throw IndexOutOfBoundsException("fromIndex ($fromIndex) is less than zero.")
+    }
+    if (toIndex > size) {
+        throw IndexOutOfBoundsException("toIndex ($toIndex) is greater than size ($size).")
+    }
+}
+
+@Suppress("UNCHECKED_CAST")
+private fun <T> Array<T>.arrayUtilityStableSortWith(comparator: Comparator<in T>) {
+    if (size < 2) return
+    var source = java.util.Arrays.copyOf(this, size) as Array<T>
+    var destination: Array<T> = this
+    var width = 1
+    while (width < size) {
+        var start = 0
+        while (start < size) {
+            val middle = if (width > size - start) size else start + width
+            val end = if (width > size - middle) size else middle + width
+            var left = start
+            var right = middle
+            var output = start
+            while (left < middle && right < end) {
+                if (comparator.compare(source[left], source[right]) <= 0) {
+                    destination[output] = source[left]
+                    left++
+                } else {
+                    destination[output] = source[right]
+                    right++
+                }
+                output++
+            }
+            while (left < middle) {
+                destination[output] = source[left]
+                left++
+                output++
+            }
+            while (right < end) {
+                destination[output] = source[right]
+                right++
+                output++
+            }
+            start = end
+        }
+        val previousSource = source
+        source = destination
+        destination = previousSource
+        width = if (width > size / 2) size else width * 2
+    }
+    if (source !== this) {
+        var index = 0
+        while (index < size) {
+            this[index] = source[index]
+            index++
+        }
+    }
+}
+
+public fun <T> Array<out T>.sort(): Unit = java.util.Arrays.sort(this)
+
+public fun <T> Array<out T>.sort(fromIndex: Int = 0, toIndex: Int = size): Unit =
+    java.util.Arrays.sort(this, fromIndex, toIndex)
+
+public fun <T : Comparable<T>> Array<out T>.sortDescending(): Unit {
+    @Suppress("UNCHECKED_CAST")
+    val array = this as Array<T>
+    array.arrayUtilityStableSortWith(object : Comparator<T> { override fun compare(a: T, b: T): Int = b.compareTo(a) })
+}
+
+public fun <T> Array<T>.sortWith(comparator: Comparator<in T>): Unit {
+    arrayUtilityStableSortWith(comparator)
+}
+
+public fun <T : Comparable<T>> Array<T>.sortedArray(): Array<T> {
+    @Suppress("UNCHECKED_CAST")
+    val result = java.util.Arrays.copyOf(this, size) as Array<T>
+    java.util.Arrays.sort(result)
+    return result
+}
+
+public fun <T : Comparable<T>> Array<T>.sortedArrayDescending(): Array<T> {
+    @Suppress("UNCHECKED_CAST")
+    val result = java.util.Arrays.copyOf(this, size) as Array<T>
+    result.arrayUtilityStableSortWith(object : Comparator<T> { override fun compare(a: T, b: T): Int = b.compareTo(a) })
+    return result
+}
+
+public fun <T> Array<out T>.sortedArrayWith(comparator: Comparator<in T>): Array<out T> {
+    if (size == 0) return this
+    @Suppress("UNCHECKED_CAST")
+    val result = java.util.Arrays.copyOf(this, size) as Array<T>
+    result.arrayUtilityStableSortWith(comparator)
+    return result
+}
+
+public fun <T> Array<out T>.binarySearch(element: T, fromIndex: Int = 0, toIndex: Int = size): Int =
+    java.util.Arrays.binarySearch(this, fromIndex, toIndex, element)
+
+public fun <T> Array<out T>.binarySearch(
+    element: T,
+    comparator: Comparator<in T>,
+    fromIndex: Int = 0,
+    toIndex: Int = size
+): Int {
+    checkArrayBinarySearchBounds(size, fromIndex, toIndex)
+    var low = fromIndex
+    var high = toIndex - 1
+    while (low <= high) {
+        val middle = (low + high) ushr 1
+        val comparison = comparator.compare(this[middle], element)
+        if (comparison < 0) low = middle + 1
+        else if (comparison > 0) high = middle - 1
+        else return middle
+    }
+    return -(low + 1)
+}
+
+private fun checkArrayUtilityRange(size: Int, fromIndex: Int, toIndex: Int) {
+    if (fromIndex > toIndex) {
+        throw IllegalArgumentException("fromIndex ($fromIndex) is greater than toIndex ($toIndex).")
+    }
+    if (fromIndex < 0 || toIndex > size) {
+        throw IndexOutOfBoundsException("Array range ($fromIndex, $toIndex) is out of bounds for size $size.")
+    }
+}
+
+private inline fun arrayUtilityHeapSort(
+    size: Int,
+    compare: (Int, Int) -> Int,
+    swap: (Int, Int) -> Unit
+) {
+    var start = size / 2 - 1
+    while (start >= 0) {
+        arrayUtilitySiftDown(start, size, compare, swap)
+        start--
+    }
+    var end = size - 1
+    while (end > 0) {
+        swap(0, end)
+        arrayUtilitySiftDown(0, end, compare, swap)
+        end--
+    }
+}
+
+private inline fun arrayUtilitySiftDown(
+    root: Int,
+    end: Int,
+    compare: (Int, Int) -> Int,
+    swap: (Int, Int) -> Unit
+) {
+    var parent = root
+    while (parent * 2 + 1 < end) {
+        var child = parent * 2 + 1
+        if (child + 1 < end && compare(child, child + 1) < 0) child++
+        if (compare(parent, child) >= 0) return
+        swap(parent, child)
+        parent = child
+    }
+}
+
+//@ body
+//@ only UByte UShort UInt ULong
+public infix fun {{T}}Array?.contentEquals(other: {{T}}Array?): Boolean {
+    if (this == null) return other == null
+    if (other == null || size != other.size) return false
+    var index = 0
+    while (index < size) {
+        if (this[index] != other[index]) return false
+        index++
+    }
+    return true
+}
+
+public fun {{T}}Array?.contentHashCode(): Int {
+    if (this == null) return 0
+    var result = 1
+    var index = 0
+    while (index < size) {
+        result = 31 * result + this[index].hashCode()
+        index++
+    }
+    return result
+}
+
+public fun {{T}}Array?.contentToString(): String {
+    if (this == null) return "null"
+    val result = StringBuilder("[")
+    var index = 0
+    while (index < size) {
+        if (index > 0) result.append(", ")
+        result.append(this[index].toString())
+        index++
+    }
+    result.append("]")
+    return result.toString()
+}
+
+public fun {{T}}Array.reversedArray(): {{T}}Array {
+    val result = {{T}}Array(size)
+    var index = 0
+    while (index < size) {
+        result[index] = this[size - index - 1]
+        index++
+    }
+    return result
+}
+
+private fun {{T}}Array.sortRange(fromIndex: Int, toIndex: Int, descending: Boolean) {
+    checkArrayUtilityRange(size, fromIndex, toIndex)
+    arrayUtilityHeapSort(
+        toIndex - fromIndex,
+        { first, second ->
+            if (descending) this[fromIndex + second].compareTo(this[fromIndex + first])
+            else this[fromIndex + first].compareTo(this[fromIndex + second])
+        },
+        { first, second ->
+            val value = this[fromIndex + first]
+            this[fromIndex + first] = this[fromIndex + second]
+            this[fromIndex + second] = value
+        }
+    )
+}
+
+public fun {{T}}Array.sort(): Unit = sortRange(0, size, false)
+
+public fun {{T}}Array.sort(fromIndex: Int = 0, toIndex: Int = size): Unit =
+    sortRange(fromIndex, toIndex, false)
+
+public fun {{T}}Array.sortDescending(): Unit = sortRange(0, size, true)
+
+public fun {{T}}Array.sortedArray(): {{T}}Array {
+    val result = {{T}}Array(size)
+    var index = 0
+    while (index < size) {
+        result[index] = this[index]
+        index++
+    }
+    result.sort()
+    return result
+}
+
+public fun {{T}}Array.sortedArrayDescending(): {{T}}Array {
+    val result = {{T}}Array(size)
+    var index = 0
+    while (index < size) {
+        result[index] = this[index]
+        index++
+    }
+    result.sortDescending()
+    return result
+}
+
+public fun {{T}}Array.binarySearch(element: {{T}}, fromIndex: Int = 0, toIndex: Int = size): Int {
+    checkArrayUtilityRange(size, fromIndex, toIndex)
+    var low = fromIndex
+    var high = toIndex - 1
+    while (low <= high) {
+        val mid = (low + high) ushr 1
+        val comparison = this[mid].compareTo(element)
+        if (comparison < 0) low = mid + 1
+        else if (comparison > 0) high = mid - 1
+        else return mid
+    }
+    return -(low + 1)
+}
+//@ else
+public infix fun {{T}}Array?.contentEquals(other: {{T}}Array?): Boolean = java.util.Arrays.equals(this, other)
+public fun {{T}}Array?.contentHashCode(): Int = java.util.Arrays.hashCode(this)
+public fun {{T}}Array?.contentToString(): String = java.util.Arrays.toString(this)
+
+public fun {{T}}Array.reversedArray(): {{T}}Array {
+    val result = java.util.Arrays.copyOf(this, size)
+    result.reverseInPlace(0, result.size)
+    return result
+}
+
+private fun {{T}}Array.reverseInPlace(fromIndex: Int, toIndex: Int) {
+    var left = fromIndex
+    var right = toIndex - 1
+    while (left < right) {
+        val value = this[left]
+        this[left] = this[right]
+        this[right] = value
+        left++
+        right--
+    }
+}
+//@ end
+//@ except Boolean UByte UShort UInt ULong
+
+public fun {{T}}Array.sort(): Unit = java.util.Arrays.sort(this)
+
+public fun {{T}}Array.sort(fromIndex: Int = 0, toIndex: Int = size): Unit =
+    java.util.Arrays.sort(this, fromIndex, toIndex)
+
+public fun {{T}}Array.sortDescending(): Unit {
+    sort()
+    reverseInPlace(0, size)
+}
+
+public fun {{T}}Array.sortedArray(): {{T}}Array {
+    val result = java.util.Arrays.copyOf(this, size)
+    java.util.Arrays.sort(result)
+    return result
+}
+
+public fun {{T}}Array.sortedArrayDescending(): {{T}}Array {
+    val result = java.util.Arrays.copyOf(this, size)
+    java.util.Arrays.sort(result)
+    result.reverseInPlace(0, result.size)
+    return result
+}
+
+public fun {{T}}Array.binarySearch(element: {{T}}, fromIndex: Int = 0, toIndex: Int = size): Int =
+    java.util.Arrays.binarySearch(this, fromIndex, toIndex, element)
+//@ end
+//@ only Byte Short Int
+
+public fun {{T}}Array.sum(): Int {
+    var total: Int = 0
+    for (element in this) total += element
+    return total
+}
+//@ end
+//@ only Long
+
+public fun {{T}}Array.sum(): {{T}} {
+    var total: {{T}} = 0L
+    for (element in this) total += element
+    return total
+}
+//@ end
+//@ only Float
+
+public fun {{T}}Array.sum(): {{T}} {
+    var total: {{T}} = 0.0f
+    for (element in this) total += element
+    return total
+}
+//@ end
+//@ only Double
+
+public fun {{T}}Array.sum(): {{T}} {
+    var total: {{T}} = 0.0
+    for (element in this) total += element
+    return total
+}
+//@ end
+//@ except Boolean UByte UShort UInt ULong
+
+public fun {{T}}Array.sorted(): List<{{T}}> {
+    val sorted = sortedArray()
+    val result = mutableListOf<{{T}}>()
+    for (element in sorted) result.add(element)
+    return result
+}
+//@ end

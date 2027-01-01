@@ -41,6 +41,62 @@ struct CompilationContextTests {
     }
 
     @Test
+    func jvmProgramAttachmentIsIsolatedByKeyAndCompilation() {
+        enum OtherProgram: CompilationAttachmentKey {
+            typealias Value = JVMProgram
+        }
+        let first = makeCompilationContext(inputs: ["/a.kt"], includeStdlib: false)
+        let second = makeCompilationContext(inputs: ["/b.kt"], includeStdlib: false)
+        let program = JVMProgram(
+            internalClassName: "AKt", sourceFileName: "a.kt",
+            functions: [], hasMain: false, moduleName: "A"
+        )
+        #expect(first.jvmProgram == nil)
+        first.jvmProgram = program
+        #expect(second.jvmProgram == nil)
+        #expect(first[attachment: OtherProgram.self] == nil)
+
+        first[attachment: OtherProgram.self] = program
+        second.jvmProgram = program
+        first.jvmProgram?.stdlibRequirements.append(.init(
+            owner: "AKt", name: "call", descriptor: "()V", source: "a.kt"
+        ))
+        #expect(first.jvmProgram?.stdlibRequirements.count == 1)
+        #expect(first[attachment: OtherProgram.self]?.stdlibRequirements.isEmpty == true)
+        #expect(second.jvmProgram?.stdlibRequirements.isEmpty == true)
+
+        first.jvmProgram = nil
+        #expect(first.jvmProgram == nil)
+        #expect(first[attachment: OtherProgram.self]?.moduleName == "A")
+        #expect(second.jvmProgram?.moduleName == "A")
+    }
+
+    @Test
+    func firstOutputsFollowReplacementAndClearing() {
+        let ctx = makeCompilationContext(inputs: [], includeStdlib: false)
+        let first = SyntaxArena()
+        let second = SyntaxArena()
+        let a = (FileID(rawValue: 0), first, NodeID(rawValue: 1))
+        let b = (FileID(rawValue: 1), second, NodeID(rawValue: 2))
+        ctx.storeSyntaxTrees([b, a])
+        #expect(ctx.syntaxTree === second)
+        #expect(ctx.syntaxTreeRoot == b.2)
+        ctx.storeFallbackSyntaxTree(fileID: a.0, arena: first, root: a.2)
+        #expect(ctx.syntaxTrees.count == 1)
+        #expect(ctx.syntaxTree === first)
+        ctx.storeSyntaxTrees([])
+        #expect(ctx.syntaxTree == nil)
+        #expect(ctx.syntaxTreeRoot == NodeID())
+
+        ctx.storeGeneratedObjectPaths(["a.o", "b.o"])
+        #expect(ctx.generatedObjectPath == "a.o")
+        ctx.storeGeneratedObjectPath("c.o")
+        #expect(ctx.generatedObjectPaths == ["c.o"])
+        ctx.storeGeneratedObjectPaths([])
+        #expect(ctx.generatedObjectPath == nil)
+    }
+
+    @Test
     func testIsIncrementalReturnsFalseByDefault() {
         let ctx = makeCompilationContext(inputs: ["/a.kt"], includeStdlib: false)
         #expect(!(ctx.isIncremental))

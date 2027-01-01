@@ -2,6 +2,64 @@ import Foundation
 import CompilerCore
 
 extension WasmRuntimeHelpers {
+    static func emitBoxReceiverGuard(
+        _ code: inout WasmCode, ctx: WasmModuleContext, typeID: Int64, minimumWords: Int64, missing: Int64?
+    ) {
+        emitBoxReceiverGuard(&code, ctx: ctx, typeIDs: [typeID], minimumWords: minimumWords) { code in
+            if let missing {
+                code.i64Const(missing)
+                code.op(WasmOpcode.return)
+            } else {
+                code.op(WasmOpcode.unreachable)
+            }
+        }
+    }
+
+    // Reuse the same extent/alignment/type checks when a typed adapter has
+    // multiple compatible private layouts or a specific exception contract.
+    static func emitBoxReceiverGuard(
+        _ code: inout WasmCode, ctx: WasmModuleContext, typeIDs: [Int64], minimumWords: Int64,
+        onInvalid: (inout WasmCode) -> Void
+    ) {
+        precondition(!typeIDs.isEmpty)
+        func reject(_ code: inout WasmCode) {
+            code.openIf()
+            onInvalid(&code)
+            code.end()
+        }
+        code.globalGet(ctx.heapGlobal)
+        code.op(WasmOpcode.i64Eqz)
+        reject(&code)
+        code.localGet(0)
+        code.globalGet(ctx.dataEndGlobal)
+        code.i64Const(16)
+        code.op(WasmOpcode.i64Add)
+        code.op(WasmOpcode.i64LtU)
+        code.localGet(0)
+        code.globalGet(ctx.heapGlobal)
+        code.i64Const(minimumWords * 8)
+        code.op(WasmOpcode.i64Sub)
+        code.op(WasmOpcode.i64GtU)
+        code.op(WasmOpcode.i32Or)
+        code.localGet(0)
+        code.i64Const(7)
+        code.op(WasmOpcode.i64And)
+        code.i64Truthy()
+        code.op(WasmOpcode.i32Or)
+        reject(&code)
+        for (index, typeID) in typeIDs.enumerated() {
+            emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
+            code.i64Const(typeID)
+            code.op(WasmOpcode.i64Ne)
+            if index != 0 { code.op(WasmOpcode.i32And) }
+        }
+        reject(&code)
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.metaOffset)
+        code.i64Const(minimumWords)
+        code.op(WasmOpcode.i64LtU)
+        reject(&code)
+    }
+
     /// Leave an i32 condition for either supported null representation.
     static func emitIsNullish(_ code: inout WasmCode, local: Int) {
         code.localGet(local)
@@ -207,10 +265,31 @@ extension WasmRuntimeHelpers {
         code.localGet(2)
     }
 
+    static func emitArrayStorageBytes(_ code: inout WasmCode) {
+        code.localGet(0)
+        code.op(WasmOpcode.i64Eqz)
+        code.openIf(result: .i64)
+        code.i64Const(8)
+        code.elseBranch()
+        code.localGet(0)
+        code.i64Const(8)
+        code.op(WasmOpcode.i64Mul)
+        code.end()
+        code.i64Const(arrayPrefixBytes)
+        code.op(WasmOpcode.i64Add)
+    }
+
     static func emitArrayNewBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
-        emitCheckedAllocationWordBytes(&code)
+        emitAllocationWordCountOutOfBounds(&code)
+        code.openIf()
+        code.op(WasmOpcode.unreachable)
+        code.end()
+        emitArrayStorageBytes(&code)
         emitHelperCall(&code, ctx: ctx, "$__kk_wasm_alloc", 1)
+        code.i64Const(arrayPrefixBytes)
+        code.op(WasmOpcode.i64Add)
         code.localSet(2)
+        emitStoreAt(&code, baseLocal: 2, byteOffset: arrayOwnerOffset, valueLocal: 2)
         emitStoreAtConst(&code, baseLocal: 2, byteOffset: L.typeIDOffset, value: L.arrayTypeID)
         emitStoreAt(&code, baseLocal: 2, byteOffset: L.metaOffset, valueLocal: 0)
         code.localGet(2)
@@ -226,9 +305,7 @@ extension WasmRuntimeHelpers {
         emitHelperCall(&code, ctx: ctx, "kk_array_new", 1)
         code.localSet(copy)
 
-        emitAddress(&code, baseLocal: copy, byteOffset: L.typeIDOffset)
-        emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
-        code.i64Store(offset: 0)
+        emitCopyArrayType(&code, ctx: ctx, source: 0, result: copy)
 
         code.localGet(copy)
         code.op(WasmOpcode.i32WrapI64)
@@ -920,6 +997,8 @@ extension WasmRuntimeHelpers {
              ["kotlin.collections.ArrayList", "kotlin.collections.MutableList",
               "kotlin.collections.MutableCollection", "kotlin.collections.MutableIterable",
               "kotlin.collections.RandomAccess"]),
+            ([L.bidirectionalListIteratorTypeID],
+             ["kotlin.collections.ListIterator", "kotlin.collections.Iterator"]),
             ([L.closedDoubleRangeTypeID, L.closedFloatRangeTypeID],
              ["kotlin.ranges.ClosedFloatingPointRange", "kotlin.ranges.ClosedRange"]),
             ([L.openDoubleRangeTypeID, L.openFloatRangeTypeID],
@@ -1349,9 +1428,7 @@ extension WasmRuntimeHelpers {
         code.localGet(size)
         emitHelperCall(&code, ctx: ctx, "kk_array_new", 1)
         code.localSet(result)
-        emitAddress(&code, baseLocal: result, byteOffset: L.typeIDOffset)
-        emitLoadAt(&code, baseLocal: source, byteOffset: L.typeIDOffset)
-        code.i64Store(offset: 0)
+        emitCopyArrayType(&code, ctx: ctx, source: source, result: result)
         code.i64Const(0)
         code.localSet(index)
         code.openBlock()
@@ -1373,30 +1450,6 @@ extension WasmRuntimeHelpers {
         code.end()
         code.end()
         code.localGet(result)
-    }
-
-    static func emitArrayOpCastBody(_ code: inout WasmCode, ctx: WasmModuleContext, fallback: String) {
-        code.localGet(0)
-        code.globalGet(ctx.dataEndGlobal)
-        code.i64Const(16)
-        code.op(WasmOpcode.i64Add)
-        code.op(WasmOpcode.i64GeU)
-        code.localGet(0)
-        code.globalGet(ctx.heapGlobal)
-        code.op(WasmOpcode.i64LtU)
-        code.op(WasmOpcode.i32And)
-        code.openIf()
-        emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
-        code.i64Const(L.arrayTypeID)
-        code.op(WasmOpcode.i64Eq)
-        code.openIf()
-        code.localGet(0)
-        code.op(WasmOpcode.return)
-        code.end()
-        code.end()
-        code.localGet(0)
-        code.localGet(1)
-        emitHelperCall(&code, ctx: ctx, fallback, 2)
     }
 
     static func emitArrayTagTypeBody(_ code: inout WasmCode) {

@@ -4,11 +4,8 @@ extension CallLowerer {
     // - findAssociatedObject takes a reified type argument,
     //   which this compiler only supports via a small special-cased
     //   allowlist (like typeOf<T>()).
-    // - properties is not a real kotlin-stdlib name (only the `member`/
-    //   `declaredMember`-prefixed variants exist upstream); diff cases rely
-    //   on freely shadowing it with a real user-declared extension.
     static let kclassMembers: Set<String> = [
-        "findAssociatedObject", "properties", "objectInstance", "sealedSubclasses", "constructors",
+        "findAssociatedObject", "objectInstance", "sealedSubclasses",
         "simpleName", "qualifiedName", "isInstance",
         "isFinal", "isOpen", "isAbstract", "isSealed", "isData",
         "isInner", "isCompanion", "isFun", "isValue",

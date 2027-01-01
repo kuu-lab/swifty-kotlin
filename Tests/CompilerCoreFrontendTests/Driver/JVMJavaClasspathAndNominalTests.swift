@@ -186,14 +186,14 @@ struct JVMJDKPackageBoundaryTests {
         ("java..util.``.Map.Entry", ["java/util"]),
     ] as [(String, Set<String>)])
     func preservesImportBoundaries(path: String, packages: Set<String>) {
-        #expect(JVMJDKClasspath.packagePaths(for: path) == packages)
+        #expect(LeanJVMJDKImportPlanning.packagePaths(for: path) == packages)
     }
 
     @Test
     func acceptsPathsWithMoreThanOneWordOfFlags() {
         let package = ["java", "util"] + Array(repeating: "nested", count: 70)
         let path = (package + ["Class", "NestedClass"]).joined(separator: ".")
-        #expect(JVMJDKClasspath.packagePaths(for: path) == [package.joined(separator: "/")])
+        #expect(LeanJVMJDKImportPlanning.packagePaths(for: path) == [package.joined(separator: "/")])
     }
 }
 
@@ -316,8 +316,8 @@ struct JVMJavaToKotlinClassMapTests {
         #expect(map.primitiveTypes["V"] == "kotlin.Unit")
         #expect(map.primitiveArrayTypes["I"] == "kotlin.IntArray")
         #expect(map.primitiveArrayTypes["V"] == nil)
-        #expect(map.descriptors["V"]?.tags.contains(.void) == true)
-        #expect(map.descriptors["Z"]?.tags.contains(.void) == false)
+        #expect(map.descriptors["V"]?.isVoid == true)
+        #expect(map.descriptors["Z"]?.isVoid == false)
         #expect(map.primitiveArraysOfKotlinTypes["kotlin.Boolean"] == "kotlin.BooleanArray")
         #expect(map.primitiveArraysOfKotlinTypes["kotlin.Unit"] == nil)
         #expect(JVMClasspathIndex.primitiveArrays == [

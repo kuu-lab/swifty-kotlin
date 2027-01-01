@@ -716,6 +716,30 @@ final class JVMFunctionBuilder {
         }
         return type
     }
+    func convert(_ source: JVMValue, from expression: ExprID?, to type: JVMValueType) throws -> JVMValue {
+        if !context.options.stdlibOnly, type.isNullable, type.referenceName == "kotlin/Result",
+           source.type.referenceName == "java/lang/Object", let expression,
+           let semantic = program.sema.bindings.exprType(for: expression),
+           case let .classType(nominal) = program.sema.types.kind(of: program.specialized(semantic)),
+           nominal.nullability == .nonNull,
+           JVMClasspathIndex.binaryName(nominal.classSymbol, sema: program.sema, ctx: context) == "kotlin/Result" {
+            let carrier = try resultPayloadType(type, at: expression)
+            return try jdkCall("kotlin/Result", "box-impl", [carrier], type, arguments: [source])!
+        }
+        return try convert(source, to: type)
+    }
+
+    func resultPayloadType(_ box: JVMValueType, at id: ExprID) throws -> JVMValueType {
+        if let carrier = context.jvmImports?.importedValueCarrier(for: box),
+           carrier.referenceName == "java/lang/Object" {
+            return carrier
+        }
+        guard context.jvmImports?.hasClassFile("kotlin/Result") != true else {
+            throw fail("Missing JVM Result box/unbox adapters.", id)
+        }
+        return .reference("java/lang/Object", nullable: true)
+    }
+
     func convert(_ source: JVMValue, to type: JVMValueType) throws -> JVMValue {
         if source.type == type { return source }
         if !context.options.stdlibOnly {
@@ -730,11 +754,13 @@ final class JVMFunctionBuilder {
                 return result
             }
         }
-        if let name = source.type.referenceName, let carrier = context.jvmImports?.importedValueCarrier(for: source.type),
+        if let name = source.type.referenceName, name != "kotlin/Result" || !source.type.isNullable,
+           let carrier = context.jvmImports?.importedValueCarrier(for: source.type),
            carrier.descriptor == type.descriptor {
             return try jdkCall(name, "unbox-impl", [], carrier, receiver: source, resolved: type)!
         }
-        if let name = type.referenceName, let carrier = context.jvmImports?.importedValueCarrier(for: type),
+        if let name = type.referenceName, name != "kotlin/Result" || !type.isNullable,
+           let carrier = context.jvmImports?.importedValueCarrier(for: type),
            carrier.descriptor == source.type.descriptor {
             return try jdkCall(name, "box-impl", [carrier], type, arguments: [source])!
         }
@@ -857,7 +883,7 @@ final class JVMFunctionBuilder {
                 if reference.result == .unit { instructions.append(.returnValue(nil)) }
                 else {
                     guard let result else { throw fail("JVM function must return a value.", id) }
-                    instructions.append(.returnValue(try convert(result, to: reference.result)))
+                    instructions.append(.returnValue(try convert(result, from: id, to: reference.result)))
                 }
                 terminated = true
             }
@@ -1016,7 +1042,7 @@ final class JVMFunctionBuilder {
             let initial = try initializer.map { try requireValue($0) }
             guard let storageType = declaredType ?? initial?.type else { throw fail("Missing JVM local type binding.", id) }
             let local = try value(storageType)
-            if let initial { instructions.append(.copy(try convert(initial, to: local.type), local)) }
+            if let initial { instructions.append(.copy(try convert(initial, from: initializer, to: local.type), local)) }
             var binding = Local(value: local, mutable: mutable)
             binding.symbol = symbol
             if !mutable, local.type.referenceName == "java/lang/Comparable",
@@ -1037,7 +1063,7 @@ final class JVMFunctionBuilder {
         case let .localAssign(name, rhs, _):
             if let property = backingProperty, context.interner.resolve(name) == "field", !scopes.contains(where: { $0[name] != nil }) {
                 guard let field = property.field else { throw fail("Missing JVM backing field.", id) }
-                let result = try convert(requireValue(rhs), to: field.type)
+                let result = try convert(requireValue(rhs), from: rhs, to: field.type)
                 instructions.append(property.getter.isStatic ? .putStatic(field, result) : .putField(field, thisValue!, result)); return nil
             }
             if !scopes.contains(where: { $0[name] != nil }), let property = propertyBinding(id) {
@@ -1047,7 +1073,7 @@ final class JVMFunctionBuilder {
             }
             let local = try lookup(name)
             guard local.mutable || local.deferredInitialization else { throw fail("Cannot reassign JVM val.", id) }
-            let result = try convert(requireValue(rhs), to: local.value.type)
+            let result = try convert(requireValue(rhs), from: rhs, to: local.value.type)
             try writeLocal(local, result)
             return arena.incrementDecrementReturnsValue(id) ? result : nil
         case let .compoundAssign(op, name, rhs, _):
@@ -1165,7 +1191,6 @@ final class JVMFunctionBuilder {
                let result = try enumValuesCall(args, id: id) {
                 return result.value
             }
-            if let result = try implicitEnumValues(id, args: args) { return result.value }
             if let value = try nominalCall(id, receiver: nil, name: nil, args: args) { return value.value }
             // Only an implicit invoke-operator call treats its callee as a value.
             // An ordinary function named invoke has no such runtime receiver.
@@ -1334,7 +1359,7 @@ final class JVMFunctionBuilder {
                 }
             } else {
                 guard let returned else { throw fail("JVM function must return a value.", id) }
-                let result = try convert(requireValue(returned), to: reference.result)
+                let result = try convert(requireValue(returned), from: returned, to: reference.result)
                 try emitFinalizers()
                 if !terminated { instructions.append(.returnValue(result)) }
             }

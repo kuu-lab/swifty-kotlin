@@ -63,7 +63,7 @@ internal class RuntimeProperty0Getter(private val owner: RuntimeProperty): Runti
 internal class RuntimeProperty0Setter(private val owner: RuntimeProperty): RuntimePropertyAccessor<Unit>(owner, 8), KMutableProperty0.Setter<Any?> {
     override val property: KProperty<Any?> get() = owner
     override val name: String get() = "<set-" + owner.name + ">"
-    override val parameters: List<KParameter> get() = listOf(RuntimeParameter(owner, 0, null, false, false, emptyList(), KParameter.Kind.VALUE))
+    override val parameters: List<KParameter> get() = listOf(RuntimeParameter(owner, 0, null, false, false, emptyList(), KParameter.Kind.VALUE, owner.returnType))
     override val returnType: KType get() = RuntimeClassType(__jvmClassOf(Unit))
     override val annotations: List<Annotation> get() = emptyList()
     override val typeParameters: List<KTypeParameter> get() = emptyList()
@@ -84,7 +84,7 @@ internal class RuntimeProperty1Setter(private val owner: RuntimeProperty): Runti
     override val name: String get() = "<set-" + owner.name + ">"
     override val parameters: List<KParameter> get() {
         val result = owner.parameters.toMutableList()
-        result.add(RuntimeParameter(owner, result.size, null, false, false, emptyList(), KParameter.Kind.VALUE))
+        result.add(RuntimeParameter(owner, result.size, null, false, false, emptyList(), KParameter.Kind.VALUE, owner.returnType))
         return result
     }
     override val returnType: KType get() = RuntimeClassType(__jvmClassOf(Unit))

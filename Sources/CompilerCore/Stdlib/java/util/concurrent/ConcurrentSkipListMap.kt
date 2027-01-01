@@ -79,7 +79,7 @@ public open class ConcurrentSkipListMap<K, V> : TreeMap<K, V>, ConcurrentNavigab
     override fun containsValue(value: V): Boolean {
         if (value == null) throw NullPointerException()
         for (item in __cslmValues()) {
-            if (__valuesEqual(item, value)) return true
+            if (__valuesEqual(value, item)) return true
         }
         return false
     }

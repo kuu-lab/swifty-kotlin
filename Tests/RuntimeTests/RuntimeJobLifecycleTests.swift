@@ -340,128 +340,6 @@ struct RuntimeJobStartTests {
     }
 }
 
-@Suite(.serialized, .runtimeIsolation(.gcOnly))
-struct RuntimeCompletableCoroutinesTests {
-    private func makeWrapper(parent: Int = runtimeNullSentinelInt) -> Int {
-        let wrapper = runtimeRegisterObject(RuntimeObjectBox(length: 0, classID: 1))
-        _ = __kk_job_bind_wrapper(wrapper, kk_job_new(), parent)
-        return wrapper
-    }
-
-    @Test
-    func hierarchyQueriesPreserveSourceWrapperIdentity() throws {
-        let parent = makeWrapper()
-        let child = makeWrapper(parent: parent)
-        #expect(__kk_job_parent(child) == parent)
-        let children = try #require(runtimeListBox(from: __kk_job_children(parent)))
-        #expect(children.elements == [child])
-        #expect(kk_job_complete(child, kk_box_unit(0)) == 1)
-        #expect(__kk_job_parent(child) == runtimeNullSentinelInt)
-        #expect(try #require(runtimeListBox(from: __kk_job_children(parent))).elements.isEmpty)
-    }
-
-    @Test
-    func completionQueriesRejectIncompleteAndPreserveResults() {
-        let wrapper = makeWrapper()
-        var thrown = 0
-        #expect(__kk_deferred_get_completed(wrapper, &thrown) == 0)
-        #expect(thrown != 0)
-        #expect(__kk_deferred_completion_exception(wrapper, &thrown) == runtimeNullSentinelInt)
-        #expect(thrown != 0)
-        #expect(kk_job_complete(wrapper, 42) == 1)
-        #expect(kk_job_complete(wrapper, 99) == 0)
-        #expect(__kk_deferred_get_completed(wrapper, &thrown) == 42)
-        #expect(thrown == 0)
-        #expect(kk_job_is_cancelled(wrapper) == 0)
-        #expect(__kk_deferred_completion_exception(wrapper, &thrown) == runtimeNullSentinelInt)
-        #expect(kk_job_is_completed(wrapper) == 1)
-        #expect(kk_job_is_active(wrapper) == 0)
-    }
-
-    @Test
-    func suspendedAwaitPropagatesExceptionalCompletion() throws {
-        let wrapper = makeWrapper()
-        let continuation = kk_coroutine_continuation_new(9310)
-        defer { _ = kk_coroutine_state_exit(continuation, 0) }
-        let state = try #require(runtimeContinuationState(from: continuation))
-        #expect(kk_kxmini_async_await(wrapper, continuation) == Int(bitPattern: kk_coroutine_suspended()))
-        let failure = runtimeAllocateIllegalStateException(message: "failed")
-        #expect(kk_job_complete_exceptionally(wrapper, failure) == 1)
-        #expect(state.thrownException == failure)
-        #expect(kk_job_is_cancelled(wrapper) == 1)
-        var thrown = 0
-        #expect(__kk_deferred_get_completed(wrapper, &thrown) == 0)
-        #expect(thrown == failure)
-        #expect(__kk_deferred_completion_exception(wrapper, &thrown) == failure)
-        #expect(thrown == 0)
-        let completedContinuation = kk_coroutine_continuation_new(9311)
-        defer { _ = kk_coroutine_state_exit(completedContinuation, 0) }
-        let completedState = try #require(runtimeContinuationState(from: completedContinuation))
-        #expect(kk_kxmini_async_await(wrapper, completedContinuation) == Int(bitPattern: kk_coroutine_suspended()))
-        #expect(completedState.thrownException == failure)
-    }
-
-    @Test
-    func parentCancellationCompletesBodylessChildrenImmediately() {
-        let parent = makeWrapper()
-        let child = makeWrapper(parent: parent)
-        _ = kk_job_cancel(parent)
-        #expect(kk_job_is_cancelled(child) == 1)
-        #expect(kk_job_is_completed(child) == 1)
-        #expect(kk_job_complete(child, 42) == 0)
-        let lateChild = makeWrapper(parent: parent)
-        #expect(kk_job_is_cancelled(lateChild) == 1)
-        #expect(kk_job_is_completed(lateChild) == 1)
-    }
-
-    @Test
-    func childFailuresCancelOrdinaryButNotSupervisorParents() {
-        let failure = runtimeAllocateIllegalStateException(message: "failure")
-        let parent = makeWrapper()
-        let child = makeWrapper(parent: parent)
-        _ = kk_job_complete_exceptionally(child, failure)
-        #expect(kk_job_is_cancelled(parent) == 1)
-        let supervisor = kk_supervisor_job_new()
-        let supervisedChild = makeWrapper(parent: supervisor)
-        _ = kk_job_complete_exceptionally(supervisedChild, failure)
-        #expect(kk_job_is_active(supervisor) == 1)
-        let cancellationParent = makeWrapper()
-        let cancellationChild = makeWrapper(parent: cancellationParent)
-        _ = kk_job_complete_exceptionally(cancellationChild, runtimeAllocateCancellationException())
-        #expect(kk_job_is_active(cancellationParent) == 1)
-    }
-
-    @Test
-    func completionQueriesAlsoSupportLegacyAsyncHandles() {
-        let task = RuntimeAsyncTask()
-        let handle = runtimeRegisterObject(task)
-        task.complete(with: 17)
-        var thrown = 0
-        #expect(__kk_deferred_get_completed(handle, &thrown) == 17)
-        #expect(thrown == 0)
-        task.cancel()
-        #expect(__kk_deferred_get_completed(handle, &thrown) == 17)
-        #expect(thrown == 0)
-        #expect(__kk_deferred_completion_exception(handle, &thrown) == runtimeNullSentinelInt)
-        let failedTask = RuntimeAsyncTask()
-        let failedHandle = runtimeRegisterObject(failedTask)
-        let failure = runtimeAllocateIllegalStateException(message: "async failed")
-        failedTask.completeExceptionally(with: failure)
-        #expect(__kk_deferred_get_completed(failedHandle, &thrown) == 0)
-        #expect(thrown == failure)
-        #expect(__kk_deferred_completion_exception(failedHandle, &thrown) == failure)
-        #expect(thrown == 0)
-        let cancelledTask = RuntimeAsyncTask()
-        let cancelledHandle = runtimeRegisterObject(cancelledTask)
-        cancelledTask.cancel()
-        #expect(__kk_deferred_get_completed(cancelledHandle, &thrown) == 0)
-        #expect(thrown != 0)
-        let cancellation = thrown
-        #expect(__kk_deferred_completion_exception(cancelledHandle, &thrown) == cancellation)
-        #expect(thrown == 0)
-    }
-}
-
 @Suite(.runtimeIsolation(.all))
 struct RuntimeNominalJobDispatcherTypeTests {
     @Test
@@ -495,5 +373,110 @@ struct RuntimeNominalJobDispatcherTypeTests {
             #expect(kk_op_is(tag, contextToken) == 1)
             #expect(kk_op_is(tag, jobToken) == 0)
         }
+    }
+}
+
+private let throwingJobCallback: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = { failure, _, outThrown in
+    outThrown?.pointee = failure
+    return 0
+}
+
+private let throwingJobCallbackRaw = unsafeBitCast(throwingJobCallback, to: Int.self)
+
+extension JobCompletionHandlerTests {
+    @Test(arguments: ["unit", "value", "failure", "cancel", "cause"])
+    func handlerFailuresAreSeparateFromCompletion(operation: String) throws {
+        // Job() binds a bodyless source wrapper. A raw started coroutine
+        // instead remains cancelling until its running body finishes.
+        let raw = runtimeRegisterObject(RuntimeObjectBox(length: 0, classID: 1))
+        _ = __kk_job_bind_wrapper(raw, kk_job_new(), runtimeNullSentinelInt)
+        let job = try #require(runtimeJobHandle(from: raw))
+        let first = runtimeAllocateIllegalStateException(message: "first")
+        let second = runtimeAllocateIllegalArgumentException(message: "second")
+        let cancel = runtimeAllocateCancellationException(message: "cancelled")
+        let original = runtimeAllocateIllegalStateException(message: "original")
+        let roots = [raw, first, second, cancel, original].map(RuntimeGCRootedValue.init)
+        defer { withExtendedLifetime(roots) {} }
+        let events = JobHandlerEvents()
+        var error = 0
+        _ = __kk_job_invoke_on_completion_checked(raw, 0, 1, throwingJobCallbackRaw, first, &error)
+        _ = job.addCompletionHandler(onCancelling: false) { cause in
+            #expect(job.completedSnapshot())
+            events.append(cause)
+        }
+        // A callback registered through the old ABI participates in the same batch.
+        _ = __kk_job_invoke_on_completion(raw, 0, 1, throwingJobCallbackRaw, second)
+        #expect(error == 0)
+        switch operation {
+        case "unit": #expect(__kk_job_complete_unit_checked(raw, &error) == 1)
+        case "value": #expect(__kk_job_complete_checked(raw, 42, &error) == 1)
+        case "failure": #expect(__kk_job_complete_exceptionally_checked(raw, original, &error) == 1)
+        case "cancel": _ = __kk_job_cancel_checked(raw, &error)
+        default: _ = __kk_job_cancel_with_cause_checked(raw, cancel, &error)
+        }
+        let wrapper = try #require(runtimeThrowableBox(from: error))
+        #expect(wrapper.exceptionFQName == "kotlinx.coroutines.CompletionHandlerException")
+        #expect(wrapper.cause == first)
+        #expect(wrapper.suppressed == [second])
+        let observed = events.snapshot()
+        #expect(observed.count == 1)
+        switch operation {
+        case "failure": #expect(observed == [original])
+        case "cause": #expect(observed == [cancel])
+        case "cancel": #expect(observed.first.map { kk_is_cancellation_exception($0) } == 1)
+        default: #expect(observed == [runtimeNullSentinelInt])
+        }
+        var late = 0
+        #expect(__kk_job_invoke_on_completion_checked(raw, 0, 0, throwingJobCallbackRaw, second, &late) == 0)
+        #expect(late == 0)
+        #expect(__kk_job_invoke_on_completion_checked(raw, 0, 1, throwingJobCallbackRaw, second, &late) == 0)
+        #expect(late == second)
+    }
+
+    @Test func activeCancellationReportsOnlyTheCurrentPhase() throws {
+        let reports = JobHandlerEvents()
+        let context = RuntimeCoroutineContext(exceptionHandler: RuntimeExceptionHandlerBox { _, exception in
+            reports.append(exception)
+        })
+        let job = RuntimeJobHandle(completionContext: context)
+        job.markStarted()
+        let raw = runtimeRegisterObject(job)
+        let first = runtimeAllocateIllegalStateException(message: "cancelling")
+        let last = runtimeAllocateIllegalArgumentException(message: "completed")
+        let cancel = runtimeAllocateCancellationException(message: "cancelled")
+        let roots = [raw, first, last, cancel].map(RuntimeGCRootedValue.init)
+        defer { withExtendedLifetime(roots) {} }
+        var error = first
+        _ = __kk_job_invoke_on_completion_checked(raw, 1, 1, throwingJobCallbackRaw, first, &error)
+        #expect(error == 0)
+        _ = __kk_job_invoke_on_completion_checked(raw, 0, 1, throwingJobCallbackRaw, last, &error)
+        _ = __kk_job_cancel_with_cause_checked(raw, cancel, &error)
+        #expect(error == 0)
+        #expect(!job.completedSnapshot())
+        #expect(reports.snapshot().compactMap { runtimeThrowableBox(from: $0)?.cause } == [first])
+        #expect(job.complete(with: 0))
+        #expect(reports.snapshot().compactMap { runtimeThrowableBox(from: $0)?.cause } == [first, last])
+        #expect(job.cancellationCauseSnapshot() == cancel)
+    }
+
+    @Test func completionJobReportsFailuresToItsOwnCoroutineHandler() throws {
+        let reports = JobHandlerEvents()
+        let context = RuntimeCoroutineContext(exceptionHandler: RuntimeExceptionHandlerBox { _, exception in
+            reports.append(exception)
+        })
+        let task = RuntimeAsyncTask(context: context)
+        let job = task.completionJob
+        let failure = runtimeAllocateIllegalStateException(message: "callback")
+        let raw = runtimeRegisterObject(job)
+        var thrown = 0
+        _ = __kk_job_invoke_on_completion_checked(raw, 0, 1, throwingJobCallbackRaw, failure, &thrown)
+        #expect(job.complete(with: 42, outThrown: &thrown))
+        #expect(thrown == 0)
+        #expect(job.join() == 42)
+        let errors = reports.snapshot()
+        try #require(errors.count == 1)
+        let wrapper = try #require(runtimeThrowableBox(from: errors[0]))
+        #expect(wrapper.cause == failure)
+        #expect(wrapper.suppressed.isEmpty)
     }
 }

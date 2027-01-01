@@ -1627,9 +1627,9 @@ func appendNominalSupertypeEdgeRegistrations<C: RangeReplaceableCollection>(
             let registerResult = arena.appendTemporary(type: intType)
             let superKind = sema.symbols.symbol(parent)?.kind
             let registerCallee: InternedString = if superKind == .interface {
-                interner.intern("kk_type_register_iface")
+                interner.intern("__kk_type_register_iface")
             } else {
-                interner.intern("kk_type_register_super")
+                interner.intern("__kk_type_register_super")
             }
             instructions.append(.call(callee: registerCallee, arguments: [currentExpr, parentExpr], result: registerResult, canThrow: false))
         }

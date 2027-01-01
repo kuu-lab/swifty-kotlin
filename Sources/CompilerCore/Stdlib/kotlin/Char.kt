@@ -6,7 +6,14 @@
  */
 package kotlin
 
+import kotlin.internal.KsSymbolName
 import kotlin.text.__charFromCode
+
+@KsSymbolName("kk_char_code")
+private external fun __charCodeUnit(value: Char): Int
+
+public val Char.code: Int
+    get() = __charCodeUnit(this)
 
 public inline fun Char(code: Int): Char {
     if (code < 0 || code > 0xFFFF) {

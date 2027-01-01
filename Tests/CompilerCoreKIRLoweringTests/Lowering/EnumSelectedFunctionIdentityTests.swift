@@ -382,6 +382,11 @@ extension EnumSelectedFunctionIdentityTests {
         let direct = define("entries", kind: .property, parent: outer, flags: [.synthetic])
         let nested = define("entries", kind: .property, parent: companion, flags: [.synthetic])
         let foreign = define("entries", kind: .property, parent: other, flags: [.synthetic])
+        for (property, getter) in [(direct, outerGetter), (nested, innerGetter)] {
+            symbols.setPropertyType(types.anyType, for: property)
+            symbols.insertFlags([.synthetic, .static], for: getter)
+            symbols.setFunctionSignature(FunctionSignature(parameterTypes: [], returnType: types.anyType), for: getter)
+        }
         let producer = define("produce", kind: .function, parent: companion)
         let nonenumReturn = define("number", kind: .function, parent: companion)
         let enumReturn = define("otherEnum", kind: .function, parent: other)

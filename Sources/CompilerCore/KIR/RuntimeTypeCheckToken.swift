@@ -151,11 +151,8 @@ enum RuntimeTypeCheckToken {
         case .unit, .nullableUnit, .platformUnit:      category = .unit
         case .nothing:                  category = nullable ? .null : .unknown
         case let .functionType(functionType):
-            let receiverCount = functionType.receiver == nil ? 0 : 1
             category = .function(
-                arity: functionType.contextReceivers.count
-                    + receiverCount
-                    + functionType.params.count,
+                arity: functionType.inputCount,
                 isSuspend: functionType.isSuspend
             )
         case let .classType(classType):
