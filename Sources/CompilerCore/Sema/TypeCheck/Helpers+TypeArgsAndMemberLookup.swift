@@ -15,6 +15,7 @@ extension TypeCheckHelpers {
         let name: InternedString
         let extensionReceiverType: TypeID?
         let parameterTypes: [TypeID]
+        let varargFlags: [Bool]
         let methodTypeParameterCount: Int
         let methodUpperBounds: [[TypeID]]
         let isSuspend: Bool
@@ -604,12 +605,16 @@ extension TypeCheckHelpers {
                     name: calleeName,
                     extensionReceiverType: extensionReceiverType,
                     parameterTypes: parameterTypes,
+                    varargFlags: OverloadResolver.normalizeFlags(
+                        signature.valueParameterIsVararg, count: parameterTypes.count
+                    ),
                     methodTypeParameterCount: methodParameters.count,
                     methodUpperBounds: upperBounds,
                     isSuspend: signature.isSuspend
                 )
                 if !methodParameters.isEmpty, let alignedKey = keyOrder.first(where: { existing in
                     guard existing.isSuspend == signature.isSuspend,
+                          existing.varargFlags == key.varargFlags,
                           existing.methodTypeParameterCount == methodParameters.count,
                           let targetParameters = methodParametersByKey[existing]
                     else { return false }
