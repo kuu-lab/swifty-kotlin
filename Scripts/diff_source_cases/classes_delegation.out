@@ -42,3 +42,26 @@ object-nested
 42
 total:41
 43
+2
+true
+true
+2
+false
+false
+3
+0
+2
+true
+0
+true
+0
+0
+0
+rejected negative capacity
+rejected negative factor capacity
+rejected zero factor
+rejected negative factor
+rejected NaN factor
+2
+0
+2
