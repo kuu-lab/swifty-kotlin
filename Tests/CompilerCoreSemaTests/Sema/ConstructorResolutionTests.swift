@@ -61,7 +61,7 @@ struct SecondaryConstructorInlineNonLocalReturnTests {
         assertHasDiagnostic("KSWIFTK-SEMA-0042", in: ctx)
     }
 
-    @Test(arguments: ["42", "Unit"])
+    @Test(arguments: ["42"])
     func constructorRejectsReturnValues(value: String) throws {
         let ctx = try semaContext(from: """
         inline fun run2(block: () -> Unit) = block()
@@ -71,6 +71,18 @@ struct SecondaryConstructorInlineNonLocalReturnTests {
         }
         """, expecting: [.anySeverity("KSWIFTK-SEMA-0042", atLeast: true)], includeStdlib: true, allowDefaultStdlibLibrary: false)
         assertHasDiagnostic("KSWIFTK-SEMA-0042", in: ctx)
+    }
+
+    @Test
+    func constructorAcceptsUnitReturnFromInlineLambda() throws {
+        let ctx = try semaContext(from: """
+        inline fun run2(block: () -> Unit) = block()
+
+        class Box {
+            constructor() { run2 { return Unit } }
+        }
+        """, includeStdlib: true, allowDefaultStdlibLibrary: false)
+        #expect(ctx.errorDiagnostics.isEmpty, "\(ctx.errorDiagnostics)")
     }
 
     @Test
