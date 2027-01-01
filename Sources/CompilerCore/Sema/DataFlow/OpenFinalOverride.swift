@@ -2916,16 +2916,13 @@ extension DataFlowSemaPhase {
         let hideableParents = allParentMembers.filter { parent in
             guard let parentSym = ctx.symbols.symbol(parent.memberID) else { return false }
             let ownerFQName = parentSym.fqName.dropLast().map { ctx.interner.resolve($0) }.joined(separator: ".")
-            // JDK SequencedCollection members are callable through MutableList
-            // without becoming Kotlin supertype members for override syntax.
-            let isEnhancedMutableListEnd = ownerFQName == "kotlin.collections.MutableList"
-                && ["addFirst", "addLast", "removeFirst", "removeLast"].contains(ctx.interner.resolve(parentSym.name))
             let isEnhancedMutableMapRemove = ownerFQName == "kotlin.collections.MutableMap"
                 && name == "remove"
                 && ctx.symbols.functionSignature(for: parent.memberID)?.parameterTypes.count == 2
             return parentSym.visibility != .private
                 && !parentSym.flags.contains(.extensionMemberAlias)
-                && !isEnhancedMutableListEnd && !isEnhancedMutableMapRemove
+                && !ctx.symbols.isJDKEnhancedMember(parent.memberID)
+                && !isEnhancedMutableMapRemove
         }
 
         guard !hideableParents.isEmpty else { return }

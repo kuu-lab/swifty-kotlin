@@ -54,6 +54,7 @@ package enum KnownCompilerAnnotation: String, CaseIterable {
     case inherited = "java.lang.annotation.Inherited"
     case serializationTransient = "kotlinx.serialization.Transient"
     case serializationSerialName = "kotlinx.serialization.SerialName"
+    case ksJDKEnhancedMember = "kotlin.internal.KsJdkEnhancedMember"
 
     var simpleName: String {
         String(qualifiedName[qualifiedName.index(after: qualifiedName.lastIndex(of: ".")!)...])
@@ -68,7 +69,7 @@ package enum KnownCompilerAnnotation: String, CaseIterable {
         switch self {
         case .ksPlatformType, .ksPrimitiveMember, .retention, .mustBeDocumented, .jvmInline, .jvmSynchronized, .jvmRecord, .jvmSynthetic, .jvmRepeatable,
              .lowPriorityInOverloadResolution, .implicitIntegerCoercion, .onlyInputTypes,
-             .nonStableParameterNames, .jsExport, .inherited, .serializationTransient, .serializationSerialName:
+             .nonStableParameterNames, .ksJDKEnhancedMember, .jsExport, .inherited, .serializationTransient, .serializationSerialName:
             false
         default:
             true

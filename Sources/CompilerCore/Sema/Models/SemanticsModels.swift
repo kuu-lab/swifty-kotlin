@@ -108,6 +108,7 @@ public struct SymbolFlags: OptionSet, Sendable, Codable {
     /// field contract; this classification is not reconstructed from links.
     static let sourceStorageFreeExternalGetter = SymbolFlags(rawValue: UInt64(1) << 41)
     static let generatedAnnotationValueMethod = SymbolFlags(rawValue: UInt64(1) << 42)
+    static let jdkEnhancedMember = SymbolFlags(rawValue: UInt64(1) << 43)
 }
 
 extension SymbolFlags {
