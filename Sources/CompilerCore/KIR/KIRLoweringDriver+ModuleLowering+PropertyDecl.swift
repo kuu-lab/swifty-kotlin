@@ -287,8 +287,7 @@ extension KIRLoweringDriver {
 
         if propertyDecl.initializer == nil, propertyDecl.modifiers.contains(.lateinit) {
             let nullExpr = emitConstant(.null, type: propType, arena: arena, into: &allTopLevelInitInstructions)
-            let globalRef = arena.appendExpr(.symbolRef(symbol), type: propType)
-            allTopLevelInitInstructions.append(.constValue(result: globalRef, value: .symbolRef(symbol)))
+            let globalRef = emitConstant(.symbolRef(symbol), type: propType, arena: arena, into: &allTopLevelInitInstructions)
             allTopLevelInitInstructions.append(.copy(from: nullExpr, to: globalRef))
             return
         }

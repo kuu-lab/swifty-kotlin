@@ -1167,6 +1167,34 @@ extension WasmRuntimeHelpers {
             code.localSet(start)
         }
         code.end()
+        // Folded String searches use the generic Kotlin scan bounds. Unlike
+        // exact searches, an empty needle is not clamped to the end when the
+        // explicit start is too large, and backwards scans end at lastIndex.
+        // Nonempty needles cannot match at length or beyond in either mode.
+        let ignoreCase = hasStart ? 3 : 2
+        if hasStart && !charNeedle && ignoreCase < argumentCount {
+            code.localGet(ignoreCase)
+            code.i64Truthy()
+            code.openIf()
+            code.localGet(start)
+            code.localGet(length)
+            code.op(backwards ? WasmOpcode.i64GeS : WasmOpcode.i64GtS)
+            code.openIf()
+            if backwards {
+                code.localGet(length)
+                code.i64Const(1)
+                code.op(WasmOpcode.i64Sub)
+                code.localTee(start)
+                code.i64Const(0)
+                code.op(WasmOpcode.i64LtS)
+                code.returnIf(-1)
+            } else {
+                code.i64Const(-1)
+                code.op(WasmOpcode.return)
+            }
+            code.end()
+            code.end()
+        }
         code.localGet(start)
         code.localGet(length)
         code.op(WasmOpcode.i64GtS)
@@ -1194,7 +1222,6 @@ extension WasmRuntimeHelpers {
         code.localGet(cursor)
         code.localGet(1)
         code.i64Const(charNeedle ? 1 : 0)
-        let ignoreCase = hasStart ? 3 : 2
         if ignoreCase < argumentCount {
             code.localGet(ignoreCase)
         } else {
@@ -2839,10 +2866,70 @@ extension WasmRuntimeHelpers {
         code.localGet(list)
         code.op(WasmOpcode.return)
         code.end()
+        if argumentCount == 4 {
+            code.localGet(2)
+            code.i64Truthy()
+            code.openIf()
+            code.localGet(3)
+            code.i64Const(1)
+            code.op(WasmOpcode.i64Eq)
+            code.openIf()
+            code.localGet(list)
+            code.localGet(0)
+            emitHelperCall(&code, ctx: ctx, "__kk_mutable_list_add", 2)
+            code.op(WasmOpcode.drop)
+            code.localGet(list)
+            code.op(WasmOpcode.return)
+            code.end()
+            // Nonempty, case-insensitive delimiters use logical UTF-16
+            // indices and the shared Unicode String-needle matcher. Slices
+            // come from the original String, not a folded copy.
+            emitStringLogicalLength(&code, ctx: ctx, stringLocal: 1)
+            code.localSet(dl)
+            code.openBlock()
+            code.openLoop()
+            code.localGet(3)
+            code.i64Const(0)
+            code.op(WasmOpcode.i64GtS)
+            code.openIf()
+            emitLoadAt(&code, baseLocal: list, byteOffset: L.listCountOffset)
+            code.localGet(3)
+            code.i64Const(1)
+            code.op(WasmOpcode.i64Sub)
+            code.op(WasmOpcode.i64Eq)
+            code.brIf(2)
+            code.end()
+            for local in [0, 1, seg, 2] { code.localGet(local) }
+            emitHelperCall(&code, ctx: ctx, "__kk_wasm_string_index_of", 4)
+            code.localTee(i)
+            code.i64Const(0)
+            code.op(WasmOpcode.i64LtS)
+            code.brIf(1)
+            code.localGet(list)
+            for local in [0, seg, i] { code.localGet(local) }
+            emitHelperCall(&code, ctx: ctx, "__kk_wasm_string_substring_to", 3)
+            emitHelperCall(&code, ctx: ctx, "__kk_mutable_list_add", 2)
+            code.op(WasmOpcode.drop)
+            code.localGet(i)
+            code.localGet(dl)
+            code.op(WasmOpcode.i64Add)
+            code.localSet(seg)
+            code.br(0)
+            code.end()
+            code.end()
+            code.localGet(list)
+            code.localGet(0)
+            code.localGet(seg)
+            emitHelperCall(&code, ctx: ctx, "__kk_wasm_string_substring", 2)
+            emitHelperCall(&code, ctx: ctx, "__kk_mutable_list_add", 2)
+            code.op(WasmOpcode.drop)
+            code.localGet(list)
+            code.op(WasmOpcode.return)
+            code.end()
+        }
         code.openBlock()
         code.openLoop()
-        // The four-word bridge supplies ignoreCase and limit. Only the
-        // existing exact-match, nonempty-delimiter path is handled here.
+        // Preserve the exact-match, nonempty-delimiter path.
         if argumentCount == 4 {
             code.localGet(2)
             code.op(WasmOpcode.i64Eqz)

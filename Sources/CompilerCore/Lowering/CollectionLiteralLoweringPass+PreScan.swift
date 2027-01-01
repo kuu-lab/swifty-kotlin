@@ -339,14 +339,19 @@ extension CollectionLiteralLoweringSupport {
             return
         }
 
-        let facts = requireLeanResult(LeanParser.bindings?.scalars.collectionCallPropagation.call(
-            CollectionCallPropagationInput(
-                operation: operation,
-                listReceiver: state.listExprIDs.contains(source.rawValue),
-                mapReceiver: state.mapExprIDs.contains(source.rawValue),
-                rangeReceiver: state.rangeExprIDs.contains(source.rawValue)
-            )
-        ))
+        let input = CollectionCallPropagationInput(
+            operation: operation,
+            listReceiver: state.listExprIDs.contains(source.rawValue),
+            mapReceiver: state.mapExprIDs.contains(source.rawValue),
+            rangeReceiver: state.rangeExprIDs.contains(source.rawValue)
+        )
+        let propagation = LeanParser.bindings?.scalars.collectionCallPropagation
+        // The Lean noReceiverFacts theorem proves that every operation is a
+        // no-op without tracked receiver facts. Keep the missing-binding error.
+        if propagation != nil, !input.listReceiver, !input.mapReceiver, !input.rangeReceiver {
+            return
+        }
+        let facts = requireLeanResult(propagation?.call(input))
         if facts.addList,
            !selectedCallReturnsUntrackedNominal(symbol: symbol, sema: sema, lookup: lookup)
         {

@@ -101,6 +101,25 @@ private fun __kkFoldedCharCompare(a: Char, b: Char): Int {
 internal fun __kkCharsEqual(a: Char, b: Char, ignoreCase: Boolean): Boolean =
     if (ignoreCase) __kkFoldedCharCompare(a, b) == 0 else a == b
 
+// Shared scalar fold for complete surrogate pairs in String-only matching.
+// The raw case mapping is one-to-one; preserve the original on -1.
+internal fun __kkSupplementaryCodePoint(high: Char, low: Char): Int =
+    0x10000 + ((high.code - 0xD800) shl 10) + (low.code - 0xDC00)
+
+internal fun __kkFoldedCodePointCompare(a: Int, b: Int): Int {
+    if (a == b) return 0
+    val mappedUpperA = __charUppercaseCode(a)
+    val mappedUpperB = __charUppercaseCode(b)
+    val upperA = if (mappedUpperA < 0) a else mappedUpperA
+    val upperB = if (mappedUpperB < 0) b else mappedUpperB
+    if (upperA == upperB) return 0
+    val mappedLowerA = __charLowercaseCode(upperA)
+    val mappedLowerB = __charLowercaseCode(upperB)
+    val lowerA = if (mappedLowerA < 0) upperA else mappedLowerA
+    val lowerB = if (mappedLowerB < 0) upperB else mappedLowerB
+    return lowerA - lowerB
+}
+
 // KUU-4050: upstream kotlin.text exposes the two-argument Char.equals overload
 // as an extension; route it through the shared fold so it observes exactly the
 // upper-then-lower rule documented above.
@@ -217,22 +236,6 @@ public fun CharSequence?.contentEquals(other: CharSequence?, ignoreCase: Boolean
     return __kkContentEquals(value!!.toString().toList(), other!!.toString().toList(), ignoreCase)
 }
 
-private fun __kkSimpleCaseOrOriginal(value: Int, mapped: Int): Int =
-    if (mapped < 0) value else mapped
-
-private fun __kkSupplementaryCodePoint(high: Char, low: Char): Int =
-    0x10000 + ((high.code - 0xD800) shl 10) + (low.code - 0xDC00)
-
-private fun __kkFoldedSupplementaryEquals(a: Int, b: Int): Boolean {
-    if (a == b) return true
-    val upperA = __kkSimpleCaseOrOriginal(a, __charUppercaseCode(a))
-    val upperB = __kkSimpleCaseOrOriginal(b, __charUppercaseCode(b))
-    if (upperA == upperB) return true
-    val lowerA = __kkSimpleCaseOrOriginal(upperA, __charLowercaseCode(upperA))
-    val lowerB = __kkSimpleCaseOrOriginal(upperB, __charLowercaseCode(upperB))
-    return lowerA == lowerB
-}
-
 // String.equals(ignoreCase=true) compares complete supplementary code
 // points as well as BMP characters. Keep lone UTF-16 units on the existing
 // Char path; custom CharSequence comparisons retain their indexed contract.
@@ -249,7 +252,7 @@ private fun __kkFoldedStringEquals(self: List<Char>, other: List<Char>): Boolean
             if (lowA.isLowSurrogate() && lowB.isLowSurrogate()) {
                 val pointA = __kkSupplementaryCodePoint(a, lowA)
                 val pointB = __kkSupplementaryCodePoint(b, lowB)
-                if (!__kkFoldedSupplementaryEquals(pointA, pointB)) return false
+                if (__kkFoldedCodePointCompare(pointA, pointB) != 0) return false
                 index += 2
                 continue
             }

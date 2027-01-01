@@ -10,12 +10,19 @@ extension WasmCodegenTests {
         appendWasmRuntimeWrapperDeclarations([
             ("forward", "__kk_wasm_string_index_of", 4),
             ("backward", "__kk_wasm_string_last_index_of", 4),
+            ("backwardDefault", "__kk_wasm_string_last_index_of_nostart", 3),
             ("forwardChar", "__kk_wasm_string_index_of_char", 4),
             ("backwardChar", "__kk_wasm_string_last_index_of_char", 4),
             ("rawChar", "__kk_wasm_char_to_string", 1),
             ("concat", "__kk_string_concat_flat", 2),
         ], arena: arena, type: TypeSystem().anyType, interner: interner,
            declarations: &declarations, buildWrapper: makeFunction)
+        let empty = KIRExprKind.stringLiteral(interner.intern(""))
+        let emptyValue = arena.appendExpr(empty)
+        declarations.append(arena.appendDecl(.function(makeFunction(
+            symbol: SymbolID(rawValue: 20), name: "empty", params: [],
+            body: [.constValue(result: emptyValue, value: empty), .returnValue(emptyValue)]
+        ))))
         let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)], arena: arena)
         let result = try WasmEmitter().emitModule(
             module: module, interner: interner, symbols: nil, types: nil,
@@ -66,6 +73,11 @@ extension WasmCodegenTests {
                     console.log('char-'+name+':'+output.join(','));
                 }
             }
+            const empty=e.empty(), starts=[-2147483648n,-1n,0n,1n,2n,3n,4n,2147483647n];
+            for (const [name,s] of [["empty",empty],["supplementary",string([65,55297,56320])]]) {
+                const output=starts.map(start=>e.forward(s,empty,start,fold)+'/'+e.backward(s,empty,start,fold));
+                console.log(name+':'+output.join(',')+';default='+e.backwardDefault(s,empty,fold));
+            }
             """)
         let output = try #require(run)
         #expect(output.status == 0, Comment(rawValue: output.stderr))
@@ -99,6 +111,8 @@ extension WasmCodegenTests {
             partial-span:0/-1,0/0,2/0,2/2,-1/2,-1/2
             char-partial-span:0/-1,0/0,2/0,2/2,-1/2,-1/2
             different-scalar:4/-1,4/-1,4/-1,4/-1,4/-1,4/4,-1/4,-1/4,-1/4
+            empty:0/-1,0/-1,0/-1,-1/-1,-1/-1,-1/-1,-1/-1,-1/-1;default=-1
+            supplementary:0/-1,0/-1,0/0,1/1,2/2,3/2,-1/2,-1/2;default=2
             """ : """
             ascii:3/-1,3/-1,3/-1,3/-1,3/3,-1/3,-1/3,-1/3
             char-ascii:3/-1,3/-1,3/-1,3/-1,3/3,-1/3,-1/3,-1/3
@@ -127,6 +141,8 @@ extension WasmCodegenTests {
             partial-span:0/-1,0/0,2/0,2/2,-1/2,-1/2
             char-partial-span:0/-1,0/0,2/0,2/2,-1/2,-1/2
             different-scalar:-1/-1,-1/-1,-1/-1,-1/-1,-1/-1,-1/-1,-1/-1,-1/-1,-1/-1
+            empty:0/-1,0/-1,0/0,0/0,0/0,0/0,0/0,0/0;default=-1
+            supplementary:0/-1,0/-1,0/0,1/1,2/2,3/3,3/3,3/3;default=2
             """
         #expect(output.stdout == expected + "\n")
     }

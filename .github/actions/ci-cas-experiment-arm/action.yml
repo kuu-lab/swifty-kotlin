@@ -4,6 +4,14 @@ inputs:
   mode:
     description: restore or cold
     required: true
+  measure-cas-layout:
+    description: Record inode-based CAS disk telemetry in separate step timings.
+    default: "false"
+    required: false
+  capture-cache-diagnostics:
+    description: Record the complete existing native test bundle discovery in a separate step.
+    default: "false"
+    required: false
 outputs:
   selection:
     description: Exact selected source JSON SHA256
@@ -14,6 +22,12 @@ outputs:
   bundled_stdlib:
     description: Whether bundled stdlib check is required
     value: ${{ steps.test_sources.outputs.bundled_stdlib }}
+  discovery:
+    description: Optional sorted full test discovery SHA256
+    value: ${{ steps.discovery.outputs.sha }}
+  discovery_count:
+    description: Optional count of discovered test IDs, retaining duplicates
+    value: ${{ steps.discovery.outputs.count }}
 
 runs:
   using: composite
@@ -74,6 +88,12 @@ runs:
       env:
         ARM_MODE: ${{ inputs.mode }}
       run: python3 Scripts/ci_cas_experiment.py check-start "$ARM_MODE"
+    - name: Measure starting CAS layout (telemetry only)
+      if: inputs.measure-cas-layout == 'true'
+      shell: bash
+      env:
+        ARM_MODE: ${{ inputs.mode }}
+      run: python3 Scripts/ci_cas_experiment.py measure-start "$ARM_MODE"
     - name: Resolve PR CI test sources
       id: test_sources
       shell: bash
@@ -93,11 +113,49 @@ runs:
     - name: Build compiler, Runtime, and PR test targets
       shell: bash
       run: bash Scripts/build_swift_tests.sh -j "$SWIFT_TEST_BUILD_JOBS" $SWIFT_XSWIFTC_FLAGS
+    - name: Measure pre-cleanup CAS layout (telemetry only)
+      if: inputs.measure-cas-layout == 'true'
+      shell: bash
+      env:
+        ARM_MODE: ${{ inputs.mode }}
+      run: python3 Scripts/ci_cas_experiment.py measure-before-tests "$ARM_MODE"
     - name: Free disk space before running tests
       shell: bash
       env:
         ARM_MODE: ${{ inputs.mode }}
       run: python3 Scripts/ci_cas_experiment.py before-tests "$ARM_MODE"
+    - name: Record actual test discovery (diagnostics only)
+      id: discovery
+      if: inputs.capture-cache-diagnostics == 'true'
+      shell: bash
+      env:
+        KSWIFTK_FORBID_STDLIB_BUILD_IN_TESTS: "1"
+      run: |
+        # The test wrapper combines stderr with stdout for failure summaries.
+        # Use SwiftPM's discovery command directly so its warnings stay on stderr.
+        source Scripts/lib/common.sh
+        command=(swift test list --skip-build)
+        kswiftk_append_fast_build_flags command "$PWD"
+        kswiftk_append_build_system_flag command
+        kswiftk_append_testing_plugin_path command
+        kswiftk_setup_compile_cache_env "${command[@]}" $SWIFT_XSWIFTC_FLAGS
+        kswiftk_append_compile_cache_flags command
+        discovered="$("${command[@]}" -j "$SWIFT_TEST_BUILD_JOBS" $SWIFT_XSWIFTC_FLAGS)"
+        [[ -n "$discovered" ]] || { echo "::error::Empty actual test discovery"; exit 1; }
+        # Preserve all IDs and duplicates. Reject unrecognized stdout rather
+        # than silently comparing a filtered subset of the test bundle.
+        while IFS= read -r id; do
+          [[ "$id" =~ ^[A-Za-z_][A-Za-z0-9_]*\.[^/]+/.+ ]] ||
+            { printf 'CAS-PAIR unexpected discovery stdout: %q\n' "$id"; echo "::error::Unexpected actual test discovery output"; exit 1; }
+          printf 'CAS-PAIR discovered %s\n' "$id"
+        done <<< "$discovered"
+        canonical="$(printf '%s\n' "$discovered" | LC_ALL=C sort)"
+        digest="$(printf '%s\n' "$canonical" | shasum -a 256)"
+        count="$(printf '%s\n' "$canonical" | wc -l | tr -d '[:space:]')"
+        {
+          echo "sha=${digest%% *}"
+          echo "count=$count"
+        } >> "$GITHUB_OUTPUT"
     - name: Verify stdlib-free compiler guard
       shell: bash
       run: timeout 120s bash Scripts/check_stdlib_free_ci.sh

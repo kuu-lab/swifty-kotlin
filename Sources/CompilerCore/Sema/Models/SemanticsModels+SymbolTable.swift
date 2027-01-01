@@ -1335,6 +1335,16 @@ public final class SymbolTable {
         byParentFQName.reserveCapacity(byParentFQName.count + count / 2)
     }
 
+    /// Test FQName membership in an earlier append-only storage prefix.
+    /// Unlike lookup, this neither materializes imports nor records reads.
+    func containsStoredFQName(_ fqName: [InternedString], before count: Int) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return byFQName[fqName]?.contains { id in
+            id.rawValue >= 0 && Int(id.rawValue) < count
+        } ?? false
+    }
+
     public func lookup(fqName: [InternedString]) -> SymbolID? {
         lock.lock()
         defer { lock.unlock() }
@@ -2355,6 +2365,17 @@ public final class SymbolTable {
 
     public func delegateStorageSymbol(for property: SymbolID) -> SymbolID? {
         delegateStorageSymbols[property]
+    }
+
+    /// Merge the same property records as the full-symbol snapshot, visiting only
+    /// registered delegate storage. No lazy lookups or overload reads are needed.
+    func mergeDelegateStorageSymbols(into storage: inout [SymbolID: SymbolID]) {
+        for (property, symbol) in delegateStorageSymbols {
+            let index = Int(property.rawValue)
+            guard symbolsStorage.indices.contains(index),
+                  symbolsStorage[index].kind == .property else { continue }
+            storage[property] = symbol
+        }
     }
 
     public func delegateProperty(forStorageSymbol storage: SymbolID) -> SymbolID? {

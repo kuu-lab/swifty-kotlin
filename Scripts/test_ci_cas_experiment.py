@@ -1,8 +1,13 @@
 #!/usr/bin/env python3
 """Local mock lifecycle checks; never touch real runner scratch or caches."""
 import copy
+from contextlib import redirect_stdout
+import errno
+import io
 import json
+import os
 from pathlib import Path
+import runpy
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -138,6 +143,116 @@ class CASExperimentTests(unittest.TestCase):
         (self.cas / "zero").touch()
         with self.assertRaises(ValueError):
             self.invoke("check-start", "cold")
+
+    def measure(self, operation, mode):
+        output = io.StringIO()
+        with redirect_stdout(output):
+            self.invoke(operation, mode)
+        line = output.getvalue().strip()
+        self.assertTrue(line.startswith("CAS-PAIR layout "))
+        return json.loads(line.removeprefix("CAS-PAIR layout "))
+
+    def test_layout_absent_and_empty_are_measurable(self):
+        self.invoke("start", "cold")
+        marker = self.marker.read_bytes()
+        for exists in (False, True):
+            if exists:
+                self.cas.mkdir(parents=True)
+            result = self.measure("measure-start", "cold")
+            self.assertEqual(result["exists"], exists)
+            self.assertEqual(result["mode"], "cold")
+            self.assertEqual(result["phase"], "post-restore-or-empty")
+            for field in ("regular_paths", "unique_regular_files", "hardlink_duplicates",
+                          "ignored_symlinks", "ignored_special_entries", "logical_bytes", "allocated_bytes"):
+                self.assertEqual(result[field], 0)
+            self.assertGreaterEqual(result["elapsed_ns"], 0)
+            self.assertEqual(self.marker.read_bytes(), marker)
+        self.invoke("finish", "cold")
+
+    def test_layout_counts_sparse_and_hardlinked_inodes_without_following_links(self):
+        self.invoke("start", "cold")
+        self.cas.mkdir(parents=True)
+        data = self.cas / "private-file-name-not-a-metric"
+        with data.open("wb") as stream:
+            stream.write(b"A" * 4096)
+            stream.seek(64 * 1024 * 1024 - 4096)
+            stream.write(b"B" * 4096)
+        os.link(data, self.cas / "duplicate")
+        empty = self.cas / "empty"
+        empty.touch()
+        outside = self.workspace / "outside"
+        outside.mkdir()
+        (outside / "unowned").write_bytes(b"must stay untouched")
+        (self.cas / "external-dir").symlink_to(outside, target_is_directory=True)
+        (self.cas / "external-file").symlink_to(outside / "unowned")
+        if hasattr(os, "mkfifo"):
+            os.mkfifo(self.cas / "special")
+        result = self.measure("measure-before-tests", "cold")
+        self.assertEqual(result["phase"], "after-build-before-cleanup")
+        self.assertEqual(result["regular_paths"], 3)
+        self.assertEqual(result["unique_regular_files"], 2)
+        self.assertEqual(result["hardlink_duplicates"], 1)
+        self.assertEqual(result["ignored_symlinks"], 2)
+        self.assertEqual(result["ignored_special_entries"], int(hasattr(os, "mkfifo")))
+        self.assertEqual(result["logical_bytes"], data.stat().st_size + empty.stat().st_size)
+        self.assertEqual(result["allocated_bytes"], (data.stat().st_blocks + empty.stat().st_blocks) * 512)
+        self.assertNotIn(data.name, json.dumps(result))
+        self.assertEqual((outside / "unowned").read_bytes(), b"must stay untouched")
+        self.assertTrue(data.exists())
+        self.invoke("before-tests", "cold")
+        self.assertFalse(self.cas.exists())
+        self.invoke("finish", "cold")
+        self.assertEqual((outside / "unowned").read_bytes(), b"must stay untouched")
+
+    def test_layout_requires_owned_arm_and_rejects_symlink_root(self):
+        for operation in ("measure-start", "measure-before-tests"):
+            with self.assertRaises(ValueError):
+                self.invoke(operation, "restore")
+        self.invoke("start", "restore")
+        outside = self.workspace / "outside"
+        outside.mkdir()
+        self.cas.parent.mkdir()
+        self.cas.symlink_to(outside, target_is_directory=True)
+        for operation in ("measure-start", "measure-before-tests"):
+            with self.assertRaises(ValueError):
+                self.invoke(operation, "restore")
+        self.assertTrue(outside.exists())
+        self.cas.unlink()
+        self.invoke("finish", "restore")
+
+    def test_layout_oserror_is_redacted_without_weakening_other_commands(self):
+        self.invoke("start", "cold")
+        self.cas.mkdir(parents=True)
+        private_path = str(self.cas / "private-filename")
+        error = PermissionError(errno.EACCES, "private diagnostic", private_path)
+        with patch.dict(experiment.os.environ, self.env, clear=True), \
+             patch.object(experiment.Path, "cwd", return_value=self.workspace):
+            for operation in ("measure-start", "measure-before-tests"):
+                with patch.object(experiment.sys, "argv", ["script", operation, "cold"]), \
+                     patch.object(experiment.os, "walk", side_effect=error):
+                    with self.assertRaises(ValueError) as raised:
+                        experiment.main()
+                    self.assertEqual(str(raised.exception), "CAS layout telemetry failed (errno=13)")
+                    self.assertTrue(raised.exception.__suppress_context__)
+                    self.assertNotIn(private_path, str(raised.exception))
+                    self.assertNotIn("private diagnostic", str(raised.exception))
+                    with self.assertRaises(SystemExit) as exited:
+                        runpy.run_path(experiment.__file__, run_name="__main__")
+                    self.assertEqual(exited.exception.code,
+                                     "CAS experiment: CAS layout telemetry failed (errno=13)")
+                # Ownership and runner validation failures are redacted as well.
+                with patch.object(experiment.sys, "argv", ["script", operation, "cold"]), \
+                     patch.object(experiment, "owned", side_effect=OSError("private diagnostic")):
+                    with self.assertRaisesRegex(ValueError, r"^CAS layout telemetry failed \(errno=unknown\)$"):
+                        experiment.main()
+            with patch.object(experiment.sys, "argv", ["script", "before-tests", "cold"]), \
+                 patch.object(experiment, "lifecycle", side_effect=error):
+                with self.assertRaises(PermissionError) as raised:
+                    experiment.main()
+                self.assertIs(raised.exception, error)
+        self.assertTrue(self.marker.exists())
+        self.assertTrue(self.cas.is_dir())
+        self.invoke("finish", "cold")
 
     def test_invalid_environment(self):
         for key, value in (("GITHUB_ACTIONS", "false"), ("GITHUB_RUN_ID", "../bad"),
