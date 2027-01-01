@@ -50,6 +50,14 @@ extension CallTypeChecker {
                     || sema.types.isNominalSubtypeSymbol(receiver.classSymbol, of: declaredClass.classSymbol)
             }
         }
+        if name == names.forEach,
+           let list = sema.symbols.lookupNominal(fqName: names.kotlinCollectionsListFQName),
+           driver.helpers.allNominalSymbols(of: receiverType, types: sema.types, symbols: sema.symbols).contains(where: {
+               sema.types.isNominalSubtypeSymbol($0, of: list)
+           })
+        {
+            return true
+        }
         guard ReceiverClassifier(sema: sema, interner: interner).isConcreteListLikeType(receiverType)
             || isNominalSet || isNominalSequenceForEach || isNominalCollectionForEach || isNominalMutableSet
         else { return false }

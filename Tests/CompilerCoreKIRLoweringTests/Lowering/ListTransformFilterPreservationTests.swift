@@ -101,23 +101,13 @@ struct ListTransformFilterPreservationTests {
         }
     }
 
-    // This legacy callback route intentionally serves only List.forEach.
-    // A future runtime-backed List HOF needs an explicitly reviewed route
-    // rather than silently reactivating the retired generic fallback.
     @Test
-    func listHOFSurfaceContainsOnlyForEachAndCoreRewriteKeepsItsShape() throws {
-        let listSpecs = StdlibSurfaceSpec.collectionHOFMembers.filter { $0.ownerKind == .list }
-        #expect(listSpecs.map(\.memberName) == ["forEach"])
-        let spec = try #require(listSpecs.first)
-        #expect(spec.arity.minimum == 1)
-        #expect(spec.arity.maximum == 1)
-
+    func listHOFsHaveNoCompatibilitySurfaceOrDirectRewrite() {
+        #expect(!StdlibSurfaceSpec.collectionHOFMembers.contains { $0.ownerKind == .list })
         let interner = StringInterner()
         let registry = CollectionLiteralLoweringRegistry(interner: interner)
         let lookup = registry.lookupRegistry.tables
-        let listForEach = try #require(lookup.collectionHOFRuntimeName(
-            ownerKind: .list, callee: lookup.forEachName, arity: 1
-        ))
+        #expect(lookup.collectionHOFRuntimeName(ownerKind: .list, callee: lookup.forEachName, arity: 1) == nil)
         let arena = KIRArena()
         let module = KIRModule(files: [], arena: arena)
         let receiver = arena.appendTemporary(type: nil)
@@ -131,58 +121,27 @@ struct ListTransformFilterPreservationTests {
                 for canThrow in [false, true] {
                     var state = CollectionLiteralLoweringSupport.CollectionRewriteState()
                     state.listExprIDs.insert(receiver.rawValue)
-                    // List must still win over the live range fallback.
                     state.rangeExprIDs.insert(receiver.rawValue)
                     let prefixRange = makeRange(start: 1, end: 2)
-                    let callRange = makeRange(start: 3, end: 7)
                     var body: KIRLoweringEmitContext = [.label(7)]
                     body.instructionLocations = [prefixRange]
-                    body.currentSourceRange = callRange
+                    body.currentSourceRange = makeRange(start: 3, end: 7)
                     let originalArgs = hasEnvironment ? [receiver, callback, environment] : [receiver, callback]
-                    try #require(registry.constructionPass.rewriteCoreHigherOrderCollectionCall(
+                    #expect(!registry.constructionPass.rewriteCoreHigherOrderCollectionCall(
                         callee: lookup.forEachName, arguments: originalArgs,
                         result: hasResult ? result : nil, canThrow: canThrow,
                         thrownResult: canThrow ? thrown : nil,
                         module: module, lookup: lookup, state: &state, loweredBody: &body
                     ))
-                    let instructions = Array(body.dropFirst())
-                    #expect(body.first == .label(7))
-                    let expectedLocations: [SourceRange?] = [prefixRange] + Array(repeating: callRange, count: instructions.count)
-                    #expect(body.instructionLocations == expectedLocations)
-                    #expect(instructions.count == (hasEnvironment ? 1 : 2) + (hasResult ? 1 : 0))
-                    let callIndex = hasEnvironment ? 0 : 1
-                    let env: KIRExprID
-                    if hasEnvironment {
-                        env = environment
-                    } else if case let .constValue(zero, .intLiteral(0)) = try #require(instructions.first) {
-                        env = zero
-                    } else {
-                        Issue.record("Expected the original zero environment constant")
-                        continue
-                    }
-                    try #require(instructions.indices.contains(callIndex))
-                    if case let .call(_, callee, args, temporary?, throwsCall, thrownResult, _, _) = instructions[callIndex] {
-                        #expect(callee == listForEach)
-                        #expect(args == [receiver, callback, env])
-                        #expect(throwsCall == canThrow)
-                        #expect(thrownResult == (canThrow ? thrown : nil))
-                        #expect(!state.listExprIDs.contains(temporary.rawValue))
-                        #expect(!state.listExprIDs.contains(result.rawValue))
-                        if hasResult {
-                            #expect(instructions.last == .copy(from: temporary, to: result))
-                        }
-                    } else {
-                        Issue.record("Expected the live List forEach call")
-                    }
+                    #expect(body.instructions == [.label(7)])
+                    #expect(body.instructionLocations == [prefixRange])
+                    #expect(state.listExprIDs == [receiver.rawValue])
                 }
             }
         }
 
-        // All twelve retired core dispatch names must fall through unchanged,
-        // even with both List and Range provenance; other rewrite routes may
-        // still handle these names. List-only map also remains source-backed.
         let retired = [
-            lookup.filterName, lookup.filterNotName, lookup.mapNotNullName,
+            lookup.forEachName, lookup.filterName, lookup.filterNotName, lookup.mapNotNullName,
             lookup.onEachName, lookup.flatMapName, lookup.flatMapIndexedName,
             lookup.anyName, lookup.noneName, lookup.allName,
             lookup.mapValuesName, lookup.mapKeysName, lookup.toListName,

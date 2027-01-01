@@ -16,11 +16,12 @@ struct CollectionFallbackElementTypeTests {
         let args = [CallArgument(expr: callback)]
         let elementType = types.makeNullable(types.stringType)
 
-        for (name, sequence, callbackReturn, result) in [
-            ("forEach", false, types.unitType, types.unitType),
-            ("indexOfFirst", true, types.booleanType, types.intType),
-            ("indexOfLast", true, types.booleanType, types.intType),
-        ] {
+        #expect(fixture.driver.callChecker.collectionFallbackLambdaExpectation(
+            memberName: fixture.interner.intern("forEach"), argCount: args.count,
+            receiverElementType: elementType, isMapReceiver: false, isSetReceiver: false,
+            args: args, ctx: ctx, interner: fixture.interner, sema: fixture.sema
+        ) == nil)
+        for name in ["indexOfFirst", "indexOfLast"] {
             let memberName = fixture.interner.intern(name)
             let expectation = try #require(fixture.driver.callChecker.collectionFallbackLambdaExpectation(
                 memberName: memberName, argCount: args.count,
@@ -29,17 +30,17 @@ struct CollectionFallbackElementTypeTests {
                 interner: fixture.interner, sema: fixture.sema
             ))
             let functionType = types.make(.functionType(FunctionType(
-                params: [elementType], returnType: callbackReturn, isSuspend: false, nullability: .nonNull
+                params: [elementType], returnType: types.booleanType, isSuspend: false, nullability: .nonNull
             )))
             #expect(expectation.argumentIndex == 0)
             #expect(expectation.expectedType == functionType)
             fixture.bindings.bindExprType(callback, type: functionType)
             #expect(fixture.driver.callChecker.collectionFallbackResultType(
                 memberName: memberName, receiverElementType: elementType,
-                isMapReceiver: false, isListReceiver: !sequence, isSetReceiver: false,
-                isSequenceReceiver: sequence, args: args, ctx: ctx,
+                isMapReceiver: false, isListReceiver: false, isSetReceiver: false,
+                isSequenceReceiver: true, args: args, ctx: ctx,
                 sema: fixture.sema, interner: fixture.interner
-            ) == result)
+            ) == types.intType)
         }
     }
 
@@ -303,7 +304,7 @@ struct CollectionFallbackElementTypeTests {
         #expect(!admits("forEach", map: true))
         #expect(!admits("requireNoNulls", map: true))
         #expect(admits("contains", map: false, list: true))
-        #expect(admits("forEach", map: false, list: true))
+        #expect(!admits("forEach", map: false, list: true))
         #expect(admits("requireNoNulls", map: false, list: true))
         // List.get has an actual typed nominal declaration even in bare mode.
         #expect(!admits("get", map: false, list: true))
