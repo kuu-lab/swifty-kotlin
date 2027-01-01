@@ -53,6 +53,7 @@ public extension RuntimeABISpec {
         collectionABI.nt("kk_list_iterator_hasNext", "iterRaw"),
         collectionABI.nt("__kk_mutable_list_listIterator", "listRaw"),
         collectionABI.nt("__kk_list_listIterator", "listRaw"),
+        collectionABI.th("__kk_list_listIterator_checked", "listRaw outThrown"),
         listIteratorNextSpec,
         collectionABI.nt("kk_indexing_iterable_iterator", "iterableRaw"),
         collectionABI.nt("kk_indexing_iterable_hasNext", "iterRaw"),
