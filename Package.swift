@@ -31,7 +31,7 @@ let allTestTargets: [Target] = [
     ),
     .testTarget(
         name: "CompilerCoreTests",
-        dependencies: ["CompilerCore", "JVMFrontend", "CompilerJVMABI", "CompilerTestSupport", "GoldenHarnessSupport", "TestStdlibCache"],
+        dependencies: ["CompilerCore", "JVMFrontend", "JVMFrontendSyntax", "CompilerJVMABI", "CompilerTestSupport", "GoldenHarnessSupport", "TestStdlibCache"],
         exclude: [
             "GoldenCases",
             "Klib/Fixtures",
