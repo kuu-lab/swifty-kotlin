@@ -1,4 +1,5 @@
 @testable import CompilerCore
+import JVMFrontend
 import Testing
 
 @Suite(.serialized)

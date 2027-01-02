@@ -1,6 +1,7 @@
 import Foundation
 @testable import CompilerBackend
 @testable import CompilerCore
+import JVMFrontend
 import Testing
 
 @Suite(.serialized)

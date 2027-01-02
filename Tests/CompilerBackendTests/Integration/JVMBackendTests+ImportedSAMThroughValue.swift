@@ -1,5 +1,6 @@
 #if canImport(Testing)
 @testable import CompilerCore
+import JVMFrontend
 import CompilerBackend
 import Foundation
 import Testing

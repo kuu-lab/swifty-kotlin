@@ -41,11 +41,11 @@ let allTestTargets: [Target] = [
     ),
     .testTarget(
         name: "CompilerCoreFrontendTests",
-        dependencies: ["CompilerCore", "CompilerTestSupport", "RuntimeABI"]
+        dependencies: ["CompilerCore", "CompilerTestSupport", "RuntimeABI", "JVMFrontend"]
     ),
     .testTarget(
         name: "CompilerCoreSemaTests",
-        dependencies: ["CompilerCore", "CompilerTestSupport", "TestStdlibCache", "RuntimeABI"],
+        dependencies: ["CompilerCore", "CompilerTestSupport", "TestStdlibCache", "RuntimeABI", "JVMFrontend"],
         exclude: [
             "Fixtures",
         ]
@@ -56,7 +56,7 @@ let allTestTargets: [Target] = [
     ),
     .testTarget(
         name: "CompilerBackendTests",
-        dependencies: ["CompilerBackend", "CompilerCore", "CompilerTestSupport", "TestStdlibCache"],
+        dependencies: ["CompilerBackend", "CompilerCore", "CompilerTestSupport", "TestStdlibCache", "JVMFrontend"],
         exclude: [
             "Fixtures",
         ]
@@ -71,7 +71,7 @@ let allTestTargets: [Target] = [
     ),
     .testTarget(
         name: "LSPServerTests",
-        dependencies: ["LSPServer", "CompilerCore"]
+        dependencies: ["LSPServer", "CompilerCore", "JVMFrontend"]
     ),
 ]
 
@@ -128,7 +128,7 @@ let package = Package(
         .library(
             name: "CompilerCore",
             type: dynamicBuild ? .dynamic : nil,
-            targets: dynamicBuild ? ["CompilerCore", "JVMFrontend", "CompilerBackend"] : ["CompilerCore"]
+            targets: dynamicBuild ? ["CompilerCore", "JVMFrontend", "CompilerBackend"] : ["CompilerCore", "JVMFrontend"]
         ),
         .executable(
             name: "kswiftc",

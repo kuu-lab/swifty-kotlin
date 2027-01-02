@@ -1,5 +1,6 @@
 import CompilerBackend
 @testable import CompilerCore
+import JVMFrontend
 @testable import CompilerTestSupport
 import Foundation
 import Testing
