@@ -539,6 +539,41 @@ struct JVMClassReaderNestingTests {
     }
 
     @Test
+    func hiddenDeprecationMetadataLivesInIndependentABI() {
+        let deprecated = "Lkotlin/Deprecated;"
+        let level = "Lkotlin/DeprecationLevel;"
+        func annotation(_ descriptor: String, _ value: String, visible: Bool = true) -> JVMAnnotation {
+            JVMAnnotation(descriptor: descriptor, values: [("level", .enumEntry(level, value))], visible: visible)
+        }
+        let rows: [(JVMAnnotation, Bool, Bool)] = [
+            (annotation(deprecated, "HIDDEN"), true, true),
+            (annotation(deprecated, "HIDDEN", visible: false), true, true),
+            (annotation(deprecated, "WARNING"), false, false),
+            (annotation(deprecated, "ERROR"), false, false),
+            (annotation("Lfixture/Deprecated;", "HIDDEN"), true, false),
+            (JVMAnnotation(descriptor: deprecated), false, false),
+            (JVMAnnotation(descriptor: deprecated, values: [("level", .enumEntry("Lfixture/DeprecationLevel;", "HIDDEN"))]), false, false),
+            (JVMAnnotation(descriptor: deprecated, values: [("other", .enumEntry(level, "HIDDEN"))]), false, false),
+            (JVMAnnotation(descriptor: deprecated, values: [("level", .constant(.string("HIDDEN")))]), false, false),
+            (annotation(deprecated, "hidden"), false, false),
+        ]
+        for (annotation, expectedLevel, expectedMethod) in rows {
+            #expect(annotation.hasHiddenDeprecationLevel == expectedLevel)
+            let method = CompilerJVMABI.JVMForeignMethod(owner: "fixture/Owner", name: "member",
+                descriptor: "()V", parameters: [], result: .unit, isStatic: false,
+                isInterface: false, isAbstract: false, annotations: [annotation])
+            #expect(method.isHiddenByDeprecation == expectedMethod)
+        }
+        let plain = CompilerJVMABI.JVMForeignMethod(owner: "fixture/Owner", name: "plain",
+            descriptor: "()V", parameters: [], result: .unit, isStatic: false,
+            isInterface: false, isAbstract: false)
+        #expect(!plain.isHiddenByDeprecation)
+        var multiple = plain
+        multiple.annotations = [annotation(deprecated, "WARNING"), annotation(deprecated, "HIDDEN")]
+        #expect(multiple.isHiddenByDeprecation)
+    }
+
+    @Test
     func coreMetadataAliasesRetainTheIndependentABITypeIdentity() throws {
         #expect(ObjectIdentifier(CompilerCore.JVMConstant.self) == ObjectIdentifier(CompilerJVMABI.JVMConstant.self))
         #expect(ObjectIdentifier(CompilerCore.JVMKotlinType.self) == ObjectIdentifier(CompilerJVMABI.JVMKotlinType.self))

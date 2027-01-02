@@ -1,3 +1,4 @@
+import CompilerJVMABI
 import Foundation
 
 /// Reads declarations only. Dependency code and class initializers are never run.
