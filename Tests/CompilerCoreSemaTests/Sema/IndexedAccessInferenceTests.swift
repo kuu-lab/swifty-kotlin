@@ -228,6 +228,80 @@ struct IndexedAccessTrailingLambdaInvokeTests {
 @Suite
 struct IndexedSetExpectedTypeInferenceTests {
     @Test
+    func setterLiteralUsesOrdinaryOverloadApplicabilityWhenContextDiffers() throws {
+        let ctx = try semaContext(from: """
+        class ByteBox {
+            operator fun set(index: Int, value: Byte) {}
+            operator fun set(index: Int, value: String) {}
+        }
+        class ShortBox {
+            operator fun set(index: Int, value: Short) {}
+            operator fun set(index: Int, value: Boolean) {}
+        }
+        class WidthBox {
+            operator fun set(index: Int, value: Byte) {}
+            operator fun set(index: Int, value: Int) {}
+        }
+        class UnsignedBox {
+            operator fun set(index: Int, value: UByte) {}
+            operator fun set(index: Int, value: Boolean) {}
+        }
+        fun probe(b: ByteBox, s: ShortBox, w: WidthBox, u: UnsignedBox, byte: Byte, int: Int, ub: UByte) {
+            b[0] = 65
+            b[1] = -1
+            b[2] = -128
+            b[3] = "x"
+            s[0] = -30000
+            s[1] = 123
+            s[2] = 32767
+            s[3] = true
+            w[0] = 65
+            w[1] = -1
+            w[2] = byte
+            w[3] = int
+            u[0] = 0u
+            u[1] = 255u
+            u[2] = true
+            u[3] = ub
+        }
+        """, includeStdlib: false)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let types = sema.types
+        let expected = [types.byteType, types.byteType, types.byteType, types.stringType,
+                        types.shortType, types.shortType, types.shortType, types.booleanType,
+                        types.intType, types.intType, types.byteType, types.intType,
+                        types.ubyteType, types.ubyteType, types.booleanType, types.ubyteType]
+        let assignments = ast.arena.exprs.indices.compactMap { index -> (ExprID, ExprID, Int)? in
+            let id = ExprID(rawValue: Int32(index))
+            guard case let .indexedAssign(_, _, value, range)? = ast.arena.expr(id) else { return nil }
+            return (id, value, range.start.offset)
+        }.sorted { $0.2 < $1.2 }
+        try #require(assignments.count == expected.count)
+        for ((id, value, _), type) in zip(assignments, expected) {
+            let chosen = try #require(sema.bindings.callBinding(for: id)?.chosenCallee)
+            let signature = try #require(sema.symbols.functionSignature(for: chosen))
+            #expect(signature.parameterTypes == [types.intType, type])
+            #expect(sema.bindings.exprType(for: value) == type)
+        }
+    }
+
+    @Test(arguments: ["128", "int", "-129", "65L", "32768", "-32769", "shortInt", "256u", "uint"])
+    func setterLiteralDoesNotAdmitOutOfRangeOrTypedInt(value: String) throws {
+        let isShort = value == "32768" || value == "-32769" || value == "shortInt"
+        let isUnsigned = value == "256u" || value == "uint"
+        let type = isUnsigned ? "UByte" : isShort ? "Short" : "Byte"
+        let expression = value == "shortInt" ? "int" : value
+        _ = try semaContext(from: """
+        class Box {
+            operator fun set(index: Int, value: \(type)) {}
+            operator fun set(index: Int, value: String) {}
+        }
+        fun bad(b: Box, int: Int, uint: UInt) { b[0] = \(expression) }
+        """, expecting: [.error("KSWIFTK-SEMA-0002")], includeStdlib: false)
+    }
+
+    @Test
     func arrayExtensionsDoNotUseInapplicableBuiltinElementContext() throws {
         let ctx = try semaContext(from: """
         class Point
