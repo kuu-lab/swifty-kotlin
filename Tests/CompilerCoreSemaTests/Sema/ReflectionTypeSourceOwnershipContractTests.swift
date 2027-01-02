@@ -10,13 +10,12 @@ struct KTypeArgumentsSourceOwnershipTests {
         let path = "ktype-arguments-user.kt"
         let context = try makeCompilationContext(
             inputs: [path],
-            bundledStdlibFiles: [
+            bundledStdlibFiles: withFoundationBundledStdlibFiles([
                 "kotlin/reflect/KType.kt",
                 "kotlin/reflect/KAnnotatedElement.kt",
                 "kotlin/reflect/KVariance.kt",
                 "kotlin/reflect/KTypeProjection.kt",
-                "kotlin/internal/Annotations.kt",
-            ],
+            ]),
             moduleName: "KTypeArgumentsSourceOwnership",
             target: target
         )
@@ -83,13 +82,10 @@ struct KTypeParameterNominalSourceOwnershipTests {
         fun variance(parameter: KTypeParameter): KVariance = parameter.variance
         fun reified(parameter: KTypeParameter): Boolean = parameter.isReified
         """)
-        let sources = try BundledStdlib.collectBundledStdlibSources()
-        for path in ["reflect/KClassifier.kt", "reflect/KType.kt", "reflect/KAnnotatedElement.kt",
-                     "reflect/KTypeParameter.kt", "reflect/KVariance.kt", "reflect/KTypeProjection.kt",
-                     "internal/Annotations.kt"] {
-            let source = try #require(sources.first { $0.path == "__bundled_kotlin/\(path)" })
-            _ = ctx.sourceManager.addFile(path: source.path, contents: source.contents, origin: .bundledStdlib)
-        }
+        try addBundledStdlibSources([
+            "kotlin/reflect/KClassifier.kt", "kotlin/reflect/KType.kt", "kotlin/reflect/KAnnotatedElement.kt",
+            "kotlin/reflect/KTypeParameter.kt", "kotlin/reflect/KVariance.kt", "kotlin/reflect/KTypeProjection.kt",
+        ], to: ctx.sourceManager)
         try runSema(ctx)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
@@ -115,7 +111,6 @@ struct KTypeParameterNominalSourceOwnershipTests {
 struct KTypeParameterSourceOwnershipTests {
     @Test(arguments: [TargetTriple.hostDefault(), .wasmWASI])
     func upperBoundsKeepsItsProjectionAndRuntimeGetterSlot(target: TargetTriple) throws {
-        let sources = try BundledStdlib.collectBundledStdlibSources(forWasmTarget: target.isWasm)
         let path = "ktypeparameter-upperbounds-user.kt"
         let manager = SourceManager()
         _ = manager.addFile(path: path, contents: Data("""
@@ -124,12 +119,10 @@ struct KTypeParameterSourceOwnershipTests {
 
         fun readUpperBounds(value: KTypeParameter): List<KType> = value.upperBounds
         """.utf8))
-        for resource in ["KTypeParameter.kt", "KType.kt", "KAnnotatedElement.kt", "KVariance.kt", "KTypeProjection.kt"] {
-            let input = try #require(sources.first { $0.path == "__bundled_kotlin/reflect/\(resource)" })
-            _ = manager.addFile(path: input.path, contents: input.contents, origin: .bundledStdlib)
-        }
-        let bridgeAnnotation = try #require(sources.first { $0.path == "__bundled_kotlin/internal/Annotations.kt" })
-        _ = manager.addFile(path: bridgeAnnotation.path, contents: bridgeAnnotation.contents, origin: .bundledStdlib)
+        try addBundledStdlibSources([
+            "kotlin/reflect/KTypeParameter.kt", "kotlin/reflect/KType.kt", "kotlin/reflect/KAnnotatedElement.kt",
+            "kotlin/reflect/KVariance.kt", "kotlin/reflect/KTypeProjection.kt",
+        ], to: manager, target: target)
         let context = CompilationContext(
             options: CompilerOptions(
                 moduleName: "KTypeParameterSourceOwnership", inputs: [path], outputPath: "unused.kir",
@@ -222,12 +215,10 @@ struct KVarianceSourceOwnershipTests {
         fun readVariance(projection: KTypeProjection): KVariance? = projection.variance
         fun readType(projection: KTypeProjection): KType? = projection.type
         """)
-        let sources = try BundledStdlib.collectBundledStdlibSources()
-        for path in ["reflect/KType.kt", "reflect/KAnnotatedElement.kt", "reflect/KVariance.kt",
-                     "reflect/KTypeProjection.kt", "internal/Annotations.kt"] {
-            let source = try #require(sources.first { $0.path == "__bundled_kotlin/\(path)" })
-            _ = ctx.sourceManager.addFile(path: source.path, contents: source.contents, origin: .bundledStdlib)
-        }
+        try addBundledStdlibSources([
+            "kotlin/reflect/KType.kt", "kotlin/reflect/KAnnotatedElement.kt", "kotlin/reflect/KVariance.kt",
+            "kotlin/reflect/KTypeProjection.kt",
+        ], to: ctx.sourceManager)
         try runSema(ctx)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)

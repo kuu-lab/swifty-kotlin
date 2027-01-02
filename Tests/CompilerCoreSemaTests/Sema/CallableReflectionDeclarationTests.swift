@@ -29,11 +29,10 @@ struct KParameterMetadataSourceOwnershipTests {
         fun readIndexFromCall(value: KParameter): Int = provideParameter(value).index
         """.utf8))
         if bundledSource {
-            let inputs = try BundledStdlib.collectBundledStdlibSources(forWasmTarget: target.isWasm)
-            for file in ["KParameter.kt", "KAnnotatedElement.kt"] {
-                let input = try #require(inputs.first { $0.path == "__bundled_kotlin/reflect/\(file)" })
-                _ = manager.addFile(path: input.path, contents: input.contents, origin: .bundledStdlib)
-            }
+            try addBundledStdlibSources(
+                ["kotlin/reflect/KParameter.kt", "kotlin/reflect/KAnnotatedElement.kt"],
+                to: manager, target: target
+            )
         }
         let context = CompilationContext(
             options: CompilerOptions(
