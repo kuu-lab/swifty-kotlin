@@ -332,6 +332,7 @@ enum WasmRuntimeHelpers {
         "kk_array_set_typed",
         "kk_bitwise_and", "kk_bitwise_or", "kk_bitwise_xor",
         "kk_any_hashCode",
+        "__kk_any_hashCode_throwing",
         "__kk_string_builder_new_from_string_flat",
         "__kk_string_builder_append_obj",
         "__kk_string_builder_toString",
@@ -2030,8 +2031,16 @@ enum WasmRuntimeHelpers {
         case "__kk_wasm_elem_eq":
             extraLocals = 12
             emitElemEqBody(&code, ctx: ctx)
-        case "kk_any_member_hashCode", "kk_any_hashCode":
+        case "kk_any_member_hashCode", "kk_any_hashCode", "__kk_any_hashCode_throwing":
             extraLocals = 0
+            if name.hasSuffix("_throwing") {
+                guard argumentCount == 2 else {
+                    failureReason = .invalidArity
+                    return nil
+                }
+                code.i64Const(0)
+                code.globalSet(ctx.thrownGlobal)
+            }
             code.localGet(0)
             emitHelperCall(&code, ctx: ctx, "__kk_wasm_elem_hash", 1)
         case "kk_any_member_equals":
