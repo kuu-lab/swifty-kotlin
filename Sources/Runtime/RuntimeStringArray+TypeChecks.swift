@@ -368,6 +368,11 @@ public func kk_op_is(_ value: Int, _ typeToken: Int) -> Int {
                     sourceTypeID: sourceTypeID,
                     targetTypeID: payload
                 )
+                || runtimeCanonicalEmptyListHasRandomAccess(
+                    rawValue: value,
+                    sourceTypeID: sourceTypeID,
+                    targetTypeID: payload
+                )
                 || runtimeIsJvmErasedSetAssignable(
                     rawValue: value,
                     sourceTypeID: sourceTypeID,

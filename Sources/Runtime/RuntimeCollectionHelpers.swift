@@ -66,6 +66,18 @@ private let randomAccessRuntimeTypeID = runtimeStableNominalTypeID(
     fqName: "kotlin.collections.RandomAccess"
 )
 
+/// EmptyList shares the generic List tag, but only the canonical singleton
+/// implements this marker. Keep the check local to its existing identity.
+func runtimeCanonicalEmptyListHasRandomAccess(
+    rawValue: Int,
+    sourceTypeID: Int64,
+    targetTypeID: Int64
+) -> Bool {
+    sourceTypeID == listRuntimeTypeID
+        && targetTypeID == randomAccessRuntimeTypeID
+        && rawValue == emptyListSingletonRaw
+}
+
 private func registerListViewTypeEdges(id: Int64, flags: Int) {
     let mutable = flags & 1 != 0
     let randomAccess = flags & 2 != 0
