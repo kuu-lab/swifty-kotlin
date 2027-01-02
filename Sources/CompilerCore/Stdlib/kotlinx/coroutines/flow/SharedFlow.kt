@@ -77,7 +77,7 @@ internal class SharedFlowImpl<T>(
     private val replay: Int,
     private val bufferCapacity: Int,
     private val onBufferOverflow: BufferOverflow
-) : MutableSharedFlow<T> {
+) : MutableSharedFlow<T>, SubscriptionAwareFlow<T> {
     /*
         Logical structure of the buffer (same invariants as upstream):
 
@@ -148,13 +148,18 @@ internal class SharedFlowImpl<T>(
         }
 
     override suspend fun collect(collector: suspend (T) -> Unit) {
-        collectImpl(collector, null)
+        collectImpl(collector, null, {})
+    }
+
+    override suspend fun collectSubscribed(collector: suspend (T) -> Unit, onSubscribed: suspend () -> Unit) {
+        collectImpl(collector, null, onSubscribed)
     }
 
     @Suppress("UNCHECKED_CAST")
     internal suspend fun collectImpl(
         collector: suspend (T) -> Unit,
-        sharing: SnapshotSharingController?
+        sharing: SnapshotSharingController?,
+        onSubscribed: suspend () -> Unit
     ) {
         val slot = allocateSlot()
         var subscribed = false
@@ -163,6 +168,7 @@ internal class SharedFlowImpl<T>(
                 sharing.subscribe()
                 subscribed = true
             }
+            onSubscribed()
             val collectorContext = currentCoroutineContext()
             while (true) {
                 var newValue: Any?

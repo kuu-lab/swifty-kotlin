@@ -76,7 +76,7 @@ public interface StateFlow<out T> : SharedFlow<T> {
     public val value: T
 }
 
-public class MutableStateFlow<T>(initialValue: T) : StateFlow<T>, MutableSharedFlow<T> {
+public class MutableStateFlow<T>(initialValue: T) : StateFlow<T>, MutableSharedFlow<T>, SubscriptionAwareFlow<T> {
     private var _value: T = initialValue
     private val activeCollectors: MutableList<HotFlowSubscription<T>> = mutableListOf()
     private var subscribers: MutableStateFlow<Int>? = null
@@ -137,12 +137,17 @@ public class MutableStateFlow<T>(initialValue: T) : StateFlow<T>, MutableSharedF
     }
 
     override suspend fun collect(collector: suspend (T) -> Unit) {
-        collectImpl(collector, null)
+        collectImpl(collector, null, {})
+    }
+
+    override suspend fun collectSubscribed(collector: suspend (T) -> Unit, onSubscribed: suspend () -> Unit) {
+        collectImpl(collector, null, onSubscribed)
     }
 
     internal suspend fun collectImpl(
         collector: suspend (T) -> Unit,
-        sharing: SnapshotSharingController?
+        sharing: SnapshotSharingController?,
+        onSubscribed: suspend () -> Unit
     ) {
         val subscription = HotFlowSubscription<T>()
         // Registration, the first value delivery, and the subscription count
@@ -161,6 +166,7 @@ public class MutableStateFlow<T>(initialValue: T) : StateFlow<T>, MutableSharedF
                 sharing.subscribe()
                 sharingSubscribed = true
             }
+            onSubscribed()
             while (true) {
                 val next = subscription.receive()
                 if (!hasPrevious || previous != next) {
