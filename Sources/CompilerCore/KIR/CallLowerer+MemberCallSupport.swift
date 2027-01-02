@@ -813,6 +813,24 @@ extension CallLowerer {
         instructions.append(.label(continuation))
     }
 
+    func emitAnyHashCodeCall<Instructions: RangeReplaceableCollection<KIRInstruction>>(
+        receiverType: TypeID,
+        arguments: [KIRExprID],
+        result: KIRExprID,
+        sema: SemaModule,
+        arena: KIRArena,
+        interner: StringInterner,
+        instructions: inout Instructions
+    ) {
+        if case .primitive = sema.types.kind(of: sema.types.makeNonNullable(receiverType)) {
+            instructions.append(.call(callee: interner.intern("kk_any_hashCode"),
+                arguments: arguments, result: result, canThrow: false))
+            return
+        }
+        emitRethrowingToStringCall("__kk_any_hashCode_throwing", arguments: arguments, result: result,
+            sema: sema, arena: arena, interner: interner, instructions: &instructions)
+    }
+
     func emitRuntimeStringConversion(
         valueID: KIRExprID,
         valueType: TypeID,
