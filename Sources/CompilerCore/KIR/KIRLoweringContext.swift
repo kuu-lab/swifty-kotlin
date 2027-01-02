@@ -29,13 +29,6 @@ final class KIRLoweringContext {
         let ensureInitName: InternedString
     }
 
-    struct SuperConstructorArgumentReceiverOverride {
-        let constructorSymbol: SymbolID
-        let receiverSymbol: SymbolID
-        let receiverExprID: KIRExprID
-    }
-
-
     var localValuesBySymbol: [SymbolID: KIRExprID] = [:]
     var localDeclaredTypesBySymbol: [SymbolID: TypeID] = [:]
     var mutableCaptureCellsBySymbol: [SymbolID: KIRExprID] = [:]
@@ -44,7 +37,6 @@ final class KIRLoweringContext {
     var lambdaEnclosingClassNamesByFileID: [FileID: String] = [:]
     var currentImplicitReceiverExprID: KIRExprID?
     var currentImplicitReceiverSymbol: SymbolID?
-    var superConstructorArgumentReceiverOverride: SuperConstructorArgumentReceiverOverride?
     private var qualifiedThisReceiverExprsByLabel: [InternedString: KIRExprID] = [:]
     private var capturedOuterReceiverExprsByOwner: [SymbolID: KIRExprID] = [:]
     private var contextReceiverValueStack: [[ContextReceiverValue]] = []
@@ -301,6 +293,34 @@ final class KIRLoweringContext {
     func setImplicitReceiver(symbol: SymbolID, exprID: KIRExprID) {
         currentImplicitReceiverSymbol = symbol
         currentImplicitReceiverExprID = exprID
+    }
+
+    func bindImplicitReceiver(to value: KIRExprID, type: TypeID, replacing instance: KIRExprID) -> [SymbolID] {
+        let symbols = localValuesBySymbol.filter { $0.value == instance }.map(\.key)
+        for symbol in symbols {
+            localValuesBySymbol[symbol] = value
+            localDeclaredTypesBySymbol[symbol] = type
+        }
+        if currentImplicitReceiverExprID == instance {
+            currentImplicitReceiverExprID = value
+        }
+        for (label, exprID) in qualifiedThisReceiverExprsByLabel where exprID == instance {
+            qualifiedThisReceiverExprsByLabel[label] = value
+        }
+        for (owner, exprID) in capturedOuterReceiverExprsByOwner where exprID == instance {
+            capturedOuterReceiverExprsByOwner[owner] = value
+        }
+        return symbols
+    }
+
+    func restoreReceiverBindings(from snapshot: ScopeSnapshot, symbols: [SymbolID]) {
+        for symbol in symbols {
+            localValuesBySymbol[symbol] = snapshot.localValuesBySymbol[symbol]
+            localDeclaredTypesBySymbol[symbol] = snapshot.localDeclaredTypesBySymbol[symbol]
+        }
+        currentImplicitReceiverExprID = snapshot.currentImplicitReceiverExprID
+        qualifiedThisReceiverExprsByLabel = snapshot.qualifiedThisReceiverExprsByLabel
+        capturedOuterReceiverExprsByOwner = snapshot.capturedOuterReceiverExprsByOwner
     }
 
     func clearImplicitReceiver() {
