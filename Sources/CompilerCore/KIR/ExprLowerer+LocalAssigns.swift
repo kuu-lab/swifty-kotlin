@@ -146,10 +146,11 @@ extension ExprLowerer {
                 // Accessor `field` references bind directly to a backing-field
                 // symbol. Store global-backed fields directly because copies
                 // to backing-field symbols are rewritten as property setter calls.
-                let storedValueID = normalizedValueForNullablePrimitiveSlot(
+                let storedValueID = valueForPropertySlot(
                     valueID,
                     slotType: sema.symbols.propertyType(for: symbol) ?? sema.types.anyType,
-                    types: sema.types,
+                    sema: sema,
+                    interner: interner,
                     arena: arena,
                     into: &instructions
                 )
@@ -221,10 +222,11 @@ extension ExprLowerer {
                     let backingFieldType = sema.symbols.propertyType(for: backingFieldSymbol)
                         ?? sema.symbols.propertyType(for: symbol)
                         ?? sema.types.anyType
-                    let storedValueID = normalizedValueForNullablePrimitiveSlot(
+                    let storedValueID = valueForPropertySlot(
                         valueID,
                         slotType: backingFieldType,
-                        types: sema.types,
+                        sema: sema,
+                        interner: interner,
                         arena: arena,
                         into: &instructions
                     )
@@ -334,10 +336,11 @@ extension ExprLowerer {
                     instructions: &instructions
                 ) ?? receiverExprID
                 let offsetExpr = emitConstant(.intLiteral(Int64(fieldOffset)), type: sema.types.intType, arena: arena, into: &instructions)
-                let storedValueID = normalizedValueForNullablePrimitiveSlot(
+                let storedValueID = valueForPropertySlot(
                     valueID,
                     slotType: sema.symbols.propertyType(for: symbol) ?? sema.types.anyType,
-                    types: sema.types,
+                    sema: sema,
+                    interner: interner,
                     arena: arena,
                     into: &instructions
                 )
@@ -426,8 +429,13 @@ extension ExprLowerer {
                         interner: interner,
                         instructions: &instructions
                     )
+                    let setterValueID = driver.callLowerer.erasedVirtualSetterValue(
+                        valueID, propertySymbol: symbol,
+                        sema: sema, arena: arena, interner: interner,
+                        instructions: &instructions
+                    )
                     let setterArguments = driver.callLowerer.propertyAccessorArguments(
-                        for: setterSymbol, arguments: [setterReceiverExprID, valueID], callExprID: exprID,
+                        for: setterSymbol, arguments: [setterReceiverExprID, setterValueID], callExprID: exprID,
                         sema: sema, arena: arena, interner: interner, instructions: &instructions
                     )
                     instructions.append(.call(
@@ -446,10 +454,11 @@ extension ExprLowerer {
                     // value still goes through a property-typed `.copy`
                     // temporary first so a `P?` backing field keeps its
                     // box-or-sentinel invariant (KUU-854).
-                    let storedValueID = normalizedValueForNullablePrimitiveSlot(
+                    let storedValueID = valueForPropertySlot(
                         valueID,
                         slotType: sema.symbols.propertyType(for: symbol) ?? sema.types.anyType,
-                        types: sema.types,
+                        sema: sema,
+                        interner: interner,
                         arena: arena,
                         into: &instructions
                     )

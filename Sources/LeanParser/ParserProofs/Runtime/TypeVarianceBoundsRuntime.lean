@@ -208,6 +208,7 @@ private def decodeKind : UInt8 → BoundKind
   | 4 => .interfaceType
   | _ => .other
 
+-- @describe borrowedMultiQueryScan ParserProofs.Runtime.ConflictingClassUpperBounds.run ParserProofs.Runtime.ConflictingClassUpperBounds.boundKind ParserProofs.Runtime.ConflictingClassUpperBounds.isSubtype ParserProofs.Runtime.ConflictingClassUpperBounds.emitConflict
 @[export kswiftk_lean_conflicting_class_upper_bounds]
 def run (context count : USize) : IO Unit := do
   let conflict ← firstConflict count.toNat

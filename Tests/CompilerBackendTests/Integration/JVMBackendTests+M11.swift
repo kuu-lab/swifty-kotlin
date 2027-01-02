@@ -643,5 +643,65 @@ extension JVMBackendTests {
         }
     }
 
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    func writerUsesPhysicalOverloadsAndLifecycleMethods(mode: EmitMode) throws {
+        let source = """
+            import java.io.Writer
+
+            class TrackingWriter : Writer() {
+                var received: String = ""
+                var ranges: Int = 0
+                var flushes: Int = 0
+                var closes: Int = 0
+                override fun write(buffer: CharArray, offset: Int, length: Int) {
+                    ranges += 1
+                    for (index in offset until offset + length) {
+                        received += buffer[index]
+                    }
+                }
+                override fun flush() { flushes += 1 }
+                override fun close() { closes += 1 }
+            }
+
+            fun main() {
+                val actual = TrackingWriter()
+                val writer: Writer = actual
+                writer.write(65)
+                writer.write(charArrayOf('B', 'C'))
+                writer.write(charArrayOf('x', 'D', 'y'), 1, 1)
+                writer.write("EF")
+                writer.write("xGHx", 1, 2)
+                writer.write(charArrayOf('I'), 1, 0)
+                writer.flush()
+                writer.close()
+                println(actual.received)
+                println(actual.ranges)
+                println(actual.flushes)
+                println(actual.closes)
+            }
+            """
+        let expected = "ABCDEFGH\n6\n1\n1\n"
+        try withWorkspace { root in
+            let runtime = try m11Runtime()
+            try assertJVMOutputInWorkspace(source, root: root, expected: expected, mode: mode,
+                classpath: runtime.components(separatedBy: ":"), javaOptions: ["-Xverify:all"])
+            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes")
+            let disassembly = try javap(["-p", "-c", "-classpath", artifact.path, "HelloKt"])
+            try #require(disassembly.exitCode == 0, "\(disassembly.stderr)")
+            for method in ["write:(I)V", "write:([C)V", "write:([CII)V", "write:(Ljava/lang/String;)V",
+                           "write:(Ljava/lang/String;II)V", "flush:()V", "close:()V"] {
+                #expect(disassembly.stdout.contains("java/io/Writer.\(method)"))
+            }
+        }
+    }
+
+    @Test(arguments: ["writer.write(1L)", "writer.write(charArrayOf('a'), 0L, 1)", "writer.write(true)"])
+    func writerRejectsNonJDKOverloadArguments(call: String) throws {
+        try assertJVMDiagnostics("""
+            import java.io.Writer
+            fun invalid(writer: Writer) { \(call) }
+            """, outputShouldBeAbsent: true)
+    }
+
 }
 #endif

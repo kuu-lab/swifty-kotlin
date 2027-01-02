@@ -1,3 +1,4 @@
+import CompilerJVMABI
 import Foundation
 
 /// Reads declarations only. Dependency code and class initializers are never run.
@@ -476,7 +477,7 @@ struct JVMClassReader {
             if let functions = try? metadata.suspendFunctions(in: table) {
                 for index in methods.indices where Self.hasSuspendDescriptor(methods[index]) {
                     let method = methods[index]
-                    guard let function = functions[method.name + method.descriptor],
+                    guard let function = functions[jvmMemberKey(method)],
                           method.parameters.count == function.parameters.count + (function.receiverIsNullable == nil ? 1 : 2)
                     else { continue }
                     methods[index].kotlinSuspendFunction = function
@@ -571,10 +572,10 @@ struct JVMClassReader {
                 var ignored: Set<String> = []
                 var renamed: [String: String] = [:]
                 for group in duplicateGroups {
-                    let names = group.compactMap { method in sourceNames[method.name + method.descriptor] }
+                    let names = group.compactMap { method in sourceNames[jvmMemberKey(method)] }
                     guard !names.isEmpty, Set(names).count == names.count else { continue }
                     for method in group {
-                        let key = method.name + method.descriptor
+                        let key = jvmMemberKey(method)
                         if let sourceName = sourceNames[key] {
                             if sourceName != method.name { renamed[key] = sourceName }
                         } else {
@@ -582,9 +583,9 @@ struct JVMClassReader {
                         }
                     }
                 }
-                methods.removeAll { ignored.contains($0.name + $0.descriptor) }
+                methods.removeAll { ignored.contains(jvmMemberKey($0)) }
                 for index in methods.indices {
-                    methods[index].kotlinCollisionSourceName = renamed[methods[index].name + methods[index].descriptor]
+                    methods[index].kotlinCollisionSourceName = renamed[jvmMemberKey(methods[index])]
                 }
             }
         }
@@ -741,12 +742,12 @@ struct JVMClassReader {
                 if isHiddenByDeprecation {
                     var accessors: Set<String> = []
                     if !getter.isAccessorlessField {
-                        accessors.insert(getter.name + getter.descriptor)
+                        accessors.insert(jvmMemberKey(getter))
                     }
                     if let setterName = property.setterName, let setterDescriptor = property.setterDescriptor {
                         accessors.insert(setterName + setterDescriptor)
                     }
-                    info.methods.removeAll { accessors.contains($0.name + $0.descriptor) }
+                    info.methods.removeAll { accessors.contains(jvmMemberKey($0)) }
                     if !property.hasExtensionReceiver {
                         info.kotlinHiddenProperties.insert(property.name)
                     }

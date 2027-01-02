@@ -37,7 +37,7 @@ extension WasmCodegenTests {
             for value in [0, 7, 8, kind.limit] {
                 let raw = int(value)
                 let first = call(box, [raw])
-                let second = call(box + "_static", [raw])
+                let second = call("__" + box + "_static", [raw])
                 for other in kinds {
                     observe(call("kk_op_is", [first, int(other.token)]), other.token == kind.token ? 1 : 0)
                 }
@@ -51,7 +51,7 @@ extension WasmCodegenTests {
                 observe(call("kk_any_member_hashCode", [first]), value == kind.limit ? kind.hash : value)
                 observe(second, value, tag: 1)
                 let addressWord = call("kk_op_and", [first, int(0xFFFF_FFFF)])
-                observe(call("kk_op_eq", [call("kk_unbox_int_static", [addressWord]), addressWord]), 1)
+                observe(call("kk_op_eq", [call("__kk_unbox_int_static", [addressWord]), addressWord]), 1)
                 observe(call("kk_op_is", [addressWord, token]), 0)
             }
         }

@@ -477,7 +477,7 @@ public func kk_unbox_char(_ obj: Int) -> Int {
     return runtimeUnbox(obj, as: RuntimeCharBox.self, caller: "kk_unbox_char", boxName: "CharBox", extract: \.value)
 }
 
-@_cdecl("kk_box_int_static")
+@_cdecl("__kk_box_int_static")
 public func kk_box_int_static(_ value: Int) -> Int {
     runtimeStaticBox(
         value, preservesNullSentinel: true,
@@ -488,7 +488,7 @@ public func kk_box_int_static(_ value: Int) -> Int {
     }
 }
 
-@_cdecl("kk_box_byte_static")
+@_cdecl("__kk_box_byte_static")
 public func kk_box_byte_static(_ value: Int) -> Int {
     runtimeStaticBox(
         value, preservesNullSentinel: true,
@@ -499,7 +499,7 @@ public func kk_box_byte_static(_ value: Int) -> Int {
     }
 }
 
-@_cdecl("kk_box_short_static")
+@_cdecl("__kk_box_short_static")
 public func kk_box_short_static(_ value: Int) -> Int {
     runtimeStaticBox(
         value, preservesNullSentinel: true,
@@ -510,7 +510,7 @@ public func kk_box_short_static(_ value: Int) -> Int {
     }
 }
 
-@_cdecl("kk_box_uint_static")
+@_cdecl("__kk_box_uint_static")
 public func kk_box_uint_static(_ value: Int) -> Int {
     runtimeStaticBox(
         value, preservesNullSentinel: true,
@@ -520,7 +520,7 @@ public func kk_box_uint_static(_ value: Int) -> Int {
     }
 }
 
-@_cdecl("kk_box_ubyte_static")
+@_cdecl("__kk_box_ubyte_static")
 public func kk_box_ubyte_static(_ value: Int) -> Int {
     runtimeStaticBox(
         value, preservesNullSentinel: true,
@@ -530,7 +530,7 @@ public func kk_box_ubyte_static(_ value: Int) -> Int {
     }
 }
 
-@_cdecl("kk_box_ushort_static")
+@_cdecl("__kk_box_ushort_static")
 public func kk_box_ushort_static(_ value: Int) -> Int {
     runtimeStaticBox(
         value, preservesNullSentinel: true,
@@ -540,7 +540,7 @@ public func kk_box_ushort_static(_ value: Int) -> Int {
     }
 }
 
-@_cdecl("kk_box_bool_static")
+@_cdecl("__kk_box_bool_static")
 public func kk_box_bool_static(_ value: Int) -> Int {
     runtimeStaticBox(
         value, preservesNullSentinel: true,
@@ -554,7 +554,7 @@ public func kk_box_bool_static(_ value: Int) -> Int {
     }
 }
 
-@_cdecl("kk_box_long_static")
+@_cdecl("__kk_box_long_static")
 public func kk_box_long_static(_ value: Int) -> Int {
     runtimeStaticBox(
         value, preservesNullSentinel: true,
@@ -565,7 +565,7 @@ public func kk_box_long_static(_ value: Int) -> Int {
     }
 }
 
-@_cdecl("kk_box_long_nonnull_static")
+@_cdecl("__kk_box_long_nonnull_static")
 public func kk_box_long_nonnull_static(_ value: Int) -> Int {
     runtimeStaticBox(
         value, preservesNullSentinel: false,
@@ -575,7 +575,7 @@ public func kk_box_long_nonnull_static(_ value: Int) -> Int {
     }
 }
 
-@_cdecl("kk_box_ulong_static")
+@_cdecl("__kk_box_ulong_static")
 public func kk_box_ulong_static(_ value: Int) -> Int {
     runtimeStaticBox(
         value, preservesNullSentinel: true,
@@ -585,21 +585,21 @@ public func kk_box_ulong_static(_ value: Int) -> Int {
     }
 }
 
-@_cdecl("kk_box_ulong_nonnull_static")
+@_cdecl("__kk_box_ulong_nonnull_static")
 public func kk_box_ulong_nonnull_static(_ value: Int) -> Int {
     runtimeStaticBox(value, preservesNullSentinel: false) {
         RuntimeULongBox(value)
     }
 }
 
-@_cdecl("kk_box_float_static")
+@_cdecl("__kk_box_float_static")
 public func kk_box_float_static(_ value: Int) -> Int {
     runtimeStaticBox(value, preservesNullSentinel: true) {
         RuntimeFloatBox(Float(bitPattern: UInt32(truncatingIfNeeded: value)))
     }
 }
 
-@_cdecl("kk_box_double_static")
+@_cdecl("__kk_box_double_static")
 public func kk_box_double_static(_ value: Int) -> Int {
     runtimeStaticBox(
         value, preservesNullSentinel: true,
@@ -609,14 +609,14 @@ public func kk_box_double_static(_ value: Int) -> Int {
     }
 }
 
-@_cdecl("kk_box_double_nonnull_static")
+@_cdecl("__kk_box_double_nonnull_static")
 public func kk_box_double_nonnull_static(_ value: Int) -> Int {
     runtimeStaticBox(value, preservesNullSentinel: false) {
         RuntimeDoubleBox(Double(bitPattern: UInt64(bitPattern: Int64(value))))
     }
 }
 
-@_cdecl("kk_box_char_static")
+@_cdecl("__kk_box_char_static")
 public func kk_box_char_static(_ value: Int) -> Int {
     runtimeStaticBox(
         value, preservesNullSentinel: true,
@@ -628,42 +628,42 @@ public func kk_box_char_static(_ value: Int) -> Int {
     }
 }
 
-@_cdecl("kk_unbox_int_static")
+@_cdecl("__kk_unbox_int_static")
 public func kk_unbox_int_static(_ value: Int) -> Int {
     kk_unbox_int(value)
 }
 
-@_cdecl("kk_unbox_bool_static")
+@_cdecl("__kk_unbox_bool_static")
 public func kk_unbox_bool_static(_ value: Int) -> Int {
     kk_unbox_bool(value)
 }
 
-@_cdecl("kk_unbox_long_static")
+@_cdecl("__kk_unbox_long_static")
 public func kk_unbox_long_static(_ value: Int) -> Int {
     kk_unbox_long(value)
 }
 
-@_cdecl("kk_unbox_ulong_static")
+@_cdecl("__kk_unbox_ulong_static")
 public func kk_unbox_ulong_static(_ value: Int) -> Int {
     kk_unbox_ulong(value)
 }
 
-@_cdecl("kk_unbox_float_static")
+@_cdecl("__kk_unbox_float_static")
 public func kk_unbox_float_static(_ value: Int) -> Int {
     kk_unbox_float(value)
 }
 
-@_cdecl("kk_unbox_double_static")
+@_cdecl("__kk_unbox_double_static")
 public func kk_unbox_double_static(_ value: Int) -> Int {
     kk_unbox_double(value)
 }
 
-@_cdecl("kk_unbox_double_nonnull_static")
+@_cdecl("__kk_unbox_double_nonnull_static")
 public func kk_unbox_double_nonnull_static(_ value: Int) -> Int {
     kk_unbox_double_nonnull(value)
 }
 
-@_cdecl("kk_unbox_char_static")
+@_cdecl("__kk_unbox_char_static")
 public func kk_unbox_char_static(_ value: Int) -> Int {
     kk_unbox_char(value)
 }

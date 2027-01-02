@@ -6,6 +6,81 @@ import Testing
 
 @Suite(.serialized)
 struct CInteropAlignOfSourceOwnershipTests {
+    @Test(arguments: ["sizeOf", "alignOf"], [false, true])
+    func missingLayoutRowKeepsOrdinaryOverloadBinder(name: String, occupied: Bool) throws {
+        let phase = DataFlowSemaPhase()
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        let interner = StringInterner()
+        types.symbolTable = symbols
+        let pkg = phase.ensurePackage(path: ["kotlinx", "cinterop"], symbols: symbols, interner: interner)
+        let variable = phase.ensureClassSymbol(named: "CVariable", in: pkg, symbols: symbols, interner: interner)
+        let primitive = phase.ensureClassSymbol(named: "CPrimitiveVar", in: pkg, symbols: symbols, interner: interner)
+        let bound = types.make(.classType(ClassType(classSymbol: variable)))
+        let narrower = types.make(.classType(ClassType(classSymbol: primitive)))
+        let functionName = interner.intern(name)
+        let fqName = pkg + [functionName]
+        let tName = interner.intern("T")
+        let original = fqName + [tName]
+        let link = name == "sizeOf" ? "kk_cinterop_sizeof" : "kk_cinterop_alignof"
+        let result = name == "sizeOf" ? types.longType : types.intType
+        var ordinary: (owner: SymbolID, binder: SymbolID, reserved: SymbolID, signature: FunctionSignature)?
+        if occupied {
+            let location = SourceLocation(file: FileID(rawValue: 0), offset: 0)
+            let range = SourceRange(start: location, end: location)
+            let owner = symbols.define(kind: .function, name: functionName, fqName: fqName,
+                                       declSite: range, visibility: .public)
+            let binder = symbols.define(kind: .typeParameter, name: tName, fqName: original,
+                                        declSite: range, visibility: .private)
+            let reserved = symbols.define(kind: .typeParameter, name: tName,
+                fqName: original + [interner.intern("$compat0")], declSite: nil, visibility: .private)
+            symbols.setParentSymbol(owner, for: binder)
+            symbols.setTypeParameterUpperBounds([narrower], for: binder)
+            symbols.setTypeParameterUpperBounds([narrower], for: reserved)
+            let element = types.make(.typeParam(TypeParamType(symbol: binder, nullability: .nonNull)))
+            let signature = FunctionSignature(parameterTypes: [element], returnType: result,
+                typeParameterSymbols: [binder], typeParameterUpperBoundsList: [[narrower]])
+            symbols.setFunctionSignature(signature, for: owner)
+            ordinary = (owner, binder, reserved, signature)
+        }
+        let sourceManager = SourceManager()
+        var previous: (owner: SymbolID, binder: SymbolID, count: Int)?
+        for _ in 0 ..< 2 {
+            phase.registerMissingCInteropPointerFallbacks(
+                symbols: symbols, types: types, interner: interner, sourceManager: sourceManager
+            )
+            let candidates = symbols.lookupAll(fqName: fqName)
+            #expect(candidates.count == (occupied ? 2 : 1))
+            if let ordinary {
+                #expect(symbols.parentSymbol(for: ordinary.binder) == ordinary.owner)
+                #expect(symbols.typeParameterUpperBounds(for: ordinary.binder) == [narrower])
+                #expect(symbols.symbol(ordinary.binder)?.flags.isEmpty == true)
+                #expect(symbols.functionSignature(for: ordinary.owner) == ordinary.signature)
+                #expect(symbols.externalLinkName(for: ordinary.owner) == nil)
+                #expect(symbols.parentSymbol(for: ordinary.reserved) == nil)
+                #expect(symbols.typeParameterUpperBounds(for: ordinary.reserved) == [narrower])
+            }
+            let fallback = try #require(candidates.first { symbols.externalLinkName(for: $0) == link })
+            let signature = try #require(symbols.functionSignature(for: fallback))
+            let binder = try #require(signature.typeParameterSymbols.first)
+            #expect(symbols.parentSymbol(for: binder) == fallback)
+            #expect(symbols.typeParameterUpperBounds(for: binder) == [bound])
+            #expect(symbols.symbol(binder)?.flags.contains([.synthetic, .reifiedTypeParameter]) == true)
+            let expected = occupied ? original + [interner.intern("$compat1")] : original
+            #expect(symbols.symbol(binder)?.fqName == expected)
+            #expect(signature.parameterTypes.isEmpty)
+            #expect(signature.returnType == result)
+            #expect(signature.reifiedTypeParameterIndices == [0])
+            #expect(signature.typeParameterUpperBoundsList == [[bound]])
+            if let previous {
+                #expect(fallback == previous.owner)
+                #expect(binder == previous.binder)
+                #expect(symbols.count == previous.count)
+            }
+            previous = (fallback, binder, symbols.count)
+        }
+    }
+
     private func addFixture(to ctx: CompilationContext, sourceOwned: Bool) throws {
         let bundled = try BundledStdlib.collectBundledStdlibSources()
         let suffixes = ["/internal/Annotations.kt"]

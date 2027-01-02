@@ -74,39 +74,39 @@ struct BoxingCalleeTable {
     ]
 
     private static let staticPrimitiveBoxCalleeNamesByPrimitive: [PrimitiveType: String] = [
-        .int: "kk_box_int_static",
-        .byte: "kk_box_byte_static",
-        .short: "kk_box_short_static",
-        .uint: "kk_box_uint_static",
-        .ubyte: "kk_box_ubyte_static",
-        .ushort: "kk_box_ushort_static",
-        .long: "kk_box_long_static",
-        .ulong: "kk_box_ulong_static",
-        .boolean: "kk_box_bool_static",
-        .float: "kk_box_float_static",
-        .double: "kk_box_double_static",
-        .char: "kk_box_char_static",
+        .int: "__kk_box_int_static",
+        .byte: "__kk_box_byte_static",
+        .short: "__kk_box_short_static",
+        .uint: "__kk_box_uint_static",
+        .ubyte: "__kk_box_ubyte_static",
+        .ushort: "__kk_box_ushort_static",
+        .long: "__kk_box_long_static",
+        .ulong: "__kk_box_ulong_static",
+        .boolean: "__kk_box_bool_static",
+        .float: "__kk_box_float_static",
+        .double: "__kk_box_double_static",
+        .char: "__kk_box_char_static",
     ]
 
     private static let staticPrimitiveUnboxCalleeNamesByPrimitive: [PrimitiveType: String] = [
-        .int: "kk_unbox_int_static",
-        .byte: "kk_unbox_int_static",
-        .short: "kk_unbox_int_static",
-        .uint: "kk_unbox_int_static",
-        .ubyte: "kk_unbox_int_static",
-        .ushort: "kk_unbox_int_static",
-        .long: "kk_unbox_long_static",
-        .ulong: "kk_unbox_ulong_static",
-        .boolean: "kk_unbox_bool_static",
-        .float: "kk_unbox_float_static",
-        .double: "kk_unbox_double_static",
-        .char: "kk_unbox_char_static",
+        .int: "__kk_unbox_int_static",
+        .byte: "__kk_unbox_int_static",
+        .short: "__kk_unbox_int_static",
+        .uint: "__kk_unbox_int_static",
+        .ubyte: "__kk_unbox_int_static",
+        .ushort: "__kk_unbox_int_static",
+        .long: "__kk_unbox_long_static",
+        .ulong: "__kk_unbox_ulong_static",
+        .boolean: "__kk_unbox_bool_static",
+        .float: "__kk_unbox_float_static",
+        .double: "__kk_unbox_double_static",
+        .char: "__kk_unbox_char_static",
     ]
 
     private static let staticNonNullOnlyBoxCalleeOverridesByPrimitive: [PrimitiveType: String] = [
-        .long: "kk_box_long_nonnull_static",
-        .ulong: "kk_box_ulong_nonnull_static",
-        .double: "kk_box_double_nonnull_static",
+        .long: "__kk_box_long_nonnull_static",
+        .ulong: "__kk_box_ulong_nonnull_static",
+        .double: "__kk_box_double_nonnull_static",
     ]
 
     private let calleesByPrimitive: [PrimitiveType: InternedPrimitiveCallees]
@@ -144,7 +144,7 @@ struct BoxingCalleeTable {
             unbox: intern("kk_string_to_flat")
         )
         unitCallee = intern("kk_box_unit")
-        staticNonNullDoubleUnboxCallee = intern("kk_unbox_double_nonnull_static")
+        staticNonNullDoubleUnboxCallee = intern("__kk_unbox_double_nonnull_static")
 
         var nonNullOverrides: [PrimitiveType: InternedString] = [:]
         for (primitive, name) in Self.nonNullOnlyBoxCalleeOverridesByPrimitive {

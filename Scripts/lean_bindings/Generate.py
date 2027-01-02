@@ -1445,6 +1445,12 @@ def borrowed_scalar_event_scan(op):
 # Synchronous borrowed host query. The entry owns neither caller state nor
 # query; only the returned Lean IO result is owned by the entry.
 BORROWED_QUERY_SCAN_EXPORTS = {
+    "ParserProofs.Runtime.CallableInvocationScopeFFI.compute": (
+        "CallableInvocationScopeScan", "kswiftk_lean_parser_callable_invocation_scope",
+        "kswiftk_lean_callable_invocation_scope_compute",
+        "ParserProofs.Runtime.CallableInvocationScopeFFI.query", "kswiftk_lean_callable_invocation_scope_query",
+        "invocationScope",
+    ),
     "ParserProofs.Runtime.ImplicitPropertyReceiverFFI.selectReceiver": (
         "ImplicitPropertyReceiverScan", "kswiftk_lean_parser_select_implicit_property_receiver",
         "kswiftk_lean_implicit_property_receiver_select",
@@ -1526,6 +1532,7 @@ BORROWED_QUERY_SCAN_EXPORTS = {
 QUERY_C_TYPES = {"USize": "size_t", "UInt8": "uint8_t", "UInt16": "uint16_t", "UInt32": "uint32_t", "UInt64": "uint64_t", "Bool": "uint8_t"}
 QUERY_SWIFT_TYPES = {"USize": "Int", "UInt8": "UInt8", "UInt16": "UInt16", "UInt32": "UInt32", "UInt64": "UInt64", "Bool": "UInt8"}
 QUERY_RESULTS = {
+    "USize": ("size_t", "UInt", None),
     "IO (Option String)": ("void", "Void", None),
     "IO ByteArray": ("const uint8_t *", "UnsafeRawPointer?", None),
     "IO UInt8": ("uint8_t", "UInt8", "lean_box"),
@@ -1664,6 +1671,7 @@ def borrowed_query_scan(op, shared_context=None, emit_adapter=True):
         raise ValueError(f"unsupported borrowedQueryScan signature: {function}")
     name, entry, compute, callback, query, shape = BORROWED_QUERY_SCAN_EXPORTS[function]
     entry_parameters, result_type, query_parameters, query_result = {
+        "invocationScope": (["USize", "UInt8"], "UInt8", ["USize", "UInt8", "USize"], "USize"),
         "receiver": (["USize"], "IO UInt64", ["USize", "UInt8"], "IO Bool"),
         "wasmName": (["USize", "UInt64"], "UInt64", ["USize", "UInt8", "UInt64"], "UInt64"),
         "uint64": (["USize"], "IO UInt64", ["USize", "UInt8"], "IO UInt8"),
@@ -1691,9 +1699,10 @@ def borrowed_query_scan(op, shared_context=None, emit_adapter=True):
     state_type = "void *" if mutable else "const void *"
     swift_state = "UnsafeMutableRawPointer" if mutable else "UnsafeRawPointer"
     c_types = QUERY_C_TYPES
-    swift_types = QUERY_SWIFT_TYPES
+    swift_types = {**QUERY_SWIFT_TYPES, "USize": "UInt"} if shape == "invocationScope" else QUERY_SWIFT_TYPES
     query_c_result, query_swift_result, _ = QUERY_RESULTS[query_result]
     c_result, swift_result, failure = {
+        "invocationScope": ("uint8_t", "UInt8", "UINT8_MAX"),
         "receiver": ("uint64_t", "UInt64", "UINT64_MAX"),
         "wasmName": ("uint64_t", "UInt64", "UINT64_MAX"),
         "uint64": ("uint64_t", "UInt64", "UINT64_MAX"),
@@ -1719,7 +1728,7 @@ def borrowed_query_scan(op, shared_context=None, emit_adapter=True):
     query_arg_types = ", ".join(c_types[ty] for ty, _ in query_args)
     query_decl = f"{query_c_result} (*query)({state_type}, {query_arg_types})"
     def host_parameters(state, callback, operands):
-        if shape == "indexed":
+        if shape in ("indexed", "invocationScope"):
             return ", ".join([*operands, state, callback])
         if shape == "decision":
             return ", ".join([state, *operands, callback])
@@ -1750,7 +1759,7 @@ def borrowed_query_scan(op, shared_context=None, emit_adapter=True):
         c.extend([f"    lean_object *result = {compute_call};",
                   "    uint8_t matched = lean_io_result_is_ok(result) ? lean_unbox(lean_io_result_get_value(result)) : UINT8_MAX;",
                   "    lean_dec(result);", "    return matched;"])
-    elif shape in ("identity", "indexed", "wasmName"):
+    elif shape in ("identity", "indexed", "wasmName", "invocationScope"):
         c.append(f"    return {compute_call};")
     else:
         c.append(f"    return kswiftk_lean_bridge_unpack_uint64({compute_call});")
@@ -1766,7 +1775,32 @@ def borrowed_query_scan(op, shared_context=None, emit_adapter=True):
         f"        entry({swift_call_args})",
         "    }",
     ]
-    if shape == "receiver":
+    if shape == "invocationScope":
+        call = """    enum Kind: UInt8 {
+        case hasNominalOwner = 0
+        case isMemberExtension = 1
+        case importCount = 2
+        case namedImport = 3
+        case isSamePackage = 4
+        case hasWildcardImport = 5
+    }
+
+    func call(isLocal: Bool, query: (Kind, Int) -> UInt) -> Int? {
+        let priority = withoutActuallyEscaping(query) { scoped in
+            withUnsafePointer(to: scoped) { pointer in
+                entry(isLocal ? 1 : 0, pointer) { state, tag, index in
+                    guard let kind = Kind(rawValue: tag) else {
+                        preconditionFailure("Invalid Lean callable invocation scope query")
+                    }
+                    let ask = state.assumingMemoryBound(to: ((Kind, Int) -> UInt).self).pointee
+                    return ask(kind, Int(index))
+                }
+            }
+        }
+        return priority <= 5 ? Int(priority) : nil
+    }
+""".splitlines()
+    elif shape == "receiver":
         call = """    enum Candidate: UInt8 {
         case backingFieldOwner = 0
         case extensionReceiver = 1
@@ -2202,6 +2236,70 @@ def borrowed_token_callback_scan(op):
                                    {key: f"_ {key}: {ty}" for key, ty in types.items()}, "UInt64")
 
 
+SOURCE_WINDOW_QUERY = "ParserProofs.Runtime.SourcePositionsFFI.computeWindow"
+
+
+def borrowed_source_window(op):
+    if (set(op) != {"abi", "function", "parameters", "result", "callback"}
+            or op["function"] != SOURCE_WINDOW_QUERY
+            or op["parameters"] != ["USize", "USize", "USize", "Int", "Int", "Bool"]
+            or op["result"] != "ParserProofs.SourcePositions.Window"
+            or op["callback"] != {"function": "ParserProofs.Runtime.SourcePositionsFFI.readLineStart",
+                                   "parameters": ["USize", "USize"], "result": "USize"}):
+        raise ValueError("unsupported borrowedQueryScan source window signature")
+    c = [
+        "",
+        "typedef struct {",
+        "    const size_t *starts;",
+        "    size_t count;",
+        "} kswiftk_source_line_index;",
+        "",
+        "size_t kswiftk_lean_source_read_line_start(size_t context, size_t index) {",
+        "    const kswiftk_source_line_index *input = (const kswiftk_source_line_index *)context;",
+        "    return index < input->count ? input->starts[index] : 0;",
+        "}",
+        "",
+        "int32_t kswiftk_lean_source_window(const size_t *starts, size_t count, size_t file_size,",
+        "                                  intptr_t coordinate, intptr_t character, uint8_t by_line,",
+        "                                  size_t *line, size_t *start, size_t *stop) {",
+        "    if (line == NULL || start == NULL || stop == NULL || (count != 0 && starts == NULL)) return 0;",
+        "    if (!kswiftk_lean_bridge_prepare_thread()) return 0;",
+        "    kswiftk_source_line_index index = {.starts = starts, .count = count};",
+        "    lean_object *position = lean_int64_to_int(coordinate);",
+        "    lean_object *window = kswiftk_lean_source_compute_window((size_t)&index, count, file_size, position,",
+        "                                                            lean_int64_to_int(character), by_line);",
+        "    *line = lean_usize_of_nat(lean_ctor_get(window, 0));",
+        "    *start = lean_usize_of_nat(lean_ctor_get(window, 1));",
+        "    *stop = lean_usize_of_nat(lean_ctor_get(window, 2));",
+        "    lean_dec(window);",
+        "    return 1;",
+        "}",
+    ]
+    swift = [
+        "struct SourceWindowQuery: Sendable {",
+        "    private typealias Entry = @convention(c) (",
+        "        UnsafePointer<Int>?, Int, Int, Int, Int, UInt8,",
+        "        UnsafeMutablePointer<Int>, UnsafeMutablePointer<Int>, UnsafeMutablePointer<Int>",
+        "    ) -> Int32",
+        "    private let entry: Entry",
+        "    init?(resolve: (String) -> UnsafeMutableRawPointer?) {",
+        '        guard let address = resolve("kswiftk_lean_source_window") else { return nil }',
+        "        entry = unsafeBitCast(address, to: Entry.self)",
+        "    }",
+        "    func call(_ starts: UnsafeBufferPointer<Int>, fileSize: Int, coordinate: Int,",
+        "              utf16Character: Int?) -> (line: Int, bytes: Range<Int>)? {",
+        "        var line = 0",
+        "        var start = 0",
+        "        var stop = 0",
+        "        guard entry(starts.baseAddress, starts.count, fileSize, coordinate, utf16Character ?? 0,",
+        "                    utf16Character == nil ? 0 : 1, &line, &start, &stop) == 1 else { return nil }",
+        "        return (line, start ..< stop)",
+        "    }",
+        "}",
+    ]
+    return c, swift
+
+
 def borrowed_query_scans(operations):
     alias_names = {"ParserProofs.Runtime.ActualTypeAlias.member", "ParserProofs.Runtime.ActualTypeAlias.target"}
     aliases = [op for op in operations if op["function"] in alias_names]
@@ -2213,7 +2311,9 @@ def borrowed_query_scans(operations):
         raise ValueError("annotation byte query requires both shared reader entries")
     emitted = {}
     for op in operations:
-        if op["function"] in alias_names:
+        if op["function"] == SOURCE_WINDOW_QUERY:
+            emitted[op["function"]] = borrowed_source_window(op)
+        elif op["function"] in alias_names:
             emitted[op["function"]] = borrowed_query_scan(
                 op, shared_context="kswiftk_ActualTypeAliasBorrowedQuery_context",
                 emit_adapter=op["function"] == min(alias_names))
@@ -2249,6 +2349,16 @@ MULTI_QUERY_EXPORTS = {
             ("ParserProofs.Runtime.ImportedMethodResolutionFFI.loadShape", "kswiftk_lean_imported_method_load_shape", ["USize"], "IO UInt64"),
         ],
         ["words", "arg0", "arg1", "arg2", "state", "query1", "query2"], "UnsafeMutableRawPointer", "void *",
+    ),
+    "ParserProofs.Runtime.ConflictingClassUpperBounds.run": (
+        "ConflictingClassUpperBoundsBorrowedMultiQueryScan", "kswiftk_lean_parser_conflicting_class_upper_bounds_pair_v1",
+        "kswiftk_lean_conflicting_class_upper_bounds", ["USize"], "IO Unit",
+        [
+            ("ParserProofs.Runtime.ConflictingClassUpperBounds.boundKind", "kswiftk_lean_class_upper_bound_kind", ["USize"], "IO UInt8"),
+            ("ParserProofs.Runtime.ConflictingClassUpperBounds.isSubtype", "kswiftk_lean_class_upper_bound_is_subtype", ["USize", "USize"], "IO Bool"),
+            ("ParserProofs.Runtime.ConflictingClassUpperBounds.emitConflict", "kswiftk_lean_emit_conflicting_class_upper_bounds", ["USize", "USize"], "IO Unit"),
+        ],
+        ["state", "arg0", "query0", "query1", "out0", "out1"], "UnsafeMutableRawPointer", "void *",
     ),
     "ParserProofs.Runtime.FunctionValueSAMFFI.plan": (
         "FunctionValueSAMBorrowedMultiQueryScan", "kswiftk_lean_parser_function_value_sam_plan_v1",
@@ -2603,6 +2713,7 @@ MULTI_QUERY_LAZY_PREPARATION = {
 }
 
 MULTI_QUERY_DIRECT_OUTPUTS = {
+    "ParserProofs.Runtime.ConflictingClassUpperBounds.run": (2, ("USize", "USize")),
     "ParserProofs.Runtime.FunctionValueSAMFFI.plan": (1, ("UInt64", "UInt64")),
 }
 

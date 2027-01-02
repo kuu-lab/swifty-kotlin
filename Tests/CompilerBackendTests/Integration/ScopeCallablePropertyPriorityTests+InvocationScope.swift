@@ -41,6 +41,50 @@ extension ScopeCallablePropertyPriorityTests {
     }
 
     @Test
+    func scopeQueriesRespectTierAndIndexBoundaries() {
+        typealias Query = LeanParser.CallableInvocationScopeQuery
+        typealias NamedImport = LeanParser.NamedCallableImport
+        func check(
+            memberExtension: Bool = false, imports: [NamedImport]? = nil,
+            samePackage: Bool = false, wildcard: Bool = false,
+            priority: Int, trace: [Query], indices: [Int] = []
+        ) {
+            var visited: [Query] = []
+            var positions: [Int] = []
+            let result = LeanParser.callableInvocationScopePriority(isLocal: false) { query, index in
+                visited.append(query)
+                switch query {
+                case .hasNominalOwner, .isMemberExtension: return memberExtension ? 1 : 0
+                case .importCount: return imports.map { UInt($0.count) + 1 } ?? 0
+                case .namedImport:
+                    positions.append(index)
+                    guard let imports, imports.indices.contains(index) else {
+                        Issue.record("Unexpected import index \(index)")
+                        return 0
+                    }
+                    return imports[index].rawValue
+                case .isSamePackage: return samePackage ? 1 : 0
+                case .hasWildcardImport: return wildcard ? 1 : 0
+                }
+            }
+            #expect(result == priority)
+            #expect(visited == trace)
+            #expect(positions == indices)
+        }
+
+        check(memberExtension: true, priority: 1, trace: [.hasNominalOwner, .isMemberExtension])
+        let file: [Query] = [.hasNominalOwner, .importCount]
+        check(priority: 0, trace: file)
+        check(imports: [.unaliased, .matchingAlias], samePackage: true, wildcard: true,
+              priority: 2, trace: file + [.namedImport], indices: [0])
+        check(imports: [.differentAlias, .unrelated], samePackage: true, wildcard: true,
+              priority: 3, trace: file + [.namedImport, .namedImport, .isSamePackage], indices: [0, 1])
+        check(imports: [], wildcard: true, priority: 4, trace: file + [.isSamePackage, .hasWildcardImport])
+        check(imports: [.differentAlias], priority: 5,
+              trace: file + [.namedImport, .isSamePackage, .hasWildcardImport], indices: [0])
+    }
+
+    @Test
     func scopePriorityStopsBeforeUnneededQueries() {
         var queries: [LeanParser.CallableInvocationScopeQuery] = []
         let local = LeanParser.callableInvocationScopePriority(isLocal: true) { query, _ in

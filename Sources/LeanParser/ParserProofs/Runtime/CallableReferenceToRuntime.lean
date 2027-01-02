@@ -242,6 +242,7 @@ open ParserProofs.CallableInvocationScope
 @[extern "kswiftk_lean_callable_invocation_scope_query"]
 opaque query (context : USize) (kind : UInt8) (index : USize) : USize
 
+-- @describe borrowedQueryScan ParserProofs.Runtime.CallableInvocationScopeFFI.compute ParserProofs.Runtime.CallableInvocationScopeFFI.query
 @[export kswiftk_lean_callable_invocation_scope_compute]
 def compute (context : USize) (isLocal : UInt8) : UInt8 :=
   priority (isLocal != 0) {

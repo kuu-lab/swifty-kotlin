@@ -474,6 +474,39 @@ struct JVMClassReaderNestingTests {
 
 @Suite struct JVMSharedMetadataCarrierTests {
     @Test
+    func regexExtensionPhysicalMemberShapeLivesInIndependentABI() {
+        let sequence = JVMValueType.reference("java/lang/CharSequence", nullable: false)
+        let regex = JVMValueType.reference("kotlin/text/Regex", nullable: false)
+        let transform = JVMValueType.reference("kotlin/jvm/functions/Function1", nullable: false)
+        let list = JVMValueType.reference("java/util/List", nullable: false)
+        let series = JVMValueType.reference("kotlin/sequences/Sequence", nullable: false)
+        let rows: [(String, String, [JVMValueType], JVMValueType, String)] = [
+            ("contains", "containsMatchIn", [], .boolean, "(Ljava/lang/CharSequence;)Z"),
+            ("matches", "matches", [], .boolean, "(Ljava/lang/CharSequence;)Z"),
+            ("replace", "replace", [.string], .string, "(Ljava/lang/CharSequence;Ljava/lang/String;)Ljava/lang/String;"),
+            ("replace", "replace", [transform], .string, "(Ljava/lang/CharSequence;Lkotlin/jvm/functions/Function1;)Ljava/lang/String;"),
+            ("replaceFirst", "replaceFirst", [.string], .string, "(Ljava/lang/CharSequence;Ljava/lang/String;)Ljava/lang/String;"),
+            ("split", "split", [.int], list, "(Ljava/lang/CharSequence;I)Ljava/util/List;"),
+            ("splitToSequence", "splitToSequence", [.int], series, "(Ljava/lang/CharSequence;I)Lkotlin/sequences/Sequence;"),
+        ]
+        for receiver: JVMValueType in [.string, sequence] {
+            for (name, expectedName, tail, result, descriptor) in rows {
+                let parameters = [receiver, regex] + tail
+                let facade = CompilerJVMABI.JVMForeignMethod(owner: "kotlin/text/StringsKt", name: name,
+                    descriptor: "(" + parameters.map(\.descriptor).joined() + ")" + result.descriptor,
+                    parameters: parameters, result: result, isStatic: true, isInterface: false, isAbstract: false)
+                let member = facade.regexExtensionMember
+                #expect(member.owner == "kotlin/text/Regex")
+                #expect(member.name == expectedName)
+                #expect(member.descriptor == descriptor)
+                #expect(member.parameters == [sequence] + tail)
+                #expect(member.result == result)
+                #expect(!member.isStatic && !member.isInterface && !member.isAbstract)
+            }
+        }
+    }
+
+    @Test
     func rawClassfileInventoryUsesIndependentPackageCarriers() throws {
         #expect(ObjectIdentifier(CompilerCore.JVMClassInfo.self) == ObjectIdentifier(CompilerJVMABI.JVMClassInfo.self))
         #expect(ObjectIdentifier(CompilerCore.JVMInnerClassInfo.self) == ObjectIdentifier(CompilerJVMABI.JVMInnerClassInfo.self))
@@ -510,6 +543,48 @@ struct JVMClassReaderNestingTests {
     }
 
     @Test
+    func legacyDefaultImplsMatchUsesIndependentClassfileAuthority() {
+        let owner = "fixture/Legacy"
+        let helper = owner + "$DefaultImpls"
+        let receiver = JVMValueType.reference(owner, nullable: false)
+        let rows: [(String, [JVMValueType], JVMValueType, String)] = [
+            ("greet", [.string], .string, "(Lfixture/Legacy;Ljava/lang/String;)Ljava/lang/String;"),
+            ("greet", [.int], .string, "(Lfixture/Legacy;I)Ljava/lang/String;"),
+            ("getLabel", [], .string, "(Lfixture/Legacy;)Ljava/lang/String;"),
+        ]
+        func method(_ owner: String, _ name: String, _ parameters: [JVMValueType], _ result: JVMValueType,
+                    _ descriptor: String, staticMember: Bool, abstract: Bool = false) -> JVMForeignMethod {
+            JVMForeignMethod(owner: owner, name: name, descriptor: descriptor, parameters: parameters, result: result,
+                isStatic: staticMember, isInterface: !staticMember, isAbstract: abstract)
+        }
+        for (name, tail, result, descriptor) in rows {
+            let logical = method(owner, name, tail, result,
+                "(" + tail.map(\.descriptor).joined() + ")" + result.descriptor, staticMember: false, abstract: true)
+            let physical = method(helper, name, [receiver] + tail, result, descriptor, staticMember: true)
+            let wrongOwner = method("fixture/Other", name, [receiver] + tail, result, descriptor, staticMember: true)
+            let wrongName = method(helper, name + "Other", [receiver] + tail, result, descriptor, staticMember: true)
+            let wrongDescriptor = method(helper, name, tail, result, logical.descriptor, staticMember: true)
+            let nonstatic = method(helper, name, [receiver] + tail, result, descriptor, staticMember: false)
+            let abstract = method(helper, name, [receiver] + tail, result, descriptor, staticMember: true, abstract: true)
+            func inventory(_ methods: [JVMForeignMethod]) -> CompilerJVMABI.JVMClassInfo {
+                CompilerJVMABI.JVMClassInfo(name: helper, flags: 0x0031, interfaces: [], methods: methods)
+            }
+            let noise = [wrongOwner, wrongName, wrongDescriptor, nonstatic, abstract]
+            for methods in [[], noise, [physical, physical]] {
+                #expect(inventory(methods).legacyInterfaceDefault(for: logical, owner: owner) == nil)
+            }
+            for methods in [[physical], noise + [physical], [physical] + noise] {
+                let selected = inventory(methods).legacyInterfaceDefault(for: logical, owner: owner)
+                #expect(selected?.owner == helper && selected?.name == name)
+                #expect(selected?.descriptor == descriptor)
+                #expect(selected?.parameters == [receiver] + tail && selected?.result == result)
+                #expect(selected?.isStatic == true && selected?.isAbstract == false)
+            }
+            #expect(inventory([physical]).legacyInterfaceDefault(for: logical, owner: owner + "Other") == nil)
+        }
+    }
+
+    @Test
     func portableRangeGetterResultsLiveInTheIndependentABI() {
         let owners = [
             ("kotlin/ranges/IntRange", "java/lang/Integer"),
@@ -536,6 +611,41 @@ struct JVMClassReaderNestingTests {
                 #expect(CompilerJVMABI.JVMRangeGetterABI.portableResult(owner: owner, property: name) == nil)
             }
         }
+    }
+
+    @Test
+    func hiddenDeprecationMetadataLivesInIndependentABI() {
+        let deprecated = "Lkotlin/Deprecated;"
+        let level = "Lkotlin/DeprecationLevel;"
+        func annotation(_ descriptor: String, _ value: String, visible: Bool = true) -> JVMAnnotation {
+            JVMAnnotation(descriptor: descriptor, values: [("level", .enumEntry(level, value))], visible: visible)
+        }
+        let rows: [(JVMAnnotation, Bool, Bool)] = [
+            (annotation(deprecated, "HIDDEN"), true, true),
+            (annotation(deprecated, "HIDDEN", visible: false), true, true),
+            (annotation(deprecated, "WARNING"), false, false),
+            (annotation(deprecated, "ERROR"), false, false),
+            (annotation("Lfixture/Deprecated;", "HIDDEN"), true, false),
+            (JVMAnnotation(descriptor: deprecated), false, false),
+            (JVMAnnotation(descriptor: deprecated, values: [("level", .enumEntry("Lfixture/DeprecationLevel;", "HIDDEN"))]), false, false),
+            (JVMAnnotation(descriptor: deprecated, values: [("other", .enumEntry(level, "HIDDEN"))]), false, false),
+            (JVMAnnotation(descriptor: deprecated, values: [("level", .constant(.string("HIDDEN")))]), false, false),
+            (annotation(deprecated, "hidden"), false, false),
+        ]
+        for (annotation, expectedLevel, expectedMethod) in rows {
+            #expect(annotation.hasHiddenDeprecationLevel == expectedLevel)
+            let method = CompilerJVMABI.JVMForeignMethod(owner: "fixture/Owner", name: "member",
+                descriptor: "()V", parameters: [], result: .unit, isStatic: false,
+                isInterface: false, isAbstract: false, annotations: [annotation])
+            #expect(method.isHiddenByDeprecation == expectedMethod)
+        }
+        let plain = CompilerJVMABI.JVMForeignMethod(owner: "fixture/Owner", name: "plain",
+            descriptor: "()V", parameters: [], result: .unit, isStatic: false,
+            isInterface: false, isAbstract: false)
+        #expect(!plain.isHiddenByDeprecation)
+        var multiple = plain
+        multiple.annotations = [annotation(deprecated, "WARNING"), annotation(deprecated, "HIDDEN")]
+        #expect(multiple.isHiddenByDeprecation)
     }
 
     @Test
@@ -578,6 +688,35 @@ struct JVMClassReaderNestingTests {
               case .classType("Ljava/lang/String;") = values[1] else {
             Issue.record("Expected unchanged nested annotation constant/class payload")
             return
+        }
+    }
+
+    @Test
+    func explicitJvmNameIsPhysicalClassfileMetadataInIndependentABI() {
+        let descriptor = CompilerJVMABI.JVMForeignMethod.jvmNameAnnotationDescriptor
+        #expect(descriptor == "Lkotlin/jvm/JvmName;")
+        func annotation(_ name: String, visible: Bool = true) -> JVMAnnotation {
+            JVMAnnotation(descriptor: descriptor, values: [("name", .constant(.string(name)))], visible: visible)
+        }
+        let rows: [([JVMAnnotation], Bool)] = [
+            ([], false),
+            ([annotation("readValue")], true),
+            ([annotation("readValue", visible: false)], true),
+            ([annotation("sourceValue")], false),
+            ([annotation("ReadValue")], false),
+            ([JVMAnnotation(descriptor: "Lfixture/JvmName;", values: [("name", .constant(.string("readValue")))])], false),
+            ([JVMAnnotation(descriptor: descriptor)], false),
+            ([JVMAnnotation(descriptor: descriptor, values: [("value", .constant(.string("readValue")))])], false),
+            ([JVMAnnotation(descriptor: descriptor, values: [("name", .constant(.int(42)))])], false),
+            ([annotation("sourceValue"), annotation("readValue")], true),
+            ([JVMAnnotation(descriptor: descriptor, values: [("other", .constant(.string("ignored"))), ("name", .constant(.string("readValue")))])], true),
+            ([annotation("")], false),
+        ]
+        for (annotations, expected) in rows {
+            let method = CompilerJVMABI.JVMForeignMethod(owner: "fixture/Owner", name: "readValue",
+                descriptor: "()Ljava/lang/String;", parameters: [], result: .string,
+                isStatic: false, isInterface: false, isAbstract: false, annotations: annotations)
+            #expect(method.hasExplicitJvmNameAnnotation == expected)
         }
     }
 

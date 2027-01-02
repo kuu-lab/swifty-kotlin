@@ -73,7 +73,7 @@ private def describeBorrowedMachineFunction (type : Expr) : MetaM (List String �
   for _ in [:10] do
     match result with
     | .forallE _ (.const field []) tail .default =>
-      unless [``USize, ``UInt8, ``UInt16, ``UInt32, ``UInt64, ``Bool].contains field do
+      unless [``USize, ``UInt8, ``UInt16, ``UInt32, ``UInt64, ``Bool, ``Int].contains field do
         throwError "borrowed scan requires explicit bounded machine-width inputs"
       parameters := parameters ++ [field.toString]
       result := tail
@@ -83,10 +83,22 @@ private def describeBorrowedMachineFunction (type : Expr) : MetaM (List String �
       parameters := parameters ++ ["Array UInt32"]
       result := tail
     | _ => break
+  if let .const value [] := result then
+    if value == ``USize then return (parameters, value.toString)
   match result with
   | .const value [] =>
     if value == ``ByteArray then return (parameters, "ByteArray")
-    unless [``Bool, ``UInt8, ``UInt32, ``UInt64].contains value do
+    if value == `ParserProofs.SourcePositions.Window then
+      let some info := getStructureInfo? (← getEnv) value
+        | throwError "expected a source window record"
+      unless info.fieldNames == #[`line, `start, `stop] do
+        throwError "expected line, start and stop projections in source window"
+      for field in info.fieldNames do
+        let .forallE _ _ (.const type []) _ := (← getConstInfo (value ++ field)).type
+          | throwError "expected a scalar source window field"
+        unless type == ``Nat do throwError "source window fields must be Nat"
+      return (parameters, value.toString)
+    unless [``Bool, ``UInt8, ``UInt32, ``UInt64, ``USize].contains value do
       throwError "borrowed scan requires a bounded scalar result"
     return (parameters, value.toString)
   | .app (.const io _) (.const value []) =>
@@ -146,7 +158,10 @@ elab "#describe " "borrowedQueryScan" fn:ident callback:ident : command => liftT
     throwError "borrowedQueryScan callback must belong to the operation's imported module"
   let (parameters, result) ← describeBorrowedMachineFunction (← getConstInfo name).type
   let (queryParameters, queryResult) ← describeBorrowedMachineFunction (← getConstInfo callbackName).type
-  unless (parameters == ["USize", "USize", "Bool"] &&
+  unless (parameters == ["USize", "USize", "USize", "Int", "Int", "Bool"] &&
+      result == "ParserProofs.SourcePositions.Window" &&
+      queryParameters == ["USize", "USize"] && queryResult == "USize") ||
+      (parameters == ["USize", "USize", "Bool"] &&
       (result == "Option (Nat × Array UInt64)" || result == "UInt64") &&
       queryParameters == ["USize", "USize"] && queryResult == "UInt8") ||
       (parameters == ["USize", "Array UInt32"] && result == "IO (Array UInt32)" &&
@@ -157,6 +172,8 @@ elab "#describe " "borrowedQueryScan" fn:ident callback:ident : command => liftT
       queryParameters == ["USize", "UInt8"] && queryResult == "IO UInt8") ||
       (parameters == ["USize", "UInt8", "UInt8", "UInt8", "UInt8"] && result == "IO Unit" &&
       queryParameters == ["USize", "UInt8", "USize", "USize"] && queryResult == "IO USize") ||
+      (parameters == ["USize", "UInt8"] && result == "UInt8" &&
+      queryParameters == ["USize", "UInt8", "USize"] && queryResult == "USize") ||
       (parameters == ["USize"] && result == "IO UInt64" &&
       queryParameters == ["USize", "UInt8"] && queryResult == "IO Bool") ||
       (parameters == ["USize", "UInt64"] && result == "UInt64" &&
@@ -203,6 +220,9 @@ private def describeBorrowedMultiQueries (fn : Syntax) (queries : Array Syntax)
     | none =>
       unless parameters == ["USize", "USize"] && result == "IO UInt64" &&
           shapes == #[(["USize"], "IO USize"), (["USize", "USize"], "IO UInt64")] ||
+          parameters == ["USize", "USize"] && result == "IO Unit" &&
+          shapes == #[(["USize", "USize"], "IO UInt8"), (["USize", "USize", "USize"], "IO Bool"),
+            (["USize", "USize", "USize"], "IO Unit")] ||
           parameters == ["USize", "UInt64", "UInt64"] && result == "UInt64" &&
           shapes == #[(["USize", "UInt64"], "UInt64"), (["USize", "UInt64", "UInt64"], "UInt8")] ||
           parameters == ["USize", "UInt32"] && result == "IO UInt64" &&
@@ -292,6 +312,7 @@ elab "#describe " "borrowedMultiQueryScan" fn:ident first:ident second:ident thi
   let (inputs, output) ← describeBorrowedMachineFunction (← getConstInfo thirdName).type
   if (inputs == ["USize", "USize"] && output == "IO UInt64") ||
       (inputs == ["USize", "UInt64", "Bool"] && output == "IO Bool") ||
+      (inputs == ["USize", "USize", "USize"] && output == "IO Unit") ||
       (inputs == ["USize", "UInt64"] && output == "IO Unit") then
     describeBorrowedMultiQueries fn #[first, second, third] none
   else

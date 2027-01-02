@@ -540,7 +540,6 @@ enum CLIParser {
             frontendFlags: frontendFlags,
             irFlags: irFlags,
             runtimeFlags: runtimeFlags,
-            stdlibSearchPaths: CompilerOptions.defaultStdlibSearchPaths(),
             includeStdlib: includeStdlib,
             incrementalCachePath: incrementalCachePath,
             diagnosticsFormat: diagnosticsFormat,
@@ -560,6 +559,10 @@ enum CLIParser {
             throw CLIParseError.incompatibleNativeCodegenOptions(error)
         }
         return options
+    }
+
+    static func requestsRun(_ args: [String]) -> Bool {
+        args.contains("--run") || zip(args, args.dropFirst()).contains { $0 == ("-Xfrontend", "run") }
     }
 
     static func requestsAndroidSigningPassword(_ args: [String]) -> Bool {

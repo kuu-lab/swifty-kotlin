@@ -342,6 +342,7 @@ open ParserProofs.SourcePositions
 @[extern "kswiftk_lean_source_read_line_start"]
 opaque readLineStart (context index : USize) : USize
 
+-- @describe borrowedQueryScan ParserProofs.Runtime.SourcePositionsFFI.computeWindow ParserProofs.Runtime.SourcePositionsFFI.readLineStart
 @[export kswiftk_lean_source_compute_window]
 def computeWindow (context count fileSize : USize) (coordinate character : Int) (byLine : Bool) : Window :=
   let start := fun index => (readLineStart context (USize.ofNat index)).toNat

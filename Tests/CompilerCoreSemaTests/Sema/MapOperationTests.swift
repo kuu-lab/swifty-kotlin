@@ -187,6 +187,70 @@ struct MapMemberAvailabilityTests {
 
 @Suite
 struct MapEntrySourceContractTests {
+    @Test(arguments: [false, true])
+    func importedMapEntryDoesNotAllocateUnusedLegacyBinders(importedEntry: Bool) throws {
+        let phase = DataFlowSemaPhase()
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        let interner = StringInterner()
+        types.symbolTable = symbols
+        let pkg = phase.ensurePackage(path: ["kotlin", "collections"], symbols: symbols, interner: interner)
+        let mapPath = pkg + [interner.intern("Map")]
+        let entryPath = mapPath + [interner.intern("Entry")]
+        let mutableMapPath = pkg + [interner.intern("MutableMap")]
+        func importedOwner(_ path: [InternedString], variances: [TypeVariance]) throws -> (SymbolID, [SymbolID]) {
+            let owner = symbols.define(
+                kind: .interface, name: try #require(path.last), fqName: path,
+                declSite: nil, visibility: .public, flags: [.importedLibrary]
+            )
+            let parameters = ["Key", "Value"].map { name -> SymbolID in
+                let id = interner.intern(name)
+                let parameter = symbols.define(
+                    kind: .typeParameter, name: id, fqName: path + [id],
+                    declSite: nil, visibility: .private, flags: [.importedLibrary]
+                )
+                symbols.setParentSymbol(owner, for: parameter)
+                return parameter
+            }
+            types.setNominalTypeParameterSymbols(parameters, for: owner)
+            types.setNominalTypeParameterVariances(variances, for: owner)
+            return (owner, parameters)
+        }
+        let (map, mapBinders) = try importedOwner(mapPath, variances: [.invariant, .out])
+        let (mutableMap, _) = try importedOwner(mutableMapPath, variances: [.invariant, .invariant])
+        let declaredEntry = importedEntry ? try importedOwner(entryPath, variances: [.out, .out]) : nil
+        let (mutableEntry, mutableBinders) = try importedOwner(
+            mutableMapPath + [interner.intern("MutableEntry")], variances: [.invariant, .invariant]
+        )
+        var previousEntryBinders: [SymbolID]?
+        for _ in 0 ..< 2 {
+            let mapParameters = try #require(phase.registerSyntheticMapEntryResiduals(
+                symbols: symbols, types: types, interner: interner,
+                kotlinCollectionsPkg: pkg, bundledIndex: .empty
+            ))
+            #expect([mapParameters.0, mapParameters.1] == mapBinders)
+            #expect(types.nominalTypeParameterSymbols(for: map) == mapBinders)
+            let entry = try #require(symbols.lookupNominal(fqName: entryPath))
+            let entryBinders = types.nominalTypeParameterSymbols(for: entry)
+            let legacy = ["K", "V"].flatMap { symbols.lookupAll(fqName: mapPath + [interner.intern($0)]) }
+            if let (declared, parameters) = declaredEntry {
+                #expect(entry == declared && entryBinders == parameters)
+                #expect(legacy.isEmpty)
+            } else {
+                #expect(legacy.count == 2 && entryBinders == legacy)
+                #expect(symbols.isSyntheticStubSymbol(entry))
+            }
+            #expect(symbols.parentSymbol(for: entry) == map)
+            #expect(symbols.parentSymbol(for: mutableEntry) == mutableMap)
+            #expect(types.nominalTypeParameterSymbols(for: mutableEntry) == mutableBinders)
+            #expect(Set(entryBinders).isDisjoint(with: mapBinders))
+            if let previousEntryBinders {
+                #expect(entryBinders == previousEntryBinders)
+            }
+            previousEntryBinders = entryBinders
+        }
+    }
+
     @Test
     func entryAndGettersAreOwnedByBundledSource() throws {
 
