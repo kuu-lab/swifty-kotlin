@@ -518,7 +518,10 @@ extension ExprTypeChecker {
             return !sema.types.isNominalSubtypeSymbol(objectSymbol, of: owner)
         })
 
-        if capturedSymbols.contains(where: outerReceiverPropertySymbols.contains),
+        let receiverReadSymbols = receiverCarriesEnclosingClass(ctx: ctx)
+            ? outerReceiverPropertySymbols
+            : outerReceiverPropertySymbols.filter { sema.symbols.symbol($0)?.flags.contains(.mutable) == true }
+        if capturedSymbols.contains(where: receiverReadSymbols.contains),
            let currentDeclSymbol = ctx.currentDeclSymbol,
            let implicitReceiverType = ctx.implicitReceiverType,
            let receiverOwnerSymbol = ctx.enclosingClassSymbol ?? driver.helpers.nominalSymbol(
@@ -526,7 +529,7 @@ extension ExprTypeChecker {
                types: sema.types
            )
         {
-            capturedSymbols.subtract(outerReceiverPropertySymbols)
+            capturedSymbols.subtract(receiverReadSymbols)
             let receiverCaptureSymbol = SyntheticSymbolScheme.receiverParameterSymbol(for: currentDeclSymbol)
             capturedSymbols.insert(receiverCaptureSymbol)
             sema.bindings.bindCapturedLocalType(receiverCaptureSymbol, type: implicitReceiverType)
@@ -1596,5 +1599,20 @@ extension ExprTypeChecker {
         case let .annotated(base, _):
             collectObjectLiteralTypeRefNames(base, ast: ast, into: &names)
         }
+    }
+
+    func receiverCarriesEnclosingClass(ctx: TypeInferenceContext) -> Bool {
+        let sema = ctx.sema
+        guard let enclosingClassSymbol = ctx.enclosingClassSymbol else { return true }
+        let declaredReceiver = ctx.currentDeclSymbol.flatMap { sema.symbols.functionSignature(for: $0)?.receiverType }
+        guard let receiverType = declaredReceiver ?? ctx.implicitReceiverType,
+              let receiverSymbol = driver.helpers.nominalSymbol(
+                  of: sema.types.makeNonNullable(receiverType),
+                  types: sema.types
+              )
+        else {
+            return false
+        }
+        return sema.types.isNominalSubtypeSymbol(receiverSymbol, of: enclosingClassSymbol)
     }
 }

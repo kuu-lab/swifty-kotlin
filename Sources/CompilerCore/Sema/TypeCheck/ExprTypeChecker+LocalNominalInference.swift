@@ -243,7 +243,29 @@ extension ExprTypeChecker {
         let outerLocalsSnapshot = locals
         let outerSymbols = Set(outerLocalsSnapshot.values.map(\.symbol))
 
+        var outerReceiverOwners: Set<SymbolID> = []
+        var pendingOuterReceiverOwners: [SymbolID] = []
+        if let enclosingClassSymbol = ctx.enclosingClassSymbol {
+            pendingOuterReceiverOwners.append(enclosingClassSymbol)
+        } else if let implicitReceiverType = ctx.implicitReceiverType,
+                  let receiverSymbol = driver.helpers.nominalSymbol(
+                      of: sema.types.makeNonNullable(implicitReceiverType),
+                      types: sema.types
+                  )
+        {
+            pendingOuterReceiverOwners.append(receiverSymbol)
+        }
+        while let ownerSymbol = pendingOuterReceiverOwners.popLast() {
+            guard outerReceiverOwners.insert(ownerSymbol).inserted else {
+                continue
+            }
+            pendingOuterReceiverOwners.append(contentsOf: sema.symbols.directSupertypes(for: ownerSymbol))
+        }
+        let outerReceiverPropertySymbols = receiverCarriesEnclosingClass(ctx: ctx)
+            ? []
+            : sema.symbols.registeredImmutableClassProperties(ownedBy: outerReceiverOwners)
         let captureOuterSymbols = outerSymbols
+            .union(outerReceiverPropertySymbols)
             .union(ctx.outerReceiverTypes.compactMap(\.symbol))
             .union(ctx.implicitReceiverStack.map(\.symbol))
             .union(driver.helpers.lexicalTypeParameterSymbols(in: ctx).filter {
@@ -1126,5 +1148,28 @@ extension ExprTypeChecker {
             pendingDeclIDs.append(contentsOf: nestedClass.nestedClasses)
         }
         return capturedSymbols
+    }
+}
+
+extension SymbolTable {
+    /// Capture only immutable properties of the exact registered class owners.
+    /// Do not drain pending imported children: the old storage scan observed
+    /// registered symbols only. The ownership index tracks reparenting, and
+    /// individual symbol reads track the mutable flag.
+    func registeredImmutableClassProperties(ownedBy owners: Set<SymbolID>) -> Set<SymbolID> {
+        var result: Set<SymbolID> = []
+        for owner in owners where symbol(owner)?.kind == .class {
+            for child in registeredChildren(of: owner) {
+                guard child.rawValue >= 0,
+                      let property = symbol(child),
+                      property.kind == .property,
+                      !property.flags.contains(.mutable)
+                else {
+                    continue
+                }
+                result.insert(child)
+            }
+        }
+        return result
     }
 }

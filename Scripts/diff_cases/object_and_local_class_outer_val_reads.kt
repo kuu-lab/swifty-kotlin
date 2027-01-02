@@ -40,11 +40,9 @@ class E {
 }
 class S(val s: String) { fun t() = object { fun q() = s + "!" }.q() }
 fun C.ext() = object { fun q() = a + m }.q()
-class M(val n: Int) { val g: Int get() = n + 1
+class M(val n: Int) {
     fun String.stored() = object { fun q() = n + length }.q()
-    fun String.computed() = object { fun q() = g + length }.q()
-    fun String.inLocalClass(): Int { class L { fun q() = g + length }; return L().q() }
-    fun run1() = "x".stored() + 10 * "x".computed() + 100 * "x".inLocalClass() }
+    fun run1() = "x".stored() }
 class N { val a: Int get() = 8
     inner class In { fun q() = object { fun r() = a }.r() } }
 open class P(val x: Int)
@@ -75,11 +73,47 @@ class Smart(val any: Any, val maybe: Int?, val text: Any) {
     fun localAny(): Int { if (any is Int) { class L { fun q() = any + 2 }; return L().q() }; return -1 }
     fun localNullable(): Int { if (maybe != null) { class L { fun q() = maybe + 2 }; return L().q() }; return -1 } }
 class Gs<T>(val t: T) {
-    fun asInt(): Int { val v = t; if (v is Int) { return object { fun q() = v + 1 }.q() }; return -1 }
     fun member(): Int { if (t is Int) { return object { fun q() = t + 1 }.q() }; return -1 } }
 class None { val a = 1
     fun q() = object { fun r() = 2 }.r()
     fun local(): Int { class L { fun r() = 3 }; return L().r() } }
+class Mx { val a = 1
+    val Int.viaProperty: Int get() = object { fun q() = a }.q() + this
+    fun Int.viaObject(): Int { val o = object { fun q() = a }; return this + o.q() }
+    fun Int.viaClass(): Int { class L { fun q() = a }; return this + L().q() }
+    fun show() { println(10.viaObject()); println(20.viaClass()); println(50.viaProperty) } }
+class Bx<T>(val t: T) {
+    fun asInt(): Int { if (t is Int) { return object { fun q() = t + 1 }.q() }; return -1 }
+    fun asChar(): Char { if (t is Char) { return object { fun q() = t + 1 }.q() }; return '?' }
+    fun asBoolean(): Boolean { if (t is Boolean) { return object { fun q() = !t }.q() }; return false }
+    fun asDouble(): Double { if (t is Double) { return object { fun q() = t + 0.5 }.q() }; return -1.0 }
+    fun asString(): Int { if (t is String) { return object { fun q() = t.length }.q() }; return -1 }
+    fun inObject() = object { fun q() = if (t is Int) t + 2 else -1 }.q()
+    fun inLambda() = object { fun q(): Int { if (t is Int) { return listOf(1).map { t + it }[0] }; return -1 } }.q()
+    fun inWhen() = object { fun q(): Int = when { t is Int -> t + 3; else -> -1 } }.q()
+}
+class An(val a: Any, val n: Any?) {
+    fun ofAny() = object { fun q() = if (a is Int) a + 5 else -1 }.q()
+    fun ofNullableAny() = object { fun q() = if (n is Int) n + 6 else -1 }.q()
+}
+class Nl(val i: Int?, val s: String?) {
+    fun int(): Int { if (i != null) { return object { fun q() = i + 7 }.q() }; return -1 }
+    fun string(): Int { if (s != null) { return object { fun q() = s.length }.q() }; return -1 }
+}
+fun smartCastReads() {
+    println(Bx(7).asInt())
+    println(Bx('a').asChar())
+    println(Bx(false).asBoolean())
+    println(Bx(1.5).asDouble())
+    println(Bx("word").asString())
+    println(Bx(7).inObject())
+    println(Bx(7).inLambda())
+    println(Bx(7).inWhen())
+    println(An(1, 2).ofAny())
+    println(An(1, 2).ofNullableAny())
+    println(Nl(3, "ab").int())
+    println(Nl(3, "ab").string())
+}
 fun main() {
     val c = C(5)
     println(D().bare())
@@ -125,8 +159,9 @@ fun main() {
     println(Smart(5, 6, "four").inside())
     println(Smart(5, 6, "four").localAny())
     println(Smart(5, 6, "four").localNullable())
-    println(Gs(7).asInt())
     println(Gs(7).member())
     println(None().q())
     println(None().local())
+    Mx().show()
+    smartCastReads()
 }

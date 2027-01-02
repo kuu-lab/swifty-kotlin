@@ -18,6 +18,59 @@ extension ExprLowerer {
         )
     }
 
+    private func smartcastRequiresConversion(
+        from declaredType: TypeID?,
+        to boundType: TypeID?,
+        sema: SemaModule
+    ) -> Bool {
+        guard let declaredType, let boundType, declaredType != boundType else { return false }
+        if driver.callLowerer.smartcastNarrowedPrimitiveType(of: boundType, sema: sema) != nil {
+            return true
+        }
+        let parts: [TypeID] = if case let .intersection(members) = sema.types.kind(of: boundType) {
+            members
+        } else {
+            [boundType]
+        }
+        return parts.contains { part in
+            switch sema.types.kind(of: part) {
+            case .primitive:
+                true
+            case let .classType(classType):
+                sema.symbols.symbol(classType.classSymbol)?.flags.contains(.valueType) == true
+            default:
+                false
+            }
+        }
+    }
+
+    private func emitStoredPropertyNameRead(
+        receiver: KIRExprID, fieldOffset: Int, propertySymbol: SymbolID,
+        resultType: TypeID, preallocatedResult: KIRExprID? = nil, boundType: TypeID?,
+        sema: SemaModule, arena: KIRArena, interner: StringInterner,
+        instructions: inout [KIRInstruction]
+    ) -> KIRExprID {
+        let declaredType = sema.symbols.propertyType(for: propertySymbol)
+        guard smartcastRequiresConversion(from: declaredType, to: boundType, sema: sema),
+              let declaredType
+        else {
+            return emitStoredPropertyFieldRead(
+                receiver: receiver, fieldOffset: fieldOffset, propertySymbol: propertySymbol,
+                resultType: resultType, preallocatedResult: preallocatedResult,
+                sema: sema, arena: arena, interner: interner, instructions: &instructions
+            )
+        }
+        let value = emitStoredPropertyFieldRead(
+            receiver: receiver, fieldOffset: fieldOffset, propertySymbol: propertySymbol,
+            resultType: declaredType,
+            sema: sema, arena: arena, interner: interner, instructions: &instructions
+        )
+        return materializeSmartcastedNameValue(
+            value, boundType: boundType, sema: sema, arena: arena,
+            interner: interner, instructions: &instructions
+        ) ?? value
+    }
+
     func lowerNameRefExpr(
         name: InternedString,
         exprID: ExprID,
@@ -514,9 +567,9 @@ extension ExprLowerer {
                     interner: interner,
                     instructions: &instructions
                 ) ?? receiverExprID
-                return emitStoredPropertyFieldRead(
+                return emitStoredPropertyNameRead(
                     receiver: fieldReceiverExprID, fieldOffset: fieldOffset, propertySymbol: symbol,
-                    resultType: resultType, preallocatedResult: result,
+                    resultType: resultType, preallocatedResult: result, boundType: boundType,
                     sema: sema, arena: arena, interner: interner, instructions: &instructions
                 )
             }
@@ -651,9 +704,9 @@ extension ExprLowerer {
                     interner: interner,
                     instructions: &instructions
                 ) ?? receiverExprID
-                return emitStoredPropertyFieldRead(
+                return emitStoredPropertyNameRead(
                     receiver: fieldReceiverExprID, fieldOffset: fieldOffset, propertySymbol: symbol,
-                    resultType: resultType, preallocatedResult: result,
+                    resultType: resultType, preallocatedResult: result, boundType: boundType,
                     sema: sema, arena: arena, interner: interner, instructions: &instructions
                 )
             }
@@ -941,9 +994,9 @@ extension ExprLowerer {
                     interner: interner,
                     instructions: &instructions
                 ) ?? receiverExprID
-                return emitStoredPropertyFieldRead(
+                return emitStoredPropertyNameRead(
                     receiver: fieldReceiverExprID, fieldOffset: fieldOffset, propertySymbol: symbol,
-                    resultType: resultType,
+                    resultType: resultType, boundType: boundType,
                     sema: sema, arena: arena, interner: interner, instructions: &instructions
                 )
             }
