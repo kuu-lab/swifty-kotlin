@@ -3,6 +3,7 @@ import struct CompilerJVMABI.JVMImportedComposeCall
 /// registration by a producer can authorize a projected method.
 final class JVMClasspathPluginBindings {
     private var projectedCalls: [FileID: (method: JVMForeignMethod, composable: JVMImportedComposeCall?)] = [:]
+    private var supplementalMethods: [FileID: (projection: JVMClasspathSupplementalMethodProjection, range: SourceRange)] = [:]
     private(set) var importedCalls: [SymbolID: JVMImportedComposeCall] = [:]
     private(set) var composableSymbols: Set<SymbolID> = []
     private(set) var contentSymbols: Set<SymbolID> = []
@@ -26,6 +27,24 @@ final class JVMClasspathPluginBindings {
         guard let contract = projectedCalls[file] else { return nil }
         importedCalls[symbol] = contract.composable
         return (contract.method, contract.composable?.hasExtensionReceiver == true)
+    }
+
+    /// Only the emitted supplemental declaration may authorize its binding.
+    /// Other members in the same classfile stub, including overloads, are
+    /// resolved by the ordinary member binder.
+    func registerSupplementalMethod(_ projection: JVMClasspathSupplementalMethodProjection,
+                                    for file: FileID, offsets: Range<Int>) {
+        let range = SourceRange(
+            start: SourceLocation(file: file, offset: offsets.lowerBound),
+            end: SourceLocation(file: file, offset: offsets.upperBound)
+        )
+        supplementalMethods[file] = (projection, range)
+    }
+
+    func bindSupplementalMethod(at site: SourceRange, name: String, symbol: SymbolID, in classpath: JVMClasspathIndex) -> Bool {
+        guard let binding = supplementalMethods[site.start.file],
+              site.start.offset < site.end.offset, binding.range.contains(site) else { return false }
+        return binding.projection.bind(name: name, symbol: symbol, in: classpath)
     }
 
     func record(_ facts: JVMClasspathPluginBindingFacts, for symbol: SymbolID) {

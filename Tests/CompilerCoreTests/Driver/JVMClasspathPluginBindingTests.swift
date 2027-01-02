@@ -112,6 +112,38 @@ struct JVMClasspathPluginBindingTests {
         #expect(state.importedCalls[symbol]?.defaultMask == 2)
     }
 
+    @Test func supplementalBindingUsesExactEmittedRangeRatherThanSameName() {
+        let index = JVMClasspathIndex()
+        let independent = JVMClasspathIndex()
+        let file = FileID(rawValue: 1)
+        let other = FileID(rawValue: 2)
+        let method = JVMForeignMethod(owner: "fixture/View", name: "setContent", descriptor: "(Lkotlin/jvm/functions/Function2;)V",
+            parameters: [.reference("kotlin/jvm/functions/Function2", nullable: false)], result: .unit,
+            isStatic: false, isInterface: false, isAbstract: false)
+        let projection = JVMClasspathSupplementalMethodProjection(
+            sourceName: "setContent", source: "external fun setContent(content: () -> Unit): Unit\n",
+            method: method, recordBinding: { $0.pluginBindings.recordContentBinding(for: $1) })
+        index.pluginBindings.registerSupplementalMethod(projection, for: file, offsets: 100..<160)
+        func site(_ file: FileID, _ start: Int, _ end: Int) -> SourceRange {
+            SourceRange(start: SourceLocation(file: file, offset: start), end: SourceLocation(file: file, offset: end))
+        }
+        let wrong = [site(file, 20, 50), site(file, 160, 180), site(file, 99, 110),
+                     site(file, 150, 161), site(file, 130, 130), site(other, 100, 159)]
+        for (value, range) in wrong.enumerated() {
+            let symbol = SymbolID(rawValue: Int32(value + 1))
+            #expect(!index.pluginBindings.bindSupplementalMethod(at: range, name: "setContent", symbol: symbol, in: index))
+            #expect(index.methods[symbol] == nil)
+        }
+        let symbol = SymbolID(rawValue: 100)
+        let exact = site(file, 100, 159)
+        #expect(!index.pluginBindings.bindSupplementalMethod(at: exact, name: "different", symbol: symbol, in: index))
+        #expect(!independent.pluginBindings.bindSupplementalMethod(at: exact, name: "setContent", symbol: symbol, in: independent))
+        #expect(index.pluginBindings.bindSupplementalMethod(at: exact, name: "setContent", symbol: symbol, in: index))
+        #expect(index.methods[symbol]?.descriptor == method.descriptor)
+        #expect(index.composeContentSymbols == [symbol])
+        #expect(independent.composeContentSymbols.isEmpty)
+    }
+
     @Test(arguments: [false, true])
     func metadataCallbackShapeMatchesRenderedSourceWithoutUsingItAsAuthority(indexed: Bool) throws {
         typealias Shape = JVMKotlinFunction.Parameter.CallbackShape
