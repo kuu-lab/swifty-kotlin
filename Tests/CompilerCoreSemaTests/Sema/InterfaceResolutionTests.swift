@@ -35,6 +35,44 @@ import Testing
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
+    @Test func nestedDelegationUsesNearestLexicalInterface() throws {
+        let ctx = try semaContext(from: """
+        interface I { fun root(): String }
+        class Outer {
+            interface I { fun a(): String }
+            class Mid {
+                interface I { fun b(): String }
+                class C(d: I) : I by d
+                class Qualified(d: Outer.I) : Outer.I by d
+                object NestedObject : I by object : I { override fun b() = "b" }
+            }
+            class WithoutLocal {
+                class C(d: I) : I by d
+            }
+        }
+        class WithoutEnclosing(d: I) : I by d
+        fun test(
+            nearest: Outer.Mid.C,
+            qualified: Outer.Mid.Qualified,
+            inherited: Outer.WithoutLocal.C,
+            root: WithoutEnclosing
+        ): String = nearest.b() + qualified.a() + inherited.a() + root.root()
+        """)
+        #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        for (ownerPath, interfacePath) in [
+            (["Outer", "Mid", "C"], ["Outer", "Mid", "I"]),
+            (["Outer", "Mid", "Qualified"], ["Outer", "I"]),
+            (["Outer", "Mid", "NestedObject"], ["Outer", "Mid", "I"]),
+            (["Outer", "WithoutLocal", "C"], ["Outer", "I"]),
+            (["WithoutEnclosing"], ["I"]),
+        ] {
+            let owner = try #require(sema.symbols.lookup(fqName: ownerPath.map { ctx.interner.intern($0) }))
+            let interface = try #require(sema.symbols.lookup(fqName: interfacePath.map { ctx.interner.intern($0) }))
+            #expect(sema.symbols.delegatedInterfaces(forClass: owner) == [interface])
+        }
+    }
+
     @Test func superclassDelegationSatisfiesDerivedInterfaceMembers() throws {
         let ctx = try semaContext(from: """
         interface ImmutableCollection<out E> : Collection<E>
