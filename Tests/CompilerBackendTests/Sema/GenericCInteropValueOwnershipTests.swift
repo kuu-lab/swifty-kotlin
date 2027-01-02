@@ -6,6 +6,149 @@ import Testing
 
 @Suite
 struct GenericCInteropValueOwnershipTests {
+    @Test(arguments: ["bare", "source", "legacyImported", "importedEmpty",
+                      "importedSymbolOnly", "importedTypeOnly", "importedBoth"])
+    func rawPointerNominalKeepsCompleteImportedOwnerBounds(mode: String) throws {
+        let phase = DataFlowSemaPhase()
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        let interner = StringInterner()
+        types.symbolTable = symbols
+        let pkg = phase.ensurePackage(path: ["kotlinx", "cinterop"], symbols: symbols, interner: interner)
+        func nominal(_ name: String) -> SymbolID {
+            phase.ensureClassSymbol(named: name, in: pkg, symbols: symbols, interner: interner)
+        }
+        let variable = nominal("CVariable")
+        let primitive = nominal("CPrimitiveVar")
+        let pointed = nominal("CPointed")
+        let pointer = nominal("CPointer")
+        let pointerVar = nominal("CPointerVarOf")
+        let variableType = nominal("Type")
+        let nativePtr = types.make(.classType(ClassType(classSymbol: nominal("NativePtr"))))
+        let location = SourceLocation(file: FileID(rawValue: 0), offset: 0)
+        let range = SourceRange(start: location, end: location)
+        let completeImported = mode.hasPrefix("imported")
+        let imported = completeImported || mode == "legacyImported"
+        let token = SymbolID(rawValue: DataFlowSemaPhase.syntheticTypeParameterBase)
+        let tName = interner.intern("T")
+        func genericInterface(_ name: String) -> SymbolID {
+            let owner = phase.ensureInterfaceSymbol(named: name, in: pkg, symbols: symbols, interner: interner)
+            let binder = symbols.define(kind: .typeParameter, name: tName,
+                fqName: pkg + [interner.intern(name), tName], declSite: nil, visibility: .private)
+            symbols.setParentSymbol(owner, for: binder)
+            types.setNominalTypeParameterSymbols([binder], for: owner)
+            return owner
+        }
+        let marker = genericInterface("Marker")
+        let otherMarker = genericInterface("OtherMarker")
+        let contracts = [("CFunction", pointed, types.anyType),
+                         ("BooleanVarOf", primitive, types.booleanType),
+                         ("ByteVarOf", primitive, types.byteType)]
+        var owners: [SymbolID] = []
+        var sourceBinders: [SymbolID: SymbolID] = [:]
+        for (name, parent, bound) in contracts {
+            let ownerName = interner.intern(name)
+            let path = pkg + [ownerName]
+            let owner = symbols.define(kind: .class, name: ownerName, fqName: path,
+                declSite: mode == "source" ? range : nil, visibility: .public,
+                flags: imported ? [.importedLibrary] : [])
+            owners.append(owner)
+            if imported {
+                symbols.markImportedStdlibSymbol(owner)
+                // Independent imported nominal signatures may use the same T0
+                // token. Their upper bounds are owner-scoped, not global.
+                types.setNominalTypeParameterSymbols([token], for: owner)
+                types.setNominalTypeParameterVariances([.invariant], for: owner)
+                if completeImported {
+                    types.setNominalTypeParameterUpperBounds([[bound]], for: owner)
+                    switch mode {
+                    case "importedSymbolOnly":
+                        symbols.setDirectSupertypes([parent, marker], for: owner)
+                        symbols.setSupertypeTypeArgs([.invariant(bound)], for: owner, supertype: marker)
+                        // Arguments may arrive before the corresponding edge.
+                        types.setNominalSupertypeTypeArgs([.invariant(bound)], for: owner, supertype: marker)
+                    case "importedTypeOnly":
+                        // A complete decoded alternative should not gain an
+                        // invented second direct superclass.
+                        types.setNominalDirectSupertypes([marker], for: owner)
+                        types.setNominalSupertypeTypeArgs([.invariant(bound)], for: owner, supertype: marker)
+                    case "importedBoth":
+                        symbols.setDirectSupertypes([parent, marker], for: owner)
+                        symbols.setSupertypeTypeArgs([.invariant(bound)], for: owner, supertype: marker)
+                        types.setNominalDirectSupertypes([parent, otherMarker], for: owner)
+                        types.setNominalSupertypeTypeArgs([.out(bound)], for: owner, supertype: otherMarker)
+                    default:
+                        break
+                    }
+                }
+            } else if mode == "source" {
+                let binder = symbols.define(kind: .typeParameter, name: tName, fqName: path + [tName],
+                    declSite: range, visibility: .private)
+                symbols.setParentSymbol(owner, for: binder)
+                symbols.setTypeParameterUpperBounds([bound], for: binder)
+                types.setNominalTypeParameterSymbols([binder], for: owner)
+                sourceBinders[owner] = binder
+            }
+        }
+        var previousBinders: [SymbolID] = []
+        for _ in 0 ..< 2 {
+            phase.registerCInteropVarOfShapes(cinteropPkg: pkg, cPointerVarOfSymbol: pointerVar,
+                cFunctionSymbol: owners[0], booleanVarOfSymbol: owners[1], byteVarOfSymbol: owners[2],
+                cVariableSymbol: variable, cVariableTypeSymbol: variableType, cPrimitiveVarSymbol: primitive,
+                cPointedSymbol: pointed, cPointerSymbol: pointer, nativePtrType: nativePtr,
+                symbols: symbols, types: types, interner: interner)
+            var binders: [SymbolID] = []
+            for ((name, parent, bound), owner) in zip(contracts, owners) {
+                let binder = try #require(types.nominalTypeParameterSymbols(for: owner).first)
+                binders.append(binder)
+                #expect(types.nominalTypeParameterSymbols(for: owner) == [binder])
+                #expect(types.nominalTypeParameterVariances(for: owner) == [.invariant])
+                let expectedParents: [SymbolID]
+                switch mode {
+                case "importedSymbolOnly": expectedParents = [parent, marker]
+                case "importedTypeOnly": expectedParents = [marker]
+                case "importedBoth": expectedParents = [parent, marker, otherMarker]
+                default: expectedParents = [parent]
+                }
+                #expect(symbols.directSupertypes(for: owner) == expectedParents)
+                #expect(Set(types.directNominalSupertypes(for: owner)) == Set(expectedParents))
+                if expectedParents.contains(marker) {
+                    #expect(symbols.supertypeTypeArgs(for: owner, supertype: marker) == [.invariant(bound)])
+                    #expect(types.nominalSupertypeTypeArgs(for: owner, supertype: marker) == [.invariant(bound)])
+                }
+                if expectedParents.contains(otherMarker) {
+                    #expect(symbols.supertypeTypeArgs(for: owner, supertype: otherMarker) == [.out(bound)])
+                    #expect(types.nominalSupertypeTypeArgs(for: owner, supertype: otherMarker) == [.out(bound)])
+                }
+                let path = pkg + [interner.intern(name)]
+                let element = types.make(.typeParam(TypeParamType(symbol: binder, nullability: .nonNull)))
+                let selfType = types.make(.classType(ClassType(classSymbol: owner, args: [.invariant(element)])))
+                #expect(symbols.propertyType(for: owner) == selfType)
+                if completeImported {
+                    #expect(binder == token)
+                    #expect(types.nominalTypeParameterUpperBounds(for: owner) == [[bound]])
+                    #expect(symbols.lookupAll(fqName: path + [tName]).isEmpty)
+                } else {
+                    #expect(symbols.lookupAll(fqName: path + [tName]) == [binder])
+                    #expect(symbols.typeParameterUpperBounds(for: binder) == [bound])
+                    if let sourceBinder = sourceBinders[owner] { #expect(binder == sourceBinder) }
+                }
+                let constructor = try #require(symbols.lookupAll(
+                    fqName: path + [interner.intern("<init>")]
+                ).first)
+                let signature = try #require(symbols.functionSignature(for: constructor))
+                #expect(signature.parameterTypes == [nativePtr])
+                #expect(signature.returnType == selfType)
+                #expect(signature.typeParameterSymbols == [binder])
+                #expect(signature.classTypeParameterCount == 1)
+            }
+            #expect(symbols.typeParameterUpperBounds(for: token).isEmpty)
+            #expect(symbols.parentSymbolIfKnown(for: token) == nil)
+            if !previousBinders.isEmpty { #expect(previousBinders == binders) }
+            previousBinders = binders
+        }
+    }
+
     private static let usage = """
         @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
         import kotlinx.cinterop.BooleanVar
