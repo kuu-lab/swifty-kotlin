@@ -144,7 +144,7 @@ public final class SourceManager: @unchecked Sendable {
         files.count
     }
 
-    func containsFile(path: String) -> Bool {
+    package func containsFile(path: String) -> Bool {
         fileIDByPath[path] != nil
     }
 

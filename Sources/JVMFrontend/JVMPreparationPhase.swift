@@ -1,4 +1,5 @@
 import Foundation
+import CompilerCore
 
 /// Only JVM-specific support declarations are injected. Native stdlib bodies
 /// and Native KIR/ABI lowerings never participate in this route.
@@ -6,7 +7,7 @@ package final class JVMPreparationPhase: CompilerPhase {
     package static let name = "JVMPreparation"
     static let consolePath = "<kswiftk-jvm>/console.kt"
 
-    let archiveCache: JVMClasspathArchiveCache?
+    package let archiveCache: JVMClasspathArchiveCache?
     private let runtimeJarProvider: (any JVMRuntimeJarProviding)?
 
     package init(archiveCache: JVMClasspathArchiveCache? = nil, runtimeJarProvider: (any JVMRuntimeJarProviding)? = nil) {
@@ -37,29 +38,16 @@ package final class JVMPreparationPhase: CompilerPhase {
             ctx.diagnostics.error("KSWIFTK-JVM-0001", "JVM requires source files and does not support Native libraries/target triples, custom entry points, incremental compilation, unsupported optimization levels, debug info or unsupported feature flags.", range: nil)
             return
         }
-        let imports: JVMClasspathIndex
-        var selectedCatalogDeclarations: [JVMStdlibCatalog.Declaration]?
+        let imports: JVMPreparedClasspath
         do {
             var classpath = o.jvmClasspath
             var lazyPaths: Set<String> = []
-            var jdkClasspath: JVMJDKClasspath?
-            if o.stdlibOnly {
-                let manifest = try JVMStdlibCatalog.manifest()
-                let common = Set(manifest.commonSources)
-                let classes = Set(manifest.declarations.filter { $0.commonSource == true && common.contains($0.path) }
-                    .flatMap { $0.requiredJDKClasses ?? [] })
-                if !classes.isEmpty {
-                    jdkClasspath = try JVMJDKClasspath.prepare(for: ctx, requiredClasses: classes)
-                }
-            } else if o.emit == .jvmClass || o.emit == .jvmJar {
+            if !o.stdlibOnly && (o.emit == .jvmClass || o.emit == .jvmJar) {
                 lazyPaths.formUnion(o.jvmClasspath.map {
                     URL(fileURLWithPath: $0).standardizedFileURL.path
                 })
-                let selected = try JVMStdlibCatalog.selectedDeclarations(in: ctx)
-                selectedCatalogDeclarations = selected
-                let requiredJDKClasses = Set(selected.flatMap { $0.requiredJDKClasses ?? [] })
-                jdkClasspath = try JVMJDKClasspath.prepare(for: ctx, requiredClasses: requiredJDKClasses)
             }
+            let catalog = try JVMPreparationClasspathPlan(in: ctx)
             let libraries = o.emit == .dex || o.emit == .apk
                 ? try AndroidBuildInputs.resolveLibraries(o.android)
                 : nil
@@ -109,18 +97,9 @@ package final class JVMPreparationPhase: CompilerPhase {
                     classpath.append(jar)
                 }
             }
-            let source = sourceDeclarations(in: ctx)
-            let stdlibRequiredLazyClassNames = try JVMStdlibCatalog.manifest().requiredLazyClassNames ?? []
-            imports = try JVMClasspathIndex.load(
-                classpath, lazilyInjecting: lazyPaths,
-                platformClassFiles: jdkClasspath?.classFiles ?? [],
-                fallbackClassFiles: ctx.androidPreparation?.resources?.classFiles ?? [],
-                lazyFallbackClassFiles: ctx.androidPreparation?.resources?.libraryClassFiles ?? [],
-                sourcePackages: source.packages, sourceClassNames: source.classes,
-                requiredLazyClassNames: (jdkClasspath?.requiredLazyClassNames ?? []).union(stdlibRequiredLazyClassNames),
-                archiveCache: archiveCache
+            imports = try catalog.loadAndAttach(
+                classpath, lazilyInjecting: lazyPaths, archiveCache: archiveCache, in: ctx
             )
-            ctx.jvmImports = imports
         } catch let error as AndroidSDKError {
             ctx.diagnostics.error("KSWIFTK-ANDROID-0001", error.description, range: nil)
             return
@@ -134,54 +113,10 @@ package final class JVMPreparationPhase: CompilerPhase {
             ctx.diagnostics.error("KSWIFTK-JVM-0003", "Cannot read JVM classpath: \(error)", range: nil)
             return
         }
-        if o.stdlibOnly {
-            ctx.jvmRuntimeClassAliases = try JVMStdlibCatalog.manifest().runtimeClassAliases ?? [:]
-            try injectJVMStdlibSources(ctx)
-            try imports.injectJDKPathPlatformDeclarations(into: ctx)
-        }
-        try JVMStdlibCatalog.injectDeclarations(into: ctx, selected: selectedCatalogDeclarations)
-        try imports.injectJDKPlatformDeclarations(into: ctx)
-        try imports.injectJDKStreamPlatformDeclarations(into: ctx)
         try imports.inject(into: ctx)
     }
 
-    private func sourceDeclarations(in ctx: CompilationContext) -> (packages: Set<String>, classes: Set<String>) {
-        let diagnostics = DiagnosticEngine()
-        let interner = StringInterner()
-        var packages: Set<String> = []
-        var classes: Set<String> = []
-        for file in ctx.sourceManager.fileIDs() where ctx.sourceManager.origin(of: file) == .user {
-            let tokens = KotlinLexer(file: file, source: ctx.sourceManager.contents(of: file),
-                                     interner: interner, diagnostics: diagnostics).lexAll()
-            let (syntax, root) = KotlinParser(tokens: tokens, interner: interner, diagnostics: diagnostics).parseFile()
-            let builder = BuildASTPhase()
-            let children = syntax.children(of: root).compactMap { child -> NodeID? in
-                guard case let .node(node) = child else { return nil }
-                return node
-            }
-            let packageHeader = children.first { syntax.node($0).kind == .packageHeader }
-            let package = packageHeader.map {
-                builder.extractQualifiedPath(from: $0, in: syntax, interner: interner, isPackageHeader: true)
-                    .map { interner.resolve($0) }.joined(separator: "/")
-            } ?? ""
-            packages.insert(package)
-            func collect(_ node: NodeID, prefix: String) {
-                switch syntax.node(node).kind {
-                case .classDecl, .interfaceDecl, .objectDecl:
-                    let name = interner.resolve(builder.declarationName(from: node, in: syntax, interner: interner))
-                    guard !name.isEmpty else { return }
-                    let binaryName = prefix + name
-                    classes.insert(binaryName)
-                    for case let .node(body) in syntax.children(of: node) where syntax.node(body).kind == .block {
-                        for case let .node(child) in syntax.children(of: body) {
-                            collect(child, prefix: binaryName + "$")
-                        }
-                    }
-                default: break
-                }
-            }
-            for node in children { collect(node, prefix: package.isEmpty ? "" : package + "/") }
-        }
-        return (packages, classes)
+    package func injectJVMStdlibSources(_ ctx: CompilationContext) throws {
+        try JVMPreparationClasspathPlan.injectStdlibSources(ctx)
     }
 }

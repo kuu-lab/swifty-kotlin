@@ -361,49 +361,6 @@ package enum JVMStdlibCoverage {
     }
 }
 
-extension JVMPreparationPhase {
-    func injectJVMStdlibSources(_ ctx: CompilationContext) throws {
-        // Like the Native injection entry, reject source production even when
-        // a focused test calls this entry directly.
-        if ProcessInfo.processInfo.environment["KSWIFTK_FORBID_STDLIB_BUILD_IN_TESTS"] == "1" {
-            ctx.diagnostics.error(
-                "KSWIFTK-SOURCE-0104",
-                "KSWIFTK_FORBID_STDLIB_BUILD_IN_TESTS=1 forbids JVM bundled stdlib source injection.",
-                range: nil
-            )
-            throw CompilerPipelineError.loadError
-        }
-        let base = try JVMStdlibCatalog.resourceRoot()
-        let directory = base.appendingPathComponent("jvm/kotlin")
-        let platform = try JVMStdlibCatalog.platformImplementationSources(at: directory)
-        let manifest = try JVMStdlibCatalog.manifest()
-        let facades = try manifest.producerCommonSourceFacades()
-        for relativePath in manifest.commonSources {
-            let source = try JVMStdlibCatalog.read(relativePath, commonSource: true)
-            if relativePath.hasSuffix(BundledStdlibTemplate.fileSuffix) {
-                for output in try BundledStdlibTemplate.expand(source, at: relativePath, platform: .jvm) {
-                    let path = base.appendingPathComponent(output.relativePath + ".kt").path
-                    guard !ctx.sourceManager.containsFile(path: path) else {
-                        throw JVMFrontendError(message: "Duplicate JVM stdlib implementation path: " + output.relativePath)
-                    }
-                    let file = ctx.sourceManager.addFile(path: path, contents: output.contents, origin: .user)
-                    ctx.jvmStdlibProducerFacades[file] = facades[relativePath]
-                }
-            } else {
-                let path = base.appendingPathComponent(relativePath).path
-                let file = ctx.sourceManager.addFile(path: path, contents: source, origin: .user)
-                ctx.jvmStdlibProducerFacades[file] = facades[relativePath]
-            }
-        }
-        for source in platform {
-            guard !ctx.sourceManager.containsFile(path: source.path) else {
-                throw JVMFrontendError(message: "Duplicate JVM stdlib implementation path: " + source.path)
-            }
-            _ = ctx.sourceManager.addFile(path: source.path, contents: source.contents, origin: .user)
-        }
-    }
-}
-
 extension JVMProgramBuilder {
     func stdlibRequirements() -> [JVMStdlibRequirement] {
         var rows: [String: JVMStdlibRequirement] = [:]
