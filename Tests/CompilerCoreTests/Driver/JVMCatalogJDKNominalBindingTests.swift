@@ -587,6 +587,118 @@ struct JVMCatalogJDKNominalBindingTests {
     }
 
     @Test(arguments: ["explicit", "alias", "absent", "namesake", "authored"])
+    func writerOwnerFollowsActualClassfileDemand(mode: String) throws {
+        let source: String
+        switch mode {
+        case "explicit":
+            source = """
+            import java.io.Writer
+            fun writeAll(writer: Writer, buffer: CharArray) {
+                writer.write(buffer); writer.write(buffer, 0, 1); writer.write(65)
+                writer.write("text"); writer.write("text", 1, 2)
+                writer.flush(); writer.close()
+            }
+            """
+        case "alias":
+            source = "import java.io.Writer as Source\nfun write(writer: Source, buffer: CharArray) = writer.write(buffer)"
+        case "absent":
+            source = "fun noop() {}"
+        case "namesake":
+            source = "package unrelated\nclass Writer { fun write(): Int = 1 }\nfun write(writer: Writer): Int = writer.write()"
+        default:
+            source = """
+            import java.io.Writer
+            class LocalWriter : Writer() {
+                override fun write(buffer: CharArray, offset: Int, length: Int) {}
+                override fun flush() {}
+                override fun close() {}
+            }
+            """
+        }
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let path = root.appendingPathComponent("WriterProbe.kt")
+        try source.write(to: path, atomically: true, encoding: .utf8)
+        let context = CompilationContext(options: CompilerOptions(
+            moduleName: "WriterOwnership", inputs: [path.path], outputPath: root.appendingPathComponent("app.jar").path,
+            emit: .jvmJar, target: .hostDefault(), includeStdlib: false, allowDefaultStdlibLibrary: false
+        ), sourceManager: SourceManager(), diagnostics: DiagnosticEngine(), interner: StringInterner())
+        for phase in CompilerDriver().makeFrontendPhases(emit: .jvmJar, includeNativeLowering: false) {
+            try phase.run(context)
+            if phase is SemaPhase || context.diagnostics.hasError { break }
+        }
+        let hasError = context.diagnostics.hasError
+        #expect(!hasError, "\(context.diagnostics.diagnostics)")
+        let warnings = context.diagnostics.diagnostics.filter {
+            $0.code == "KSWIFTK-SEMA-0102" && $0.message.contains("java.io.Writer")
+        }
+        #expect(warnings.isEmpty)
+        let sema = try #require(context.sema)
+        let imports = try #require(context.jvmImports)
+        let owners = sema.symbols.lookupAll(fqName: ["java", "io", "Writer"].map(context.interner.intern))
+            .filter { sema.symbols.symbol($0)?.kind == .class }
+        try #require(owners.count == 1)
+        let owner = try #require(owners.first)
+        let physical = mode != "absent" && mode != "namesake"
+        let ownerFile = sema.symbols.sourceFileID(for: owner)
+        let physicallyOwned = ownerFile.map { imports.declarationFiles.contains($0) } ?? false
+        #expect(physicallyOwned == physical)
+        let members = sema.symbols.children(of: owner)
+        let links = members.compactMap { sema.symbols.externalLinkName(for: $0) }
+        if physical {
+            let file = try #require(ownerFile)
+            #expect(imports.sourceClassName(file: file) == "java/io/Writer")
+            let actual = members.compactMap { id -> String? in
+                guard let method = imports.method(for: id), method.owner == "java/io/Writer" else { return nil }
+                let declaration = sema.symbols.symbol(id)
+                let memberFile = sema.symbols.sourceFileID(for: id)
+                let declarationFile = declaration?.declSite?.start.file
+                #expect(declarationFile == file)
+                if method.name == "<init>" {
+                    // Imported constructors own a physical declaration site,
+                    // not the ordinary function source-file index.
+                    #expect(declaration?.kind == .constructor)
+                } else {
+                    #expect(declaration?.kind == .function)
+                    #expect(memberFile == file)
+                }
+                let link = sema.symbols.externalLinkName(for: id)
+                #expect(link == nil)
+                return method.name + method.descriptor
+            }
+            for descriptor in ["write([C)V", "write([CII)V", "write(I)V", "write(Ljava/lang/String;)V",
+                               "write(Ljava/lang/String;II)V", "flush()V", "close()V"] {
+                #expect(actual.contains(descriptor))
+            }
+            for constructor in ["<init>()V", "<init>(Ljava/lang/Object;)V"] {
+                #expect(actual.contains(constructor))
+            }
+            let directSupertypes = sema.symbols.directSupertypes(for: owner).compactMap {
+                sema.symbols.symbol($0)?.fqName.map(context.interner.resolve).joined(separator: ".")
+            }
+            // The catalog may project the physical Appendable edge to its covered Kotlin declaration.
+            #expect(directSupertypes.contains("java.lang.Appendable") || directSupertypes.contains("kotlin.text.Appendable"))
+            #expect(directSupertypes.contains("java.io.Closeable"))
+            #expect(directSupertypes.contains("java.io.Flushable"))
+            #expect(!links.contains("__kk_buffered_writer_write"))
+            #expect(!links.contains("__kk_buffered_writer_write_range"))
+            #expect(!links.contains("__kk_buffered_writer_flush"))
+            #expect(!links.contains("__kk_buffered_writer_close_throwing"))
+        } else {
+            #expect(links.contains("__kk_buffered_writer_write"))
+            #expect(links.contains("__kk_buffered_writer_write_range"))
+            #expect(links.contains("__kk_buffered_writer_flush"))
+            #expect(links.contains("__kk_buffered_writer_close_throwing"))
+        }
+        let buffered = try #require(sema.symbols.lookupNominal(
+            fqName: ["java", "io", "BufferedWriter"].map(context.interner.intern)))
+        let bufferedLinks = sema.symbols.children(of: buffered).compactMap { sema.symbols.externalLinkName(for: $0) }
+        #expect(bufferedLinks.contains("__kk_buffered_writer_new_line"))
+        #expect(bufferedLinks.contains("__kk_buffered_writer_write_range"))
+    }
+
+    @Test(arguments: ["explicit", "alias", "absent", "namesake", "authored"])
     func byteArrayOutputStreamOwnerFollowsActualClassfileDemand(mode: String) throws {
         let source: String
         switch mode {
