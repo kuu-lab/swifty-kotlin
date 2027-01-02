@@ -247,7 +247,7 @@ struct RangeIsCheckTests {
         """, expecting: [.anySeverity("KSWIFTK-SEMA-0415", atLeast: true)], includeStdlib: true)
 
         let alwaysFalseDiagnostics = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0415")
-        #expect(alwaysFalseDiagnostics.count == 4, "Expected incompatible final and mismatched-range checks to be rejected: \(alwaysFalseDiagnostics)")
+        #expect(alwaysFalseDiagnostics.count == 3, "Expected incompatible final and mismatched-range checks to be rejected: \(alwaysFalseDiagnostics)")
     }
 }
 

@@ -297,9 +297,7 @@ struct SequenceRightReductionRoutingTests {
         let fixture = makeKIRDirectLoweringFixture()
         let interner = fixture.interner
         let lowerer = fixture.driver.callLowerer
-        let listLink = try #require(StdlibSurfaceSpec.collectionHOFMember(
-            ownerKind: .list, memberName: "forEach", arity: 1
-        )).runtimeLinkName
+        #expect(StdlibSurfaceSpec.collectionHOFMember(ownerKind: .list, memberName: "forEach", arity: 1) == nil)
         let iterableCount = try #require(RuntimeABISpec.byName["kk_sequence_count"])
         for (packageName, name) in [
             (["kotlin", "collections"], "List"),
@@ -331,7 +329,7 @@ struct SequenceRightReductionRoutingTests {
                 #expect(sequenceSortedBy != RuntimeABISpec.listSortedBySpec.name)
                 #expect(RuntimeABISpec.byName[sequenceSortedBy] != nil)
             }
-            #expect(route("forEach", arity: 1) == (name == "List" ? listLink : nil))
+            #expect(route("forEach", arity: 1) == nil)
             #expect(route("count", arity: 0) == (name == "Iterable" ? iterableCount.name : nil))
             #expect(route("unrelatedMember", arity: 1) == nil)
         }

@@ -174,8 +174,8 @@ extension BuildKIRRegressionTests {
         let module = try #require(ctx.kir)
         let genericBody = try findKIRFunctionBody(named: "same", in: module, interner: ctx.interner)
         #expect(genericBody.contains { instruction in
-            guard case let .binary(op, _, _, _) = instruction else { return false }
-            return op == .equal
+            guard case let .call(_, callee, _, _, _, _, _, _) = instruction else { return false }
+            return callee == ctx.interner.intern("__kk_structural_eq_throwing")
         })
 
         let callerBody = try findKIRFunctionBody(named: "compareKeys", in: module, interner: ctx.interner)

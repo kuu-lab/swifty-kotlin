@@ -396,6 +396,10 @@ struct StringFormatDeclarationTests {
     func ordinaryFormatOverloadsKeepLocaleAndVarargSelection() throws {
         let ctx = makeContextFromSources([
             """
+            package java.util
+            class Locale
+            """,
+            """
             package kotlin.text
             fun String.format(vararg args: Any?): String = "plain"
             fun String.format(locale: java.util.Locale?, vararg args: Any?): String = "locale"
