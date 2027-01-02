@@ -131,13 +131,37 @@ extension DataFlowSemaPhase {
         let mutableKeyType = types.make(.typeParam(TypeParamType(symbol: mutableKeySymbol, nullability: .nonNull)))
         let mutableValueType = types.make(.typeParam(TypeParamType(symbol: mutableValueSymbol, nullability: .nonNull)))
         let entryTypeArgs: [TypeArg] = [.out(mutableKeyType), .out(mutableValueType)]
-        if importedMutableEntryParameters == nil
-            || types.nominalSupertypeTypeArgs(for: mutableEntrySymbol, supertype: entrySymbol).isEmpty
-        {
+        if importedMutableEntryParameters == nil {
             symbols.setDirectSupertypes([entrySymbol], for: mutableEntrySymbol)
             types.setNominalDirectSupertypes([entrySymbol], for: mutableEntrySymbol)
             symbols.setSupertypeTypeArgs(entryTypeArgs, for: mutableEntrySymbol, supertype: entrySymbol)
             types.setNominalSupertypeTypeArgs(entryTypeArgs, for: mutableEntrySymbol, supertype: entrySymbol)
+        } else {
+            // Imported binders own the declaration. Complete only the
+            // compatibility Entry edge; retain other decoded supertypes and
+            // prefer an existing declaration's projection over a legacy one.
+            let symbolParents = symbols.directSupertypes(for: mutableEntrySymbol)
+            if !symbolParents.contains(entrySymbol) {
+                symbols.setDirectSupertypes(symbolParents + [entrySymbol], for: mutableEntrySymbol)
+            }
+            let nominalParents = types.directNominalSupertypes(for: mutableEntrySymbol)
+            if !nominalParents.contains(entrySymbol) {
+                types.setNominalDirectSupertypes(nominalParents + [entrySymbol], for: mutableEntrySymbol)
+            }
+            let symbolArgs = symbols.supertypeTypeArgs(for: mutableEntrySymbol, supertype: entrySymbol)
+            let nominalArgs = types.nominalSupertypeTypeArgs(for: mutableEntrySymbol, supertype: entrySymbol)
+            if symbolArgs.isEmpty {
+                symbols.setSupertypeTypeArgs(
+                    nominalArgs.isEmpty ? entryTypeArgs : nominalArgs,
+                    for: mutableEntrySymbol, supertype: entrySymbol
+                )
+            }
+            if nominalArgs.isEmpty {
+                types.setNominalSupertypeTypeArgs(
+                    symbolArgs.isEmpty ? entryTypeArgs : symbolArgs,
+                    for: mutableEntrySymbol, supertype: entrySymbol
+                )
+            }
         }
 
         if hasBundledEntryProperties, hasBundledMutableEntry {

@@ -187,8 +187,9 @@ struct MapMemberAvailabilityTests {
 
 @Suite
 struct MapEntrySourceContractTests {
-    @Test(arguments: [false, true])
-    func importedMapEntryDoesNotAllocateUnusedLegacyBinders(importedEntry: Bool) throws {
+    @Test(arguments: [(false, "empty"), (true, "empty"), (true, "symbol"),
+                      (true, "nominal"), (true, "both")])
+    func importedMapEntryDoesNotAllocateUnusedLegacyBinders(importedEntry: Bool, entryMetadata: String) throws {
         let phase = DataFlowSemaPhase()
         let symbols = SymbolTable()
         let types = TypeSystem()
@@ -222,6 +223,28 @@ struct MapEntrySourceContractTests {
         let (mutableEntry, mutableBinders) = try importedOwner(
             mutableMapPath + [interner.intern("MutableEntry")], variances: [.invariant, .invariant]
         )
+        let marker = try importedOwner(pkg + [interner.intern("Marker")], variances: [.invariant, .out]).0
+        let markerArguments: [TypeArg] = [.invariant(types.stringType), .out(types.intType)]
+        symbols.setDirectSupertypes([marker], for: mutableEntry)
+        types.setNominalDirectSupertypes([marker], for: mutableEntry)
+        symbols.setSupertypeTypeArgs(markerArguments, for: mutableEntry, supertype: marker)
+        types.setNominalSupertypeTypeArgs(markerArguments, for: mutableEntry, supertype: marker)
+        let declaredArguments: [TypeArg] = mutableBinders.map {
+            .invariant(types.make(.typeParam(TypeParamType(symbol: $0, nullability: .nonNull))))
+        }
+        let legacyArguments: [TypeArg] = mutableBinders.map {
+            .out(types.make(.typeParam(TypeParamType(symbol: $0, nullability: .nonNull))))
+        }
+        if let (entry, _) = declaredEntry {
+            if entryMetadata == "symbol" || entryMetadata == "both" {
+                symbols.setDirectSupertypes([marker, entry], for: mutableEntry)
+                symbols.setSupertypeTypeArgs(declaredArguments, for: mutableEntry, supertype: entry)
+            }
+            if entryMetadata == "nominal" || entryMetadata == "both" {
+                types.setNominalDirectSupertypes([marker, entry], for: mutableEntry)
+                types.setNominalSupertypeTypeArgs(declaredArguments, for: mutableEntry, supertype: entry)
+            }
+        }
         var previousEntryBinders: [SymbolID]?
         for _ in 0 ..< 2 {
             let mapParameters = try #require(phase.registerSyntheticMapEntryResiduals(
@@ -243,6 +266,13 @@ struct MapEntrySourceContractTests {
             #expect(symbols.parentSymbol(for: entry) == map)
             #expect(symbols.parentSymbol(for: mutableEntry) == mutableMap)
             #expect(types.nominalTypeParameterSymbols(for: mutableEntry) == mutableBinders)
+            #expect(Set(symbols.directSupertypes(for: mutableEntry)) == Set([marker, entry]))
+            #expect(Set(types.directNominalSupertypes(for: mutableEntry)) == Set([marker, entry]))
+            #expect(symbols.supertypeTypeArgs(for: mutableEntry, supertype: marker) == markerArguments)
+            #expect(types.nominalSupertypeTypeArgs(for: mutableEntry, supertype: marker) == markerArguments)
+            let expectedArguments = entryMetadata == "empty" ? legacyArguments : declaredArguments
+            #expect(symbols.supertypeTypeArgs(for: mutableEntry, supertype: entry) == expectedArguments)
+            #expect(types.nominalSupertypeTypeArgs(for: mutableEntry, supertype: entry) == expectedArguments)
             #expect(Set(entryBinders).isDisjoint(with: mapBinders))
             if let previousEntryBinders {
                 #expect(entryBinders == previousEntryBinders)
