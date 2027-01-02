@@ -288,7 +288,13 @@ extension DataFlowSemaPhase {
                 symbols.setCompanionObjectSymbol(factorySymbol, for: channelSymbol)
             }
         }
-        let channelIteratorSymbol = ensureClassSymbol(
+        // The JVM library declares ChannelIterator as an interface. Do not
+        // introduce a competing legacy class when an ordinary nominal exists.
+        let channelIteratorFQName = channelsPkg + [interner.intern("ChannelIterator")]
+        let channelIteratorSymbol = symbols.lookupAll(fqName: channelIteratorFQName).first { id in
+            guard let kind = symbols.symbol(id)?.kind else { return false }
+            return (kind == .class || kind == .interface) && symbols.isSourceBackedSymbol(id)
+        } ?? ensureClassSymbol(
             named: "ChannelIterator",
             in: channelsPkg,
             symbols: symbols,
@@ -397,7 +403,8 @@ extension DataFlowSemaPhase {
             nullability: .nonNull
         )))
         symbols.setPropertyType(channelType, for: channelSymbol)
-        let channelIteratorType = nominalType(channelIteratorSymbol, types: types)
+        let channelIteratorType = symbols.propertyType(for: channelIteratorSymbol)
+            ?? nominalType(channelIteratorSymbol, types: types)
         let cancellationType = nominalType(cancellationSymbol, types: types)
 
         context.throwableSymbol = throwableSymbol
