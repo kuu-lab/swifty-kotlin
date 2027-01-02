@@ -59,6 +59,11 @@ struct RuntimeArrayStringComponentTests {
         let serializableToken = runtimeNominalTypeToken(serializableID)
         for _ in 0..<2 {
             kk_runtime_reset_metadata()
+            // The reset owner must restore ancestry before any String-ID getter
+            // or value/component check can lazily repair it.
+            for id in [charSequenceID, comparableID, serializableID] {
+                #expect(runtimeIsAssignable(sourceTypeID: stringID, targetTypeID: id))
+            }
             // The array component query must not depend on a preceding boxed check.
             #expect(runtimeArrayComponentIsAssignable(stringComponent, to: nominal("java.io.Serializable")))
             for text in ["", "x\u{0000}y", "😀"] {

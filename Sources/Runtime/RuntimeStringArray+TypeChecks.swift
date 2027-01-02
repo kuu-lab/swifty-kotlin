@@ -7,16 +7,21 @@ private let runtimeStringParentTypeIDs: Set<Int64> = [
     runtimeStableNominalTypeID(fqName: "java.io.Serializable"),
 ]
 
-var runtimeStringNominalTypeID: Int64 {
-    // The nominal ID is immutable, but metadata isolation can clear its edges.
+/// Re-register the nominal ancestry at the metadata reset boundary, not on
+/// every String type check or nominal array component store.
+func runtimeRegisterStringTypeEdges() {
     runtimeStorage.withMetadataLock { state in
         let existing = state.typeParents[runtimeStringTypeID] ?? []
         if !runtimeStringParentTypeIDs.isSubset(of: existing) {
             state.typeParents[runtimeStringTypeID] = existing.union(runtimeStringParentTypeIDs)
         }
     }
-    return runtimeStringTypeID
 }
+
+let runtimeStringNominalTypeID: Int64 = {
+    runtimeRegisterStringTypeEdges()
+    return runtimeStringTypeID
+}()
 
 private struct RuntimePrimitiveNominalTypeIDs {
     let byte, short, int, long, float, double: Int64
