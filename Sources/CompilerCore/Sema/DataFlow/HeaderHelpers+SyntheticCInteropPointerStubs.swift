@@ -56,8 +56,17 @@ extension DataFlowSemaPhase {
                 continue
             }
             let name = interner.intern("T")
-            let typeParameterFQName = getFQName + [name] + suffix
-            let typeParameter = symbols.lookup(fqName: typeParameterFQName) ?? symbols.define(
+            let originalBinder = getFQName + [name] + suffix
+            // A narrower ordinary overload can already own this spelling. Its
+            // binder, bounds and parent belong to that overload, not the
+            // compatibility entry point we are about to add.
+            var typeParameterFQName = originalBinder
+            var discriminator = 0
+            while !symbols.lookupAll(fqName: typeParameterFQName).isEmpty {
+                typeParameterFQName = originalBinder + [interner.intern("$compat\(discriminator)")]
+                discriminator += 1
+            }
+            let typeParameter = symbols.define(
                 kind: .typeParameter,
                 name: name,
                 fqName: typeParameterFQName,
