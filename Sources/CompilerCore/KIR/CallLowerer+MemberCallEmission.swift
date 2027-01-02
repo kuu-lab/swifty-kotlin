@@ -838,7 +838,7 @@ extension CallLowerer {
                 arguments: &finalArguments
             )
         }
-        if normalized.defaultMask != 0,
+        if normalized.hasOmittedDefaultArguments,
            let chosenCallee
         {
             let stubOwner = driver.callSupportLowerer.defaultStubOwnerSymbol(for: chosenCallee, sema: sema, callBinding: callBinding)
