@@ -2,7 +2,7 @@ import Foundation
 import JVMFrontendSyntax
 
 final class JVMSourceValidationPhase: CompilerPhase {
-    static let name = "JVMSourceValidation"
+    static let name = JVMSourceValidation.phaseName
 
     func run(_ ctx: CompilationContext) throws {
         let services = JVMSourceGrammar.Services(
@@ -21,12 +21,10 @@ final class JVMSourceValidationPhase: CompilerPhase {
             continuesExpressionBeforeNewline: { LeanParser.continuesExpressionBeforeNewline($0, diagnostics: ctx.diagnostics) },
             nullableReferenceSeparator: { TypeRefParserCore.nullableReferenceSeparator(in: $0) }
         )
-        for file in ctx.tokensByFile.filter({ ctx.sourceManager.origin(of: $0.0) == .user }).sorted(by: { $0.0.rawValue < $1.0.rawValue }) {
-            var grammar = JVMSourceGrammar(tokens: file.1, services: services)
-            do { try grammar.file() }
-            catch {
-                ctx.diagnostics.error("KSWIFTK-JVM-0001", "Unsupported or invalid syntax in JVM M11 source.", range: grammar.currentRange)
-            }
-        }
+        JVMSourceValidation.run(
+            files: ctx.tokensByFile, services: services,
+            isUserSource: { ctx.sourceManager.origin(of: $0) == .user },
+            reportError: { code, message, range in ctx.diagnostics.error(code, message, range: range) }
+        )
     }
 }
