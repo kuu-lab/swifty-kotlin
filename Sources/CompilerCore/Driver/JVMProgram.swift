@@ -116,6 +116,11 @@ extension CompilationContext {
         get { self[attachment: JVMProgramAttachment.self] }
         set { self[attachment: JVMProgramAttachment.self] = newValue }
     }
+
+    /// Publish a completed program through the existing single attachment.
+    package func installJVMFrontendProgram(_ program: JVMProgram) {
+        jvmProgram = program
+    }
 }
 
 public struct JVMProgram {
