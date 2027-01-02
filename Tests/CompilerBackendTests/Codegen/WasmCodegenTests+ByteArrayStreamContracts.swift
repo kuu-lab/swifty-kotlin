@@ -3,8 +3,67 @@ import Testing
 
 @testable import CompilerBackend
 @testable import CompilerCore
+@testable import CompilerTestSupport
 
 extension WasmCodegenTests {
+    @Test(arguments: [TargetTriple.wasmWASI, .wasmJS])
+    func sharedByteArrayInputConstructorUsesImplementedWasmABI(target: TargetTriple) throws {
+        let source = """
+        import java.io.ByteArrayInputStream
+
+        fun probe(): Int {
+            val bytes = byteArrayOf(1, 2, -1, 4)
+            val stream = ByteArrayInputStream(bytes)
+            var flags = 0
+            bytes[0] = 7
+            if (stream.read() == 7) flags += 1
+            stream.mark(10)
+            val next = stream.read()
+            stream.reset()
+            if (next == 2 && stream.read() == 2) flags += 2
+            if (stream.skip(1).toLong() == 1L && stream.available() == 1) flags += 4
+            if (stream.read(ByteArray(0)) == 0) flags += 8
+            stream.close()
+            if (stream.read() == 4) flags += 16
+            if (stream.read() == -1 && stream.available() == 0) flags += 32
+            if (ByteArrayInputStream(ByteArray(0)).read() == -1) flags += 64
+            return flags
+        }
+        fun main(): Int = probe()
+        """
+        let declaration = try #require(BundledStdlib.collectBundledStdlibSources(forWasmTarget: true).first {
+            $0.path == "__bundled_java/io/ByteArrayInputStream.kt"
+        })
+        try withTemporaryFile(contents: source) { input in
+            let context = CompilationContext(options: CompilerOptions(
+                moduleName: "WasmAuthoredByteInput", inputs: [input], outputPath: "unused.wasm",
+                emit: .executable, target: target, includeStdlib: false, allowDefaultStdlibLibrary: false
+            ), sourceManager: SourceManager(), diagnostics: DiagnosticEngine(), interner: StringInterner())
+            _ = context.sourceManager.addFile(path: declaration.path, contents: declaration.contents, origin: .bundledStdlib)
+            try runToLowering(context)
+            try #require(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+            let module = try #require(context.kir)
+            let sema = try #require(context.sema)
+            let emission = try WasmEmitter().emitModule(module: module, interner: context.interner,
+                symbols: sema.symbols, types: sema.types, entrySymbol: nil, target: target,
+                diagnostics: context.diagnostics)
+            try #require(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+            #expect(emission.stubbedCallees.isEmpty)
+            guard nodePath() != nil else { return }
+            let run = try runUnderNode(emission.bytes, script: """
+                import fs from 'node:fs';
+                import { WASI } from 'node:wasi';
+                const wasi = new WASI({version:'preview1', args:[], env:{}, returnOnExit:true});
+                const { instance } = await WebAssembly.instantiate(fs.readFileSync(process.argv[2]),
+                    {wasi_snapshot_preview1:wasi.wasiImport});
+                console.log(instance.exports.main().toString());
+                """)
+            let result = try #require(run)
+            #expect(result.status == 0, Comment(rawValue: result.stderr))
+            #expect(result.stdout == "127\n")
+        }
+    }
+
     @Test
     func inMemoryByteInputStreamMaintainsBackedBytesMarksAndCheckedRanges() throws {
         let arena = KIRArena(), type = TypeSystem().anyType

@@ -848,9 +848,12 @@ extension DataFlowSemaPhase {
             let byteArrayType = types.make(.classType(ClassType(
                 classSymbol: byteArraySymbol, args: [], nullability: .nonNull)))
             registerInputFallback(arrayRows, byteArrayParameterType: byteArrayType)
-            // Native owns this constructor in its library. Wasm still needs its
-            // implemented ABI until source callable metadata is supported.
-            if isWasmTarget {
+            // Native and Wasm share the real constructor declaration. Keep
+            // the implemented Wasm bootstrap for source-free/legacy libraries.
+            let byteArrayStreamName = javaIOPkg + [interner.intern("ByteArrayInputStream")]
+            if isWasmTarget, !bundledIndex.contains(
+                ownerFQName: byteArrayStreamName, name: interner.intern("<init>"), arity: 1
+            ) {
                 registerSyntheticConstructor(
                     ownerSymbol: byteArrayInputStreamSymbol, ownerType: byteArrayInputStreamType,
                     parameters: [("buffer", byteArrayType)], externalLinkName: "__kk_bytearrayinputstream_new",
