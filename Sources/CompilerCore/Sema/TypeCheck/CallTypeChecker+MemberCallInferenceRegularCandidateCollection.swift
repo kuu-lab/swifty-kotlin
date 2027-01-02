@@ -779,6 +779,7 @@ extension CallTypeChecker {
                     // real receiver members. A visible user extension must
                     // be considered by ordinary scoped applicability.
                     let isAggregateCompatibilityEntry = hasLexicalAggregateCallback
+                        && !arrayConversionSourceCandidates.contains(candidate)
                         && (isScopeExtensionCandidate(candidate, ctx: request.ctx)
                             || request.sema.symbols.isSyntheticStubSymbol(candidate))
                     return (includeRuntimeAliases && declaration.flags.contains(.extensionMemberAlias))
