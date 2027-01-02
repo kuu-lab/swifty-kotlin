@@ -83,6 +83,8 @@ private def describeBorrowedMachineFunction (type : Expr) : MetaM (List String Ã
       parameters := parameters ++ ["Array UInt32"]
       result := tail
     | _ => break
+  if let .const value [] := result then
+    if value == ``USize then return (parameters, value.toString)
   match result with
   | .const value [] =>
     if value == ``ByteArray then return (parameters, "ByteArray")
@@ -157,6 +159,8 @@ elab "#describe " "borrowedQueryScan" fn:ident callback:ident : command => liftT
       queryParameters == ["USize", "UInt8"] && queryResult == "IO UInt8") ||
       (parameters == ["USize", "UInt8", "UInt8", "UInt8", "UInt8"] && result == "IO Unit" &&
       queryParameters == ["USize", "UInt8", "USize", "USize"] && queryResult == "IO USize") ||
+      (parameters == ["USize", "UInt8"] && result == "UInt8" &&
+      queryParameters == ["USize", "UInt8", "USize"] && queryResult == "USize") ||
       (parameters == ["USize"] && result == "IO UInt64" &&
       queryParameters == ["USize", "UInt8"] && queryResult == "IO Bool") ||
       (parameters == ["USize", "UInt64"] && result == "UInt64" &&

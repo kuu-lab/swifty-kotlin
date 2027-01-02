@@ -585,6 +585,35 @@ except ValueError as error:
 else:
     raise AssertionError("accepted a tagged event as an untagged span")
 
+scope_op = {
+    "module": "ParserProofs.Runtime.CallableReferenceToRuntime",
+    "signature": {"abi": "borrowedQueryScan",
+                  "function": "ParserProofs.Runtime.CallableInvocationScopeFFI.compute",
+                  "parameters": ["USize", "UInt8"], "result": "UInt8",
+                  "callback": {"function": "ParserProofs.Runtime.CallableInvocationScopeFFI.query",
+                               "parameters": ["USize", "UInt8", "USize"], "result": "USize"}},
+}
+Generate.generate([scope_op], out)
+dispatch = (out / "TypedDispatch.c").read_text()
+swift = (out / "Generated.swift").read_text()
+assert "kswiftk_lean_parser_callable_invocation_scope(uint8_t flag0, const void *state, size_t (*query)(const void *, uint8_t, size_t))" in dispatch
+assert "return kswiftk_lean_callable_invocation_scope_compute((size_t)&callbacks, flag0);" in dispatch
+assert "return callbacks->query(callbacks->state, input0, input1);" in dispatch
+assert "struct CallableInvocationScopeScan: Sendable" in swift
+assert "func call(isLocal: Bool, query: (Kind, Int) -> UInt) -> Int?" in swift
+assert "@convention(c) (UInt8, UnsafeRawPointer, Query) -> UInt8" in swift
+for field, value in [("result", "IO USize"), ("result", "UInt64"),
+                     ("parameters", ["USize", "USize", "UInt8"]),
+                     ("function", "ParserProofs.Runtime.WasmFunctionNameFFI.query")]:
+    bad = json.loads(json.dumps(scope_op))
+    bad["signature"]["callback"][field] = value
+    try:
+        Generate.generate([bad], out)
+    except ValueError as error:
+        assert "unsupported borrowedQueryScan callback" in str(error)
+    else:
+        raise AssertionError(f"accepted invalid invocation scope query {field}")
+
 receiver_op = {
     "module": "ParserProofs.Runtime.SemaReceiverExtensionRuntime",
     "signature": {"abi": "borrowedQueryScan",
