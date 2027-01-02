@@ -24,6 +24,8 @@ internal fun instantParseOrNull(text: String): Instant? {
     }
     val yearDigits = index - yearStart
     if (yearDigits < 4 || yearDigits > 10 || index >= text.length || text[index] != '-') return null
+    if (yearStart == 0 && yearDigits != 4) return null
+    if (text[0] == '+' && yearDigits == 4) return null
     val year = yearSign * absoluteYear
     index += 1
 
@@ -86,7 +88,8 @@ internal fun instantParseOrNull(text: String): Instant? {
                 index += 2
             }
         }
-        if (offsetHours > 23 || offsetMinutes > 59 || offsetExtraSeconds > 59) return null
+        if (offsetMinutes > 59 || offsetExtraSeconds > 59) return null
+        if (offsetHours > 17 && !(offsetHours == 18 && offsetMinutes == 0 && offsetExtraSeconds == 0)) return null
         offsetSeconds = offsetSign * (offsetHours * 3_600 + offsetMinutes * 60 + offsetExtraSeconds)
     } else {
         return null
