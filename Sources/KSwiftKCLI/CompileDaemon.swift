@@ -11,6 +11,16 @@ import Glibc
 struct CompileDaemonRequest: Codable {
     let arguments: [String]
     let workingDirectory: String
+    let environmentDigest: String
+
+    enum CodingKeys: String, CodingKey {
+        case arguments = "compilerArguments"
+        case workingDirectory, environmentDigest
+    }
+}
+
+struct CompileDaemonReply: Codable {
+    let result: CompileDaemonResponse?
 }
 
 struct CompileDaemonResponse: Codable, Equatable {
@@ -286,6 +296,7 @@ private struct CompileDaemonSocketDirectory {
 final class CompileDaemonServer: @unchecked Sendable {
     private let socketPath: String
     private let clientTimeoutMilliseconds: Int32
+    private let environmentDigest: String
     private let handler: (CompileDaemonRequest) -> CompileDaemonResponse?
     private let lock = NSLock()
     private var listener = Int32(-1)
@@ -295,8 +306,11 @@ final class CompileDaemonServer: @unchecked Sendable {
     init(
         socketPath: String? = nil,
         clientTimeoutMilliseconds: Int32 = 10_000,
+        environmentDigest: String? = nil,
         handler: ((CompileDaemonRequest) -> CompileDaemonResponse?)? = nil
     ) {
+        self.environmentDigest = environmentDigest
+            ?? IncrementalEnvironmentFingerprint.daemonDigest(environment: ProcessInfo.processInfo.environment)
         self.socketPath = socketPath ?? CompileDaemonSocket.defaultPath
         self.clientTimeoutMilliseconds = max(1, clientTimeoutMilliseconds)
         if handler == nil {
@@ -485,9 +499,10 @@ final class CompileDaemonServer: @unchecked Sendable {
         defer { close(descriptor) }
         do {
             guard let requestData = try readRequest(from: descriptor),
-                  let request = try? JSONDecoder().decode(CompileDaemonRequest.self, from: requestData)
+                  let request = try? JSONDecoder().decode(CompileDaemonRequest.self, from: requestData),
+                  request.environmentDigest == environmentDigest
             else {
-                try writeResponse(CompileDaemonResponse(exitCode: 2, stdout: "", stderr: "Invalid compile daemon request.\n"), to: descriptor)
+                try writeResponse(nil, to: descriptor)
                 return
             }
             guard let response = handler(request) else { return }
@@ -502,7 +517,7 @@ final class CompileDaemonServer: @unchecked Sendable {
         }
     }
 
-    private func writeResponse(_ response: CompileDaemonResponse, to descriptor: Int32) throws {
+    private func writeResponse(_ response: CompileDaemonResponse?, to descriptor: Int32) throws {
         // Compilation itself is not subject to the socket I/O deadline.
         try CompileDaemonSocket.writeAll(
             descriptor, data: Self.encode(response),
@@ -539,8 +554,8 @@ final class CompileDaemonServer: @unchecked Sendable {
         return nil
     }
 
-    private static func encode(_ response: CompileDaemonResponse) -> Data {
-        var data = (try? JSONEncoder().encode(response)) ?? Data("{}".utf8)
+    private static func encode(_ response: CompileDaemonResponse?) -> Data {
+        var data = (try? JSONEncoder().encode(CompileDaemonReply(result: response))) ?? Data("{}".utf8)
         data.append(10)
         return data
     }
@@ -565,7 +580,8 @@ enum CompileDaemonClient {
     static func request(
         arguments: [String],
         socketPath: String? = nil,
-        workingDirectory: String = FileManager.default.currentDirectoryPath
+        workingDirectory: String = FileManager.default.currentDirectoryPath,
+        environmentDigest: String? = nil
     ) -> CompileDaemonResponse? {
         let resolvedSocketPath = socketPath ?? CompileDaemonSocket.defaultPath
         let descriptor = CompileDaemonSocket.create()
@@ -579,7 +595,13 @@ enum CompileDaemonClient {
 
         let connection = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
         defer { connection.closeFile() }
-        let request = CompileDaemonRequest(arguments: arguments, workingDirectory: workingDirectory)
+        let request = CompileDaemonRequest(
+            arguments: arguments,
+            workingDirectory: workingDirectory,
+            environmentDigest: environmentDigest ?? IncrementalEnvironmentFingerprint.daemonDigest(
+                environment: ProcessInfo.processInfo.environment
+            )
+        )
         do {
             var requestData = try JSONEncoder().encode(request)
             requestData.append(10)
@@ -588,7 +610,7 @@ enum CompileDaemonClient {
             guard let responseData = try connection.readToEnd(),
                   let newline = responseData.firstIndex(of: 10)
             else { return nil }
-            return try JSONDecoder().decode(CompileDaemonResponse.self, from: Data(responseData[..<newline]))
+            return try JSONDecoder().decode(CompileDaemonReply.self, from: Data(responseData[..<newline])).result
         } catch {
             return nil
         }

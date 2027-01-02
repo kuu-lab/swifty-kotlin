@@ -270,10 +270,16 @@ struct CompileDaemonTests {
         let direct = try runDirectCompilation(compiler, arguments: arguments, root: root)
         let directArtifact = try Data(contentsOf: URL(fileURLWithPath: output + ".kir"))
 
+        let digest = IncrementalEnvironmentFingerprint.daemonDigest(
+            environment: ProcessInfo.processInfo.environment,
+            executablePath: compiler
+        )
         let startupDeadline = Date(timeIntervalSinceNow: 10)
         var response: CompileDaemonResponse?
         while daemonProcess.isRunning && Date() < startupDeadline {
-            response = CompileDaemonClient.request(arguments: arguments, socketPath: socketPath)
+            response = CompileDaemonClient.request(
+                arguments: arguments, socketPath: socketPath, environmentDigest: digest
+            )
             if response != nil { break }
             Thread.sleep(forTimeInterval: 0.01)
         }
@@ -288,7 +294,8 @@ struct CompileDaemonTests {
         try "fun retainedByPreviousRequest(): Int = 7\n".write(to: declaration, atomically: true, encoding: .utf8)
         let declarationResult = try #require(CompileDaemonClient.request(
             arguments: ["--emit", "kir", "--no-stdlib", "-o", root.appendingPathComponent("declaration").path, declaration.path],
-            socketPath: socketPath
+            socketPath: socketPath,
+            environmentDigest: digest
         ))
         #expect(declarationResult.exitCode == 0)
 
@@ -297,12 +304,68 @@ struct CompileDaemonTests {
         let consumerArguments = ["--emit", "kir", "--no-stdlib", "-o", root.appendingPathComponent("consumer").path, consumer.path]
         let daemonConsumer = try #require(CompileDaemonClient.request(
             arguments: consumerArguments,
-            socketPath: socketPath
+            socketPath: socketPath,
+            environmentDigest: digest
         ))
         let isolatedConsumer = try runDirectCompilation(compiler, arguments: consumerArguments, root: root)
         #expect(daemonConsumer.exitCode != 0)
         #expect(daemonConsumer.exitCode == isolatedConsumer.exitCode)
         #expect(daemonConsumer.stderr == isolatedConsumer.stderr)
+    }
+
+    @Test(arguments: [["--run"], ["-Xfrontend", "run"]])
+    func runRequestsNeverReachTheDaemon(_ arguments: [String]) throws {
+        let (socketPath, root) = try makeTemporarySocketPath()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let received = ConcurrentRequestTracker()
+        let server = CompileDaemonServer(socketPath: socketPath) { _ in
+            _ = received.enter()
+            return CompileDaemonResponse(exitCode: 42, stdout: "", stderr: "")
+        }
+        try server.start()
+        let serverStopped = DispatchSemaphore(value: 0)
+        DispatchQueue.global().async {
+            server.serveUntilStopped()
+            serverStopped.signal()
+        }
+        defer {
+            server.stop()
+            _ = serverStopped.wait(timeout: .now() + 5)
+        }
+
+        #expect(CLIApplication.runCompilation(args: arguments, socketPath: socketPath) != 42)
+    }
+
+    @Test
+    func daemonWithAnotherEnvironmentDoesNotCompile() throws {
+        let (socketPath, root) = try makeTemporarySocketPath()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let server = CompileDaemonServer(socketPath: socketPath, environmentDigest: "another-binary") { _ in
+            CompileDaemonResponse(exitCode: 42, stdout: "", stderr: "")
+        }
+        try server.start()
+        let serverStopped = DispatchSemaphore(value: 0)
+        DispatchQueue.global().async {
+            server.serveUntilStopped()
+            serverStopped.signal()
+        }
+        defer {
+            server.stop()
+            _ = serverStopped.wait(timeout: .now() + 5)
+        }
+
+        #expect(CompileDaemonClient.request(arguments: ["alpha"], socketPath: socketPath) == nil)
+    }
+
+    @Test
+    func clientAndDaemonRejectTheOtherProtocolWithoutCompiling() throws {
+        let oldReply = Data(#"{"exitCode":2,"stdout":"","stderr":"Invalid compile daemon request."}"#.utf8)
+        #expect(try JSONDecoder().decode(CompileDaemonReply.self, from: oldReply).result == nil)
+        let request = try JSONEncoder().encode(
+            CompileDaemonRequest(arguments: [], workingDirectory: "/", environmentDigest: "")
+        )
+        let object = try #require(try JSONSerialization.jsonObject(with: request) as? [String: Any])
+        #expect(object["arguments"] == nil)
     }
 
     @Test

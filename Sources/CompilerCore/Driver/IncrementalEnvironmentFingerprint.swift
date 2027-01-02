@@ -25,6 +25,15 @@ package enum IncrementalEnvironmentFingerprint {
 
     private static let resolvedToolNames = ["swift", "swiftc", "clang", "dsymutil"]
 
+    private static let daemonOnlyEnvironmentKeys = [
+        "ANDROID_HOME",
+        "ANDROID_SDK_ROOT",
+        "DYLD_INSERT_LIBRARIES",
+        "XDG_CACHE_HOME",
+    ]
+
+    private static let staticFingerprintLock = NSLock()
+
     nonisolated(unsafe) private static var cachedStaticFingerprint:
         (environment: [String: String], parts: [String])?
 
@@ -52,7 +61,22 @@ package enum IncrementalEnvironmentFingerprint {
         return parts
     }
 
+    package static func daemonDigest(environment: [String: String], executablePath: String? = nil) -> String {
+        var environment = environment
+        environment["KSWIFTK_DAEMON_SOCKET"] = nil
+        var parts = staticFingerprint(environment: environment)
+        if let executablePath {
+            parts = parts.map { part in
+                part.hasPrefix("executable=") ? "executable=\(signature(of: executablePath) ?? "unavailable")" : part
+            }
+        }
+        parts += daemonOnlyEnvironmentKeys.map { "env:\($0)=\(environment[$0] ?? "")" }
+        return FileFingerprint.sha256Hex(Data(parts.joined(separator: "\u{1}").utf8))
+    }
+
     private static func staticFingerprint(environment: [String: String]) -> [String] {
+        staticFingerprintLock.lock()
+        defer { staticFingerprintLock.unlock() }
         if let cached = cachedStaticFingerprint, cached.environment == environment {
             return cached.parts
         }
