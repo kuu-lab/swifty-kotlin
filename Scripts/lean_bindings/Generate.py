@@ -2904,6 +2904,69 @@ def borrowed_byte_support():
     ]
 
 
+BORROWED_BYTE_DIGESTS = {
+    "ParserProofs.Runtime.FileFingerprintSHA256.digest": (
+        "FileFingerprintDigest", "kswiftk_lean_file_sha256", 32,
+    ),
+}
+
+
+def borrowed_byte_digest(op):
+    function = op["function"]
+    namespace = function.rsplit(".", 1)[0]
+    dimensions = ["USize", "USize"]
+    if (function not in BORROWED_BYTE_DIGESTS
+            or set(op) != {"abi", "function", "parameters", "result", "callbacks"}
+            or op["parameters"] != dimensions or op["result"] != "ByteArray"
+            or op["callbacks"] != [
+                {"function": namespace + ".readByte", "parameters": dimensions, "result": "UInt8"},
+                {"function": namespace + ".readWord", "parameters": dimensions, "result": "UInt32"},
+            ]):
+        raise ValueError(f"unsupported borrowedByteScan digest signature: {function}")
+    name, entry, length = BORROWED_BYTE_DIGESTS[function]
+    context = f"{entry}_input"
+    c = [
+        "",
+        f"typedef struct {{ const uint8_t *bytes; size_t count; }} {context};",
+        f"uint8_t {entry}_read_byte(size_t context, size_t index) {{",
+        f"    const {context} *input = (const {context} *)context;",
+        "    return kswiftk_borrowed_byte_at(input->bytes, input->count, index, NULL);",
+        "}",
+        f"uint32_t {entry}_read_word(size_t context, size_t index) {{",
+        f"    const {context} *input = (const {context} *)context;",
+        "    if (index > input->count || input->count - index < 4) return 0;",
+        "    const uint8_t *bytes = input->bytes + index;",
+        "    return ((uint32_t)bytes[0] << 24) | ((uint32_t)bytes[1] << 16) |",
+        "        ((uint32_t)bytes[2] << 8) | (uint32_t)bytes[3];",
+        "}",
+        f"int32_t {entry}(const uint8_t *bytes, size_t count, uint8_t *output) {{",
+        "    if ((!bytes && count) || !output || !kswiftk_lean_bridge_prepare_thread()) return 0;",
+        f"    {context} input = {{.bytes = bytes, .count = count}};",
+        f"    lean_object *digest = {entry}_digest((size_t)&input, count);",
+        f"    bool valid = lean_sarray_size(digest) == {length};",
+        f"    if (valid) memcpy(output, lean_sarray_cptr(digest), {length});",
+        "    lean_dec(digest);",
+        "    return valid;",
+        "}",
+    ]
+    swift = [
+        f"struct {name}: Sendable {{",
+        "    private typealias Entry = @convention(c) (UnsafePointer<UInt8>?, Int, UnsafeMutablePointer<UInt8>) -> Int32",
+        "    private let entry: Entry",
+        "    init?(resolve: (String) -> UnsafeMutableRawPointer?) {",
+        f'        guard let address = resolve("{entry}") else {{ return nil }}',
+        "        entry = unsafeBitCast(address, to: Entry.self)",
+        "    }",
+        "    func call(_ bytes: UnsafeRawBufferPointer) -> [UInt8]? {",
+        f"        var output = [UInt8](repeating: 0, count: {length})",
+        "        guard entry(bytes.bindMemory(to: UInt8.self).baseAddress, bytes.count, &output) == 1 else { return nil }",
+        "        return output",
+        "    }",
+        "}",
+    ]
+    return c, swift
+
+
 BORROWED_BYTE_EVENT_SCAN_EXPORTS = {
     "ParserProofs.Runtime.ZipDirectoryFFI.decodeDirectory": (
         "ZipDirectoryBorrowedByteEventScan", "kswiftk_lean_parser_decode_zip_directory",
@@ -3120,8 +3183,10 @@ def generate(operations, out):
                              for op in operations if op["signature"]["abi"] == "borrowedMultiQueryScan"}
     borrowed_byte_events = borrowed_byte_event_scans([op["signature"] for op in operations
                                                        if op["signature"]["abi"] == "borrowedByteEventScan"])
+    borrowed_bytes = {op["signature"]["function"]: borrowed_byte_digest(op["signature"])
+                      for op in operations if op["signature"]["abi"] == "borrowedByteScan"}
     enums = collect_enums([op for op in operations if op["signature"]["abi"] not in
-                           ("borrowedTokenScan", "borrowedScalarScan", "borrowedScalarEventScan", "borrowedQueryScan", "borrowedMultiQueryScan", "borrowedByteEventScan")])
+                           ("borrowedTokenScan", "borrowedScalarScan", "borrowedScalarEventScan", "borrowedQueryScan", "borrowedMultiQueryScan", "borrowedByteEventScan", "borrowedByteScan")])
     generate_scalars([op for op in operations if op["signature"]["abi"] == "scalar"], out)
     shard_imports = [[] for _ in range(DISPATCH_SHARDS)]
     shard_defs = [[] for _ in range(DISPATCH_SHARDS)]
@@ -3147,7 +3212,7 @@ def generate(operations, out):
     if any(function in BORROWED_ARRAY_QUERY_EXPORTS for function in borrowed_queries):
         c_decls.extend(BORROWED_ARRAY_EMIT_HELPER)
     c_cases = []
-    c_legacy_exports = borrowed_byte_support() if borrowed_events or borrowed_byte_events or byte_queries_present(borrowed_queries) else []
+    c_legacy_exports = borrowed_byte_support() if borrowed_events or borrowed_byte_events or borrowed_bytes or byte_queries_present(borrowed_queries) else []
     if borrowed_scalar or borrowed_events:
         c_legacy_exports.extend(borrowed_scalar_support())
     swift = render_swift_enums(enums)
@@ -3162,7 +3227,7 @@ def generate(operations, out):
             raise ValueError("operation identifier collision")
         seen.add(key)
         function = op["function"]
-        if op["abi"] in ("borrowedTokenScan", "borrowedScalarScan", "borrowedScalarEventScan", "borrowedQueryScan", "borrowedMultiQueryScan", "borrowedByteEventScan"):
+        if op["abi"] in ("borrowedTokenScan", "borrowedScalarScan", "borrowedScalarEventScan", "borrowedQueryScan", "borrowedMultiQueryScan", "borrowedByteEventScan", "borrowedByteScan"):
             c_borrowed, swift_borrowed = {
                 "borrowedTokenScan": borrowed,
                 "borrowedScalarScan": borrowed_scalar,
@@ -3170,6 +3235,7 @@ def generate(operations, out):
                 "borrowedQueryScan": borrowed_queries,
                 "borrowedMultiQueryScan": borrowed_multi_queries,
                 "borrowedByteEventScan": borrowed_byte_events,
+                "borrowedByteScan": borrowed_bytes,
             }[op["abi"]][function]
             c_legacy_exports.extend(c_borrowed)
             swift.extend(swift_borrowed)
@@ -3273,13 +3339,15 @@ def verify_described_operations(operations, directives_path):
     expected = Counter()
     for line in directives_path.read_text(encoding="utf-8").splitlines():
         command, abi, function, *callback = line.split()
-        if command != "#describe" or len(callback) not in {"borrowedQueryScan": (1,), "borrowedMultiQueryScan": (2, 3, 4, 5), "borrowedByteEventScan": (3, 4)}.get(abi, (0,)):
+        counts = {"borrowedQueryScan": (1,), "borrowedMultiQueryScan": (2, 3, 4, 5),
+                  "borrowedByteEventScan": (3, 4), "borrowedByteScan": (2,)}
+        if command != "#describe" or len(callback) not in counts.get(abi, (0,)):
             raise ValueError(f"invalid describe directive: {line}")
         expected[(abi, function, *callback)] += 1
     if not expected:
         raise ValueError("no expected Lean describe directives")
     actual = Counter((op["abi"], op["function"], *([op["callback"]["function"]] if op["abi"] == "borrowedQueryScan" else
-                    [callback["function"] for callback in op["callbacks"]] + ([op["transform"]["function"]] if "transform" in op else []) if op["abi"] in ("borrowedMultiQueryScan", "borrowedByteEventScan") else []))
+                    [callback["function"] for callback in op["callbacks"]] + ([op["transform"]["function"]] if "transform" in op else []) if op["abi"] in ("borrowedMultiQueryScan", "borrowedByteEventScan", "borrowedByteScan") else []))
                      for op in (operation["signature"] for operation in operations))
     if actual != expected:
         raise ValueError(f"Lean describe output does not match directives: "

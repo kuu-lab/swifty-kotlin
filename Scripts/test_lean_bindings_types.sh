@@ -331,6 +331,41 @@ assert "maxHeader := (readWord ctx (2 + packedWords + 1).toUInt64)" in typed
 assert "arr.push" not in typed
 
 # Borrowed-token scanners do not go through the word/scalar materializing transports.
+fingerprint_op = {
+    "module": "ParserProofs.Runtime.HashingRuntime",
+    "signature": {
+        "abi": "borrowedByteScan", "function": "ParserProofs.Runtime.FileFingerprintSHA256.digest",
+        "parameters": ["USize", "USize"], "result": "ByteArray",
+        "callbacks": [
+            {"function": "ParserProofs.Runtime.FileFingerprintSHA256." + name,
+             "parameters": ["USize", "USize"], "result": result}
+            for name, result in (("readByte", "UInt8"), ("readWord", "UInt32"))
+        ],
+    },
+}
+Generate.generate([fingerprint_op], out)
+dispatch = (out / "TypedDispatch.c").read_text()
+swift = (out / "Generated.swift").read_text()
+assert "kswiftk_lean_file_sha256_digest((size_t)&input, count)" in dispatch
+assert "lean_sarray_size(digest) == 32" in dispatch and "lean_dec(digest)" in dispatch
+assert "malloc(" not in dispatch and "lean_alloc_sarray" not in dispatch
+assert dispatch.count("memcpy(") == 1 and "memcpy(output, lean_sarray_cptr(digest), 32)" in dispatch
+assert "struct FileFingerprintDigest: Sendable" in swift and "UnsafeRawBufferPointer" in swift
+callbacks = fingerprint_op["signature"]["callbacks"]
+for key, value in (("function", "Unknown.digest"), ("result", "UInt64"),
+                   ("parameters", ["USize"]), ("callbacks", callbacks[:1]),
+                   ("callbacks", callbacks[::-1]), ("callbacks", callbacks + callbacks[:1]),
+                   ("callbacks", [callbacks[0], dict(callbacks[1], result="UInt8")]),
+                   ("callbacks", [dict(callbacks[0], parameters=["USize"]), callbacks[1]])):
+    bad = json.loads(json.dumps(fingerprint_op))
+    bad["signature"][key] = value
+    try:
+        Generate.generate([bad], out)
+    except ValueError as error:
+        assert "unsupported borrowedByteScan" in str(error)
+    else:
+        raise AssertionError(f"accepted invalid fingerprint signature: {key}={value}")
+
 borrowed_ops = [{
     "module": "ParserProofs.Runtime.BorrowedTokenTests",
     "signature": {"abi": "borrowedTokenScan", "function": function,
