@@ -6,14 +6,18 @@ import Testing
 
 @Suite
 struct ByteArrayInputStreamFactoryOwnershipTests {
-    private let sourcePath = "__bundled_native/ByteArrayInputStreamFactory.kt"
+    private let sourcePath = "__bundled_kotlin/io/ByteArrayInputStreamFactory.kt"
     private let defaultLink = "__kk_bytearray_inputStream"
     private let rangeLink = "__kk_bytearray_inputStream_range"
 
     private func catalog(profile: StdlibProfile) throws -> (path: String, contents: Data) {
-        let wasm = try BundledStdlib.collectBundledStdlibSources(profile: profile, forWasmTarget: true)
-        #expect(!wasm.contains { $0.path == sourcePath })
-        return try #require(BundledStdlib.collectBundledStdlibSources(profile: profile).first { $0.path == sourcePath })
+        let wasm = try #require(BundledStdlib.collectBundledStdlibSources(profile: profile,
+            forWasmTarget: true).first { $0.path == sourcePath })
+        let native = try #require(BundledStdlib.collectBundledStdlibSources(profile: profile).first {
+            $0.path == sourcePath
+        })
+        #expect(wasm.contents == native.contents)
+        return native
     }
 
     private func addConsumer(to ctx: CompilationContext, path: String) {
@@ -110,9 +114,10 @@ struct ByteArrayInputStreamFactoryOwnershipTests {
     }
 
     @Test(arguments: StdlibProfile.allCases)
-    func actualNativeSourceBareAndWasmKeepDistinctRangeFactory(profile: StdlibProfile) throws {
+    func sharedNativeAndWasmSourceAndBareKeepDistinctRangeFactory(profile: StdlibProfile) throws {
         let file = try catalog(profile: profile)
-        for (target, authored) in [(TargetTriple.hostDefault(), false), (.hostDefault(), true), (.wasmWASI, false)] {
+        for (target, authored) in [(TargetTriple.hostDefault(), false), (.hostDefault(), true),
+            (.wasmWASI, false), (.wasmWASI, true), (.wasmJS, false), (.wasmJS, true)] {
             let path = "/virtual/bytearray-input-factory.kt"
             let ctx = CompilationContext(options: CompilerOptions(moduleName: "ByteArrayInputFactory",
                 inputs: [path], outputPath: "unused.kir", emit: .kirDump, target: target,
