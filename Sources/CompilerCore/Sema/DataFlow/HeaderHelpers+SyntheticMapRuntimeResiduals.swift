@@ -131,9 +131,7 @@ extension DataFlowSemaPhase {
         ]
         // An actual imported edge already carries its declared projections
         // and binder references. Keep the old edge only when absent.
-        if importedMutableParameters == nil
-            || types.nominalSupertypeTypeArgs(for: mutableMapSymbol, supertype: mapSymbol).isEmpty
-        {
+        if importedMutableParameters == nil {
             symbols.setDirectSupertypes([mapSymbol], for: mutableMapSymbol)
             types.setNominalDirectSupertypes([mapSymbol], for: mutableMapSymbol)
             symbols.setSupertypeTypeArgs(
@@ -146,6 +144,31 @@ extension DataFlowSemaPhase {
                 for: mutableMapSymbol,
                 supertype: mapSymbol
             )
+        } else {
+            // Imported binders and decoded inheritance remain authoritative.
+            // Complete only missing pieces of the compatibility Map edge.
+            let symbolParents = symbols.directSupertypes(for: mutableMapSymbol)
+            if !symbolParents.contains(mapSymbol) {
+                symbols.setDirectSupertypes(symbolParents + [mapSymbol], for: mutableMapSymbol)
+            }
+            let nominalParents = types.directNominalSupertypes(for: mutableMapSymbol)
+            if !nominalParents.contains(mapSymbol) {
+                types.setNominalDirectSupertypes(nominalParents + [mapSymbol], for: mutableMapSymbol)
+            }
+            let symbolArgs = symbols.supertypeTypeArgs(for: mutableMapSymbol, supertype: mapSymbol)
+            let nominalArgs = types.nominalSupertypeTypeArgs(for: mutableMapSymbol, supertype: mapSymbol)
+            if symbolArgs.isEmpty {
+                symbols.setSupertypeTypeArgs(
+                    nominalArgs.isEmpty ? mutableMapSupertypeArgs : nominalArgs,
+                    for: mutableMapSymbol, supertype: mapSymbol
+                )
+            }
+            if nominalArgs.isEmpty {
+                types.setNominalSupertypeTypeArgs(
+                    symbolArgs.isEmpty ? mutableMapSupertypeArgs : symbolArgs,
+                    for: mutableMapSymbol, supertype: mapSymbol
+                )
+            }
         }
         func mutableMapProperty(_ name: String, type: TypeID, link: String) {
             registerSyntheticMapProperty(
