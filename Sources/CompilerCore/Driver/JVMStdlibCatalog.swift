@@ -25,15 +25,11 @@ package enum JVMStdlibCatalog {
             return facades
         }
     }
-    enum ConsumerCapability: String, Decodable, Sendable {
-        case kotlinPath
-    }
-
     enum ConsumerProjection: String, Decodable, Sendable {
         case callableReferenceArities
     }
 
-    struct Declaration: Decodable, Sendable {
+    struct Declaration: Decodable, Sendable, JVMCatalogSourceDeclaration {
         let path: String
         let virtualPath: String
         let excludeFromStdlibBuild: Bool
@@ -61,14 +57,7 @@ package enum JVMStdlibCatalog {
         let authoredFacadeMethods: Set<String>?
         /// Optional library availability is declared by the catalog, never
         /// inferred from the declaration's physical or virtual filename.
-        let consumerCapability: ConsumerCapability?
-
-        func isAvailableToConsumer(usesKotlinPath: Bool) -> Bool {
-            switch consumerCapability {
-            case .kotlinPath: usesKotlinPath
-            case nil: true
-            }
-        }
+        let consumerCapability: JVMCatalogSourceSelection.ConsumerCapability?
         /// The legacy visitor records only the inline function body for these
         /// consumer declaration files; an explicit facade remains independent.
         let legacyInlineBodyOnly: Bool?
@@ -241,22 +230,11 @@ package enum JVMStdlibCatalog {
         }
     }
     static func selectedDeclarations(in ctx: CompilationContext) throws -> [Declaration] {
-        let declarations = try manifest().declarations
-        let optionalIdentifiers = Set(declarations.flatMap { $0.consumerIdentifiers ?? [] })
-        let referencedIdentifiers = ctx.options.stdlibOnly ? [] : sourceReferences(to: optionalIdentifiers, in: ctx)
-        let usesKotlinPath = !ctx.options.stdlibOnly
-            && declarations.contains { $0.consumerCapability == .kotlinPath }
-            && userSourcesUseKotlinPath(in: ctx)
-        return declarations.filter { declaration in
-            if ctx.options.stdlibOnly && declaration.excludeFromStdlibBuild { return false }
-            if !ctx.options.stdlibOnly && declaration.onlyForStdlibBuild == true { return false }
-            if !ctx.options.stdlibOnly, !declaration.isAvailableToConsumer(usesKotlinPath: usesKotlinPath) {
-                return false
-            }
-            if let identifiers = declaration.consumerIdentifiers,
-               !ctx.options.stdlibOnly, identifiers.isDisjoint(with: referencedIdentifiers) { return false }
-            return true
-        }
+        try JVMCatalogSourceSelection.select(
+            manifest().declarations, stdlibOnly: ctx.options.stdlibOnly,
+            sourceReferences: { sourceReferences(to: $0, in: ctx) },
+            usesKotlinPath: { userSourcesUseKotlinPath(in: ctx) }
+        )
     }
 
     static func injectDeclarations(into ctx: CompilationContext, selected: [Declaration]? = nil) throws {
