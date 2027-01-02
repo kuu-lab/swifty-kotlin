@@ -271,6 +271,15 @@ extension DataFlowSemaPhase {
             symbols.symbol(symbolID)?.kind == .property
                 && symbols.parentSymbol(for: symbolID) == owner
         }) {
+            // The imported declaration can own the checked getter even when
+            // the bundled-source index is empty. Its decoded type and link
+            // are authoritative; only the unchecked bootstrap row is redundant.
+            if symbols.symbol(existing)?.flags.contains(.importedLibrary) == true,
+               symbols.externalLinkName(for: existing) == externalLinkName + "_checked",
+               symbols.propertyType(for: existing) != nil
+            {
+                return
+            }
             propertySymbol = existing
         } else {
             propertySymbol = symbols.define(
