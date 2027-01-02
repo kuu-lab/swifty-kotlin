@@ -404,16 +404,20 @@ struct JVMClasspathPluginBindingTests {
         var unannotated = member
         unannotated.annotations = []
         #expect(memberSelection.selectMember(from: [unannotated]) == nil)
+        #expect(!memberSelection.ordinaryFacts(for: unannotated).isComposable)
+        #expect(!memberSelection.matchesAlternateABI(unannotated, callbackParameters: nil))
         var wrongOwner = JVMForeignMethod(owner: "fixture/Other", name: "screen", descriptor: memberDescriptor,
             parameters: [composer, .int], result: .unit, isStatic: false, isInterface: false, isAbstract: false)
         wrongOwner.kotlinFunction = member.kotlinFunction
         wrongOwner.annotations = member.annotations
         #expect(memberSelection.selectMember(from: [wrongOwner]) == nil)
+        #expect(!memberSelection.ordinaryFacts(for: wrongOwner).isComposable)
         var staticMember = JVMForeignMethod(owner: owner, name: "screen", descriptor: memberDescriptor,
             parameters: [composer, .int], result: .unit, isStatic: true, isInterface: false, isAbstract: false)
         staticMember.kotlinFunction = member.kotlinFunction
         staticMember.annotations = member.annotations
         #expect(memberSelection.selectMember(from: [staticMember]) == nil)
+        #expect(!memberSelection.ordinaryFacts(for: staticMember).isComposable)
         var wrongDescriptor = JVMForeignMethod(owner: owner, name: "screen", descriptor: "()V",
             parameters: [], result: .unit, isStatic: false, isInterface: false, isAbstract: false)
         wrongDescriptor.kotlinFunction = member.kotlinFunction
@@ -433,11 +437,15 @@ struct JVMClasspathPluginBindingTests {
         #expect(callbackSelection.selectMember(from: [callbackMethod, callbackMethod]) == nil)
         let match = callbackSelection.matchOrdinaryCandidate(callbackMethod)
         #expect(match.eligible)
+        #expect(match.callbackParameters == [0])
+        let ordinaryCallbackFacts = callbackSelection.ordinaryFacts(for: callbackMethod)
+        #expect(!ordinaryCallbackFacts.isComposable && ordinaryCallbackFacts.callbackParameters == [0])
         #expect(callbackSelection.matchesAlternateABI(callbackMethod, callbackParameters: match.callbackParameters))
         let ordinary = JVMForeignMethod(owner: owner, name: "install", descriptor: "(" + logical.descriptor + ")V",
             parameters: [logical], result: .unit, isStatic: false, isInterface: false, isAbstract: false)
         #expect(!callbackSelection.matchOrdinaryCandidate(ordinary).eligible)
         #expect(callbackSelection.selectMember(from: [ordinary]) == nil)
+        #expect(callbackSelection.ordinaryFacts(for: ordinary).callbackParameters == nil)
         #expect(ComposePlugin.facadeBindingFacts(callbackMethod, in: classpath).callbackParameters == nil)
     }
 }
