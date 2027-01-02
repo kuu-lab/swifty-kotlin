@@ -101,7 +101,7 @@ final class JVMCodegenPhase: CompilerPhase {
     private func runtimeEntries(for application: CompilerOptions) throws -> [(String, Data)] {
         let moduleName = application.moduleName == "KSwiftKStdlib" ? "KSwiftKStdlibRuntime" : "KSwiftKStdlib"
         guard let compiler = Self.compilerFingerprint,
-              let sources = try? JVMStdlibCatalog.runtimeSourceFingerprint(),
+              let sources = try? JVMRuntimeSourceFingerprint.runtimeSourceFingerprint(),
               let store = Self.runtimeStore()
         else {
             return try buildRuntimeEntries(for: application, moduleName: moduleName)
@@ -120,7 +120,7 @@ final class JVMCodegenPhase: CompilerPhase {
         let entries = try buildRuntimeEntries(for: application, moduleName: moduleName)
         let encoder = PropertyListEncoder()
         encoder.outputFormat = .binary
-        if (try? JVMStdlibCatalog.runtimeSourceFingerprint()) == sources,
+        if (try? JVMRuntimeSourceFingerprint.runtimeSourceFingerprint()) == sources,
            let data = try? encoder.encode(entries.map { RuntimeEntry(name: $0.0, bytes: $0.1) })
         {
             store.store(key: key, payload: data)

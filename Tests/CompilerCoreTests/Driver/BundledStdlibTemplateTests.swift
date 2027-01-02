@@ -1,6 +1,7 @@
 #if canImport(Testing)
 import Foundation
 @testable import CompilerCore
+import JVMFrontend
 import Testing
 @testable import CompilerTestSupport
 
@@ -275,25 +276,29 @@ struct BundledStdlibTemplateTests {
             #expect(native.map(\.path) == ["__bundled_kotlin/Real.kt", "__bundled_native/Alpha.kt", "__bundled_native/Beta.kt"])
             #expect(wasm.map(\.path) == ["__bundled_kotlin/Real.kt", "__bundled_wasm/Alpha.kt", "__bundled_wasm/Beta.kt"])
 
-            let before = try JVMStdlibCatalog.runtimePlatformFingerprintParts(at: stdlib)
-            #expect(before.contains("jvm/kotlin/Generated.kt.tmpl"))
+            let before = try JVMRuntimeSourceFingerprint.runtimePlatformFingerprintParts(at: stdlib)
+            #expect(before == [
+                FileFingerprint.sha256Hex(Data("{}".utf8)),
+                "jvm/kotlin/Generated.kt.tmpl", FileFingerprint.sha256Hex(Data(template.utf8)),
+                "jvm/kotlin/Real.kt", FileFingerprint.sha256Hex(Data("package kotlin\n".utf8)),
+            ])
             #expect(!before.contains("jvm/kotlin/ignored.json"))
             let canonicalStdlib = try #require(CompilerFileSystem.canonicalExistingURL(stdlib))
-            #expect(try JVMStdlibCatalog.runtimePlatformFingerprintParts(at: canonicalStdlib) == before)
+            #expect(try JVMRuntimeSourceFingerprint.runtimePlatformFingerprintParts(at: canonicalStdlib) == before)
             // A differently nested symlink to the same root must not leak
             // its path depth into the content fingerprint or source order.
             let aliasParent = URL(fileURLWithPath: root).appendingPathComponent("aliases/nested")
             try FileManager.default.createDirectory(at: aliasParent, withIntermediateDirectories: true)
             let alias = aliasParent.appendingPathComponent("source-root")
             try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: canonicalStdlib)
-            #expect(try JVMStdlibCatalog.runtimePlatformFingerprintParts(at: alias) == before)
+            #expect(try JVMRuntimeSourceFingerprint.runtimePlatformFingerprintParts(at: alias) == before)
             try Data((template + "// changed template\n").utf8).write(to: directory.appendingPathComponent("Generated.kt.tmpl"))
-            let after = try JVMStdlibCatalog.runtimePlatformFingerprintParts(at: stdlib)
+            let after = try JVMRuntimeSourceFingerprint.runtimePlatformFingerprintParts(at: stdlib)
             #expect(before != after)
-            #expect(try JVMStdlibCatalog.runtimePlatformFingerprintParts(at: canonicalStdlib) == after)
-            #expect(try JVMStdlibCatalog.runtimePlatformFingerprintParts(at: alias) == after)
+            #expect(try JVMRuntimeSourceFingerprint.runtimePlatformFingerprintParts(at: canonicalStdlib) == after)
+            #expect(try JVMRuntimeSourceFingerprint.runtimePlatformFingerprintParts(at: alias) == after)
             try Data("changed".utf8).write(to: directory.appendingPathComponent("ignored.json"))
-            #expect(try JVMStdlibCatalog.runtimePlatformFingerprintParts(at: stdlib) == after)
+            #expect(try JVMRuntimeSourceFingerprint.runtimePlatformFingerprintParts(at: stdlib) == after)
         }
     }
 

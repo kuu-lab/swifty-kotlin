@@ -94,7 +94,7 @@ package enum JVMStdlibCatalog {
             )
         }
     }
-    static func resourceRoot() throws -> URL {
+    package static func resourceRoot() throws -> URL {
         do {
             return try BundledStdlib.stdlibResourceRoot()
         } catch {
@@ -119,7 +119,7 @@ package enum JVMStdlibCatalog {
         guard paths.count == Set(paths).count else { throw JVMFrontendError(message: "Duplicate JVM stdlib declaration path.") }
         return manifest
     }
-    static func read(_ path: String, commonSource: Bool = false) throws -> Data {
+    package static func read(_ path: String, commonSource: Bool = false) throws -> Data {
         guard !path.hasPrefix("/"), !path.split(separator: "/").contains("..") else { throw JVMFrontendError(message: "Invalid JVM stdlib resource path.") }
         return try Data(contentsOf: resourceRoot().appendingPathComponent(commonSource ? path : "jvm/" + path))
     }
@@ -194,7 +194,7 @@ package enum JVMStdlibCatalog {
         return expansion.contents
     }
 
-    static func isSourceFile(_ url: URL) -> Bool {
+    package static func isSourceFile(_ url: URL) -> Bool {
         url.pathExtension == "kt" || url.lastPathComponent.hasSuffix(BundledStdlibTemplate.fileSuffix)
     }
 
@@ -225,33 +225,11 @@ package enum JVMStdlibCatalog {
         return sources.sorted { $0.path < $1.path }
     }
 
-    static func runtimePlatformFingerprintParts(at root: URL) throws -> [String] {
-        // Enumerated paths use the physical ancestor (including /private/var
-        // on macOS). Derive relative keys from that same root.
-        let root = CompilerFileSystem.canonicalExistingURL(root) ?? root
-        let jvm = root.appendingPathComponent("jvm")
-        guard let files = FileManager.default.enumerator(at: jvm, includingPropertiesForKeys: nil) else {
-            throw JVMFrontendError(message: "Missing JVM stdlib resources.")
-        }
-        let sources = files.compactMap { $0 as? URL }.filter(Self.isSourceFile)
-        var parts = [FileFingerprint.sha256Hex(try Data(contentsOf: jvm.appendingPathComponent("manifest.json")))]
-        let rootDepth = root.pathComponents.count
-        for source in sources.sorted(by: { $0.path < $1.path }) {
-            parts.append(source.pathComponents.dropFirst(rootDepth).joined(separator: "/"))
-            parts.append(FileFingerprint.sha256Hex(try Data(contentsOf: source)))
-        }
-        return parts
-    }
-
-    package static func runtimeSourceFingerprint() throws -> String {
-        var parts = try runtimePlatformFingerprintParts(at: resourceRoot())
+    /// The runtime producer uses both explicit common inputs and common
+    /// declaration sources from the same immutable catalog as injection.
+    package static func runtimeCommonSourcePaths() throws -> Set<String> {
         let catalog = try manifest()
-        let common = Set(catalog.commonSources + catalog.declarations.filter { $0.commonSource == true }.map(\.path))
-        for path in common.sorted() {
-            parts.append(path)
-            parts.append(FileFingerprint.sha256Hex(try read(path, commonSource: true)))
-        }
-        return ContentAddressedStore.makeKey(parts: parts)
+        return Set(catalog.commonSources + catalog.declarations.filter { $0.commonSource == true }.map(\.path))
     }
 
     static func nominalNames(in ctx: CompilationContext) throws -> Set<String> {
