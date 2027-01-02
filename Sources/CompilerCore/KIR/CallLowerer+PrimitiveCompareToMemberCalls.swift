@@ -24,7 +24,6 @@ extension CallLowerer {
               signature.parameterTypes.count == 1, signature.returnType == sema.types.intType,
               let receiverType = sema.bindings.exprTypes[receiverExpr],
               let receiverKind = primitiveCompareABIKind(for: receiverType, sema: sema),
-              receiverKind != .char,
               let argType = sema.bindings.exprTypes[args[0].expr]
         else {
             return nil
@@ -150,14 +149,22 @@ extension CallLowerer {
             lhsID = unsignedWord(lhsID, type: nonNullReceiverType)
             rhsID = unsignedWord(rhsID, type: argType)
         }
-        let kindLiteral = Int64(kind.rawValue)
-        let kindExpr = emitConstant(.intLiteral(kindLiteral), type: sema.types.intType, arena: arena, into: &instructions)
+        let callee: String
+        var arguments = [lhsID, rhsID]
+        if kind == .char {
+            callee = "kk_char_compareTo"
+        } else {
+            callee = "kk_primitive_compareTo"
+            arguments.append(emitConstant(
+                .intLiteral(Int64(kind.rawValue)), type: sema.types.intType, arena: arena, into: &instructions
+            ))
+        }
 
         let resultType = sema.types.makeNonNullable(sema.bindings.exprTypes[exprID] ?? sema.types.intType)
         let result = arena.appendTemporary(type: resultType)
         instructions.append(.call(
-            callee: interner.intern("kk_primitive_compareTo"),
-            arguments: [lhsID, rhsID, kindExpr],
+            callee: interner.intern(callee),
+            arguments: arguments,
             result: result,
             canThrow: false
         ))
