@@ -302,7 +302,6 @@ structure SymbolFacts where
   isClass : Bool
   isInner : Bool
   isProperty : Bool
-  isMutable : Bool
 
 structure ReadGraph (m : Type → Type) where
   facts : UInt32 → m SymbolFacts
@@ -312,8 +311,7 @@ structure ReadGraph (m : Type → Type) where
 
 inductive CaptureKind where
   | outerClass
-  | immutableProperty
-  | mutableProperty
+  | property
 
 private def outerParent [Monad m] (graph : ReadGraph m) (child : UInt32) : m (Option UInt32) := do
   if !(← graph.facts child).isInner then
@@ -354,24 +352,6 @@ decreasing_by
     simp
   · exact Prod.Lex.left _ _ (by omega)
 
-def propertyCapture (facts : SymbolFacts) : Option CaptureKind :=
-  if facts.isProperty then
-    some (if facts.isMutable then .mutableProperty else .immutableProperty)
-  else
-    none
-
-theorem mutablePropertyCapture (facts : SymbolFacts) :
-    propertyCapture facts = some .mutableProperty ↔
-      facts.isProperty = true ∧ facts.isMutable = true := by
-  cases facts
-  simp [propertyCapture]
-
-theorem immutablePropertyCapture (facts : SymbolFacts) :
-    propertyCapture facts = some .immutableProperty ↔
-      facts.isProperty = true ∧ facts.isMutable = false := by
-  cases facts
-  simp [propertyCapture]
-
 @[specialize] def plan [Monad m] (graph : ReadGraph m) (emit : CaptureKind → UInt32 → m Unit)
     (enclosing implicit : Option UInt32) : m Unit := do
   let roots ← match enclosing with
@@ -383,8 +363,8 @@ theorem immutablePropertyCapture (facts : SymbolFacts) :
   for owner in owners do
     if (← graph.facts owner).isClass then
       for child in ← graph.registeredChildren owner do
-        if let some kind := propertyCapture (← graph.facts child) then
-          emit kind child
+        if (← graph.facts child).isProperty then
+          emit .property child
 
 end ParserProofs.ObjectLiteralOuterReceivers
 

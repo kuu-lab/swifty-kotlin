@@ -579,7 +579,6 @@ extension LeanParser {
 struct ObjectLiteralOuterReceivers {
     var outerClasses: [SymbolID] = []
     var properties: Set<SymbolID> = []
-    var mutableProperties: Set<SymbolID> = []
 }
 
 extension LeanParser {
@@ -598,8 +597,7 @@ extension LeanParser {
 
         enum Capture: UInt8 {
             case outerClass = 0
-            case immutableProperty = 1
-            case mutableProperty = 2
+            case property = 1
         }
 
         let symbols: SymbolTable
@@ -619,7 +617,6 @@ extension LeanParser {
                 if info.kind == .class { flags |= 1 }
                 if info.flags.contains(.innerClass) { flags |= 2 }
                 if info.kind == .property { flags |= 4 }
-                if info.flags.contains(.mutable) { flags |= 8 }
                 return flags
             case .parent:
                 return Self.encode(symbols.parentSymbol(for: symbol))
@@ -638,11 +635,8 @@ extension LeanParser {
             switch kind {
             case .outerClass:
                 result.outerClasses.append(symbol)
-            case .immutableProperty:
+            case .property:
                 result.properties.insert(symbol)
-            case .mutableProperty:
-                result.properties.insert(symbol)
-                result.mutableProperties.insert(symbol)
             }
         }
 
