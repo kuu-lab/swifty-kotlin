@@ -650,6 +650,7 @@ extension DataFlowSemaPhase {
             symbols: symbols,
             interner: interner
         )
+        symbols.insertFlags(.openType, for: runtimeExceptionSymbol)
         let negativeArraySizeSymbol = ensureClassSymbol(
             named: "NegativeArraySizeException",
             in: kotlinPkg,
