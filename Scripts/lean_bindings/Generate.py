@@ -1445,6 +1445,15 @@ def borrowed_scalar_event_scan(op):
 # Synchronous borrowed host query. The entry owns neither caller state nor
 # query; only the returned Lean IO result is owned by the entry.
 BORROWED_QUERY_SCAN_EXPORTS = {
+    "ParserProofs.Runtime.ImplicitPropertyReceiverFFI.selectReceiver": (
+        "ImplicitPropertyReceiverScan", "kswiftk_lean_parser_select_implicit_property_receiver",
+        "kswiftk_lean_implicit_property_receiver_select",
+        "ParserProofs.Runtime.ImplicitPropertyReceiverFFI.probe", "kswiftk_lean_probe_implicit_property_receiver", "receiver",
+    ),
+    "ParserProofs.Runtime.WasmFunctionNameFFI.compute": (
+        "WasmFunctionNameScan", "kswiftk_lean_parser_wasm_function_name", "kswiftk_lean_wasm_function_name_end",
+        "ParserProofs.Runtime.WasmFunctionNameFFI.query", "kswiftk_lean_wasm_function_name_query", "wasmName",
+    ),
     "ParserProofs.Runtime.NominalInvokeApplicabilityFFI.selectTier": (
         "NominalInvokeBorrowedQueryScan", "kswiftk_lean_parser_nominal_invoke_select_tier",
         "kswiftk_lean_nominal_invoke_select_tier",
@@ -1572,7 +1581,7 @@ def borrowed_product_callback(context, symbol, field, args, result):
     ]
 
 
-def borrowed_query_callback(context, symbol, field, args, result, transform=None, guards=(), lazy=False):
+def borrowed_query_callback(context, symbol, field, args, result, transform=None, guards=(), lazy=False, internal=False):
     if result == "IO (Option String)":
         if transform or guards:
             raise ValueError("text callback cannot also use transform or bounds")
@@ -1627,6 +1636,8 @@ def borrowed_query_callback(context, symbol, field, args, result, transform=None
         query_call = f"{transform}(tag, first, second)"
     query_return = f"lean_io_result_mk_ok({box}({query_call}))" if box else query_call
     callback_c_type = "lean_object *" if box else c_result + " "
+    if internal:
+        callback_c_type = "KSWIFTK_LEAN_INTERNAL " + callback_c_type
     guard_setup = []
     if guards:
         guard_return = "lean_io_result_mk_ok(lean_box(0))" if result == "IO Unit" else "0"
@@ -1653,6 +1664,8 @@ def borrowed_query_scan(op, shared_context=None, emit_adapter=True):
         raise ValueError(f"unsupported borrowedQueryScan signature: {function}")
     name, entry, compute, callback, query, shape = BORROWED_QUERY_SCAN_EXPORTS[function]
     entry_parameters, result_type, query_parameters, query_result = {
+        "receiver": (["USize"], "IO UInt64", ["USize", "UInt8"], "IO Bool"),
+        "wasmName": (["USize", "UInt64"], "UInt64", ["USize", "UInt8", "UInt64"], "UInt64"),
         "uint64": (["USize"], "IO UInt64", ["USize", "UInt8"], "IO UInt8"),
         "status": (["USize"] + ["UInt8"] * 4, "IO Unit", ["USize", "UInt8", "USize", "USize"], "IO USize"),
         "decision": (["USize", "UInt8", "UInt64", "UInt64", "USize"], "IO UInt8",
@@ -1681,6 +1694,8 @@ def borrowed_query_scan(op, shared_context=None, emit_adapter=True):
     swift_types = QUERY_SWIFT_TYPES
     query_c_result, query_swift_result, _ = QUERY_RESULTS[query_result]
     c_result, swift_result, failure = {
+        "receiver": ("uint64_t", "UInt64", "UINT64_MAX"),
+        "wasmName": ("uint64_t", "UInt64", "UINT64_MAX"),
         "uint64": ("uint64_t", "UInt64", "UINT64_MAX"),
         "status": ("uint8_t", "UInt8", "0"),
         "decision": ("int32_t", "Int32", "-1"),
@@ -1714,7 +1729,7 @@ def borrowed_query_scan(op, shared_context=None, emit_adapter=True):
     c = [
         "",
         f"typedef struct {{ {state_type}state; {query_decl}; }} {context};",
-        *borrowed_query_callback(context, query, "query", query_args, query_result),
+        *borrowed_query_callback(context, query, "query", query_args, query_result, internal=shape == "wasmName"),
     ] if emit_adapter else []
     c.extend([
         f"{c_result} {entry}({c_parameters}) {{",
@@ -1735,7 +1750,7 @@ def borrowed_query_scan(op, shared_context=None, emit_adapter=True):
         c.extend([f"    lean_object *result = {compute_call};",
                   "    uint8_t matched = lean_io_result_is_ok(result) ? lean_unbox(lean_io_result_get_value(result)) : UINT8_MAX;",
                   "    lean_dec(result);", "    return matched;"])
-    elif shape in ("identity", "indexed"):
+    elif shape in ("identity", "indexed", "wasmName"):
         c.append(f"    return {compute_call};")
     else:
         c.append(f"    return kswiftk_lean_bridge_unpack_uint64({compute_call});")
@@ -1746,6 +1761,60 @@ def borrowed_query_scan(op, shared_context=None, emit_adapter=True):
         f"_ {arg}: {swift_types[ty]}" for ty, arg in entry_args
     ])
     swift_call_args = host_parameters("state", "query", [arg for _, arg in entry_args])
+    call = [
+        f"    func call({swift_call_decls}) -> {swift_result} {{",
+        f"        entry({swift_call_args})",
+        "    }",
+    ]
+    if shape == "receiver":
+        call = """    enum Candidate: UInt8 {
+        case backingFieldOwner = 0
+        case extensionReceiver = 1
+        case nominalOwner = 2
+        case capturedOwner = 3
+        case capturedSubtype = 4
+        case objectLiteralCapture = 5
+        case inheritedCompanion = 6
+        case activeReceiver = 7
+    }
+
+    func call(_ probe: (Candidate) -> Bool) -> Bool? {
+        let status = withoutActuallyEscaping(probe) { scoped in
+            withUnsafePointer(to: scoped) { pointer in
+                entry(pointer) { state, tag in
+                    guard let candidate = Candidate(rawValue: tag) else {
+                        preconditionFailure("Invalid Lean implicit property receiver candidate")
+                    }
+                    let ask = state.assumingMemoryBound(to: ((Candidate) -> Bool).self)
+                    return ask.pointee(candidate) ? 1 : 0
+                }
+            }
+        }
+        return status <= 1 ? status == 1 : nil
+    }
+""".splitlines()
+    elif shape == "wasmName":
+        call = """    enum Kind: UInt8 {
+        case namespaceSeparator = 0
+        case syntheticIDSuffix = 1
+        case numberSuffix = 2
+        case syntheticPrefix = 3
+    }
+
+    func call(endOffset: UInt64, query: (Kind, UInt64) -> UInt64?) -> UInt64 {
+        withoutActuallyEscaping(query) { scoped in
+            withUnsafePointer(to: scoped) { pointer in
+                entry(pointer, { state, tag, offset in
+                    guard let kind = Kind(rawValue: tag) else {
+                        preconditionFailure("Lean requested an unknown Wasm function name query")
+                    }
+                    let ask = state.assumingMemoryBound(to: ((Kind, UInt64) -> UInt64?).self)
+                    return ask.pointee(kind, offset) ?? .max
+                }, endOffset)
+            }
+        }
+    }
+""".splitlines()
     swift = [
         f"struct {name}: Sendable {{",
         f"    typealias Query = @convention(c) ({swift_state}{swift_query_args}) -> {query_swift_result}",
@@ -1755,9 +1824,7 @@ def borrowed_query_scan(op, shared_context=None, emit_adapter=True):
         f'        guard let address = resolve("{entry}") else {{ return nil }}',
         "        entry = unsafeBitCast(address, to: Entry.self)",
         "    }",
-        f"    func call({swift_call_decls}) -> {swift_result} {{",
-        f"        entry({swift_call_args})",
-        "    }",
+        *call,
         "}",
     ]
     return c, swift

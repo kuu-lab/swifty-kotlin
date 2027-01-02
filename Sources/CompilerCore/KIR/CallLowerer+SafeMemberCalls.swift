@@ -519,12 +519,10 @@ extension CallLowerer {
             )
             let receiverTag = anyFallbackTag(for: anyFallbackReceiverType, sema: sema)
             let receiverTagID = emitConstant(.intLiteral(receiverTag), type: intType, arena: arena, into: &instructions)
-            instructions.append(.call(
-                callee: interner.intern("kk_any_hashCode"),
-                arguments: [hashReceiverID, receiverTagID],
-                result: result,
-                canThrow: false
-            ))
+            emitAnyHashCodeCall(
+                receiverType: anyFallbackReceiverType, arguments: [hashReceiverID, receiverTagID], result: result,
+                sema: sema, arena: arena, interner: interner, instructions: &instructions.instructions
+            )
             instructions.append(.label(endLabel))
             return result
         }

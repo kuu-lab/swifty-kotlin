@@ -510,6 +510,35 @@ struct JVMClassReaderNestingTests {
     }
 
     @Test
+    func portableRangeGetterResultsLiveInTheIndependentABI() {
+        let owners = [
+            ("kotlin/ranges/IntRange", "java/lang/Integer"),
+            ("kotlin/ranges/LongRange", "java/lang/Long"),
+            ("kotlin/ranges/CharRange", "java/lang/Character"),
+        ]
+        let getters = ["start", "endInclusive", "endExclusive"]
+        for (owner, wrapper) in owners {
+            for property in getters {
+                let result = CompilerJVMABI.JVMRangeGetterABI.portableResult(owner: owner, property: property)
+                #expect(result == .reference(wrapper, nullable: false))
+                #expect(result?.descriptor == "L" + wrapper + ";")
+                #expect(result?.isNullable == false)
+                #expect(result?.isPlatform == false)
+            }
+            for name in ["first", "last", "step", "getStart", "", "Start"] {
+                #expect(CompilerJVMABI.JVMRangeGetterABI.portableResult(owner: owner, property: name) == nil)
+            }
+        }
+        for owner in ["fixture/IntRange", "kotlin/ranges/IntProgression",
+                      "kotlin/ranges/UIntRange", "kotlin/ranges/DoubleRange",
+                      "kotlin/ranges/ClosedRange", "kotlin/ranges/OpenEndRange", ""] {
+            for name in getters {
+                #expect(CompilerJVMABI.JVMRangeGetterABI.portableResult(owner: owner, property: name) == nil)
+            }
+        }
+    }
+
+    @Test
     func coreMetadataAliasesRetainTheIndependentABITypeIdentity() throws {
         #expect(ObjectIdentifier(CompilerCore.JVMConstant.self) == ObjectIdentifier(CompilerJVMABI.JVMConstant.self))
         #expect(ObjectIdentifier(CompilerCore.JVMKotlinType.self) == ObjectIdentifier(CompilerJVMABI.JVMKotlinType.self))

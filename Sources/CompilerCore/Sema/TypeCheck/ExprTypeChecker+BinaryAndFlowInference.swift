@@ -985,40 +985,17 @@ extension ExprTypeChecker {
             {
                 return failNoViableOverload()
             }
-            let hasUninferredOperatorReturn = operatorCandidates.contains { candidate in
-                driver.inferredReturnFunctions[candidate] != nil
-                    && !driver.checkedInferredReturnFunctions.contains(candidate)
-                    && !driver.checkingInferredReturnFunctions.contains(candidate)
-            }
-            if hasUninferredOperatorReturn {
-                // Select by receiver and operand types before inferring a return
-                // type, so an unselected overload cannot create a false cycle.
-                // The final resolution below then enforces compareTo's Int result
-                // for comparisons and the declared signature otherwise.
-                let inputSelection = ctx.resolver.resolveCall(
-                    candidates: operatorCandidates,
-                    call: operatorCall,
-                    expectedType: nil,
-                    implicitReceiverType: operatorReceiverType,
-                    ctx: ctx.sema
-                )
-                if inputSelection.diagnostic == nil,
-                   let chosen = inputSelection.chosenCallee
-                {
-                    driver.inferFunctionReturnTypesIfNeeded(for: [chosen])
-                }
-            }
             // Comparison operators desugar to compareTo(), which always returns Int.
             // The binary expression itself is Boolean, so do not pass that as the
             // call's expected return type; otherwise Int <: Boolean fails.
             let operatorExpectedType: TypeID? = isRelationalComparison ? intType : expectedType
             let isSeqLhs = driver.callChecker.isSequenceLikeType(lhs, sema: sema, interner: interner)
-            var resolved = ctx.resolver.resolveCall(
+            var resolved = driver.resolveCallInferringSelectedReturn(
                 candidates: operatorCandidates,
                 call: operatorCall,
                 expectedType: operatorExpectedType,
                 implicitReceiverType: operatorReceiverType,
-                ctx: ctx.sema
+                ctx: ctx
             )
             // Kotlin consults outer scopes for operator extensions only when
             // the nearest scope's candidates are all inapplicable: a
@@ -1044,12 +1021,12 @@ extension ExprTypeChecker {
                         sema: sema,
                         interner: interner
                     )
-                    let retried = ctx.resolver.resolveCall(
+                    let retried = driver.resolveCallInferringSelectedReturn(
                         candidates: widenedCandidates,
                         call: operatorCall,
                         expectedType: operatorExpectedType,
                         implicitReceiverType: operatorReceiverType,
-                        ctx: ctx.sema
+                        ctx: ctx
                     )
                     if retried.chosenCallee != nil {
                         resolved = retried
