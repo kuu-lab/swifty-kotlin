@@ -145,10 +145,12 @@ extension OverloadResolver {
             return nil
         }
         let selectorResults = viable.compactMap { candidate -> TypeID? in
-            guard let parameterIndex = candidate.parameterMapping[lambdaArgumentIndex],
-                  candidate.instantiatedParameterTypes.indices.contains(parameterIndex),
+            // Instantiated parameter types are stored in call-argument order.
+            // The declaration mapping still establishes that this is a value argument.
+            guard candidate.parameterMapping[lambdaArgumentIndex] != nil,
+                  candidate.instantiatedParameterTypes.indices.contains(lambdaArgumentIndex),
                   case let .functionType(selector) = ctx.types.kind(
-                      of: candidate.instantiatedParameterTypes[parameterIndex]
+                      of: candidate.instantiatedParameterTypes[lambdaArgumentIndex]
                   )
             else { return nil }
             return selector.returnType

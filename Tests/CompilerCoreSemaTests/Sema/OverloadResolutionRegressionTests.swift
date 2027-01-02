@@ -108,6 +108,80 @@ struct OverloadResolutionByLambdaReturnTypeTests {
     }
 
     @Test
+    func equivalentGenericLambdaResultsUseCallArgumentOrder() throws {
+        let ctx = try semaContext(from: """
+        fun <T> choose(value: Any, build: () -> T): String = "broad"
+        fun <T> choose(value: String, build: () -> T): String = "specific"
+        fun <T> chooseDefault(prefix: String = "", value: Any, build: () -> T): String = "broad default"
+        fun <T> chooseDefault(prefix: String = "", value: String, build: () -> T): String = "specific default"
+        interface Broad
+        class Narrow : Broad
+        fun <T> chooseNominal(value: Broad, build: () -> T): String = "broad nominal"
+        fun <T> chooseNominal(value: Narrow, build: () -> T): String = "specific nominal"
+        fun test(text: String, other: Any, narrow: Narrow, broad: Broad) {
+            val callback: () -> String = { "stored" }
+            val a = choose(build = { "payload" }, value = text)
+            val b = choose(value = text, build = { "payload" })
+            val c = choose(text) { "payload" }
+            val d = choose(build = { "payload" }, value = other)
+            val e = choose(build = callback, value = text)
+            val f = chooseDefault(build = { "payload" }, value = text)
+            val g = chooseDefault(value = other, build = { "payload" })
+            val h = chooseNominal(build = { "payload" }, value = narrow)
+            val i = chooseNominal(build = { "payload" }, value = broad)
+        }
+        """, includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let broad = try #require(ctx.symbol("Broad"))
+        let narrow = try #require(ctx.symbol("Narrow"))
+        func nominal(_ symbol: SymbolID) -> TypeID {
+            sema.types.make(.classType(ClassType(classSymbol: symbol, args: [], nullability: .nonNull)))
+        }
+        let expected: [(name: String, parameterIndex: Int, type: TypeID, mapping: [Int: Int])] = [
+            ("choose", 0, sema.types.stringType, [0: 1, 1: 0]),
+            ("choose", 0, sema.types.stringType, [0: 0, 1: 1]),
+            ("choose", 0, sema.types.stringType, [0: 0, 1: 1]),
+            ("choose", 0, sema.types.anyType, [0: 1, 1: 0]),
+            ("choose", 0, sema.types.stringType, [0: 1, 1: 0]),
+            ("chooseDefault", 1, sema.types.stringType, [0: 2, 1: 1]),
+            ("chooseDefault", 1, sema.types.anyType, [0: 1, 1: 2]),
+            ("chooseNominal", 0, nominal(narrow), [0: 1, 1: 0]),
+            ("chooseNominal", 0, nominal(broad), [0: 1, 1: 0]),
+        ]
+        let calls = sema.bindings.callBindings.compactMap { expression, binding -> (Int, ExprID, CallBinding, String)? in
+            guard let range = ast.arena.exprRange(expression),
+                  ctx.sourceManager.origin(of: range.start.file) == .user,
+                  let info = sema.symbols.symbol(binding.chosenCallee) else { return nil }
+            let name = ctx.interner.resolve(info.name)
+            guard ["choose", "chooseDefault", "chooseNominal"].contains(name) else { return nil }
+            return (range.start.offset, expression, binding, name)
+        }.sorted { $0.0 < $1.0 }
+        try #require(calls.count == expected.count)
+        for (call, row) in zip(calls, expected) {
+            let signature = try #require(sema.symbols.functionSignature(for: call.2.chosenCallee))
+            #expect(call.3 == row.name)
+            #expect(signature.parameterTypes[row.parameterIndex] == row.type)
+            #expect(call.2.parameterMapping == row.mapping)
+            #expect(call.2.substitutedTypeArguments == [sema.types.stringType])
+            #expect(sema.bindings.exprTypes[call.1] == sema.types.stringType)
+        }
+    }
+
+    @Test
+    func equivalentGenericLambdaResultsKeepGenuineNamedArgumentAmbiguity() throws {
+        let ctx = try semaContext(from: """
+        interface Left
+        interface Right
+        class Both : Left, Right
+        fun <T> choose(value: Left, build: () -> T): String = "left"
+        fun <T> choose(value: Right, build: () -> T): String = "right"
+        fun test(value: Both): String = choose(build = { "payload" }, value = value)
+        """, expecting: [.error("KSWIFTK-SEMA-0003")], includeStdlib: false)
+        #expect(ctx.diagnosticsWithCode("KSWIFTK-SEMA-0003").count == 1)
+    }
+
+    @Test
     func distinctLambdaResultContractsStillRequireDisambiguation() throws {
         let ctx = try semaContext(from: """
             enum class TestMode { PUBLICATION }
