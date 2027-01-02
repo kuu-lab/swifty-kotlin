@@ -1090,7 +1090,7 @@ final class WasmFunctionEmission {
             return
         }
 
-        if symbol == nil, (name == "kk_unbox_int" || name == "kk_unbox_int_static"),
+        if symbol == nil, (name == "kk_unbox_int" || name == "__kk_unbox_int_static"),
            arguments.count == 1, boxedEnumResults.contains(arguments[0]) {
             emitBoxedEnumOrdinal(arguments[0])
             emitCallResult(result: result, canThrow: canThrow, thrownResult: thrownResult)

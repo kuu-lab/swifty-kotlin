@@ -128,7 +128,13 @@ private def component (s : String) : Array UInt64 :=
   let result := WasmBoxUnboxFFI.run ⟨component "kk_box_double"⟩
   result.valid && result.words == #[1, 29] ++ bytes "__kk_wasm_box_double_nullable"
 #guard
-  let result := WasmBoxUnboxFFI.run ⟨component "kk_box_uint_static"⟩
+  let result := WasmBoxUnboxFFI.run ⟨component "__kk_box_long_nonnull_static"⟩
+  result.valid && result.words == #[1] ++ component "__kk_wasm_box_long_sentinel"
+#guard
+  let result := WasmBoxUnboxFFI.run ⟨component "__kk_unbox_ulong_static"⟩
+  result.valid && result.words == #[2] ++ component "__kk_wasm_unbox_ulong"
+#guard
+  let result := WasmBoxUnboxFFI.run ⟨component "__kk_box_uint_static"⟩
   result.valid && result.words == #[1] ++ component "__kk_wasm_box_uint"
 #guard
   let result := WasmBoxUnboxFFI.run ⟨component "kk_unbox_int"⟩
@@ -192,6 +198,10 @@ namespace ParserProofs.Tests.WasmBoxUnboxPrefix
 #guard ParserProofs.WasmBoxUnbox.wbuFamily "kk_box_".toUTF8.data.toList == .box
 #guard ParserProofs.WasmBoxUnbox.wbuFamily "kk_unbox_".toUTF8.data.toList == .unbox
 #guard ParserProofs.WasmBoxUnbox.wbuFamily "xkk_box_".toUTF8.data.toList == .none
+#guard ParserProofs.WasmBoxUnbox.wbuFamily "__kk_box_int_static".toUTF8.data.toList == .box
+#guard ParserProofs.WasmBoxUnbox.wbuFamily "__kk_unbox_long_static".toUTF8.data.toList == .unbox
+#guard ParserProofs.WasmBoxUnbox.wbuFamily "__kk_box_unknown_static".toUTF8.data.toList == .none
+#guard ParserProofs.WasmBoxUnbox.wbuFamily "__kk_unbox_int".toUTF8.data.toList == .none
 
 #guard
   let r := ParserProofs.Runtime.WasmBoxUnboxFFI.run ⟨#[7,107,107,95,98,111,120,95]⟩

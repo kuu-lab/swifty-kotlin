@@ -7,6 +7,7 @@ import Init.Data.Array.BinSearch
 import Init.Data.Array.QSort
 import Init.Data.List.Sort
 import ParserProofs.FrontendControlFlow
+import ParserProofs.StaticPrimitiveBoxing
 
 set_option warningAsError true
 
@@ -971,7 +972,8 @@ def conversionPrefixes : List (List UInt8) := [
 
 /-- UTF-8 callee-name classification used by coroutine tail-position analysis. -/
 def isTailResultConversionCallee (input : List UInt8) : Bool :=
-  conversionPrefixes.any fun candidate => candidate.isPrefixOf input
+  conversionPrefixes.any (fun candidate => candidate.isPrefixOf input) ||
+    StaticPrimitiveBoxing.isCarrier input
 
 inductive CallRoute where
   | reject
@@ -991,16 +993,17 @@ def classifyCall (name : List UInt8) (isVirtual hasSymbol isSuspendCall hasDeriv
 
 theorem accepted_iff_exists_prefix (input : List UInt8) :
     isTailResultConversionCallee input = true ↔
-      ∃ candidate ∈ conversionPrefixes, candidate.isPrefixOf input = true := by
+      (∃ candidate ∈ conversionPrefixes, candidate.isPrefixOf input = true) ∨
+        StaticPrimitiveBoxing.isCarrier input = true := by
   simp [isTailResultConversionCallee, List.any_eq_true]
 
 theorem accepted_iff_supported_prefix (input : List UInt8) :
     isTailResultConversionCallee input = true ↔
-      kkOpCastPrefix <+: input ∨
+      (kkOpCastPrefix <+: input ∨
         kkUnboxPrefix <+: input ∨
         kkBoxPrefix <+: input ∨
         kkIntNarrowPrefix <+: input ∨
-        kkLongNarrowPrefix <+: input := by
+        kkLongNarrowPrefix <+: input) ∨ StaticPrimitiveBoxing.isCarrier input = true := by
   simp [isTailResultConversionCallee, conversionPrefixes, List.isPrefixOf_iff_prefix]
 
 theorem valid_conversion_forwards :
