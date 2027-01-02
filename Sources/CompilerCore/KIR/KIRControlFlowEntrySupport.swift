@@ -7,6 +7,11 @@ public final class BuildKIRPhase: CompilerPhase {
         guard let ast = ctx.ast, let sema = ctx.sema else {
             throw CompilerPipelineError.invalidInput("Sema phase did not run.")
         }
+        guard sema.skippedBundledBodies.isEmpty else {
+            throw CompilerPipelineError.invalidInput(
+                "Bundled bodies were not type-checked; KIR needs a context made with checkBundledBodies: true."
+            )
+        }
 
         // Lowering recurses with large frames; run it on a big-stack thread so
         // it cannot overflow the 512 KiB cooperative-pool stacks under

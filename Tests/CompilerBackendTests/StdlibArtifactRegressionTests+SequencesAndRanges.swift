@@ -40,7 +40,7 @@ extension StdlibArtifactRegressionTests {
 
     @Test
     func testArrayAsSequenceFilterIsInstanceSharedPath() throws {
-        let artifactPath = try Self.buildStdlibArtifact()
+        let artifactPath = try Self.ordinaryStdlibArtifact()
 
         let source = """
         fun main() {
@@ -82,7 +82,7 @@ extension StdlibArtifactRegressionTests {
 
     @Test
     func testSequenceReduceSharedPath() throws {
-        let artifactPath = try Self.buildStdlibArtifact()
+        let artifactPath = try Self.ordinaryStdlibArtifact()
 
         let source = """
         fun main() {

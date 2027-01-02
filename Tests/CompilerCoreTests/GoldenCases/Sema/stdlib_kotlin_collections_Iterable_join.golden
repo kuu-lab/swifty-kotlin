@@ -60,11 +60,11 @@ expr e@42:12 name(joinedBuffer) type=kotlin.text.Appendable ref=__local_0.joined
 expr e@42:12#1 memberCall recv=e@42:12 callee=toString args=[] type=String call=kotlin.Any.toString[kind=fun;recv=kotlin.Any;params=;ret=String]
 expr e@42:38 name(transformedBuffer) type=kotlin.text.Appendable ref=__local_1.transformedBuffer[kind=local;type=kotlin.text.Appendable;origin=fixture]
 expr e@42:38#1 memberCall recv=e@42:38 callee=toString args=[] type=String call=kotlin.Any.toString[kind=fun;recv=kotlin.Any;params=;ret=String]
-expr e@42:12#2 binary(add) lhs=e@42:12#1 rhs=e@42:38#1 type=String
+expr e@42:12#2 binary(add) lhs=e@42:12#1 rhs=e@42:38#1 type=String call=kotlin.String.plus[kind=fun;recv=String;params=Any?;ret=String;names=[other]]
 expr e@42:69 name(plain) type=String ref=__local_2.plain[kind=local;type=String;origin=fixture]
-expr e@42:12#3 binary(add) lhs=e@42:12#2 rhs=e@42:69 type=String
+expr e@42:12#3 binary(add) lhs=e@42:12#2 rhs=e@42:69 type=String call=kotlin.String.plus[kind=fun;recv=String;params=Any?;ret=String;names=[other]]
 expr e@42:77 name(transformed) type=String ref=__local_3.transformed[kind=local;type=String;origin=fixture]
-expr e@42:12#4 binary(add) lhs=e@42:12#3 rhs=e@42:77 type=String
+expr e@42:12#4 binary(add) lhs=e@42:12#3 rhs=e@42:77 type=String call=kotlin.String.plus[kind=fun;recv=String;params=Any?;ret=String;names=[other]]
 expr e@42:91 name(namedTransform) type=String ref=__local_4.namedTransform[kind=local;type=String;origin=fixture]
-expr e@42:12#5 binary(add) lhs=e@42:12#4 rhs=e@42:91 type=String
+expr e@42:12#5 binary(add) lhs=e@42:12#4 rhs=e@42:91 type=String call=kotlin.String.plus[kind=fun;recv=String;params=Any?;ret=String;names=[other]]
 expr e@42:5 return value=e@42:12#5 type=Nothing

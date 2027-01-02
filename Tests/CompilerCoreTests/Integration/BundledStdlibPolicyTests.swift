@@ -227,7 +227,7 @@ struct BundledStdlibDiagnosticsTests {
         fun cast(value: Any): List<Int> = value as List<Int>
         fun main() {}
         """
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-UNCHECKED-CAST", atLeast: true)], includeStdlib: true)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-UNCHECKED-CAST", atLeast: true)], includeStdlib: true, checkBundledBodies: true)
 
         let uncheckedCastWarnings = ctx.diagnostics.diagnostics.filter {
             $0.code == "KSWIFTK-SEMA-UNCHECKED-CAST" && $0.severity == .warning

@@ -13,8 +13,7 @@ extension RuntimeFunctionInvocation {
         var arguments = [body, closure]
         if needsArityArgument {
             let literal = KIRExprKind.intLiteral(Int64(arity))
-            let count = arena.appendExpr(literal, type: sema.types.intType)
-            instructions.append(.constValue(result: count, value: literal))
+            let count = emitConstant(literal, type: sema.types.intType, arena: arena, into: &instructions)
             arguments.append(count)
         }
         instructions.append(.call(

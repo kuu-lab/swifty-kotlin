@@ -10,13 +10,7 @@ extension WasmRuntimeHelpers {
     emitBeginReglistLoop(&code, entryLocal: entry)
     // kind 5 is the existing compiler companion registration. As in
     // Native, invalid zero-token registrations do not replace a valid row.
-    emitLoadAt(&code, baseLocal: entry, byteOffset: 16)
-    code.i64Const(5)
-    code.op(WasmOpcode.i64Eq)
-    emitLoadAt(&code, baseLocal: entry, byteOffset: 24)
-    code.i64Const(2)
-    code.op(WasmOpcode.i64Eq)
-    code.op(WasmOpcode.i32And)
+    emitKClassRegistrationKindAndArityMatch(&code, entry: entry, kind: 5, arity: 2)
     emitLoadAt(&code, baseLocal: entry, byteOffset: 32)
     code.op(WasmOpcode.i64Eqz)
     code.op(WasmOpcode.i32Eqz)

@@ -28,21 +28,21 @@ file fbitwise_operators package=golden.sema
   decl golden.sema.unsignedShiftRight[kind=fun;params=Int,Int;ret=Int;names=[a,n];origin=fixture] fun unsignedShiftRight sym=golden.sema.unsignedShiftRight[kind=fun;params=Int,Int;ret=Int;names=[a,n];origin=fixture]
 expr e@3:39 name(a) type=Int ref=golden.sema.bitwiseAnd.$0.a[kind=vparam;origin=fixture]
 expr e@3:45 name(b) type=Int ref=golden.sema.bitwiseAnd.$0.b[kind=vparam;origin=fixture]
-expr e@3:39#1 memberCall recv=e@3:39 callee=and args=[_:e@3:45] type=Int
+expr e@3:39#1 memberCall recv=e@3:39 callee=and args=[_:e@3:45] type=Int call=kotlin.Int.and[kind=fun;recv=Int;params=Int;ret=Int;names=[other]]
 expr e@4:38 name(a) type=Int ref=golden.sema.bitwiseOr.$2.a[kind=vparam;origin=fixture]
 expr e@4:43 name(b) type=Int ref=golden.sema.bitwiseOr.$2.b[kind=vparam;origin=fixture]
-expr e@4:38#1 memberCall recv=e@4:38 callee=or args=[_:e@4:43] type=Int
+expr e@4:38#1 memberCall recv=e@4:38 callee=or args=[_:e@4:43] type=Int call=kotlin.Int.or[kind=fun;recv=Int;params=Int;ret=Int;names=[other]]
 expr e@5:39 name(a) type=Int ref=golden.sema.bitwiseXor.$3.a[kind=vparam;origin=fixture]
 expr e@5:45 name(b) type=Int ref=golden.sema.bitwiseXor.$3.b[kind=vparam;origin=fixture]
-expr e@5:39#1 memberCall recv=e@5:39 callee=xor args=[_:e@5:45] type=Int
+expr e@5:39#1 memberCall recv=e@5:39 callee=xor args=[_:e@5:45] type=Int call=kotlin.Int.xor[kind=fun;recv=Int;params=Int;ret=Int;names=[other]]
 expr e@6:31 name(a) type=Int ref=golden.sema.bitwiseInv.$1.a[kind=vparam;origin=fixture]
-expr e@6:31#1 memberCall recv=e@6:31 callee=inv args=[] type=Int
+expr e@6:31#1 memberCall recv=e@6:31 callee=inv args=[] type=Int call=kotlin.Int.inv[kind=fun;recv=Int;params=;ret=Int]
 expr e@7:38 name(a) type=Int ref=golden.sema.shiftLeft.$4.a[kind=vparam;origin=fixture]
 expr e@7:44 name(n) type=Int ref=golden.sema.shiftLeft.$4.n[kind=vparam;origin=fixture]
-expr e@7:38#1 memberCall recv=e@7:38 callee=shl args=[_:e@7:44] type=Int
+expr e@7:38#1 memberCall recv=e@7:38 callee=shl args=[_:e@7:44] type=Int call=kotlin.Int.shl[kind=fun;recv=Int;params=Int;ret=Int;names=[bitCount]]
 expr e@8:39 name(a) type=Int ref=golden.sema.shiftRight.$5.a[kind=vparam;origin=fixture]
 expr e@8:45 name(n) type=Int ref=golden.sema.shiftRight.$5.n[kind=vparam;origin=fixture]
-expr e@8:39#1 memberCall recv=e@8:39 callee=shr args=[_:e@8:45] type=Int
+expr e@8:39#1 memberCall recv=e@8:39 callee=shr args=[_:e@8:45] type=Int call=kotlin.Int.shr[kind=fun;recv=Int;params=Int;ret=Int;names=[bitCount]]
 expr e@9:47 name(a) type=Int ref=golden.sema.unsignedShiftRight.$6.a[kind=vparam;origin=fixture]
 expr e@9:54 name(n) type=Int ref=golden.sema.unsignedShiftRight.$6.n[kind=vparam;origin=fixture]
-expr e@9:47#1 memberCall recv=e@9:47 callee=ushr args=[_:e@9:54] type=Int
+expr e@9:47#1 memberCall recv=e@9:47 callee=ushr args=[_:e@9:54] type=Int call=kotlin.Int.ushr[kind=fun;recv=Int;params=Int;ret=Int;names=[bitCount]]

@@ -58,6 +58,25 @@ open class RuntimeProperty(owner: Any, name: String, signature: String, receiver
         val companion = metadata.isClass && (metadata.root.number(1) and 448) == 384
         return if (!bound && ((field.getModifiers() and 8) == 0 || companion)) 1 else 0
     }
+    internal override fun callableModifiers(): RuntimeCallableModifiers = propertyModifiers(0)
+    internal fun propertyModifiers(accessor: Int): RuntimeCallableModifiers {
+        var declaring: Any? = ownerClass
+        while (declaring != null) {
+            val current = declaring!! as java.lang.Class<*>
+            val property = selectedProperty(RuntimeMetadata(current))
+            if (property != null) {
+                val flags = property.number(11, property.number(1, 518))
+                return kotlinCallableModifiers(if (accessor == 0) flags else property.number(accessor, flags), false)
+            }
+            val physical = declaredMethodOrNull(current, signatureString)
+            if (physical != null) {
+                return javaCallableModifiers((physical as java.lang.reflect.Executable).getModifiers(), false)
+            }
+            declaring = current.getSuperclass()
+        }
+        throw IllegalStateException("Missing reflected property: $signatureString")
+    }
+
     override val isLateinit: Boolean get() = (propertyNode.number(11) and 4096) != 0
     override val isConst: Boolean get() = (propertyNode.number(11) and 2048) != 0
     protected override fun resultType(): Proto = metadata.type(propertyNode, 3, 9)
@@ -193,6 +212,19 @@ open class RuntimeProperty(owner: Any, name: String, signature: String, receiver
         write(boundReceiver, value, false)
     }
     fun writeOne(receiver: Any?, value: Any?) { write(receiver, value, true) }
+    fun writeTwo(receiver1: Any?, receiver2: Any?, value: Any?) {
+        val declaring = metadata
+        val property = selectedProperty(declaring) ?: throw IllegalStateException("Missing reflected property: $signatureString")
+        if ((property.number(11, 518) and 256) == 0) throw IllegalStateException("Property is immutable")
+        if (bound || !declaring.isClass || !(property.has(5) || property.has(10)) || property.children(17).isNotEmpty())
+            throw IllegalArgumentException("Expected an unbound member extension property.")
+        val setter = findMethod(ownerClass, declaring.propertySignature(property, 4))
+        val types = (setter as java.lang.reflect.Executable).getParameterTypes()
+        if (((setter as java.lang.reflect.Executable).getModifiers() and 8) != 0 || types.size != 2 ||
+            !(ownerClass as java.lang.Class<*>).isInstance(receiver1))
+            throw IllegalArgumentException("Invalid member extension setter receiver.")
+        invokeMethod(setter, receiver1, arrayOf(adaptArgument(receiver2, types[0]), adaptArgument(value, types[1])))
+    }
     fun delegateZero(): Any? = delegateFor(boundReceiver)
 
     fun delegateFor(receiver: Any?): Any? {
@@ -210,4 +242,12 @@ open class RuntimeProperty(owner: Any, name: String, signature: String, receiver
     }
 }
 
-internal fun propertyReference(owner: Any, name: String, signature: String, mutable: Boolean): KProperty1<Any?, Any?> = if (mutable) MutablePropertyReference1Impl(owner as java.lang.Class<*>, name, signature, 0) else PropertyReference1Impl(owner as java.lang.Class<*>, name, signature, 0)
+internal fun propertyReference(
+    owner: Any, name: String, signature: String, mutable: Boolean, hasExtension: Boolean
+): KProperty<Any?> {
+    val declaring = owner as java.lang.Class<*>
+    if (hasExtension) return if (mutable) MutablePropertyReference2Impl(declaring, name, signature, 0)
+        else PropertyReference2Impl(declaring, name, signature, 0)
+    return if (mutable) MutablePropertyReference1Impl(declaring, name, signature, 0)
+        else PropertyReference1Impl(declaring, name, signature, 0)
+}

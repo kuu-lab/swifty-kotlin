@@ -22,14 +22,14 @@ expr e@3:18#1 memberCall recv=e@3:18 callee=elementAtOrElse args=[_:e@3:41,_:e@3
 expr e@3:5 localDecl atElse mutable=0 type=_ init=e@3:18#1 type=Unit ref=__local_1.atElse[kind=local;type=Int;origin=fixture]
 expr e@4:18 name(values) type=kotlin.sequences.Sequence<Int> ref=probe.$0.values[kind=vparam;origin=fixture]
 expr e@4:41 int(99) type=Int
-expr e@4:18#1 memberCall recv=e@4:18 callee=elementAtOrNull args=[_:e@4:41] type=Int? call=kotlin.sequences.elementAtOrNull[kind=fun;recv=kotlin.sequences.Sequence<T0>;params=Int;ret=T0?;gen=1;names=[index]]
+expr e@4:18#1 memberCall recv=e@4:18 callee=elementAtOrNull args=[_:e@4:41] type=Int? call=kotlin.sequences.elementAtOrNull[kind=fun;recv=kotlin.sequences.Sequence<T0>;params=Int;ret=T0?;gen=1;names=[index]] targs=[Int]
 expr e@4:5 localDecl atNull mutable=0 type=_ init=e@4:18#1 type=Unit ref=__local_2.atNull[kind=local;type=Int?;origin=fixture]
 expr e@5:24 name(values) type=kotlin.sequences.Sequence<Int> ref=probe.$0.values[kind=vparam;origin=fixture]
 expr e@5:48 int(1) type=Int
 expr e@5:47 unary(unaryMinus) operand=e@5:48 type=Int
-expr e@5:24#1 memberCall recv=e@5:24 callee=elementAtOrNull args=[_:e@5:47] type=Int? call=kotlin.sequences.elementAtOrNull[kind=fun;recv=kotlin.sequences.Sequence<T0>;params=Int;ret=T0?;gen=1;names=[index]]
+expr e@5:24#1 memberCall recv=e@5:24 callee=elementAtOrNull args=[_:e@5:47] type=Int? call=kotlin.sequences.elementAtOrNull[kind=fun;recv=kotlin.sequences.Sequence<T0>;params=Int;ret=T0?;gen=1;names=[index]] targs=[Int]
 expr e@5:5 localDecl negativeNull mutable=0 type=_ init=e@5:24#1 type=Unit ref=__local_3.negativeNull[kind=local;type=Int?;origin=fixture]
 expr e@6:27 name(nullable) type=kotlin.sequences.Sequence<String?> ref=probe.$0.nullable[kind=vparam;origin=fixture]
 expr e@6:52 int(0) type=Int
-expr e@6:27#1 memberCall recv=e@6:27 callee=elementAtOrNull args=[_:e@6:52] type=String? call=kotlin.sequences.elementAtOrNull[kind=fun;recv=kotlin.sequences.Sequence<T0>;params=Int;ret=T0?;gen=1;names=[index]]
+expr e@6:27#1 memberCall recv=e@6:27 callee=elementAtOrNull args=[_:e@6:52] type=String? call=kotlin.sequences.elementAtOrNull[kind=fun;recv=kotlin.sequences.Sequence<T0>;params=Int;ret=T0?;gen=1;names=[index]] targs=[String?]
 expr e@6:5 localDecl nullableElement mutable=0 type=_ init=e@6:27#1 type=Unit ref=__local_4.nullableElement[kind=local;type=String?;origin=fixture]
