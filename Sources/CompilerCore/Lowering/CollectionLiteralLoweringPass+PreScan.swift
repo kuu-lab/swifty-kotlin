@@ -170,7 +170,13 @@ extension CollectionLiteralLoweringSupport {
         // Sorted-set construction must not tag ordinary user objects just
         // because their selected factory or constructor uses a familiar name.
         // Unbound compatibility calls retain the existing classification.
-        if let symbol, let sema, let declaration = sema.symbols.symbol(symbol) {
+        // For all other callee names, the copied record cannot affect this
+        // check. Retain reads if a caller is explicitly recording resolver dependencies.
+        if let symbol, let sema,
+           callee == lookup.sortedSetOfName || callee == lookup.treeSetName
+               || sema.symbols.isRecordingOverloadReads,
+           let declaration = sema.symbols.symbol(symbol)
+        {
             if callee == lookup.sortedSetOfName,
                declaration.kind != .function
                    || declaration.fqName != [lookup.kotlinName, interner.intern("collections"), callee]
@@ -251,7 +257,11 @@ extension CollectionLiteralLoweringSupport {
                     || callee == lookup.kkTreeMapNewSortedMapName {
             // Only canonical selected sorted-map declarations establish
             // map provenance. Keep unknown symbols and ABI calls unchanged.
-            if let symbol, let sema, let declaration = sema.symbols.symbol(symbol) {
+            if let symbol, let sema,
+               callee == lookup.sortedMapOfName || callee == lookup.treeMapName
+                   || sema.symbols.isRecordingOverloadReads,
+               let declaration = sema.symbols.symbol(symbol)
+            {
                 if callee == lookup.sortedMapOfName,
                    declaration.kind != .function
                        || declaration.fqName != [lookup.kotlinName, interner.intern("collections"), callee]
@@ -329,14 +339,19 @@ extension CollectionLiteralLoweringSupport {
             return
         }
 
-        let facts = requireLeanResult(LeanParser.bindings?.scalars.collectionCallPropagation.call(
-            CollectionCallPropagationInput(
-                operation: operation,
-                listReceiver: state.listExprIDs.contains(source.rawValue),
-                mapReceiver: state.mapExprIDs.contains(source.rawValue),
-                rangeReceiver: state.rangeExprIDs.contains(source.rawValue)
-            )
-        ))
+        let input = CollectionCallPropagationInput(
+            operation: operation,
+            listReceiver: state.listExprIDs.contains(source.rawValue),
+            mapReceiver: state.mapExprIDs.contains(source.rawValue),
+            rangeReceiver: state.rangeExprIDs.contains(source.rawValue)
+        )
+        let propagation = LeanParser.bindings?.scalars.collectionCallPropagation
+        // The Lean noReceiverFacts theorem proves that every operation is a
+        // no-op without tracked receiver facts. Keep the missing-binding error.
+        if propagation != nil, !input.listReceiver, !input.mapReceiver, !input.rangeReceiver {
+            return
+        }
+        let facts = requireLeanResult(propagation?.call(input))
         if facts.addList,
            !selectedCallReturnsUntrackedNominal(symbol: symbol, sema: sema, lookup: lookup)
         {

@@ -271,8 +271,8 @@ extension ExprLowerer {
         instructions: inout [KIRInstruction]
     ) -> KIRExprID {
         let boundType = sema.bindings.exprTypes[exprID]
-        let intType = sema.types.make(.primitive(.int, .nonNull))
-        let boolType = sema.types.make(.primitive(.boolean, .nonNull))
+        let intType = sema.types.intType
+        let boolType = sema.types.booleanType
         guard let expr = ast.arena.expr(exprID) else {
             let temp = arena.appendTemporary(type: sema.types.errorType)
             instructions.append(.constValue(result: temp, value: .unit))
@@ -285,27 +285,27 @@ extension ExprLowerer {
             return emitConstant(.intLiteral(value), type: boundType ?? intType, arena: arena, into: &instructions)
 
         case let .longLiteral(value, _):
-            let longType = sema.types.make(.primitive(.long, .nonNull))
+            let longType = sema.types.longType
             return emitConstant(.longLiteral(value), type: boundType ?? longType, arena: arena, into: &instructions)
 
         case let .uintLiteral(value, _):
-            let uintType = sema.types.make(.primitive(.uint, .nonNull))
+            let uintType = sema.types.uintType
             return emitConstant(.uintLiteral(value), type: boundType ?? uintType, arena: arena, into: &instructions)
 
         case let .ulongLiteral(value, _):
-            let ulongType = sema.types.make(.primitive(.ulong, .nonNull))
+            let ulongType = sema.types.ulongType
             return emitConstant(.ulongLiteral(value), type: boundType ?? ulongType, arena: arena, into: &instructions)
 
         case let .floatLiteral(value, _):
-            let floatType = sema.types.make(.primitive(.float, .nonNull))
+            let floatType = sema.types.floatType
             return emitConstant(.floatLiteral(value), type: boundType ?? floatType, arena: arena, into: &instructions)
 
         case let .doubleLiteral(value, _):
-            let doubleType = sema.types.make(.primitive(.double, .nonNull))
+            let doubleType = sema.types.doubleType
             return emitConstant(.doubleLiteral(value), type: boundType ?? doubleType, arena: arena, into: &instructions)
 
         case let .charLiteral(value, _):
-            let charType = sema.types.make(.primitive(.char, .nonNull))
+            let charType = sema.types.charType
             return emitConstant(.charLiteral(value), type: boundType ?? charType, arena: arena, into: &instructions)
 
         case let .boolLiteral(value, _):

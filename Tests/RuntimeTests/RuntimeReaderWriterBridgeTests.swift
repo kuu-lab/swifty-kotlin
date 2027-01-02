@@ -33,6 +33,19 @@ private let readerTextSizeProbe: @convention(c) (Int, Int, Int, Int, UnsafeMutab
     target[offset + 2] = 0
     return 3
 }
+private let readerCopySizeProbe: @convention(c) (Int, Int, Int, Int, UnsafeMutablePointer<Int>?) -> Int = {
+    raw, buffer, offset, length, thrown in
+    guard let state = runtimeArrayBox(from: raw), let target = runtimeArrayBox(from: buffer) else { return -1 }
+    thrown?.pointee = 0
+    state[0] += 1
+    let units = [65, 0xD800, 0]
+    let count = min(length, units.count - state[1])
+    if count == 0 { return -1 }
+    for index in 0 ..< count { target[offset + index] = units[state[1] + index] }
+    state[1] += count
+    return count
+}
+
 private let readerTextCloseProbe: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { raw, thrown in
     if let state = runtimeArrayBox(from: raw) { state[5] += 1 }
     thrown?.pointee = 0
@@ -128,7 +141,7 @@ struct RuntimeReaderVirtualBridgeTests {
                 runtimeRegisterObjectType(rawValue: stateRaw, classID: child)
                 _ = kk_type_register_super(Int(child), Int(runtimeStableNominalTypeID(fqName: "java.io.Reader")))
                 _ = kk_object_register_vtable_method(stateRaw, RuntimeIoStreamVTableSlot.readerReadChars,
-                    unsafeBitCast(readerTextSizeProbe, to: Int.self))
+                    unsafeBitCast(readerCopySizeProbe, to: Int.self))
                 reader = stateRaw
             } else {
                 reader = __kk_input_stream_reader_new(registerRuntimeObject(RuntimeInputStreamBox(data: Data("ABC".utf8))))
@@ -156,7 +169,7 @@ struct RuntimeReaderVirtualBridgeTests {
                 #expect(runtimeStringUTF16CodeUnits(__kk_string_writer_to_string(destination)) == expected)
             }
             if sourceBacked {
-                #expect(state[0] == (closed && size == 2 ? 1 : 2))
+                #expect(state[0] == (closed ? 1 : (size == 2 ? 3 : 2)))
                 #expect(state[5] == 0)
             }
         }

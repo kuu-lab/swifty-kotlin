@@ -38,6 +38,8 @@
     "kotlin/sequences/SequenceDistinctQuantifiers.kt",
     "kotlin/sequences/SequenceComparatorExtrema.kt",
     "kotlin/sequences/SequenceComparatorNullableExtrema.kt",
+    "kotlin/sequences/SequenceAggregateHOF.kt.tmpl",
+    "kotlin/sequences/SequenceConversionsAndSetOps.kt.tmpl",
     "kotlin/collections/ArrayRunningFolds.kt",
     "kotlin/collections/SignedArrayPredicateEndpoints.kt.tmpl",
     "kotlin/collections/ArrayPredicateQuantifiers.kt",
@@ -52,6 +54,9 @@
     "kotlin/collections/ArraySortedSelectors.kt",
     "kotlin/sequences/SequenceRunningReductions.kt",
     "kotlin/sequences/SequenceReductions.kt",
+    "kotlin/collections/Iterables.kt.tmpl",
+    "kotlin/collections/ListCollectionOps.kt.tmpl",
+    "kotlin/collections/ListCollectionOpsUnsigned.kt.tmpl",
     "kotlin/sequences/SequenceAverages.kt",
     "kotlin/sequences/SequenceAsIterable.kt",
     "kotlin/collections/SignedArrayQuantifiers.kt.tmpl",
@@ -69,6 +74,7 @@
     "kotlin/OverloadResolutionByLambdaReturnType.kt",
     "kotlin/sequences/SequenceMapDestinations.kt",
     "kotlin/uuid/ExperimentalUuidApi.kt",
+    "kotlin/uuid/Uuid.kt.tmpl",
     "kotlin/collections/ArrayAssociateWithDestination.kt",
     "kotlin/sequences/SequenceAssociateWithDestination.kt",
     "kotlin/collections/ArrayForEachIndexed.kt",
@@ -91,6 +97,7 @@
     "kotlin/sequences/SequenceWithIndex.kt",
     "kotlin/collections/ArrayFolds.kt",
     "kotlin/collections/CollectionOrEmpty.kt",
+    "kotlin/collections/CollectionIndexing.kt",
     "kotlin/collections/ListComponents.kt",
     "kotlin/Unit.kt",
     "kotlin/UnsignedFlooring.kt",
@@ -1044,6 +1051,27 @@
       "commonSource": true
     },
     {
+      "path": "kotlin/uuid/Uuid.kt.tmpl",
+      "commonSource": true,
+      "virtualPath": "<kswiftk-jvm>/uuid.kt",
+      "excludeFromStdlibBuild": true,
+      "companionSingletonField": {
+        "owner": "kotlin/uuid/Uuid",
+        "name": "Companion",
+        "companion": "kotlin/uuid/Uuid$Companion"
+      },
+      "runtimeFacade": "kotlin/uuid/UuidKt",
+      "legacyTextLibraryBinding": "nominalMembers",
+      "consumerIdentifiers": ["Uuid", "getUuid", "putUuid"],
+      "authoredFacadeMethods": [
+        "getUuid(Ljava/nio/ByteBuffer;)Lkotlin/uuid/Uuid;",
+        "getUuid(Ljava/nio/ByteBuffer;I)Lkotlin/uuid/Uuid;",
+        "putUuid(Ljava/nio/ByteBuffer;Lkotlin/uuid/Uuid;)Ljava/nio/ByteBuffer;",
+        "putUuid(Ljava/nio/ByteBuffer;ILkotlin/uuid/Uuid;)Ljava/nio/ByteBuffer;"
+      ],
+      "requiredJDKClasses": ["java/nio/Buffer", "java/nio/ByteBuffer", "java/nio/BufferOverflowException"]
+    },
+    {
       "path": "declarations/Pair.kt",
       "virtualPath": "<kswiftk-jvm>/m20-pairs.kt",
       "excludeFromStdlibBuild": true,
@@ -1382,9 +1410,17 @@
       "runtimeFacade": "kotlin/text/StringsKt"
     },
     {
-      "path": "kotlin/sequences/SequenceSignedSums.kt",
+      "path": "kotlin/sequences/SequenceAggregateHOF.kt.tmpl",
+      "virtualPath": "<kswiftk-jvm>/sequence-int-sum.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/sequences/SequencesKt"
+    },
+    {
+      "path": "kotlin/sequences/SequenceConversionsAndSetOps.kt.tmpl",
       "virtualPath": "<kswiftk-jvm>/sequence-signed-sums.kt",
       "excludeFromStdlibBuild": true,
+      "commonSource": true,
       "runtimeFacade": "kotlin/sequences/SequencesKt"
     },
     {
@@ -2364,6 +2400,7 @@
       "path": "kotlin/collections/CollectionIndexing.kt",
       "virtualPath": "<kswiftk-jvm>/collection-indexing.kt",
       "excludeFromStdlibBuild": true,
+      "commonSource": true,
       "runtimeFacade": "kotlin/collections/CollectionsKt"
     },
     {
@@ -2452,9 +2489,17 @@
       "runtimeFacade": "kotlin/collections/ArraysKt"
     },
     {
-      "path": "kotlin/collections/IterableNumericAggregates.kt",
+      "path": "kotlin/collections/Iterables.kt.tmpl",
+      "virtualPath": "<kswiftk-jvm>/iterable-averages-common.kt",
+      "excludeFromStdlibBuild": true,
+      "commonSource": true,
+      "runtimeFacade": "kotlin/collections/CollectionsKt"
+    },
+    {
+      "path": "kotlin/collections/ListCollectionOps.kt.tmpl",
       "virtualPath": "<kswiftk-jvm>/iterable-numeric-aggregates.kt",
       "excludeFromStdlibBuild": true,
+      "commonSource": true,
       "runtimeFacade": "kotlin/collections/CollectionsKt"
     },
     {
@@ -2488,9 +2533,10 @@
       "runtimeFacade": "kotlin/collections/CollectionsKt"
     },
     {
-      "path": "kotlin/collections/UnsignedCollectionAggregates.kt",
+      "path": "kotlin/collections/ListCollectionOpsUnsigned.kt.tmpl",
       "virtualPath": "<kswiftk-jvm>/unsigned-collection-aggregates.kt",
       "excludeFromStdlibBuild": true,
+      "commonSource": true,
       "runtimeFacade": "kotlin/collections/UCollectionsKt"
     },
     {

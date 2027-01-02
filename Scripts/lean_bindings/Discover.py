@@ -88,13 +88,17 @@ def discover(runtime_dir: Path):
             abi = fields[0]
             fn = fields[1] if len(fields) > 1 else ""
             callbacks = fields[2:]
+            token_function = abi in ("borrowedTokenScan", "borrowedQueryScan") and BORROWED_TOKEN_FUNCTION.fullmatch(fn)
             if abi in ("borrowedQueryScan", "borrowedMultiQueryScan", "borrowedByteEventScan"):
-                counts = {"borrowedQueryScan": (1,), "borrowedMultiQueryScan": (2, 3, 4, 5), "borrowedByteEventScan": (2, 3, 4)}[abi]
+                counts = {"borrowedQueryScan": (1,), "borrowedMultiQueryScan": (2, 3, 4, 5), "borrowedByteEventScan": (3, 4)}[abi]
+                pattern = BORROWED_TOKEN_FUNCTION if token_function else FUNCTION
+                numeric_byte_events = (abi == "borrowedByteEventScan" and
+                                       fn == "ParserProofs.Runtime.NumericLiteralScanFFI.scan" and
+                                       callbacks == ["ParserProofs.Runtime.NumericLiteralScanFFI.byteAt", "ParserProofs.Runtime.NumericLiteralScanFFI.emit"])
                 shared_tokens = (abi == "borrowedMultiQueryScan" and
                                  fn == "ParserProofs.Runtime.LambdaArrowSelectionFFI.lambdaArrowSelectionFrom" and
                                  callbacks == ["TypeArguments.FFI.readToken", "ParserProofs.Runtime.LambdaArrowSelectionFFI.prefixValid"])
-                if (len(callbacks) not in counts or not FUNCTION.fullmatch(fn)
-                        or not (shared_tokens or all(FUNCTION.fullmatch(callback) for callback in callbacks))):
+                if not numeric_byte_events and (len(callbacks) not in counts or not (shared_tokens or all(pattern.fullmatch(name) for name in (fn, *callbacks)))):
                     raise ValueError(f"Invalid -- @describe directive in {file}: {line}")
             elif abi not in ("word", "scalar", "borrowedTokenScan", "borrowedScalarScan", "borrowedScalarEventScan") or len(fields) > 2:
                 raise ValueError(f"Invalid -- @describe directive in {file}: {line}")
@@ -102,8 +106,7 @@ def discover(runtime_dir: Path):
                 if namespace not in lines:
                     raise ValueError(f"-- @describe requires a fully qualified function when {file} does not declare {namespace}")
                 fn = f"ParserProofs.Runtime.{module}.run"
-            elif not (FUNCTION.fullmatch(fn)
-                      or (abi == "borrowedTokenScan" and BORROWED_TOKEN_FUNCTION.fullmatch(fn))):
+            elif not (FUNCTION.fullmatch(fn) or token_function):
                 raise ValueError(f"-- @describe function must be fully qualified: {file}: {line}")
             if not MODULE.fullmatch(module):
                 raise ValueError(f"Lean runtime module name must be alphanumeric: {file}")

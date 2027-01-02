@@ -109,6 +109,16 @@ extension JVMClasspathIndex {
             """, 0x0601, [
                 method("java/util/function/Function", "apply", [.reference("java/lang/Object", nullable: true)], .reference("java/lang/Object", nullable: true), isInterface: true),
             ]),
+            ("java/util/function/UnaryOperator", """
+            package java.util.function
+            fun interface UnaryOperator<T> : Function<T, T> {
+                companion object {
+                    external fun <T> identity(): UnaryOperator<T>
+                }
+            }
+            """, 0x0601, [
+                method("java/util/function/UnaryOperator", "identity", [], reference("java/util/function/UnaryOperator"), isStatic: true, isInterface: true, isAbstract: false),
+            ]),
             ("java/util/function/Predicate", """
             package java.util.function
             fun interface Predicate<T> { fun test(value: T): Boolean }
@@ -345,7 +355,10 @@ extension JVMClasspathIndex {
         ]
         for (name, source, flags, methods) in declarations {
             if jdkClassesWithFallbackDeclarations.contains(name), classes[name] != nil { continue }
-            let info = JVMClassInfo(name: name, flags: flags, superclass: "java/lang/Object", interfaces: [], methods: methods)
+            var info = JVMClassInfo(name: name, flags: flags, superclass: "java/lang/Object", interfaces: [], methods: methods)
+            if name == "java/util/function/Function" {
+                info.classTypeParameterNames = ["T", "R"]
+            }
             let path = "<kswiftk-jvm>/stream/" + name + ".kt"
             guard !ctx.sourceManager.containsFile(path: path) else { throw JVMClassfileFormatError() }
             guard let file = ctx.sourceManager.addGeneratedJVMDeclaration(

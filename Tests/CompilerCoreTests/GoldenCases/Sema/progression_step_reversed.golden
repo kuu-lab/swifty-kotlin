@@ -12,7 +12,8 @@ expr e@5:51 char(97) type=Char
 expr e@5:56 char(104) type=Char
 expr e@5:61 int(1) type=Int
 expr e@5:19#1 memberCall recv=e@5:19 callee=fromClosedRange args=[_:e@5:51,_:e@5:56,_:e@5:61] type=kotlin.ranges.CharProgression call=kotlin.ranges.fromClosedRange[kind=fun;recv=kotlin.ranges.CharProgression.Companion;params=Char,Char,Int;ret=kotlin.ranges.CharProgression;names=[start,end,step]]
-expr e@5:19#2 memberCall recv=e@5:19#1 callee=step args=[_:e@5:69] type=kotlin.ranges.CharProgression
+expr e@5:69 int(3) type=Int
+expr e@5:19#2 memberCall recv=e@5:19#1 callee=step args=[_:e@5:69] type=kotlin.ranges.CharProgression call=kotlin.ranges.step[kind=fun;recv=kotlin.ranges.CharProgression;params=Int;ret=kotlin.ranges.CharProgression;names=[step]]
 expr e@5:5 localDecl stepped mutable=0 type=_ init=e@5:19#2 type=Unit ref=__local_0.stepped[kind=local;type=kotlin.ranges.CharProgression;origin=fixture]
 expr e@6:36 name(stepped) type=kotlin.ranges.CharProgression ref=__local_0.stepped[kind=local;type=kotlin.ranges.CharProgression;origin=fixture]
 expr e@6:5 localDecl checked mutable=0 type=CharProgression init=e@6:36 type=Unit ref=__local_1.checked[kind=local;type=kotlin.ranges.CharProgression;origin=fixture]

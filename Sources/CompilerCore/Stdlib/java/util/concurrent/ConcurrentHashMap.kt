@@ -1,5 +1,6 @@
 package java.util.concurrent
 
+import kotlin.internal.KsPlatformType
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
 
@@ -100,7 +101,7 @@ public class ConcurrentHashMap<K, V> private constructor(
         }
     }
 
-    public fun computeIfAbsent(key: K, mappingFunction: (K) -> V?): V? = guard.guarded {
+    public fun computeIfAbsent(key: K, mappingFunction: (K) -> V): @KsPlatformType V = guard.guarded {
         val current = storage[key]
         if (current != null) {
             current

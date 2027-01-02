@@ -86,7 +86,7 @@ extension ExprLowerer {
         if let chosen = sema.bindings.callBinding(for: exprID)?.chosenCallee,
            sema.symbols.externalLinkName(for: chosen) == "__kk_range_contains",
            let receiverType = sema.bindings.exprTypes[rhsExpr],
-           driver.callLowerer.emitLinkedFloatingOpenRangeDispatch(
+           driver.callLowerer.emitLinkedOpenRangeDispatch(
                chosenCallee: chosen, receiverExpr: rhsExpr,
                receiverType: receiverType, receiverID: containerID, ast: ast,
                arguments: [containerID, elementID], result: containsResult,
