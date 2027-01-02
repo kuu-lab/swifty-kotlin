@@ -372,7 +372,9 @@ extension ControlFlowTypeChecker {
         }
 
         func resolve(_ candidate: SymbolID?) -> TypeID? {
-            guard let candidate, let signature = sema.symbols.functionSignature(for: candidate) else { return nil }
+            guard let candidate else { return nil }
+            driver.inferFunctionReturnTypesIfNeeded(for: [candidate])
+            guard let signature = sema.symbols.functionSignature(for: candidate) else { return nil }
             let componentType = specializeComponentReturnType(
                 signature.returnType,
                 receiverType: receiverType,
