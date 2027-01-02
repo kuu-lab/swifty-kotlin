@@ -231,7 +231,6 @@ func emitConstant<C: RangeReplaceableCollection>(
     return result
 }
 
-@discardableResult
 func boxedValueForReferenceSlot<C: RangeReplaceableCollection>(
     _ value: KIRExprID,
     slotType: TypeID,
@@ -281,6 +280,7 @@ func valueForPropertySlot<C: RangeReplaceableCollection>(
     )
 }
 
+@discardableResult
 func emitNonThrowingCall<C: RangeReplaceableCollection>(
     callee: InternedString,
     arg: KIRExprID,
