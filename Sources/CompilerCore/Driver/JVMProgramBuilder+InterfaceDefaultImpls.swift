@@ -1,3 +1,4 @@
+import CompilerJVMABI
 import Foundation
 
 func jvmMemberKey(_ method: JVMForeignMethod) -> String {
@@ -10,17 +11,6 @@ private struct JVMInterfaceDefaultCandidate {
     let origin: SymbolID
     let isSource: Bool
     let isShadowed: Bool
-}
-
-extension JVMClassInfo {
-    func legacyInterfaceDefault(for method: JVMForeignMethod, owner: String) -> JVMForeignMethod? {
-        let parameters = [JVMValueType.reference(owner, nullable: false)] + method.parameters
-        let descriptor = "(" + parameters.map(\.descriptor).joined() + ")" + method.result.descriptor
-        let matches = methods.filter {
-            $0.owner == name && $0.isStatic && !$0.isAbstract && $0.name == method.name && $0.descriptor == descriptor
-        }
-        return matches.count == 1 ? matches.first : nil
-    }
 }
 
 extension JVMProgramBuilder {

@@ -510,6 +510,48 @@ struct JVMClassReaderNestingTests {
     }
 
     @Test
+    func legacyDefaultImplsMatchUsesIndependentClassfileAuthority() {
+        let owner = "fixture/Legacy"
+        let helper = owner + "$DefaultImpls"
+        let receiver = JVMValueType.reference(owner, nullable: false)
+        let rows: [(String, [JVMValueType], JVMValueType, String)] = [
+            ("greet", [.string], .string, "(Lfixture/Legacy;Ljava/lang/String;)Ljava/lang/String;"),
+            ("greet", [.int], .string, "(Lfixture/Legacy;I)Ljava/lang/String;"),
+            ("getLabel", [], .string, "(Lfixture/Legacy;)Ljava/lang/String;"),
+        ]
+        func method(_ owner: String, _ name: String, _ parameters: [JVMValueType], _ result: JVMValueType,
+                    _ descriptor: String, staticMember: Bool, abstract: Bool = false) -> JVMForeignMethod {
+            JVMForeignMethod(owner: owner, name: name, descriptor: descriptor, parameters: parameters, result: result,
+                isStatic: staticMember, isInterface: !staticMember, isAbstract: abstract)
+        }
+        for (name, tail, result, descriptor) in rows {
+            let logical = method(owner, name, tail, result,
+                "(" + tail.map(\.descriptor).joined() + ")" + result.descriptor, staticMember: false, abstract: true)
+            let physical = method(helper, name, [receiver] + tail, result, descriptor, staticMember: true)
+            let wrongOwner = method("fixture/Other", name, [receiver] + tail, result, descriptor, staticMember: true)
+            let wrongName = method(helper, name + "Other", [receiver] + tail, result, descriptor, staticMember: true)
+            let wrongDescriptor = method(helper, name, tail, result, logical.descriptor, staticMember: true)
+            let nonstatic = method(helper, name, [receiver] + tail, result, descriptor, staticMember: false)
+            let abstract = method(helper, name, [receiver] + tail, result, descriptor, staticMember: true, abstract: true)
+            func inventory(_ methods: [JVMForeignMethod]) -> CompilerJVMABI.JVMClassInfo {
+                CompilerJVMABI.JVMClassInfo(name: helper, flags: 0x0031, interfaces: [], methods: methods)
+            }
+            let noise = [wrongOwner, wrongName, wrongDescriptor, nonstatic, abstract]
+            for methods in [[], noise, [physical, physical]] {
+                #expect(inventory(methods).legacyInterfaceDefault(for: logical, owner: owner) == nil)
+            }
+            for methods in [[physical], noise + [physical], [physical] + noise] {
+                let selected = inventory(methods).legacyInterfaceDefault(for: logical, owner: owner)
+                #expect(selected?.owner == helper && selected?.name == name)
+                #expect(selected?.descriptor == descriptor)
+                #expect(selected?.parameters == [receiver] + tail && selected?.result == result)
+                #expect(selected?.isStatic == true && selected?.isAbstract == false)
+            }
+            #expect(inventory([physical]).legacyInterfaceDefault(for: logical, owner: owner + "Other") == nil)
+        }
+    }
+
+    @Test
     func portableRangeGetterResultsLiveInTheIndependentABI() {
         let owners = [
             ("kotlin/ranges/IntRange", "java/lang/Integer"),
