@@ -500,6 +500,13 @@ struct JVMStdlibCatalogTests {
         #expect(!JVMStdlibCatalog.preservesAuthoredMemberSignature(file: catalog, ownerFQName: ["fake"].map(context.interner.intern), in: context))
         #expect(!JVMStdlibCatalog.preservesAuthoredMemberSignature(file: catalog,
             ownerFQName: ["kotlin.collections", "AbstractList"].map(context.interner.intern), in: context))
+
+        // The Sema view is the same optional owner, not a second stored attachment.
+        context.jvmImports = nil
+        #expect(context.jvmSemaImports == nil)
+        #expect(!context.needsEarlyJVMNominalHeaders(for: imported))
+        #expect(context.needsEarlyJVMNominalHeaders(for: catalog))
+        #expect(context.needsEarlyJVMNominalHeaders(for: platform))
     }
 
     @Test
