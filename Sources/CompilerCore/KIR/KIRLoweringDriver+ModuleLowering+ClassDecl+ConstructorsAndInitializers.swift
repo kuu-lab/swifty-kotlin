@@ -359,7 +359,6 @@ extension KIRLoweringDriver {
                 receiver: receiverID,
                 loweredArgs: lowerSuperConstructorArguments(
                     superArgs,
-                    ctorSymbol: ctorSymbol,
                     ownerSymbol: ownerSymbol,
                     receiver: receiverID,
                     shared: shared,
@@ -404,7 +403,6 @@ extension KIRLoweringDriver {
 
         let loweredSuperArgs = lowerSuperConstructorArguments(
             superArgs,
-            ctorSymbol: ctorSymbol,
             ownerSymbol: ownerSymbol,
             receiver: receiverID,
             shared: shared,
@@ -427,7 +425,6 @@ extension KIRLoweringDriver {
 
     func lowerSuperConstructorArguments(
         _ arguments: [CallArgument],
-        ctorSymbol: SymbolID,
         ownerSymbol: SymbolID,
         receiver: KIRExprID,
         shared: KIRLoweringSharedContext,
@@ -435,18 +432,28 @@ extension KIRLoweringDriver {
     ) -> [KIRExprID] {
         guard !arguments.isEmpty else { return [] }
 
-        let previousOverride = ctx.superConstructorArgumentReceiverOverride
-        defer { ctx.superConstructorArgumentReceiverOverride = previousOverride }
-        if shared.sema.symbols.symbol(ownerSymbol)?.flags.contains(.innerClass) == true,
-           ctx.currentFunctionSymbol == ctorSymbol,
-           let receiverSymbol = ctx.activeImplicitReceiverSymbol()
-        {
-            ctx.superConstructorArgumentReceiverOverride = .init(
-                constructorSymbol: ctorSymbol,
-                receiverSymbol: receiverSymbol,
-                receiverExprID: receiver
+        let sema = shared.sema
+        var outerInstance: KIRExprID?
+        if sema.symbols.symbol(ownerSymbol)?.flags.contains(.innerClass) == true {
+            outerInstance = resolveImmediateOuterInstance(
+                from: receiver,
+                sema: sema,
+                arena: shared.arena,
+                interner: shared.interner,
+                instructions: &body.instructions
             )
         }
+        guard let outerInstance, let outerType = shared.arena.exprType(outerInstance) else {
+            return arguments.map { lowerExpr($0.expr, shared: shared, emit: &body) }
+        }
+
+        let snapshot = ctx.saveScope()
+        let instanceSymbols = ctx.bindImplicitReceiver(
+            to: outerInstance,
+            type: outerType,
+            replacing: receiver
+        )
+        defer { ctx.restoreReceiverBindings(from: snapshot, symbols: instanceSymbols) }
         return arguments.map { lowerExpr($0.expr, shared: shared, emit: &body) }
     }
 

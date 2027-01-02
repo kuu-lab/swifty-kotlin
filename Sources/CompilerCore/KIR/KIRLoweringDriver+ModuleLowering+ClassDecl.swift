@@ -1015,12 +1015,9 @@ extension KIRLoweringDriver {
         }
         guard !delegationTarget.isEmpty else { return }
         var loweredArgs: [KIRExprID] = []
-        if case .super_ = delegation.kind,
-           let receiver = ctx.activeImplicitReceiverExprID()
-        {
+        if let receiver = ctx.activeImplicitReceiverExprID() {
             loweredArgs = lowerSuperConstructorArguments(
                 delegation.args,
-                ctorSymbol: ctorSymbol,
                 ownerSymbol: ownerSymbol,
                 receiver: receiver,
                 shared: shared,
