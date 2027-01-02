@@ -95,7 +95,10 @@ func runtimeListViewTypeIDFlags(_ typeID: Int64) -> (mutable: Bool, randomAccess
 
 private func runtimeListHasConformance(_ raw: Int, to typeID: Int64) -> Bool {
     guard let sourceTypeID = runtimeObjectTypeID(rawValue: raw) else { return false }
+    // Give views the same JVM-erased mutability as their backing list's
+    // public type checks, while retaining the shared helper's exclusions.
     return runtimeIsAssignable(sourceTypeID: sourceTypeID, targetTypeID: typeID)
+        || runtimeIsJvmErasedListAssignable(rawValue: raw, sourceTypeID: sourceTypeID, targetTypeID: typeID)
 }
 
 func runtimeSubListTypeID(_ raw: Int) -> Int64 {

@@ -28,6 +28,57 @@ struct RuntimeListViewConformanceTests {
     }
 
     @Test
+    func subListsPreserveJvmErasedMutabilityWithoutBecomingMutableStorage() throws {
+        let array = kk_array_new(2)
+        _ = kk_array_set(array, 0, 1, nil)
+        _ = kk_array_set(array, 1, 2, nil)
+        let mutableToken = Int(6 | (mutableListRuntimeTypeID << 9))
+        let serializableToken = Int(6 | (runtimeStableNominalTypeID(fqName: "java.io.Serializable") << 9))
+        for root in [kk_singleton_list_of(1), kk_list_of(array, 2)] {
+            let view = kk_list_subList(root, 0, 1, nil)
+            let nested = kk_list_subList(view, 0, 1, nil)
+            let empty = kk_list_subList(root, 0, 0, nil)
+            for handle in [view, nested, empty] {
+                for name in ["MutableList", "MutableCollection", "List", "Collection", "Iterable", "RandomAccess"] {
+                    #expect(isType(handle, name))
+                }
+                #expect(kk_op_safe_cast(handle, mutableToken) == handle)
+                #expect(kk_op_is(handle, serializableToken) == 0)
+                #expect(kk_op_safe_cast(handle, serializableToken) == runtimeNullSentinelInt)
+                #expect(!isType(handle, "ArrayList"))
+                #expect(!isType(handle, "Set"))
+                var thrown = 0
+                _ = kk_mutable_list_add(handle, 9, &thrown)
+                let exception = try #require(runtimeThrowableBox(from: thrown))
+                #expect(runtimeThrowableBoxHasExactType(exception, RuntimeUnsupportedOperationExceptionBox.self))
+            }
+            #expect(runtimeListBox(from: view)?.elements == [1])
+            #expect(runtimeListBox(from: nested)?.elements == [1])
+            #expect(runtimeListBox(from: empty)?.count == 0)
+            #expect(!isType(kk_list_subList(kk_list_as_reversed(root), 0, 1, nil), "MutableList"))
+        }
+
+        let customID = runtimeStableNominalTypeID(fqName: "test.CustomReadOnlyList")
+        runtimeRegisterTypeEdge(childTypeID: customID, parentTypeID: listRuntimeTypeID)
+        runtimeRegisterTypeEdge(
+            childTypeID: customID,
+            parentTypeID: runtimeStableNominalTypeID(fqName: "kotlin.collections.RandomAccess")
+        )
+        let customList = RuntimeListBox(elements: [1, 2])
+        customList.freeze()
+        let custom = registerRuntimeObject(customList, typeID: customID)
+        let customView = kk_list_subList(custom, 0, 1, nil)
+        let empty = kk_emptyList()
+        for handle in [customView, kk_list_subList(customView, 0, 0, nil), kk_list_subList(empty, 0, 0, nil)] {
+            #expect(isType(handle, "List"))
+            #expect(!isType(handle, "MutableList"))
+            #expect(kk_op_safe_cast(handle, mutableToken) == runtimeNullSentinelInt)
+        }
+        #expect(isType(customView, "RandomAccess"))
+        #expect(kk_list_subList(empty, 0, 0, nil) == empty)
+    }
+
+    @Test
     func reversedOverloadsHaveDistinctMutabilityWithoutRandomAccess() {
         let raw = registerRuntimeObject(RuntimeListBox(elements: [1, 2, 3]), typeID: arrayListRuntimeTypeID)
         let mutable = kk_mutable_list_as_reversed(raw)
