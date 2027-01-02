@@ -279,6 +279,44 @@ struct ArrayCallResolutionTests {
     }
 
     @Test
+    func userArrayAggregatesKeepTheirTierOverTheDefaultDeclarations() throws {
+        let ctx = try semaContext(from: [
+            """
+            package kotlin.collections
+            fun IntArray.sumOf(selector: (Int) -> Int): Int = 0
+            fun IntArray.count(predicate: (Int) -> Boolean): Int = 0
+            """,
+            """
+            package test.shadow
+            fun IntArray.sumOf(operation: (Int) -> Int): Int = 99
+            fun IntArray.count(predicate: (Int) -> Boolean): Int = 99
+            fun topLevel(a: IntArray): Int = a.sumOf { it } + a.count { true }
+            fun local(a: IntArray, f: (Int) -> Int): Int {
+                fun IntArray.sumOf(operation: (Int) -> Int): Int = 7
+                return a.sumOf { it } + a.sumOf(f)
+            }
+            """,
+        ], includeStdlib: false)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        func chosenPaths(_ name: String) throws -> [[String]] {
+            try memberCallExprIDs(named: name, in: ast, interner: ctx.interner)
+                .filter { isUserSourceExpr($0, in: ctx) }
+                .map { call in
+                    let binding = try #require(sema.bindings.callBinding(for: call))
+                    let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
+                    return symbol.fqName.map(ctx.interner.resolve)
+                }
+        }
+        let sumOfPaths = try chosenPaths("sumOf")
+        try #require(sumOfPaths.count == 3)
+        #expect(sumOfPaths[0] == ["test", "shadow", "sumOf"])
+        #expect(sumOfPaths[1] == sumOfPaths[2])
+        #expect(sumOfPaths[1].first?.hasPrefix("__localfun") == true)
+        #expect(try chosenPaths("count") == [["test", "shadow", "count"]])
+    }
+
+    @Test
     func nearerArrayExtensionShadowsMatchingDefaultOverloadWithoutNameSpecialCase() throws {
         let ctx = try semaContext(from: [
             """
