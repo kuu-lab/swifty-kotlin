@@ -473,7 +473,10 @@ extension ExprLowerer {
                 driver.callLowerer.appendVirtualPropertyGetterCall(
                     getterSymbol: getterSymbol,
                     getterSlot: getterSlot,
-                    receiver: receiverExprID,
+                    receiver: resolvePropertyOwnerReceiver(
+                        receiverExprID, ownerOf: symbol, sema: sema,
+                        arena: arena, interner: interner, instructions: &instructions
+                    ),
                     callExprID: exprID,
                     result: result,
                     sema: sema,
