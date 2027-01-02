@@ -6,6 +6,68 @@ import Testing
 
 extension JVMBackendTests {
     @Test
+    func javaCollectionsViewsRetainCapturedKeyProjections() throws {
+        let source = """
+            import java.util.Collections
+
+            fun list(values: List<String>): MutableList<String> = Collections.unmodifiableList(values)
+            fun set(values: Set<String>): MutableSet<String> = Collections.unmodifiableSet(values)
+            fun map(values: Map<out String, Int>): MutableMap<String, Int> = Collections.unmodifiableMap(values)
+            fun keys(values: MutableMap<String?, Boolean?>): MutableSet<String?> = Collections.newSetFromMap(values)
+            fun upper(values: MutableMap<out String, Boolean>) = Collections.newSetFromMap(values)
+            fun lower(values: MutableMap<in String, Boolean>) = Collections.newSetFromMap(values)
+            fun star(values: MutableMap<*, Boolean>) = Collections.newSetFromMap(values)
+            """
+        try withWorkspace { root in
+            let (library, exit, diagnostics) = try m22Build(
+                root: root, sources: [("Views.kt", source)], name: "views", mode: .jvmClass
+            )
+            try #require(exit == 0, "\(diagnostics.map(\.message))")
+            let inspection = try javap(["-p", "-cp", library.path, "ViewsKt"])
+            try #require(inspection.exitCode == 0, "\(inspection.stderr)")
+            #expect(inspection.stdout.contains("java.util.Set<? extends java.lang.String> upper("))
+            #expect(inspection.stdout.contains("java.util.Set<? super java.lang.String> lower("))
+            #expect(inspection.stdout.contains("java.util.Set<? extends java.lang.Object> star("))
+            let consumer = """
+                import java.util.*;
+
+                class Use {
+                    public static void main(String[] args) {
+                        List<String> list = new ArrayList<>();
+                        List<String> view = ViewsKt.list(list);
+                        list.add("one");
+                        System.out.println(view.get(0));
+                        try { view.add("bad"); } catch (UnsupportedOperationException e) { System.out.println("list"); }
+                        System.out.println(ViewsKt.set(Set.of("two")).contains("two"));
+                        System.out.println(ViewsKt.map(Map.of("three", 3)).get("three"));
+                        Map<String, Boolean> map = new HashMap<>();
+                        ViewsKt.keys(map).add(null);
+                        System.out.println(map.get(null));
+                        Set<? extends String> upper = ViewsKt.upper(new HashMap<>());
+                        Set<? super String> lower = ViewsKt.lower(new HashMap<>());
+                        Set<?> star = ViewsKt.star(new HashMap<>());
+                        System.out.println(upper.isEmpty() && lower.add("four") && star.isEmpty());
+                    }
+                }
+                """
+            try consumer.write(to: root.appendingPathComponent("Use.java"), atomically: true, encoding: .utf8)
+            let classpath = try library.path + ":" + m11Runtime()
+            let compiled = try jvmTool("javac", ["-Xlint:unchecked", "-Werror", "-cp", classpath, "Use.java"], root: root)
+            try #require(compiled.exitCode == 0, "\(compiled.stderr)")
+            let run = try java(["-Xverify:all", "-cp", root.path + ":" + classpath, "Use"])
+            #expect(run.exitCode == 0, "\(run.stderr)")
+            #expect(run.stdout == "one\nlist\ntrue\n3\ntrue\ntrue\n")
+        }
+        try assertJVMDiagnostics(
+            """
+            import java.util.Collections
+            fun invalid(values: MutableMap<out String, Boolean>) = Collections.newSetFromMap<String>(values)
+            """,
+            code: "KSWIFTK-SEMA-0002", severity: .error
+        )
+    }
+
+    @Test
     func javaUtilityPlatformReturnsPreserveNullableConditionalUpdates() throws {
         try assertJVMOutput(
             """
