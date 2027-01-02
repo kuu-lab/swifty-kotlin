@@ -55,8 +55,27 @@ extension DataFlowSemaPhase {
         )
         let testScopeType = nominalType(testScopeSymbol, types: types)
         symbols.setPropertyType(testScopeType, for: testScopeSymbol)
-        symbols.setDirectSupertypes([coroutineScopeSymbol], for: testScopeSymbol)
-        types.setNominalDirectSupertypes([coroutineScopeSymbol], for: testScopeSymbol)
+        let installBootstrapScopeHierarchy = {
+            // Preserve each store's authored/imported parents (including
+            // partial metadata), adding only the required legacy scope edge.
+            // Do not infer other parents or rewrite declared type arguments.
+            if symbols.isSourceBackedSymbol(testScopeSymbol) {
+                let declaredParents = symbols.directSupertypes(for: testScopeSymbol)
+                if !declaredParents.contains(coroutineScopeSymbol) {
+                    symbols.setDirectSupertypes(declaredParents + [coroutineScopeSymbol], for: testScopeSymbol)
+                }
+                let nominalParents = types.directNominalSupertypes(for: testScopeSymbol)
+                if !nominalParents.contains(coroutineScopeSymbol) {
+                    types.setNominalDirectSupertypes(nominalParents + [coroutineScopeSymbol], for: testScopeSymbol)
+                }
+                return
+            }
+            symbols.setDirectSupertypes([coroutineScopeSymbol], for: testScopeSymbol)
+            types.setNominalDirectSupertypes([coroutineScopeSymbol], for: testScopeSymbol)
+        }
+        if !symbols.deferUntilAfterImportedShellMaterializes(testScopeSymbol, work: installBootstrapScopeHierarchy) {
+            installBootstrapScopeHierarchy()
+        }
         for (name, type, link) in [
             ("testScheduler", testSchedulerType, "kk_test_scope_scheduler"),
             ("backgroundScope", Optional(coroutineScopeType), "kk_test_scope_background_scope"),
