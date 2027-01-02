@@ -395,8 +395,20 @@ extension BuildKIRRegressionTests {
         try BuildKIRPhase().run(ctx)
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "useMemberCall", in: module, interner: ctx.interner)
-        let callees = extractCallees(from: body, interner: ctx.interner)
-        #expect(!callees.contains("plus"))
+        let sema = try #require(ctx.sema)
+        let plusCalls = body.compactMap { instruction -> SymbolID?? in
+            guard case let .call(symbol, callee, _, _, _, _, _, _) = instruction,
+                  ctx.interner.resolve(callee) == "plus"
+            else { return nil }
+            return .some(symbol)
+        }
+        #expect(plusCalls.count == 1)
+        let selected = try #require(plusCalls.first.flatMap { $0 })
+        let fqName = try #require(sema.symbols.symbol(selected)).fqName.map { ctx.interner.resolve($0) }
+        #expect(fqName == ["kotlin", "text", "plus"])
+        let signature = try #require(sema.symbols.functionSignature(for: selected))
+        #expect(signature.receiverType == sema.types.charType)
+        #expect(signature.parameterTypes == [sema.types.stringType])
     }
 
     @Test func testBuildKIRUsesExtensionOperatorSymbolForPrimitiveReceiverBinaryTimesExpression() throws {

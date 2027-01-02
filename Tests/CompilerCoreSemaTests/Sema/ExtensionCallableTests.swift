@@ -94,7 +94,7 @@ struct ExtensionCallablePropertyTests {
         let outside = try semaContext(from: """
         class C { private val Int.secret: String get() = "OK" }
         fun read(): String = with(C()) { 1.secret }
-        """, includeStdlib: true)
+        """, expecting: [.error("KSWIFTK-SEMA-0040")], includeStdlib: true)
         let outsideErrorCodes = outside.diagnostics.diagnostics.map(\.code)
         #expect(outsideErrorCodes.contains("KSWIFTK-SEMA-0040"), "Expected an inaccessible member-property diagnostic, got \(outsideErrorCodes)")
     }
