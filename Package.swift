@@ -183,7 +183,7 @@ let package = Package(
         ),
         .target(
             name: "JVMFrontend",
-            dependencies: ["CompilerCore", "CompilerProcessSupport", "CompilerSyntaxModel", "RuntimeABI", "SHA256Support"],
+            dependencies: ["CompilerCore", "CompilerProcessSupport", "CompilerSyntaxModel", "JVMFrontendSyntax", "RuntimeABI", "SHA256Support"],
             swiftSettings: compilerCoreSwiftSettings
         ),
         .target(
