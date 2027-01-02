@@ -107,6 +107,48 @@ struct FlatStringRuntimeDeclarationTests {
 
 @Suite
 struct GCRootLivenessPlannerTests {
+    @Test
+    func borrowedRowsValidateCapacityBeforeClearingAndClearBeforeDecoding() throws {
+        let scan = try #require(GCRootLivenessScan(resolve: LeanParser.resolveFeatureSymbol))
+        let poison = UInt64.max
+        var rows = [poison, poison]
+        let short = scan.call([1, 65, 0, 0], output: &rows)
+        #expect(!short)
+        #expect(rows == [poison, poison])
+        let overflow = scan.call([1, .max, 0, 0], output: &rows)
+        #expect(!overflow)
+        #expect(rows == [poison, poison])
+
+        // A well-sized buffer is cleared before the bad successor reaches Lean.
+        let invalid = scan.call([1, 64, 1, 1, 0], output: &rows)
+        #expect(!invalid)
+        #expect(rows == [0, 0])
+
+        // A self-edge propagates a use of root 63 into both halves of the same buffer.
+        let cyclic = scan.call([1, 64, 1, 0, 1, 126], output: &rows)
+        #expect(cyclic)
+        #expect(rows == [1 << 63, 1 << 63])
+        let empty = scan.call([1, 64, 0, 0], output: &rows)
+        #expect(empty)
+        #expect(rows == [0, 0])
+    }
+
+    @Test
+    func malformedBlockStartsAndRootIndicesAreRejected() {
+        func plan(_ roots: Int, _ starts: [Int], _ edges: [[Int]], _ uses: [[Int]], _ defs: [[Int]]) -> [UInt64]? {
+            LeanGCRootLivenessPlanner.packedRows(
+                rootCount: roots, blockStarts: starts, successors: edges, uses: uses, defs: defs
+            )
+        }
+        #expect(plan(0, [0], [[]], [[]], [[]]) == nil)
+        #expect(plan(.max, [0], [[]], [[]], [[]]) == nil)
+        #expect(plan(65, [1], [[]], [[]], [[]]) == nil)
+        #expect(plan(65, [0, 0], [[], []], [[]], [[]]) == nil)
+        #expect(plan(65, [0], [[1]], [[]], [[]]) == nil)
+        #expect(plan(65, [0], [[]], [[65]], [[]]) == nil)
+        #expect(plan(65, [0], [[]], [[]], [[-1]]) == nil)
+    }
+
     @Test(arguments: [1, 63, 64, 65, 129])
     func blockRowsMatchInstructionLiveness(rootCount: Int) throws {
         let edges = [[1, 2], [2], [1, 3], [], [4]]

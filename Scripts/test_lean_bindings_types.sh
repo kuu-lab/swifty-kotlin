@@ -617,6 +617,39 @@ except ValueError as error:
 else:
     raise AssertionError("accepted a tagged event as an untagged span")
 
+gc_ns = "ParserProofs.Runtime.GCRootLivenessFFI."
+gc_op = {
+    "module": "ParserProofs.Runtime.CoroutineGCRuntime",
+    "signature": {"abi": "borrowedMultiQueryScan", "function": gc_ns + "compute",
+                  "parameters": ["USize", "USize"], "result": "IO UInt64",
+                  "callbacks": [
+                      {"function": gc_ns + "input", "parameters": ["USize", "USize"], "result": "UInt64"},
+                      {"function": gc_ns + "getWord", "parameters": ["USize", "Bool", "USize"], "result": "IO UInt64"},
+                      {"function": gc_ns + "setWord", "parameters": ["USize", "Bool", "USize", "UInt64"], "result": "IO Unit"},
+                  ]},
+}
+Generate.generate([gc_op], out)
+dispatch = (out / "TypedDispatch.c").read_text()
+swift = (out / "Generated.swift").read_text()
+assert "uint64_t kswiftk_lean_parser_gc_root_liveness(const uint64_t *input, size_t count, uint64_t *output, size_t capacity)" in dispatch
+assert "return kswiftk_lean_bridge_run_gc_root_liveness(input, count, output, capacity," in dispatch
+assert "kswiftk_lean_gc_root_liveness_compute);" in dispatch
+assert "struct GCRootLivenessScan: Sendable" in swift
+assert "output.withUnsafeMutableBufferPointer" in swift
+for index, key, value in [(None, "parameters", ["USize", "UInt64"]), (None, "result", "UInt64"),
+                          (0, "result", "IO UInt64"), (1, "parameters", ["USize", "USize", "Bool"]),
+                          (2, "result", "IO UInt64"), (2, "function", gc_ns + "getWord")]:
+    bad = json.loads(json.dumps(gc_op))
+    signature = bad["signature"]
+    target = signature if index is None else signature["callbacks"][index]
+    target[key] = value
+    try:
+        Generate.generate([bad], out)
+    except ValueError as error:
+        assert "unsupported GC root liveness buffer signature" in str(error)
+    else:
+        raise AssertionError(f"accepted invalid liveness signature: {index} {key}={value}")
+
 list_view_op = {
     "module": "ParserProofs.Runtime.ListViewCheckRuntime",
     "signature": {"abi": "borrowedQueryScan",

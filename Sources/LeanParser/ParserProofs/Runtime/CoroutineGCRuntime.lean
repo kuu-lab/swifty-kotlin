@@ -466,6 +466,7 @@ decreasing_by
 -- Input: block count, root count, then successor count, successors, event count and events per block.
 -- Each event is twice a root index plus 0 for a use or 1 for a definition, in instruction order.
 -- Both buffers store block-major rows, with all gen/live-in rows before all kill/live-out rows.
+-- @describe borrowedMultiQueryScan ParserProofs.Runtime.GCRootLivenessFFI.compute ParserProofs.Runtime.GCRootLivenessFFI.input ParserProofs.Runtime.GCRootLivenessFFI.getWord ParserProofs.Runtime.GCRootLivenessFFI.setWord
 @[export kswiftk_lean_gc_root_liveness_compute]
 def compute (ctx count : USize) : IO UInt64 := do
   let blocks := (input ctx 0).toNat

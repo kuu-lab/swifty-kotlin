@@ -223,6 +223,9 @@ private def describeBorrowedMultiQueries (fn : Syntax) (queries : Array Syntax)
   let transformField ← match transform with
     | none =>
       unless parameters == ["USize", "USize"] && result == "IO UInt64" &&
+          shapes == #[(["USize", "USize"], "UInt64"), (["USize", "Bool", "USize"], "IO UInt64"),
+            (["USize", "Bool", "USize", "UInt64"], "IO Unit")] ||
+          parameters == ["USize", "USize"] && result == "IO UInt64" &&
           shapes == #[(["USize"], "IO USize"), (["USize", "USize"], "IO UInt64")] ||
           parameters == ["USize", "USize"] && result == "IO Unit" &&
           shapes == #[(["USize", "USize"], "IO UInt8"), (["USize", "USize", "USize"], "IO Bool"),
@@ -315,6 +318,7 @@ elab "#describe " "borrowedMultiQueryScan" fn:ident first:ident second:ident thi
     throwError "borrowedMultiQueryScan transform or callback must belong to the operation's imported module"
   let (inputs, output) ← describeBorrowedMachineFunction (← getConstInfo thirdName).type
   if (inputs == ["USize", "USize"] && output == "IO UInt64") ||
+      (inputs == ["USize", "Bool", "USize", "UInt64"] && output == "IO Unit") ||
       (inputs == ["USize", "UInt64", "Bool"] && output == "IO Bool") ||
       (inputs == ["USize", "USize", "USize"] && output == "IO Unit") ||
       (inputs == ["USize", "UInt64"] && output == "IO Unit") then
