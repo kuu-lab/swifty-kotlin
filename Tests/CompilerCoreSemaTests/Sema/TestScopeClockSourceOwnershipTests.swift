@@ -8,6 +8,73 @@ private let testScopeSourcePath = "__bundled_kotlinx/coroutines/test/TestScope.k
 
 @Suite
 struct TestScopeClockSourceOwnershipTests {
+    @Test(arguments: ["complete", "missing", "symbolOnly", "nominalOnly",
+                     "otherParents", "reverse", "scopeOnly"])
+    func importedTestScopeRetainsKnownDeclaredParents(shape: String) throws {
+        let interner = StringInterner()
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        types.symbolTable = symbols
+        let phase = DataFlowSemaPhase()
+        let package = ["kotlinx", "coroutines"].map(interner.intern)
+        _ = phase.ensureSyntheticCoroutinePackage(package, symbols: symbols, interner: interner)
+        let testPackage = phase.ensureSyntheticCoroutinePackage(
+            package + [interner.intern("test")], symbols: symbols, interner: interner
+        )
+        let scope = phase.ensureClassSymbol(named: "CoroutineScope", in: package, symbols: symbols, interner: interner)
+        let scopeType = types.make(.classType(ClassType(classSymbol: scope, args: [], nullability: .nonNull)))
+        func declare(_ name: String, in pkg: [InternedString]) -> SymbolID {
+            let id = interner.intern(name)
+            return symbols.define(kind: .interface, name: id, fqName: pkg + [id],
+                declSite: nil, visibility: .public, flags: [.importedLibrary])
+        }
+        let marker = declare("Marker", in: testPackage)
+        let other = declare("Other", in: testPackage)
+        let testScope = declare("TestScope", in: testPackage)
+        symbols.markImportedStdlibSymbol(testScope)
+        let declared: [SymbolID]
+        let nominal: [SymbolID]
+        switch shape {
+        case "complete": declared = [marker, scope]; nominal = [scope, marker]
+        case "symbolOnly": declared = [marker, scope]; nominal = []
+        case "nominalOnly": declared = []; nominal = [marker, scope]
+        case "otherParents": declared = [marker]; nominal = [other]
+        case "reverse": declared = [other, scope, marker]; nominal = [marker, other, scope]
+        case "scopeOnly": declared = [scope]; nominal = [scope]
+        default: declared = []; nominal = []
+        }
+        symbols.setDirectSupertypes(declared, for: testScope)
+        types.setNominalDirectSupertypes(nominal, for: testScope)
+        let declaredArgs: [TypeArg] = [.invariant(types.stringType)]
+        let nominalArgs: [TypeArg] = [.invariant(types.intType)]
+        // Record existing arguments only where the parent is already known.
+        for parent in declared where parent != scope {
+            symbols.setSupertypeTypeArgs(declaredArgs, for: testScope, supertype: parent)
+        }
+        for parent in nominal where parent != scope {
+            types.setNominalSupertypeTypeArgs(nominalArgs, for: testScope, supertype: parent)
+        }
+        var context = SyntheticCoroutineRegistryContext(
+            symbols: symbols, types: types, interner: interner,
+            bundledIndex: .empty, projectsCoroutineContextIsActive: false
+        )
+        context.coroutinesPkg = package
+        context.coroutineScopeSymbol = scope
+        context.coroutineScopeType = scopeType
+        phase.registerCoroutineTestStubs(context: &context)
+        let expectedDeclared = declared.contains(scope) ? declared : declared + [scope]
+        let expectedNominal = nominal.contains(scope) ? nominal : nominal + [scope]
+        #expect(symbols.lookupAll(fqName: testPackage + [interner.intern("TestScope")]) == [testScope])
+        #expect(symbols.directSupertypes(for: testScope) == expectedDeclared)
+        #expect(Set(types.directNominalSupertypes(for: testScope)) == Set(expectedNominal))
+        for parent in [marker, other] {
+            #expect(symbols.supertypeTypeArgs(for: testScope, supertype: parent) ==
+                (declared.contains(parent) ? declaredArgs : []))
+            #expect(types.nominalSupertypeTypeArgs(for: testScope, supertype: parent) ==
+                (nominal.contains(parent) ? nominalArgs : []))
+        }
+    }
+
     @Test
     func retainedOpaqueScopeAndSyncNominalsKeepTheirContract() throws {
         let interner = StringInterner()
