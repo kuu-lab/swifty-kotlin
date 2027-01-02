@@ -454,7 +454,9 @@ extension DataFlowSemaPhase {
             symbols: symbols,
             interner: interner
         )
-        symbols.insertFlags([.abstractType], for: writerSymbol)
+        // Keep the runtime bootstrap only when a real JVM declaration is absent.
+        let importedWriterOwner = isJVMTarget
+            && symbols.sourceFileID(for: writerSymbol).map { jvmImports?.declarationFiles.contains($0) == true } == true
         let bufferedWriterSymbol = ensureClassSymbol(
             named: "BufferedWriter",
             in: javaIOPkg,
@@ -475,11 +477,13 @@ extension DataFlowSemaPhase {
         symbols.setPropertyType(bufferedWriterType, for: bufferedWriterSymbol)
 
         let writerCloseableSymbol = types.ioCloseableInterfaceSymbol ?? javaIOCloseableSymbol
-        symbols.setDirectSupertypes([writerCloseableSymbol], for: writerSymbol)
-        types.setNominalDirectSupertypes([writerCloseableSymbol], for: writerSymbol)
+        if !importedWriterOwner {
+            symbols.setDirectSupertypes([writerCloseableSymbol], for: writerSymbol)
+            types.setNominalDirectSupertypes([writerCloseableSymbol], for: writerSymbol)
+            symbols.insertFlags([.abstractType, .openType], for: writerSymbol)
+        }
         symbols.setDirectSupertypes([writerSymbol, writerCloseableSymbol], for: bufferedWriterSymbol)
         types.setNominalDirectSupertypes([writerSymbol, writerCloseableSymbol], for: bufferedWriterSymbol)
-        symbols.insertFlags([.abstractType, .openType], for: writerSymbol)
 
         let writerMembers = fileMemberRows(of: writerSymbol, type: writerType, symbols: symbols, interner: interner)
         let bufferedWriterMembers = fileMemberRows(of: bufferedWriterSymbol, type: bufferedWriterType, symbols: symbols, interner: interner)
@@ -503,14 +507,18 @@ extension DataFlowSemaPhase {
                 name = "write"
                 parameters = [("buffer", buffer), ("offset", intType), ("length", intType)]
             }
-            writerMembers.fn(name, slot.bridgeLinkName, parameters, ret: types.unitType)
-            if slot == .writeRange {
-                symbols.insertFlags(.runtimeVTableContract, for: writerSymbol)
-                symbols.insertFlags(.runtimeVTableContract, for: bufferedWriterSymbol)
-                for member in symbols.children(of: writerSymbol)
-                where symbols.externalLinkName(for: member) == slot.bridgeLinkName {
-                    symbols.insertFlags(.abstractType, for: member)
+            if !importedWriterOwner {
+                writerMembers.fn(name, slot.bridgeLinkName, parameters, ret: types.unitType)
+                if slot == .writeRange {
+                    symbols.insertFlags(.runtimeVTableContract, for: writerSymbol)
+                    for member in symbols.children(of: writerSymbol)
+                    where symbols.externalLinkName(for: member) == slot.bridgeLinkName {
+                        symbols.insertFlags(.abstractType, for: member)
+                    }
                 }
+            }
+            if slot == .writeRange {
+                symbols.insertFlags(.runtimeVTableContract, for: bufferedWriterSymbol)
             }
             if !bundledIndex.contains(owner: bufferedWriterFQName, name: interner.intern(name), arity: parameters.count) {
                 bufferedWriterMembers.fn(name, slot.bridgeLinkName, parameters, ret: types.unitType)
@@ -1019,6 +1027,7 @@ extension DataFlowSemaPhase {
             (inputStreamSymbol, Set(virtualInputRows.map { $0.name })),
             (outputStreamSymbol, Set(["write", "flush", "close"])),
         ] {
+            if owner == writerSymbol, importedWriterOwner { continue }
             if owner == inputStreamSymbol, importedInputStreamOwner { continue }
             if owner == outputStreamSymbol, importedOutputStreamOwner { continue }
             for member in symbols.children(of: owner) {
