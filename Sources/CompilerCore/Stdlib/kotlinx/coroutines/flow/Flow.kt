@@ -240,6 +240,7 @@ public fun <T, R, V> Flow<T>.zip(
             try {
                 coroutineScope {
                     leftJob = currentCoroutineContext()[Job]
+                    if (otherEnded) leftJob?.cancel()
                     source.collect { value -> collector.emit(value) }
                 }
             } catch (failure: CancellationException) {

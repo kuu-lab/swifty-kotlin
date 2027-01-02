@@ -21,6 +21,10 @@ fun main() = runBlocking {
     report("left closes first") { flowOf(1).zip(flow { emit("x"); emit("y"); delay(Long.MAX_VALUE) }) { a, b -> "$a$b" }.toList() }
     report("both close") { flowOf(1, 2).zip(flowOf("x", "y")) { a, b -> "$a$b" }.toList() }
     report("empty right") { endless(1).zip(emptyFlow<String>()) { a, b -> "$a$b" }.toList() }
+    report("left never emits, right empty") { endless().zip(emptyFlow<String>()) { a: Int, b: String -> "$a$b" }.toList() }
+    report("left never emits, right empty, on Default") {
+        withContext(Dispatchers.Default) { endless().zip(emptyFlow<String>()) { a: Int, b: String -> "$a$b" }.toList() }
+    }
     report("right completes during transform") {
         endless(1, 2).zip(flowOf("x", "y")) { a, b -> delay(50); "$a$b" }.toList()
     }
