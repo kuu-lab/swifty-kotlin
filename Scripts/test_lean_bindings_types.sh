@@ -650,6 +650,34 @@ for index, key, value in [(None, "parameters", ["USize", "UInt64"]), (None, "res
     else:
         raise AssertionError(f"accepted invalid liveness signature: {index} {key}={value}")
 
+constructor_op = {
+    "module": "ParserProofs.Runtime.TypeInferenceRuntime",
+    "signature": {"abi": "borrowedQueryScan",
+                  "function": "ParserProofs.Runtime.ConstructorInferenceDiagnosticFFI.firstDiagnosticFrom",
+                  "parameters": ["USize", "USize"], "result": "UInt64",
+                  "callback": {"function": "ParserProofs.Runtime.ConstructorInferenceDiagnosticFFI.read",
+                               "parameters": ["USize", "USize", "UInt8"], "result": "UInt8"}},
+}
+Generate.generate([constructor_op], out)
+dispatch = (out / "TypedDispatch.c").read_text()
+swift = (out / "Generated.swift").read_text()
+assert "uint64_t kswiftk_lean_parser_constructor_inference_first_diagnostic(size_t flag0, const void *state, uint8_t (*query)(const void *, size_t, uint8_t))" in dispatch
+assert "return kswiftk_lean_constructor_inference_first_diagnostic((size_t)&callbacks, flag0);" in dispatch
+assert "if (flag0 == 0) return 0;" in dispatch
+assert "struct ConstructorInferenceScan: Sendable" in swift
+assert "case evidence = 1" in swift
+assert "Selection(encoded: result, count: count)" in swift
+for field, value in [("result", "IO UInt8"), ("parameters", ["USize", "UInt8", "USize"]),
+                     ("function", "ParserProofs.Runtime.ListViewCheckContinuation.readWord")]:
+    bad = json.loads(json.dumps(constructor_op))
+    bad["signature"]["callback"][field] = value
+    try:
+        Generate.generate([bad], out)
+    except ValueError as error:
+        assert "unsupported borrowedQueryScan callback" in str(error)
+    else:
+        raise AssertionError(f"accepted invalid constructor inference callback: {field}={value}")
+
 list_view_op = {
     "module": "ParserProofs.Runtime.ListViewCheckRuntime",
     "signature": {"abi": "borrowedQueryScan",

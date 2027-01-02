@@ -1445,6 +1445,12 @@ def borrowed_scalar_event_scan(op):
 # Synchronous borrowed host query. The entry owns neither caller state nor
 # query; only the returned Lean IO result is owned by the entry.
 BORROWED_QUERY_SCAN_EXPORTS = {
+    "ParserProofs.Runtime.ConstructorInferenceDiagnosticFFI.firstDiagnosticFrom": (
+        "ConstructorInferenceScan", "kswiftk_lean_parser_constructor_inference_first_diagnostic",
+        "kswiftk_lean_constructor_inference_first_diagnostic",
+        "ParserProofs.Runtime.ConstructorInferenceDiagnosticFFI.read", "kswiftk_lean_constructor_inference_read",
+        "constructorInference",
+    ),
     "ParserProofs.Runtime.ListViewCheckContinuation.compute": (
         "ListViewCheckContinuationScan", "kswiftk_lean_parser_list_view_check_continuation",
         "kswiftk_lean_list_view_check_continuation_compute",
@@ -1706,6 +1712,7 @@ def borrowed_query_scan(op, shared_context=None, emit_adapter=True):
         raise ValueError(f"unsupported borrowedQueryScan signature: {function}")
     name, entry, compute, callback, query, shape = BORROWED_QUERY_SCAN_EXPORTS[function]
     entry_parameters, result_type, query_parameters, query_result = {
+        "constructorInference": (["USize", "USize"], "UInt64", ["USize", "USize", "UInt8"], "UInt8"),
         "listView": (["USize", "USize", "UInt32"], "USize", ["USize", "USize", "UInt8"], "UInt64"),
         "completion": (["USize", "UInt8", "Bool", "USize"], "IO UInt64", ["USize", "UInt8", "USize"], "IO Bool"),
         "invocationScope": (["USize", "UInt8"], "UInt8", ["USize", "UInt8", "USize"], "USize"),
@@ -1741,6 +1748,7 @@ def borrowed_query_scan(op, shared_context=None, emit_adapter=True):
     swift_types = {**QUERY_SWIFT_TYPES, "USize": "UInt"} if shape == "invocationScope" else QUERY_SWIFT_TYPES
     query_c_result, query_swift_result, _ = QUERY_RESULTS[query_result]
     c_result, swift_result, failure = {
+        "constructorInference": ("uint64_t", "UInt64", "UINT64_MAX"),
         "listView": ("size_t", "UInt", "SIZE_MAX"),
         "completion": ("uint64_t", "UInt64", "UINT64_MAX"),
         "invocationScope": ("uint8_t", "UInt8", "UINT8_MAX"),
@@ -1769,7 +1777,7 @@ def borrowed_query_scan(op, shared_context=None, emit_adapter=True):
     query_arg_types = ", ".join(c_types[ty] for ty, _ in query_args)
     query_decl = f"{query_c_result} (*query)({state_type}, {query_arg_types})"
     def host_parameters(state, callback, operands):
-        if shape in ("indexed", "invocationScope"):
+        if shape in ("indexed", "invocationScope", "constructorInference"):
             return ", ".join([*operands, state, callback])
         if shape == "decision":
             return ", ".join([state, *operands, callback])
@@ -1783,6 +1791,7 @@ def borrowed_query_scan(op, shared_context=None, emit_adapter=True):
     ] if emit_adapter else []
     c.extend([
         f"{c_result} {entry}({c_parameters}) {{",
+        *(["    if (flag0 == 0) return 0;"] if shape == "constructorInference" else []),
         f"    if (!query || !kswiftk_lean_bridge_prepare_thread()) return {failure};",
         f"    {context} callbacks = {{.state = state, .query = query}};",
     ])
@@ -1800,7 +1809,7 @@ def borrowed_query_scan(op, shared_context=None, emit_adapter=True):
         c.extend([f"    lean_object *result = {compute_call};",
                   "    uint8_t matched = lean_io_result_is_ok(result) ? lean_unbox(lean_io_result_get_value(result)) : UINT8_MAX;",
                   "    lean_dec(result);", "    return matched;"])
-    elif shape in ("identity", "indexed", "wasmName", "invocationScope", "listView"):
+    elif shape in ("identity", "indexed", "wasmName", "invocationScope", "listView", "constructorInference"):
         c.append(f"    return {compute_call};")
     else:
         c.append(f"    return kswiftk_lean_bridge_unpack_uint64({compute_call});")
@@ -1864,6 +1873,33 @@ def borrowed_query_scan(op, shared_context=None, emit_adapter=True):
     }""",
             "(_ shape: Shape, inlined: Bool, count: Int, query: (Kind, Int) -> Bool) -> UInt64",
             ["shape.rawValue", "inlined ? 1 : 0", "count"], "Bool", "ask(kind, index) ? 1 : 0", "result",
+        )
+    elif shape == "constructorInference":
+        call = indexed_query_call(
+            host_parameters,
+            """    enum Kind: UInt8 {
+        case facts = 0
+        case evidence = 1
+    }
+
+    enum Selection: Equatable {
+        case none
+        case parameter(Int)
+        case unavailable
+
+        init(encoded: UInt64, count: Int) {
+            if encoded == 0 {
+                self = .none
+            } else if let index = Int(exactly: encoded - 1), index < count {
+                self = .parameter(index)
+            } else {
+                self = .unavailable
+            }
+        }
+    }""",
+            "(count: Int, query: (Kind, Int) -> UInt8) -> Selection",
+            ["max(0, count)"], "UInt8", "ask(kind, index)",
+            "Selection(encoded: result, count: count)", index_first=True,
         )
     elif shape == "listView":
         call = indexed_query_call(

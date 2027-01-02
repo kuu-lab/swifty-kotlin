@@ -172,30 +172,9 @@ extension LeanParser {
         }
     }
 
-    enum ConstructorInferenceDiagnostic {
-        case none
-        case parameter(Int)
-        case unavailable
-    }
+    typealias ConstructorInferenceDiagnostic = ConstructorInferenceScan.Selection
 
-    private struct ConstructorInferenceCallbacks {
-        let facts: (Int) -> ConstructorParameterFacts
-        let evidence: (Int) -> ConstructorInferenceEvidence
-    }
-
-    private typealias ReadConstructorInference = @convention(c) (UnsafeRawPointer, Int, UInt8) -> UInt8
-    private typealias FirstConstructorInferenceDiagnostic = @convention(c) (
-        Int, UnsafeRawPointer, ReadConstructorInference
-    ) -> UInt64
-
-    private static let constructorInferenceEntry = featureSymbol(
-        "kswiftk_lean_parser_constructor_inference_first_diagnostic", as: FirstConstructorInferenceDiagnostic.self
-    )
-
-    private static let readConstructorInference: ReadConstructorInference = { context, index, readEvidence in
-        let callbacks = context.assumingMemoryBound(to: ConstructorInferenceCallbacks.self).pointee
-        return readEvidence == 0 ? callbacks.facts(index).mask : callbacks.evidence(index).mask
-    }
+    private static let constructorInferenceEntry = ConstructorInferenceScan(resolve: resolveFeatureSymbol)
 
     static func firstConstructorInferenceDiagnostic(
         count: Int,
@@ -204,17 +183,12 @@ extension LeanParser {
     ) -> ConstructorInferenceDiagnostic {
         guard count > 0 else { return .none }
         guard let select = constructorInferenceEntry else { return .unavailable }
-        let result = withoutActuallyEscaping(facts) { facts in
-            withoutActuallyEscaping(evidence) { evidence in
-                let callbacks = ConstructorInferenceCallbacks(facts: facts, evidence: evidence)
-                return withUnsafePointer(to: callbacks) { context in
-                    select(count, context, readConstructorInference)
-                }
+        return select.call(count: count) { kind, index in
+            switch kind {
+            case .facts: facts(index).mask
+            case .evidence: evidence(index).mask
             }
         }
-        if result == 0 { return .none }
-        guard result <= UInt64(count) else { return .unavailable }
-        return .parameter(Int(result - 1))
     }
 }
 
