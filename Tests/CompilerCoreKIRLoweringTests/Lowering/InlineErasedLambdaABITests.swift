@@ -13,6 +13,30 @@ struct InlineErasedLambdaABITests {
         )
     }
 
+    @Test
+    func alreadyUnboxedFollowsTheLatestDefinitionOfEachCopy() {
+        let callee = InternedString(rawValue: .min)
+        let other = InternedString(rawValue: 0)
+        let source = KIRExprID(rawValue: -2)
+        let middle = KIRExprID(rawValue: 0)
+        let argument = KIRExprID(rawValue: .min)
+        let unbox = KIRInstruction.call(callee: callee, arguments: [], result: source, canThrow: false)
+        let shadow = KIRInstruction.call(callee: other, arguments: [], result: source, canThrow: false)
+        let chain: [KIRInstruction] = [.copy(from: source, to: middle), .copy(from: middle, to: argument)]
+        func check(_ body: [KIRInstruction], _ callees: Set<InternedString>) -> Bool? {
+            LeanParser.inlineArgumentAlreadyUnboxed(argument, in: body, unboxCallees: callees)
+        }
+
+        #expect(check([], [callee]) == false)
+        #expect(check([unbox] + chain, []) == false)
+        #expect(check([unbox] + chain, [callee]) == true)
+        #expect(check([unbox] + chain, [other]) == false)
+        #expect(check([unbox] + chain + [shadow], [callee]) == false)
+        #expect(check([shadow] + chain + [unbox], [callee]) == true)
+        #expect(check([unbox] + chain + [.copy(from: argument, to: source)], [callee]) == false)
+        #expect(check([unbox] + chain + [.copy(from: argument, to: argument)], [callee]) == false)
+    }
+
     @Test(arguments: [false, true])
     func preservesParameterTypeOfAlreadyUnboxedImportedArgument(nullable: Bool) {
         let interner = StringInterner()

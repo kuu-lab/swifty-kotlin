@@ -2443,6 +2443,15 @@ def borrowed_query_scans(operations):
 # Explicit ordered operation and callback ABI. The shared query callback
 # renderer handles each result representation, including parameterless loaders.
 MULTI_QUERY_EXPORTS = {
+    "ParserProofs.Runtime.InlineUnboxedArgumentFFI.compute": (
+        "InlineUnboxedArgumentScan", "kswiftk_lean_parser_inline_argument_already_unboxed",
+        "kswiftk_lean_inline_unboxed_argument_compute", ["UInt64", "UInt32", "UInt64"], "IO UInt64",
+        [
+            ("ParserProofs.Runtime.InlineUnboxedArgumentFFI.readCallee", "kswiftk_lean_inline_argument_read_callee", ["UInt64"], "UInt32"),
+            ("ParserProofs.Runtime.InlineUnboxedArgumentFFI.readDefinitionWord", "kswiftk_lean_inline_argument_read_definition", ["UInt64", "UInt32"], "UInt64"),
+        ],
+        ["state", "arg0", "arg1", "query1", "words", "arg2"], "UnsafeRawPointer?", "const void *",
+    ),
     "ParserProofs.Runtime.KlibCallableSignatureFFI.compute": (
         "KlibCallableSignatureBorrowedMultiQueryScan", "kswiftk_lean_klib_callable_signature",
         "kswiftk_lean_klib_callable_compute", ["UInt8", "USize", "USize"], "IO (Option String)",
@@ -2713,6 +2722,7 @@ MULTI_QUERY_TRANSFORMS = {
 # Preserve the original Swift read-only view while keeping the writable
 # context for the emit callback. C uses void* for each callback.
 MULTI_QUERY_SWIFT_CONST_CALLBACKS = {
+    "ParserProofs.Runtime.InlineUnboxedArgumentFFI.compute": (1,),
     "ParserProofs.Runtime.NestedCallExpectedTypeFFI.compute": (0, 1, 2),
 }
 
@@ -2728,6 +2738,7 @@ MULTI_QUERY_BOOL_STATUS = {
 # not a host callback. The registry preserves the physical count ABI even
 # when Lean accepts UInt64 instead of USize.
 BORROWED_WORD_QUERY_INPUTS = {
+    "ParserProofs.Runtime.InlineUnboxedArgumentFFI.compute": ("arg2", "size_t", "Int", "UnsafePointer<UInt32>?", "UInt32"),
     "ParserProofs.Runtime.KlibCallableSignatureFFI.compute": ("count", "size_t", "Int", "UnsafePointer<UInt64>?", "UInt64"),
     "ParserProofs.Runtime.ImportedMethodResolutionFFI.resolve": ("arg0", "size_t", "Int", "UnsafePointer<UInt64>?", "UInt64"),
     "ParserProofs.Runtime.ConstraintSolutionSelectionFFI.compute": ("count", "size_t", "Int", "UnsafePointer<UInt64>?", "UInt64"),
@@ -2979,7 +2990,12 @@ def borrowed_multi_query_scan(op):
     aliases = []
     initializers = [".state = state"]
     args = [f"arg{i}" for i in range(len(inputs))]
+    # Lean indexes instructions with UInt64. The borrowed buffer ABI uses
+    # size_t for its count and callback index, including on 32-bit hosts.
+    inline_argument = function == "ParserProofs.Runtime.InlineUnboxedArgumentFFI.compute"
     for arg, ty in zip(args, inputs):
+        if inline_argument and arg == "arg0":
+            ty = "USize"
         c_decls[arg] = f"{QUERY_C_TYPES[ty]} {arg}"
         swift_decls[arg] = f"_ {arg}: {QUERY_SWIFT_TYPES[ty]}"
         swift_types[arg] = QUERY_SWIFT_TYPES[ty]
@@ -3097,8 +3113,9 @@ def borrowed_multi_query_scan(op):
         c_result, swift_result, _ = QUERY_RESULTS[physical_result]
         if output == "IO USize":
             swift_result = "Int"
-        c_types = "".join(f", {QUERY_C_TYPES[ty]}" for ty in params)
-        swift_args = "".join(f", {QUERY_SWIFT_TYPES[ty]}" for ty in params)
+        host_params = ["USize", "UInt32"] if inline_argument else params
+        c_types = "".join(f", {QUERY_C_TYPES[ty]}" for ty in host_params)
+        swift_args = "".join(f", {QUERY_SWIFT_TYPES[ty]}" for ty in host_params)
         if output == "IO ByteArray":
             c_types += ", size_t *"
             swift_args += ", UnsafeMutablePointer<Int>"
@@ -3215,6 +3232,42 @@ def borrowed_multi_query_scan(op):
         "}",
     ]
     swift = borrowed_entry_swift(name, entry, aliases, order, swift_types, swift_decls, swift_result)
+    if inline_argument:
+        swift.extend("""
+extension InlineUnboxedArgumentScan {
+    enum Definition {
+        case copy(UInt32), call(UInt32)
+    }
+
+    // Decode only the slot requested by Lean. Keep the C thunk noncapturing
+    // so a long backwards scan never retains a Swift closure on every read.
+    static func read<Instruction>(
+        _ base: UnsafeRawPointer, at index: Int, as type: Instruction.Type,
+        definition: (Instruction) -> Definition?
+    ) -> UInt64 {
+        switch definition(base.assumingMemoryBound(to: type)[index]) {
+        case let .copy(source): (1 << 32) | UInt64(source)
+        case let .call(callee): (2 << 32) | UInt64(callee)
+        case nil: 0
+        }
+    }
+
+    func call<Instruction>(
+        _ instructions: [Instruction], argument: UInt32, callees: [UInt32], read: Query1
+    ) -> Bool? {
+        let answer = instructions.withUnsafeBufferPointer { body in
+            callees.withUnsafeBufferPointer { ids in
+                entry(body.baseAddress.map(UnsafeRawPointer.init), body.count, argument, read, ids.baseAddress, ids.count)
+            }
+        }
+        return switch answer {
+        case 0: false
+        case 1: true
+        default: nil
+        }
+    }
+}
+""".splitlines())
     return c, swift
 
 

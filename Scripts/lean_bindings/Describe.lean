@@ -226,7 +226,9 @@ private def describeBorrowedMultiQueries (fn : Syntax) (queries : Array Syntax)
     describeBorrowedMachineFunction (← getConstInfo callback).type
   let transformField ← match transform with
     | none =>
-      unless sharedTokens && parameters == ["USize", "USize"] && result == "UInt64" &&
+      unless parameters == ["USize", "UInt64", "UInt32", "UInt64"] && result == "IO UInt64" &&
+          shapes == #[(["USize", "UInt64"], "UInt32"), (["USize", "UInt64", "UInt32"], "UInt64")] ||
+          sharedTokens && parameters == ["USize", "USize"] && result == "UInt64" &&
           shapes == #[(["USize", "USize"], "UInt32"), (["USize", "USize"], "UInt8")] ||
           parameters == ["USize", "USize"] && result == "IO UInt64" &&
           shapes == #[(["USize", "USize"], "UInt64"), (["USize", "Bool", "USize"], "IO UInt64"),
