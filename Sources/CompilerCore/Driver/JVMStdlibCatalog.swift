@@ -1,4 +1,5 @@
 import Foundation
+import JVMFrontendSyntax
 
 package enum JVMStdlibCatalog {
     private static let rangeFunctionIdentifiers: Set<String> = ["reversed", "step", "contains", "all"]
@@ -233,19 +234,14 @@ package enum JVMStdlibCatalog {
     }
 
     static func nominalNames(in ctx: CompilationContext) throws -> Set<String> {
-        let package = try NSRegularExpression(pattern: #"(?m)^\s*package\s+([A-Za-z_][A-Za-z0-9_.]*)"#)
-        let nominal = try NSRegularExpression(pattern: #"(?m)^\s*(?:(?:public|private|internal|protected|open|abstract|sealed|data|enum|annotation|value|fun)\s+)*(?:class|interface|object|typealias)\s+([A-Za-z_][A-Za-z0-9_]*)"#)
-        var names: Set<String> = []
-        for file in ctx.sourceManager.fileIDs()
-        where ctx.jvmStdlibDeclarationFiles.contains(file) || ctx.jvmJDKPlatformDeclarationFiles.contains(file)
-            || ctx.options.stdlibOnly && ctx.sourceManager.origin(of: file) == .user {
-            let source = String(decoding: ctx.sourceManager.contents(of: file), as: UTF8.self) as NSString
-            let range = NSRange(location: 0, length: source.length)
-            guard let match = package.firstMatch(in: source as String, range: range) else { continue }
-            let prefix = source.substring(with: match.range(at: 1)).replacingOccurrences(of: ".", with: "/")
-            for match in nominal.matches(in: source as String, range: range) { names.insert(prefix + "/" + source.substring(with: match.range(at: 1))) }
+        try JVMCatalogNominalNames.collect {
+            ctx.sourceManager.fileIDs().lazy
+                .filter { file in
+                    ctx.jvmStdlibDeclarationFiles.contains(file) || ctx.jvmJDKPlatformDeclarationFiles.contains(file)
+                        || ctx.options.stdlibOnly && ctx.sourceManager.origin(of: file) == .user
+                }
+                .map { ctx.sourceManager.contents(of: $0) }
         }
-        return names
     }
     static func selectedDeclarations(in ctx: CompilationContext) throws -> [Declaration] {
         let declarations = try manifest().declarations
