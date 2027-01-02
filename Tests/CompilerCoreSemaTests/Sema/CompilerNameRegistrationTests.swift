@@ -71,6 +71,72 @@ struct BundledPredeclarationTests {
         }
     }
 
+    @Test(arguments: [false, true])
+    func classOnlySweepRequiresActualNominalInsteadOfFactory(hasClass: Bool) throws {
+        let catalog = try BundledStdlib.collectBundledStdlibSources(profile: .full)
+        // The stream declaration is moving to the shared Native/Wasm
+        // catalog. Require exactly one canonical source, never a fixture copy.
+        let streamPaths: Set<String> = [
+            "__bundled_native/ByteArrayInputStream.kt",
+            "__bundled_java/io/ByteArrayInputStream.kt",
+        ]
+        let streamSources = catalog.filter { streamPaths.contains($0.path) }
+        try #require(streamSources.count == 1)
+        let streamSource = try #require(streamSources.first)
+        let inputs = [
+            ("__bundled_native/ClassLoader.kt", "java.lang", "ClassLoader"),
+            (streamSource.path, "java.io", "ByteArrayInputStream"),
+        ]
+        let context = makeCompilationContext(inputs: inputs.map { $0.0 }, includeStdlib: false)
+        for (file, _, _) in inputs {
+            let source = try #require(catalog.first { $0.path == file })
+            _ = context.sourceManager.addFile(path: file, contents: source.contents, origin: .bundledStdlib)
+        }
+        try runFrontend(context)
+        let ast = try #require(context.ast)
+        let phase = DataFlowSemaPhase()
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        types.symbolTable = symbols
+        let interner = context.interner
+        let scopes = phase.buildFileScopes(ast: ast, symbols: symbols, interner: interner)
+        var rows: [(path: [InternedString], factory: SymbolID, nominal: SymbolID?, signature: FunctionSignature)] = []
+        for (_, pkg, name) in inputs {
+            let path = pkg.split(separator: ".").map { interner.intern(String($0)) } + [interner.intern(name)]
+            let factory = symbols.define(
+                kind: .function, name: interner.intern(name), fqName: path,
+                declSite: nil, visibility: .public, flags: [.importedLibrary]
+            )
+            let signature = FunctionSignature(parameterTypes: [types.stringType], returnType: types.stringType)
+            symbols.setFunctionSignature(signature, for: factory)
+            let nominal = hasClass ? symbols.define(
+                kind: .class, name: interner.intern(name), fqName: path,
+                declSite: nil, visibility: .public, flags: [.importedLibrary]
+            ) : nil
+            rows.append((path, factory, nominal, signature))
+        }
+        var predeclared: [DeclID: SymbolID] = [:]
+        phase.predeclareBundledEarlyHeaders(
+            ast: ast, fileScopes: scopes, symbols: symbols, types: types,
+            sourceManager: context.sourceManager, diagnostics: context.diagnostics,
+            interner: interner, into: &predeclared
+        )
+        for row in rows {
+            let nominal = try #require(symbols.lookupAll(fqName: row.path).first {
+                symbols.symbol($0)?.kind == .class
+            })
+            #expect(nominal != row.factory)
+            #expect(symbols.functionSignature(for: row.factory) == row.signature)
+            if let existing = row.nominal {
+                #expect(nominal == existing)
+                #expect(!predeclared.values.contains(nominal))
+            } else {
+                #expect(predeclared.values.contains(nominal))
+                #expect(symbols.symbol(nominal)?.declSite != nil)
+            }
+        }
+    }
+
     @Test
     func sequenceEarlyNominalLeavesBinderAndIteratorToRealSourceHeader() throws {
         let source = try #require(BundledStdlib.collectBundledStdlibSources(profile: .full).first {
