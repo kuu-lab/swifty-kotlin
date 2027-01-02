@@ -1,36 +1,4 @@
 extension LocalDeclTypeChecker {
-    func resolveIndexedGet(
-        candidates: [SymbolID], call: CallExpr, receiverType: TypeID,
-        expectedType: TypeID?, ctx: TypeInferenceContext
-    ) -> ResolvedCall {
-        let hasUninferredGetReturn = candidates.contains { candidate in
-            driver.inferredReturnFunctions[candidate] != nil
-                && !driver.checkedInferredReturnFunctions.contains(candidate)
-                && !driver.checkingInferredReturnFunctions.contains(candidate)
-        }
-        if hasUninferredGetReturn {
-            let inputSelection = ctx.resolver.resolveCall(
-                candidates: candidates,
-                call: call,
-                expectedType: nil,
-                implicitReceiverType: receiverType,
-                ctx: ctx.sema
-            )
-            if inputSelection.diagnostic == nil,
-               let chosen = inputSelection.chosenCallee
-            {
-                driver.inferFunctionReturnTypesIfNeeded(for: [chosen])
-            }
-        }
-        return ctx.resolver.resolveCall(
-            candidates: candidates,
-            call: call,
-            expectedType: expectedType,
-            implicitReceiverType: receiverType,
-            ctx: ctx.sema
-        )
-    }
-
     func bindIndexedGet(
         _ id: ExprID, chosen: SymbolID, signature: FunctionSignature, resolved: ResolvedCall,
         receiverType: TypeID, name: InternedString, ctx: TypeInferenceContext
