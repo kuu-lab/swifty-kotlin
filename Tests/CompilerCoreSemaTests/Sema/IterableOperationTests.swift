@@ -188,7 +188,7 @@ struct IterableRangeNullableContainsTests {
     }
 
     @Test func genericExtensionBodiesCallRangeMemberInsteadOfRecursing() throws {
-        let ctx = try semaContext(from: "fun main() {}", includeStdlib: true)
+        let ctx = try semaContext(from: "fun main() {}", includeStdlib: true, checkBundledBodies: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
