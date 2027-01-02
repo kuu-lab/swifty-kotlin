@@ -261,9 +261,9 @@ extension ExprTypeChecker {
             }
             pendingOuterReceiverOwners.append(contentsOf: sema.symbols.directSupertypes(for: ownerSymbol))
         }
-        let outerReceiverPropertySymbols = sema.symbols.registeredImmutableClassProperties(
-            ownedBy: outerReceiverOwners
-        )
+        let outerReceiverPropertySymbols = receiverCarriesEnclosingClass(ctx: ctx)
+            ? []
+            : sema.symbols.registeredImmutableClassProperties(ownedBy: outerReceiverOwners)
         let captureOuterSymbols = outerSymbols
             .union(outerReceiverPropertySymbols)
             .union(ctx.outerReceiverTypes.compactMap(\.symbol))
