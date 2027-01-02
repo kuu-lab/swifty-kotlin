@@ -240,7 +240,7 @@ public struct FileFingerprint: Equatable, Codable {
         contentHash != other.contentHash
     }
 
-    static func sha256Hex(_ data: Data) -> String {
+    package static func sha256Hex(_ data: Data) -> String {
         sha256HexBytes(sha256Bytes(data))
     }
 
