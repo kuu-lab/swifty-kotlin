@@ -938,12 +938,20 @@ extension DataFlowSemaPhase {
         ctx: OpenFinalOverrideContext
     ) {
         for param in classDecl.primaryConstructorParams {
-            guard !param.isProperty else { continue }
-            ctx.diagnostics.error(
-                "KSWIFTK-SEMA-DATA-CTOR",
-                "Primary constructor of data class must only have property ('val' / 'var') parameters.",
-                range: classDecl.range
-            )
+            if !param.isProperty {
+                ctx.diagnostics.error(
+                    "KSWIFTK-SEMA-DATA-CTOR",
+                    "Primary constructor of data class must only have property ('val' / 'var') parameters.",
+                    range: classDecl.range
+                )
+            }
+            if param.isVararg {
+                ctx.diagnostics.error(
+                    "KSWIFTK-SEMA-DATA-CTOR-VARARG",
+                    "Primary constructor vararg parameters are prohibited for data classes.",
+                    range: param.varargRange ?? classDecl.range
+                )
+            }
         }
     }
 

@@ -320,6 +320,7 @@ enum DiagnosticRegistry {
         .error("KSWIFTK-SEMA-OVERRIDE-NOTHING", "Member marked 'override' does not override an inherited member."),
         .error("KSWIFTK-SEMA-DATA-INHERIT", "Cannot inherit from data class.", action: "Remove inheritance from data class"),
         .error("KSWIFTK-SEMA-DATA-CTOR", "Primary constructor of data class must only have property ('val' / 'var') parameters."),
+        .error("KSWIFTK-SEMA-DATA-CTOR-VARARG", "Primary constructor vararg parameters are prohibited for data classes."),
         .warning("KSWIFTK-SEMA-DATA-COPY-VISIBILITY", "Data class copy() visibility does not match a non-public primary constructor.", action: "Add '@ConsistentCopyVisibility'"),
         .error("KSWIFTK-SEMA-REIFIED", "Cannot use non-reified type parameter in reified context."),
         .error("KSWIFTK-SEMA-BOUND", "Type argument does not satisfy upper bound constraint."),
