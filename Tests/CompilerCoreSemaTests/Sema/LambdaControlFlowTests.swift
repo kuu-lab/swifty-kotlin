@@ -371,7 +371,10 @@ struct DirectLambdaLabelBindingTests {
         fun main() {
             println(foo@{ return@foo 7 }[0])
         }
-        """, expecting: [.error("KSWIFTK-SEMA-0042"), .error("KSWIFTK-SEMA-0024")], includeStdlib: true)
+        """, expecting: [
+            .error("KSWIFTK-SEMA-0042"),
+            .error("KSWIFTK-SEMA-0024", containing: "'get'"),
+        ], includeStdlib: true)
         assertLabelDoesNotDenoteFunction("foo", in: ctx)
     }
 

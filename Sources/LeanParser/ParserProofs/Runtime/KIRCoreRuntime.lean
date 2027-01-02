@@ -432,6 +432,7 @@ private def queryTag : Query → UInt8
   | .hasInlineSignature => 12
   | .inlineBodyCompletes => 13
 
+-- @describe borrowedQueryScan ParserProofs.Runtime.NormalCompletionFFI.decideFFI ParserProofs.Runtime.NormalCompletionFFI.ask
 @[export kswiftk_lean_normal_completion_decide]
 def decideFFI (context : USize) (tag : UInt8) (inlined : Bool) (count : USize) : IO UInt64 := do
   let shape : Option Shape := match tag with
