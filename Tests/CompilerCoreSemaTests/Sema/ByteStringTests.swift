@@ -306,13 +306,13 @@ struct ByteShortOverloadResolutionTests {
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
 
-        let toByteCall = try #require(firstExprID(in: ast) { _, expr in
+        let toByteCall = try #require(firstUserExprID(in: ctx) { _, expr in
             guard case let .memberCall(_, callee, _, _, _) = expr else { return false }
             return callee == ctx.interner.intern("toByte")
         }, "Expected 1.toByte() call")
         #expect(sema.bindings.exprType(for: toByteCall) == sema.types.byteType, "1.toByte() should have type Byte")
 
-        let toShortCall = try #require(firstExprID(in: ast) { _, expr in
+        let toShortCall = try #require(firstUserExprID(in: ctx) { _, expr in
             guard case let .memberCall(_, callee, _, _, _) = expr else { return false }
             return callee == ctx.interner.intern("toShort")
         }, "Expected 1.toShort() call")

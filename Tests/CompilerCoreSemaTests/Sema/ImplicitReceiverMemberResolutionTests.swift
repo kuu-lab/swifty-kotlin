@@ -41,7 +41,7 @@ import Testing
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
-        let call = try #require(nameRefCallExprID(named: "require", in: ast, interner: ctx.interner))
+        let call = try #require(userNameRefCallExprID(named: "require", in: ctx))
         let chosen = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
         #expect(sema.symbols.symbol(chosen)?.fqName.map { ctx.interner.resolve($0) } == ["kotlin", "require"])
         #expect(sema.bindings.implicitReceiverMemberNames[call] == nil)
