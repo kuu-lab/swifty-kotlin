@@ -301,8 +301,8 @@ elab "#describe " "borrowedMultiQueryScan" fn:ident first:ident second:ident thi
     throwError "borrowedMultiQueryScan transform or callback must belong to the operation's imported module"
   let (inputs, output) ← describeBorrowedMachineFunction (← getConstInfo thirdName).type
   if (inputs == ["USize", "USize"] && output == "IO UInt64") ||
-      (inputs == ["USize", "UInt64", "Bool"] && output == "IO Bool") ||
       (inputs == ["USize", "Bool", "USize", "UInt64"] && output == "IO Unit") ||
+      (inputs == ["USize", "UInt64", "Bool"] && output == "IO Bool") ||
       (inputs == ["USize", "UInt64"] && output == "IO Unit") then
     describeBorrowedMultiQueries fn #[first, second, third] none
   else
