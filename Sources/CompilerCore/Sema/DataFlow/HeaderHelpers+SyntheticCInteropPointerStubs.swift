@@ -113,6 +113,12 @@ extension DataFlowSemaPhase {
         let cVariableType = types.make(.classType(ClassType(classSymbol: variable, args: [], nullability: .nonNull)))
         let functionName = interner.intern(name)
         let functionFQName = cinteropPkg + [functionName]
+        if symbols.deferWorkUntilImportedMemberMaterializes(at: functionFQName, work: { [self] in
+            registerMissingCInteropLayoutFallback(
+                named: name, link: link, resultType: resultType, cinteropPkg: cinteropPkg,
+                symbols: symbols, types: types, interner: interner
+            )
+        }) { return }
         guard !symbols.lookupAll(fqName: functionFQName).contains(where: { id in
             guard let symbol = symbols.symbol(id), symbol.kind == .function,
                   symbol.visibility == .public,
@@ -127,10 +133,20 @@ extension DataFlowSemaPhase {
                 && signature.contextReceiverTypes.isEmpty && signature.contextParameterTypes.isEmpty
                 && !signature.isSuspend && !signature.canThrow
         }) else { return }
-        let parameter = symbols.lookup(fqName: functionFQName + [interner.intern("T")]) ?? symbols.define(
+        let tName = interner.intern("T")
+        let originalBinder = functionFQName + [tName]
+        // Another ordinary overload can own this spelling. Never adopt its
+        // binder or overwrite its bound just to supply the missing ABI row.
+        var binderFQName = originalBinder
+        var discriminator = 0
+        while !symbols.lookupAll(fqName: binderFQName).isEmpty {
+            binderFQName = originalBinder + [interner.intern("$compat\(discriminator)")]
+            discriminator += 1
+        }
+        let parameter = symbols.define(
             kind: .typeParameter,
-            name: interner.intern("T"),
-            fqName: functionFQName + [interner.intern("T")],
+            name: tName,
+            fqName: binderFQName,
             declSite: nil,
             visibility: .private,
             flags: [.synthetic, .reifiedTypeParameter]
@@ -146,6 +162,7 @@ extension DataFlowSemaPhase {
             typeParameterUpperBoundsList: [[cVariableType]],
             reifiedTypeParameterIndices: [0],
             externalLinkName: link,
+            reuseOnlyMatchingSyntheticFallback: true,
             symbols: symbols,
             interner: interner
         )
