@@ -14,6 +14,97 @@ struct CPointerReinterpretSourceOwnershipTests {
         }
     }
 
+    @Test(arguments: ["reinterpret", "toCPointer"], [0, 1, 2, 3])
+    func missingConversionKeepsOccupiedBinders(name: String, occupied: Int) throws {
+        let phase = DataFlowSemaPhase()
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        let interner = StringInterner()
+        types.symbolTable = symbols
+        let pkg = phase.ensurePackage(path: ["kotlinx", "cinterop"], symbols: symbols, interner: interner)
+        func nominal(_ name: String) -> SymbolID {
+            phase.ensureClassSymbol(named: name, in: pkg, symbols: symbols, interner: interner)
+        }
+        let pointer = nominal("CPointer")
+        let pointed = types.make(.classType(ClassType(classSymbol: nominal("CPointed"))))
+        let variable = types.make(.classType(ClassType(classSymbol: nominal("CVariable"))))
+        let functionName = interner.intern(name)
+        let fqName = pkg + [functionName]
+        let t = interner.intern("T")
+        let value = name == "toCPointer"
+        let link = value ? "kk_long_to_cpointer" : "kk_cpointer_reinterpret"
+        let receiver = value ? types.longType : types.make(.classType(ClassType(classSymbol: pointer, args: [.star])))
+        func result(_ binder: SymbolID) -> TypeID {
+            let element = types.make(.typeParam(TypeParamType(symbol: binder, nullability: .nonNull)))
+            return types.make(.classType(ClassType(classSymbol: pointer,
+                args: [.invariant(element)], nullability: value ? .nullable : .nonNull)))
+        }
+        let spellings = [fqName + [t], fqName + [interner.intern("$compat"), t],
+                         fqName + [interner.intern("$compat0"), t], fqName + [interner.intern("$compat1"), t]]
+        var ordinary: (owner: SymbolID, binder: SymbolID, signature: FunctionSignature)?
+        var reserved: [SymbolID] = []
+        for index in 0 ..< occupied {
+            let binder = symbols.define(kind: .typeParameter, name: t, fqName: spellings[index],
+                                        declSite: nil, visibility: .private)
+            symbols.setTypeParameterUpperBounds([variable], for: binder)
+            if index == 0 {
+                let owner = symbols.define(kind: .function, name: functionName, fqName: fqName,
+                                           declSite: nil, visibility: .public)
+                symbols.setParentSymbol(owner, for: binder)
+                let ordinaryReceiver = value ? types.intType : types.make(.classType(ClassType(
+                    classSymbol: pointer, args: [.invariant(variable)])))
+                let signature = FunctionSignature(receiverType: ordinaryReceiver, parameterTypes: [],
+                    returnType: result(binder), typeParameterSymbols: [binder],
+                    typeParameterUpperBoundsList: [[variable]])
+                symbols.setFunctionSignature(signature, for: owner)
+                symbols.setExternalLinkName(link, for: owner)
+                ordinary = (owner, binder, signature)
+            } else {
+                reserved.append(binder)
+            }
+        }
+        let sourceManager = SourceManager()
+        var previous: (function: SymbolID, binder: SymbolID, count: Int)?
+        for _ in 0 ..< 2 {
+            phase.registerMissingCInteropPointerConversionFallbacks(symbols: symbols, types: types,
+                interner: interner, sourceManager: sourceManager)
+            let candidates = symbols.lookupAll(fqName: fqName)
+            #expect(candidates.count == (occupied == 0 ? 1 : 2))
+            if let ordinary {
+                #expect(symbols.parentSymbol(for: ordinary.binder) == ordinary.owner)
+                #expect(symbols.typeParameterUpperBounds(for: ordinary.binder) == [variable])
+                #expect(symbols.symbol(ordinary.binder)?.flags.contains(.synthetic) == false)
+                #expect(symbols.functionSignature(for: ordinary.owner) == ordinary.signature)
+                #expect(symbols.externalLinkName(for: ordinary.owner) == link)
+            }
+            for binder in reserved {
+                #expect(symbols.parentSymbol(for: binder) == nil)
+                #expect(symbols.typeParameterUpperBounds(for: binder) == [variable])
+                #expect(symbols.symbol(binder)?.flags.contains(.synthetic) == false)
+            }
+            let fallback = try #require(candidates.first {
+                symbols.isSyntheticStubSymbol($0) && symbols.externalLinkName(for: $0) == link
+            })
+            let signature = try #require(symbols.functionSignature(for: fallback))
+            let binder = try #require(signature.typeParameterSymbols.first)
+            #expect(symbols.parentSymbol(for: binder) == fallback)
+            #expect(symbols.typeParameterUpperBounds(for: binder) == [pointed])
+            #expect(symbols.symbol(binder)?.fqName == spellings[occupied])
+            #expect(signature.typeParameterUpperBoundsList == [[pointed]])
+            #expect(signature.receiverType == receiver)
+            #expect(signature.returnType == result(binder))
+            #expect(signature.parameterTypes.isEmpty)
+            #expect(signature.reifiedTypeParameterIndices.isEmpty)
+            #expect(symbols.symbol(fallback)?.flags.contains(value ? .inlineFunction : .requiresLexicalExtensionScope) == true)
+            if let previous {
+                #expect(previous.function == fallback)
+                #expect(previous.binder == binder)
+                #expect(previous.count == symbols.count)
+            }
+            previous = (fallback, binder, symbols.count)
+        }
+    }
+
     private let usage = """
         @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
         import kotlinx.cinterop.CPointer
