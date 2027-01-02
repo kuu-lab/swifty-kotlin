@@ -562,21 +562,7 @@ func runtimeAnyHashCodeWord(_ value: Int, _ tag: Int, outThrown: UnsafeMutablePo
 }
 
 func runtimeValueHash(_ value: Int) -> Int {
-    var hash = kk_any_hashCode(value, 0)
-    if let ptr = UnsafeMutableRawPointer(bitPattern: value) {
-        let isObjectPointer = runtimeStorage.withGCLock { state in
-            state.objectPointers.contains(UInt(bitPattern: ptr))
-        }
-        if isObjectPointer {
-            if let floatBox = tryCast(ptr, to: RuntimeFloatBox.self), floatBox.value == 0 {
-                hash = kk_float_to_bits(Float(0))
-            } else if let doubleBox = tryCast(ptr, to: RuntimeDoubleBox.self), doubleBox.value == 0 {
-                let bits = Int64(bitPattern: UInt64(bitPattern: Int64(kk_double_to_bits(Double(0)))))
-                hash = Int(truncatingIfNeeded: bits ^ (bits >> 32))
-            }
-        }
-    }
-    return hash
+    kk_any_hashCode(value, 0)
 }
 
 @_cdecl("kk_any_equals")

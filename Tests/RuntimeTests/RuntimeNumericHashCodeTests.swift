@@ -60,6 +60,20 @@ struct RuntimeNumericHashCodeTests {
     // MARK: - Boxed (Any-erased receiver) dispatch
 
     @Test
+    func testCollectionHashCodeKeepsNegativeZeroDistinct() {
+        let double = kk_box_double_nonnull(kk_double_to_bits(-0.0))
+        let float = kk_box_float(kk_float_to_bits(-0.0))
+
+        #expect(kk_any_hashCode(registerRuntimeObject(RuntimeListBox(elements: [double])), 0) == -2_147_483_617)
+        #expect(kk_any_hashCode(registerRuntimeObject(RuntimeListBox(elements: [float])), 0) == -2_147_483_617)
+        #expect(kk_any_hashCode(registerRuntimeObject(RuntimeSetBox(elements: [double])), 0) == -2_147_483_648)
+        #expect(kk_any_hashCode(registerRuntimeObject(RuntimeSetBox(elements: [float])), 0) == -2_147_483_648)
+        let one = kk_box_int(1)
+        #expect(kk_any_hashCode(registerRuntimeObject(RuntimeMapBox(keys: [one], values: [double])), 0) == -2_147_483_647)
+        #expect(kk_any_hashCode(registerRuntimeObject(RuntimeMapBox(keys: [double], values: [one])), 0) == -2_147_483_647)
+    }
+
+    @Test
     func testBoxedLongHashCode() {
         let shifted = registerRuntimeObject(RuntimeLongBox(1_099_511_627_776))
         #expect(kk_any_hashCode(shifted, 0) == 256)
