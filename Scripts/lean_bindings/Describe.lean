@@ -201,6 +201,9 @@ elab "#describe " "borrowedQueryScan" fn:ident callback:ident : command => liftT
       queryParameters == ["USize", "UInt8", "UInt32", "UInt32", "USize"] && queryResult == "UInt64") ||
       (parameters == ["USize"] && result == "IO UInt64" &&
       queryParameters == ["USize", "UInt8"] && queryResult == "BaseIO UInt8") ||
+      (parameters == ["USize", "UInt32", "UInt8", "USize", "USize", "UInt64", "UInt8", "USize"] &&
+      result == "BaseIO UInt64" && queryParameters == ["USize", "USize", "USize", "UInt64", "UInt64"] &&
+      queryResult == "BaseIO UInt64") ||
       ((parameters == ["USize", "UInt32", "UInt8"] || parameters == ["USize", "UInt32", "UInt8", "UInt32", "UInt8"]) &&
       result == "IO UInt64" && queryParameters == ["USize", "UInt8", "UInt32"] && queryResult == "IO UInt64") do
     throwError "borrowedQueryScan requires an audited explicit operation/callback IO shape"

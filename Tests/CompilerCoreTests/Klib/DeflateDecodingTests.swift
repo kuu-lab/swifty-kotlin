@@ -203,6 +203,20 @@ extension DeflateDecoderContractTests {
     }
 
     @Test
+    func fullWidthPeekCanRetainThirtyNineBitsWithoutConsumingTheNextByte() throws {
+        let bytes: [UInt8] = [0x00, 0xFE, 0xFF, 0xFF, 0xFF, 0xFF, 0x81, 0x00]
+        var reader = Inflater.BitReader(bytes: bytes[1..<7])
+        #expect(try reader.bits(1) == 0)
+        #expect(try reader.peek(32) == 0xFFFF_FFFF)
+        expectState(reader, index: 5, count: 39, buffer: 0x7F_FFFF_FFFF)
+        try reader.consume(39)
+        expectState(reader, index: 5, count: 0, buffer: 0)
+        #expect(try reader.peek(32) == nil)
+        expectState(reader, index: 6, count: 8, buffer: 0x81)
+        #expect(try reader.bits(8) == 0x81)
+    }
+
+    @Test
     func retainsPrefetchedBytesAfterTruncatedPeekAndRead() throws {
         let bytes: [UInt8] = [0xA5, 0xFF, 0x80]
         var reader = Inflater.BitReader(bytes: bytes[...])
