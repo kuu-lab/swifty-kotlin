@@ -300,7 +300,7 @@ public fun <T> Sequence<T>.windowed(
     return object : Sequence<List<T>> {
         override fun iterator(): Iterator<List<T>> = object : Iterator<List<T>> {
             val sourceIterator = source.iterator()
-            val buffer = mutableListOf<T>()
+            val buffer = ArrayDeque<T>(size.coerceAtMost(1024))
             var nextWindow: List<T>? = null
             var nextState = -2
 
@@ -314,7 +314,7 @@ public fun <T> Sequence<T>.windowed(
                 var i = 0
                 while (i < step && (buffer.isNotEmpty() || sourceIterator.hasNext())) {
                     if (buffer.isNotEmpty()) {
-                        buffer.removeAt(0)
+                        buffer.removeFirst()
                     } else {
                         sourceIterator.next()
                     }
@@ -378,79 +378,7 @@ public fun <T, R> Sequence<T>.windowed(
 ): Sequence<R> {
     checkWindowSizeStep(size, step)
     if (step >= size) return nonOverlappingTransformedWindowSequence(size, step, partialWindows, transform)
-    val source = this
-    return object : Sequence<R> {
-        override fun iterator(): Iterator<R> = object : Iterator<R> {
-            val sourceIterator = source.iterator()
-            val buffer = mutableListOf<T>()
-            var nextResult: R? = null
-            var nextState = -2
-
-            fun fill() {
-                while (buffer.size < size && sourceIterator.hasNext()) {
-                    buffer.add(sourceIterator.next())
-                }
-            }
-
-            fun advanceStep() {
-                var i = 0
-                while (i < step && (buffer.isNotEmpty() || sourceIterator.hasNext())) {
-                    if (buffer.isNotEmpty()) {
-                        buffer.removeAt(0)
-                    } else {
-                        sourceIterator.next()
-                    }
-                    i = i + 1
-                }
-                // step > size: the buffer only ever holds up to `size` elements,
-                // so once it's drained the remaining `step - size` elements to
-                // skip before the next window must be pulled directly from the
-                // source and discarded (otherwise they wrongly reappear at the
-                // front of the next window's buffer fill).
-                while (i < step && sourceIterator.hasNext()) {
-                    sourceIterator.next()
-                    i = i + 1
-                }
-            }
-
-            fun makeWindow(): List<T> {
-                val result = mutableListOf<T>()
-                var i = 0
-                while (i < buffer.size) {
-                    result.add(buffer[i])
-                    i = i + 1
-                }
-                return result
-            }
-
-            fun compute() {
-                if (nextState == 0 || nextState == -1) return
-                fill()
-                if (buffer.size == size || (partialWindows && buffer.isNotEmpty())) {
-                    nextResult = transform(makeWindow())
-                    advanceStep()
-                    nextState = 0
-                } else {
-                    nextState = -1
-                }
-            }
-
-            override fun hasNext(): Boolean {
-                compute()
-                return nextState == 0
-            }
-
-            override fun next(): R {
-                compute()
-                if (nextState != 0) throw NoSuchElementException()
-                nextState = -2
-                @Suppress("UNCHECKED_CAST")
-                val result = nextResult as R
-                nextResult = null
-                return result
-            }
-        }
-    }
+    return windowed(size, step, partialWindows).map(transform)
 }
 
 public fun <T, R> Sequence<T>.zip(other: Sequence<R>): Sequence<Pair<T, R>> {
