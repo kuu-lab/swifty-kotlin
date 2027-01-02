@@ -33,6 +33,44 @@ struct PropertyCallableReferenceDefaultTypeTests {
         }
     }
 
+    @Test(arguments: [0, 1, 2], ["complete", "missing", "inconsistent"])
+    func declaredPropertyFunctionSupertypeKeepsCompleteMetadata(arity: Int, shape: String) {
+        let interner = StringInterner()
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        let phase = DataFlowSemaPhase()
+        func define(_ path: [String], kind: SymbolKind = .interface,
+                    flags: SymbolFlags = []) -> SymbolID {
+            let fqName = path.map(interner.intern)
+            return symbols.define(kind: kind, name: fqName[fqName.count - 1],
+                fqName: fqName, declSite: nil, visibility: .public, flags: flags)
+        }
+        let name = "KProperty\(arity)"
+        let property = define(["kotlin", "reflect", name], flags: [.importedLibrary])
+        let function = define(["kotlin", "Function", "Function\(arity)"])
+        let parameters = (0...arity).map { define(["kotlin", "reflect", name, "T\($0)"], kind: .typeParameter) }
+        types.setNominalTypeParameterSymbols(parameters, for: property)
+        let parameterTypes = parameters.map {
+            types.make(.typeParam(TypeParamType(symbol: $0, nullability: .nonNull)))
+        }
+        let declared = parameterTypes.map { TypeArg.invariant($0) }
+        let fallback: [TypeArg] = parameterTypes.dropLast().map { .in($0) } + [.out(parameterTypes[arity])]
+        symbols.setDirectSupertypes([function], for: property)
+        types.setNominalDirectSupertypes([function], for: property)
+        if shape != "missing" {
+            symbols.setSupertypeTypeArgs(declared, for: property, supertype: function)
+            types.setNominalSupertypeTypeArgs(shape == "complete" ? declared : fallback, for: property, supertype: function)
+        }
+        #expect(symbols.isSourceBackedSymbol(property))
+
+        phase.patchKPropertyFunctionSupertypes(symbols: symbols, types: types, interner: interner)
+        let expected = shape == "complete" ? declared : fallback
+        #expect(symbols.directSupertypes(for: property) == [function])
+        #expect(types.directNominalSupertypes(for: property) == [function])
+        #expect(symbols.supertypeTypeArgs(for: property, supertype: function) == expected)
+        #expect(types.nominalSupertypeTypeArgs(for: property, supertype: function) == expected)
+    }
+
     @Test func bootstrapPropertyFunctionSupertypesPreserveVarianceAndArity() {
         let interner = StringInterner()
         let symbols = SymbolTable()
