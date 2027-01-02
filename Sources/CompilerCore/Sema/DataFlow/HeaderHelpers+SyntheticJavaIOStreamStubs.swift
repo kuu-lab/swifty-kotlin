@@ -965,31 +965,35 @@ extension DataFlowSemaPhase {
             )
         }
 
-        registerKotlinIOExtensionFunction(
-            named: "copyTo",
-            packageFQName: kotlinIOPkg,
-            receiverType: readerType,
-            parameters: [
-                ("out", writerType),
-                ("bufferSize", intType),
-            ],
-            returnType: types.longType,
-            externalLinkName: "__kk_reader_copyTo",
-            valueParameterHasDefaultValues: [false, false],
-            symbols: symbols,
-            interner: interner
-        )
+        // JVM and Wasm retain their existing early bootstrap. Native checks
+        // the authored or imported overloads after the ordinary headers.
+        if isJVMTarget || isWasmTarget {
+            registerKotlinIOExtensionFunction(
+                named: "copyTo",
+                packageFQName: kotlinIOPkg,
+                receiverType: readerType,
+                parameters: [
+                    ("out", writerType),
+                    ("bufferSize", intType),
+                ],
+                returnType: types.longType,
+                externalLinkName: "__kk_reader_copyTo",
+                valueParameterHasDefaultValues: [false, false],
+                symbols: symbols,
+                interner: interner
+            )
 
-        registerKotlinIOExtensionFunction(
-            named: "copyTo",
-            packageFQName: kotlinIOPkg,
-            receiverType: readerType,
-            parameters: [("out", writerType)],
-            returnType: types.longType,
-            externalLinkName: "__kk_reader_copyTo_default",
-            symbols: symbols,
-            interner: interner
-        )
+            registerKotlinIOExtensionFunction(
+                named: "copyTo",
+                packageFQName: kotlinIOPkg,
+                receiverType: readerType,
+                parameters: [("out", writerType)],
+                returnType: types.longType,
+                externalLinkName: "__kk_reader_copyTo_default",
+                symbols: symbols,
+                interner: interner
+            )
+        }
 
         if isJVMTarget, let byteArraySymbol = symbols.lookup(fqName: byteArrayFQName) {
             let byteArrayType = types.make(.classType(ClassType(
@@ -1114,6 +1118,37 @@ extension DataFlowSemaPhase {
                 receiverType: receiver, parameterTypes: parameterTypes, resultType: result,
                 bundledIndex: bundledIndex, symbols: symbols, interner: interner,
                 sourceManager: sourceManager
+            )
+        }
+    }
+
+    func registerMissingReaderCopyToFallbacks(
+        symbols: SymbolTable, types: TypeSystem, interner: StringInterner,
+        bundledIndex: BundledDeclarationIndex, sourceManager: SourceManager
+    ) {
+        let javaIO = ["java", "io"].map(interner.intern)
+        let readerName = javaIO + [interner.intern("Reader")]
+        let writerName = javaIO + [interner.intern("Writer")]
+        guard let reader = symbols.lookupNominal(fqName: readerName),
+              let writer = symbols.lookupNominal(fqName: writerName) else { return }
+        let receiver = types.make(.classType(ClassType(classSymbol: reader, args: [], nullability: .nonNull)))
+        let writerType = types.make(.classType(ClassType(classSymbol: writer, args: [], nullability: .nonNull)))
+        let package = ["kotlin", "io"].map(interner.intern)
+        let name = interner.intern("copyTo")
+        let out = BundledLinkedExtensionParameter(name: interner.intern("out"),
+            type: BundledLinkedNominalType(writerName))
+        let size = BundledLinkedExtensionParameter(name: interner.intern("bufferSize"),
+            type: BundledLinkedNominalType(["kotlin", "Int"].map(interner.intern)))
+        for (parameters, parameterTypes, link): ([BundledLinkedExtensionParameter], [TypeID], String) in [
+            ([out, size], [writerType, types.intType], "__kk_reader_copyTo"),
+            ([out], [writerType], "__kk_reader_copyTo_default"),
+        ] {
+            registerLinkedConcreteExtensionFallback(
+                BundledLinkedConcreteExtensionSignature(packageFQName: package, name: name,
+                    receiver: BundledLinkedNominalType(readerName), parameters: parameters,
+                    result: BundledLinkedNominalType(["kotlin", "Long"].map(interner.intern)), link: link),
+                receiverType: receiver, parameterTypes: parameterTypes, resultType: types.longType,
+                bundledIndex: bundledIndex, symbols: symbols, interner: interner, sourceManager: sourceManager
             )
         }
     }
