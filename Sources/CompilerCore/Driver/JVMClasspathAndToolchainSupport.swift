@@ -3,26 +3,20 @@ import Darwin
 #elseif canImport(Glibc)
 import Glibc
 #endif
+import CompilerJVMABI
 import Foundation
-
-private let continuationType = JVMValueType.reference("kotlin/coroutines/Continuation", nullable: false)
-private let coroutineObject = JVMValueType.reference("java/lang/Object", nullable: true)
 
 extension JVMFunctionReference {
     public var suspendABI: JVMFunctionReference {
-        let trailing = suspendDefaultMasks == 0 ? 0 : suspendDefaultMasks + 1
-        return JVMFunctionReference(name: name, parameters: Array(parameters.dropLast(trailing)) + [continuationType] + parameters.suffix(trailing), result: coroutineObject, owner: owner, ownerIsInterface: ownerIsInterface)
+        JVMFunctionReference(name: name,
+            parameters: JVMPhysicalSuspendABI.referenceParameters(parameters, defaultMasks: suspendDefaultMasks),
+            result: JVMPhysicalSuspendABI.result, owner: owner, ownerIsInterface: ownerIsInterface)
     }
 }
 
 extension JVMForeignMethod {
     public var suspendABI: JVMForeignMethod {
-        // FunctionN erases every argument, including its continuation, to Object.
-        let continuation = owner.hasPrefix("kotlin/jvm/functions/Function") && name == "invoke" ? coroutineObject : continuationType
-        let physicalParameters = parameters + [continuation]
-        var method = JVMForeignMethod(owner: owner, name: name, descriptor: "(" + physicalParameters.map(\.descriptor).joined() + ")Ljava/lang/Object;", parameters: physicalParameters, result: coroutineObject, isStatic: isStatic, isInterface: isInterface, isAbstract: isAbstract)
-        method.isSpecial = isSpecial
-        return method
+        physicalSuspendABI
     }
 }
 
