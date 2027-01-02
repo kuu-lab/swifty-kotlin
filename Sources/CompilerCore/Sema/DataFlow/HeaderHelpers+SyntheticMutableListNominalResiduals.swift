@@ -9,12 +9,13 @@ extension DataFlowSemaPhase {
         mutableCollectionInterfaceSymbol: SymbolID,
         mutableIterableInterfaceSymbol: SymbolID
     ) -> SymbolID {
-        let listTypeParamName = interner.intern("E")
         let mutableListName = interner.intern("MutableList")
         let mutableListFQName = kotlinCollectionsPkg + [mutableListName]
-        // lookupNominal: `kotlin.collections.MutableList` also names the
-        // bundled `MutableList(size, init)` factory (KUU-3246).
-        let mutableListInterfaceSymbol: SymbolID = if let existing = symbols.lookupNominal(fqName: mutableListFQName) {
+        // lookupNominal can fall back to the same-name factory when an
+        // interface is absent. Only the interface owns nominal metadata.
+        let mutableListInterfaceSymbol: SymbolID = if let existing = symbols.lookupAll(fqName: mutableListFQName).first(where: {
+            symbols.symbol($0)?.kind == .interface
+        }) {
             existing
         } else {
             symbols.define(
@@ -27,15 +28,11 @@ extension DataFlowSemaPhase {
             )
         }
         if !symbols.isSourceBackedSymbol(mutableListInterfaceSymbol) {
-            let mlTypeParamFQName = mutableListFQName + [listTypeParamName]
-            let mlTypeParamSymbol = symbols.define(
-                kind: .typeParameter,
-                name: listTypeParamName,
-                fqName: mlTypeParamFQName,
-                declSite: nil,
-                visibility: .private,
-                flags: []
-            )
+            let mlTypeParamSymbol = types.nominalTypeParameterSymbols(for: mutableListInterfaceSymbol).first
+                ?? defineSyntheticInterfaceTypeParameter(
+                    named: "E", owner: mutableListInterfaceSymbol, ownerFQName: mutableListFQName,
+                    symbols: symbols, interner: interner
+                )
             let mlTypeParamType = types.make(.typeParam(TypeParamType(
                 symbol: mlTypeParamSymbol, nullability: .nonNull
             )))
@@ -70,6 +67,7 @@ extension DataFlowSemaPhase {
         let mutableIterableName = interner.intern("MutableIterable")
         guard let mutableListSymbol = symbols.lookupNominal(fqName: collectionsPackage + [mutableListName]),
               let mutableListInfo = symbols.symbol(mutableListSymbol),
+              mutableListInfo.kind == .interface,
               mutableListInfo.flags.contains(.importedLibrary),
               !mutableListInfo.flags.contains(.synthetic),
               let mutableIterableSymbol = symbols.lookupNominal(fqName: collectionsPackage + [mutableIterableName])
