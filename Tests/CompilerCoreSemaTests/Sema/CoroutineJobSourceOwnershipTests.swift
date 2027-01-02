@@ -312,6 +312,78 @@ struct CoroutineFactoryNominalAuthorityTests {
         case factoryOnly, factoryThenNominal, nominalThenFactory
     }
 
+    @Test(arguments: [false, true], [false, true])
+    func completableJobFactoryAloneDoesNotChangeBareJobResult(imported: Bool, hasNominal: Bool) throws {
+        let phase = DataFlowSemaPhase()
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        let interner = StringInterner()
+        types.symbolTable = symbols
+        let previousIndex = BundledSyntheticStubRegistration.bundledIndex
+        let previousTypes = BundledSyntheticStubRegistration.types
+        let previousSkippedCount = BundledSyntheticStubRegistration.skippedCount
+        defer {
+            BundledSyntheticStubRegistration.bundledIndex = previousIndex
+            BundledSyntheticStubRegistration.types = previousTypes
+            BundledSyntheticStubRegistration.skippedCount = previousSkippedCount
+        }
+        BundledSyntheticStubRegistration.bundledIndex = .empty
+        BundledSyntheticStubRegistration.types = types
+        BundledSyntheticStubRegistration.skippedCount = 0
+        var context = SyntheticCoroutineRegistryContext(
+            symbols: symbols, types: types, interner: interner,
+            bundledIndex: .empty, projectsCoroutineContextIsActive: false
+        )
+        phase.registerCoroutinePackageTree(context: &context)
+        phase.registerChannelAndFlowPackages(context: &context)
+        phase.registerCoreCoroutineTypes(context: &context)
+        phase.registerCoroutineNominalTypes(context: &context)
+        phase.registerCoroutineContextHierarchy(context: &context)
+
+        let name = interner.intern("CompletableJob")
+        let path = context.coroutinesPkg + [name]
+        let location = SourceLocation(file: FileID(rawValue: 0), offset: 0)
+        let range = SourceRange(start: location, end: location)
+        let flags: SymbolFlags = imported ? [.importedLibrary] : []
+        let factory = symbols.define(
+            kind: .function, name: name, fqName: path,
+            declSite: imported ? nil : range, visibility: .public, flags: flags
+        )
+        let factorySignature = FunctionSignature(parameterTypes: [types.stringType], returnType: types.stringType)
+        symbols.setFunctionSignature(factorySignature, for: factory)
+        let nominal = hasNominal ? symbols.define(
+            kind: .interface, name: name, fqName: path,
+            declSite: imported ? nil : range, visibility: .public, flags: flags
+        ) : nil
+        let bareJobType = try #require(context.jobType)
+        let expected = nominal.map { types.make(.classType(ClassType(
+            classSymbol: $0, args: [], nullability: .nonNull
+        ))) } ?? bareJobType
+        var previousFactories: [SymbolID]?
+        for _ in 0 ..< 2 {
+            phase.registerCoroutineJobChannelStubs(context: &context)
+            #expect(symbols.lookupAll(fqName: path) == (nominal.map { [factory, $0] } ?? [factory]))
+            #expect(symbols.functionSignature(for: factory) == factorySignature)
+            #expect(symbols.children(of: factory).isEmpty)
+            var factories: [SymbolID] = []
+            for (name, link) in [("Job", "kk_job_new"), ("SupervisorJob", "kk_supervisor_job_new")] {
+                let candidates = symbols.lookupAll(fqName: context.coroutinesPkg + [interner.intern(name)]).filter {
+                    symbols.symbol($0)?.kind == .function
+                        && symbols.functionSignature(for: $0)?.parameterTypes.isEmpty == true
+                }
+                try #require(candidates.count == 1)
+                let candidate = try #require(candidates.first)
+                #expect(symbols.functionSignature(for: candidate)?.returnType == expected)
+                #expect(symbols.externalLinkName(for: candidate) == link)
+                factories.append(candidate)
+            }
+            if let previousFactories {
+                #expect(factories == previousFactories)
+            }
+            previousFactories = factories
+        }
+    }
+
     @Test(arguments: RegistrationOrder.allCases, [false, true])
     func coroutineFactoriesNeverBecomeNominalOwners(order: RegistrationOrder, imported: Bool) throws {
         let phase = DataFlowSemaPhase()
