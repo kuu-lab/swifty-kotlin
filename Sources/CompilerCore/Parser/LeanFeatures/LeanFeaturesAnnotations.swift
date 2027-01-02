@@ -119,14 +119,7 @@ extension LeanParser {
         let invalidUseSiteTargetIndex: Int?
     }
 
-    private typealias EmitAnnotationHead = @convention(c) (UnsafeMutableRawPointer, Int, Int, Int, Int) -> Void
-    private typealias ScanAnnotationHead = @convention(c) (
-        UnsafeMutableRawPointer, ReadToken, EmitAnnotationHead, Int, Int, UInt8
-    ) -> UInt64
-
-    private static let scanAnnotationHeadEntry = featureSymbol(
-        "kswiftk_lean_parser_annotation_head", as: ScanAnnotationHead.self
-    )
+    private static let scanAnnotationHeadEntry = AnnotationHeadBorrowedScan(resolve: resolveFeatureSymbol)
 
     private struct AnnotationHeadInput {
         let tokens: [Token]
@@ -134,7 +127,7 @@ extension LeanParser {
         var head: AnnotationHead?
     }
 
-    private static let readAnnotationHeadToken: ReadToken = { state, index in
+    private static let readAnnotationHeadToken: AnnotationHeadBorrowedScan.Reader = { state, index in
         let input = state.assumingMemoryBound(to: AnnotationHeadInput.self).pointee
         guard input.tokens.indices.contains(index) else { return TokenCode.eof.rawValue }
 
@@ -146,7 +139,7 @@ extension LeanParser {
         return code | 512 | (SoftKeyword.useSiteTargetNames.contains(text) ? 1024 : 0)
     }
 
-    private static let emitAnnotationHead: EmitAnnotationHead = { state, nameStart, nameEnd, target, invalidTarget in
+    private static let emitAnnotationHead: AnnotationHeadBorrowedScan.Callback = { state, nameStart, nameEnd, target, invalidTarget in
         state.assumingMemoryBound(to: AnnotationHeadInput.self).pointee.head = AnnotationHead(
             name: nameStart ..< nameEnd,
             useSiteTargetIndex: target == 0 ? nil : target,
@@ -161,7 +154,7 @@ extension LeanParser {
         let scan = requireLeanResult(scanAnnotationHeadEntry)
         var input = AnnotationHeadInput(tokens: tokens, interner: interner, head: nil)
         let status = withUnsafeMutablePointer(to: &input) { state in
-            scan(
+            scan.call(
                 UnsafeMutableRawPointer(state), readAnnotationHeadToken, emitAnnotationHead,
                 tokens.count, start, allowUseSiteTarget ? 1 : 0
             )
@@ -273,14 +266,7 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private typealias AnnotationSymbolQuery = @convention(c) (UnsafeMutableRawPointer, UInt8, Int, Int) -> UInt64
-    private typealias ResolveAnnotationSymbol = @convention(c) (
-        UnsafeMutableRawPointer, AnnotationSymbolQuery, Int, Int, Int, UInt8, UInt8
-    ) -> UInt64
-
-    private static let resolveAnnotationSymbolEntry = featureSymbol(
-        "kswiftk_lean_parser_resolve_annotation_symbol", as: ResolveAnnotationSymbol.self
-    )
+    private static let resolveAnnotationSymbolEntry = AnnotationSymbolBorrowedQueryScan(resolve: resolveFeatureSymbol)
 
     private static let missingAnnotationSymbol = UInt64.max - 1
 
@@ -364,7 +350,7 @@ extension LeanParser {
     }
 
     // The synchronous bridge borrows the lookup state for the duration of the call.
-    private static let queryAnnotationSymbol: AnnotationSymbolQuery = { state, opcode, index, depth in
+    private static let queryAnnotationSymbol: AnnotationSymbolBorrowedQueryScan.Query = { state, opcode, index, depth in
         let lookup = Unmanaged<AnnotationSymbolLookup>.fromOpaque(state).takeUnretainedValue()
         guard let operation = AnnotationSymbolOperation(rawValue: opcode) else {
             preconditionFailure("Invalid Lean annotation symbol lookup operation")
@@ -390,7 +376,7 @@ extension LeanParser {
             annotationClass: annotationClass, globalShortName: globalShortName
         )
         let result = withExtendedLifetime(lookup) {
-            resolve(
+            resolve.call(
                 Unmanaged.passUnretained(lookup).toOpaque(), queryAnnotationSymbol,
                 file.packageFQName.count, owners.count, file.imports.count,
                 name.count > 1 ? 1 : 0, allowGlobalShortNameFallback ? 1 : 0

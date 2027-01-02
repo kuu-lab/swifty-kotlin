@@ -7,10 +7,6 @@ import Testing
 @Suite
 struct ASTEquivalenceRegressionTests {
 
-    private func buildAST(from source: String) throws -> (ASTModule, CompilationContext) {
-        try buildASTModule(from: source, includeStdlib: false)
-    }
-
     private func userClassDecls(in ast: ASTModule, ctx: CompilationContext) -> [ClassDecl] {
         ast.arena.declarations().compactMap { decl -> ClassDecl? in
             guard case let .classDecl(classDecl) = decl else { return nil }
@@ -44,7 +40,7 @@ struct ASTEquivalenceRegressionTests {
         fun add(a: Int, b: Int): Int = a + b
         fun main() = add(1, 2)
         """
-        let (ast, _) = try buildAST(from: source)
+        let (ast, _) = try buildASTModule(from: source)
 
         #expect(ast.declarationCount == 2, "Expected 2 user top-level declarations with stdlib disabled")
         #expect(ast.arena.exprs.count >= 2, "Expected at least 2 expressions")
@@ -70,7 +66,7 @@ struct ASTEquivalenceRegressionTests {
         }
         fun main() = compute(5)
         """
-        let (ast, _) = try buildAST(from: source)
+        let (ast, _) = try buildASTModule(from: source)
 
         #expect(ast.declarationCount == 2)
         #expect(ast.arena.exprs.count >= 6)
@@ -88,7 +84,7 @@ struct ASTEquivalenceRegressionTests {
         }
         fun main() = Counter(0).get()
         """
-        let (ast, ctx) = try buildAST(from: source)
+        let (ast, ctx) = try buildASTModule(from: source)
 
         #expect(ast.declarationCount == 2)
 
@@ -117,7 +113,7 @@ struct ASTEquivalenceRegressionTests {
         }
         fun main() = fib(10)
         """
-        let (ast, _) = try buildAST(from: source)
+        let (ast, _) = try buildASTModule(from: source)
 
         #expect(ast.declarationCount == 2)
         #expect(ast.arena.exprs.count >= 8)
@@ -142,7 +138,7 @@ struct ASTEquivalenceRegressionTests {
             return apply(double, 21)
         }
         """
-        let (ast, _) = try buildAST(from: source)
+        let (ast, _) = try buildASTModule(from: source)
 
         #expect(ast.declarationCount == 3)
         #expect(ast.arena.exprs.count >= 6)
@@ -161,7 +157,7 @@ struct ASTEquivalenceRegressionTests {
         }
         fun main() = Circle(5.0).area()
         """
-        let (ast, ctx) = try buildAST(from: source)
+        let (ast, ctx) = try buildASTModule(from: source)
 
         #expect(ast.declarationCount == 3)
 
@@ -183,7 +179,7 @@ struct ASTEquivalenceRegressionTests {
         }
         fun main() = Box(3, 4).area
         """
-        let (ast, _) = try buildAST(from: source)
+        let (ast, _) = try buildASTModule(from: source)
 
         #expect(ast.declarationCount == 2)
 
@@ -211,7 +207,7 @@ struct ASTEquivalenceRegressionTests {
             return calc.get()
         }
         """
-        let (ast, _) = try buildAST(from: source)
+        let (ast, _) = try buildASTModule(from: source)
 
         #expect(ast.declarationCount == 3)
 

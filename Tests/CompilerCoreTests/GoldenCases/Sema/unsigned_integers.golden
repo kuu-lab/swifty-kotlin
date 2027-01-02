@@ -38,7 +38,7 @@ expr e@6:13 name(x) type=UInt ref=__local_0.x[kind=local;type=UInt;origin=fixtur
 expr e@6:13#1 memberCall recv=e@6:13 callee=toInt args=[] type=Int
 expr e@6:5 localDecl a mutable=0 type=_ init=e@6:13#1 type=Unit ref=__local_2.a[kind=local;type=Int;origin=fixture]
 expr e@7:13 name(x) type=UInt ref=__local_0.x[kind=local;type=UInt;origin=fixture]
-expr e@7:13#1 memberCall recv=e@7:13 callee=toUInt args=[] type=UInt
+expr e@7:13#1 memberCall recv=e@7:13 callee=toUInt args=[] type=UInt call=kotlin.UInt.toUInt[kind=fun;recv=UInt;params=;ret=UInt]
 expr e@7:5 localDecl b mutable=0 type=_ init=e@7:13#1 type=Unit ref=__local_3.b[kind=local;type=UInt;origin=fixture]
 expr e@8:13 name(x) type=UInt ref=__local_0.x[kind=local;type=UInt;origin=fixture]
 expr e@8:13#1 memberCall recv=e@8:13 callee=toLong args=[] type=Long
@@ -65,23 +65,23 @@ expr e@13:13#1 binary(modulo) lhs=e@13:13 rhs=e@13:20 type=UInt
 expr e@13:5 localDecl g mutable=0 type=_ init=e@13:13#1 type=Unit ref=__local_9.g[kind=local;type=UInt;origin=fixture]
 expr e@14:13 uint(255) type=UInt
 expr e@14:22 uint(15) type=UInt
-expr e@14:13#1 memberCall recv=e@14:13 callee=and args=[_:e@14:22] type=UInt
+expr e@14:13#1 memberCall recv=e@14:13 callee=and args=[_:e@14:22] type=UInt call=kotlin.UInt.and[kind=fun;recv=UInt;params=UInt;ret=UInt;names=[other]]
 expr e@14:5 localDecl i mutable=0 type=_ init=e@14:13#1 type=Unit ref=__local_10.i[kind=local;type=UInt;origin=fixture]
 expr e@15:13 uint(240) type=UInt
 expr e@15:21 uint(15) type=UInt
-expr e@15:13#1 memberCall recv=e@15:13 callee=or args=[_:e@15:21] type=UInt
+expr e@15:13#1 memberCall recv=e@15:13 callee=or args=[_:e@15:21] type=UInt call=kotlin.UInt.or[kind=fun;recv=UInt;params=UInt;ret=UInt;names=[other]]
 expr e@15:5 localDecl j mutable=0 type=_ init=e@15:13#1 type=Unit ref=__local_11.j[kind=local;type=UInt;origin=fixture]
 expr e@16:13 uint(255) type=UInt
 expr e@16:22 uint(15) type=UInt
-expr e@16:13#1 memberCall recv=e@16:13 callee=xor args=[_:e@16:22] type=UInt
+expr e@16:13#1 memberCall recv=e@16:13 callee=xor args=[_:e@16:22] type=UInt call=kotlin.UInt.xor[kind=fun;recv=UInt;params=UInt;ret=UInt;names=[other]]
 expr e@16:5 localDecl k mutable=0 type=_ init=e@16:13#1 type=Unit ref=__local_12.k[kind=local;type=UInt;origin=fixture]
 expr e@17:13 uint(255) type=UInt
 expr e@17:22 int(2) type=Int
-expr e@17:13#1 memberCall recv=e@17:13 callee=shl args=[_:e@17:22] type=UInt
+expr e@17:13#1 memberCall recv=e@17:13 callee=shl args=[_:e@17:22] type=UInt call=kotlin.UInt.shl[kind=fun;recv=UInt;params=Int;ret=UInt;names=[bitCount]]
 expr e@17:5 localDecl l mutable=0 type=_ init=e@17:13#1 type=Unit ref=__local_13.l[kind=local;type=UInt;origin=fixture]
 expr e@18:13 uint(240) type=UInt
 expr e@18:22 int(2) type=Int
-expr e@18:13#1 memberCall recv=e@18:13 callee=shr args=[_:e@18:22] type=UInt
+expr e@18:13#1 memberCall recv=e@18:13 callee=shr args=[_:e@18:22] type=UInt call=kotlin.UInt.shr[kind=fun;recv=UInt;params=Int;ret=UInt;names=[bitCount]]
 expr e@18:5 localDecl m mutable=0 type=_ init=e@18:13#1 type=Unit ref=__local_14.m[kind=local;type=UInt;origin=fixture]
 expr e@20:14 name(x) type=UInt ref=__local_0.x[kind=local;type=UInt;origin=fixture]
 expr e@20:14#1 memberCall recv=e@20:14 callee=toFloat args=[] type=Float
@@ -120,10 +120,10 @@ expr e@32:19 name(us) type=UShort ref=__local_20.us[kind=local;type=UShort;origi
 expr e@32:19#1 memberCall recv=e@32:19 callee=toUByte args=[] type=UByte
 expr e@32:5 localDecl usToBub mutable=0 type=_ init=e@32:19#1 type=Unit ref=__local_26.usToBub[kind=local;type=UByte;origin=fixture]
 expr e@33:16 name(ub) type=UByte ref=__local_19.ub[kind=local;type=UByte;origin=fixture]
-expr e@33:16#1 memberCall recv=e@33:16 callee=toUByte args=[] type=UByte
+expr e@33:16#1 memberCall recv=e@33:16 callee=toUByte args=[] type=UByte call=kotlin.UByte.toUByte[kind=fun;recv=UByte;params=;ret=UByte]
 expr e@33:5 localDecl ubId mutable=0 type=_ init=e@33:16#1 type=Unit ref=__local_27.ubId[kind=local;type=UByte;origin=fixture]
 expr e@34:16 name(us) type=UShort ref=__local_20.us[kind=local;type=UShort;origin=fixture]
-expr e@34:16#1 memberCall recv=e@34:16 callee=toUShort args=[] type=UShort
+expr e@34:16#1 memberCall recv=e@34:16 callee=toUShort args=[] type=UShort call=kotlin.UShort.toUShort[kind=fun;recv=UShort;params=;ret=UShort]
 expr e@34:5 localDecl usId mutable=0 type=_ init=e@34:16#1 type=Unit ref=__local_28.usId[kind=local;type=UShort;origin=fixture]
 expr e@35:13 name(a) type=Int ref=__local_2.a[kind=local;type=Int;origin=fixture]
 expr e@35:5 call callee=e@35:5#1 args=[_:e@35:13] type=Unit call=kotlin.io.println[kind=fun;params=Int;ret=Unit;names=[message]]

@@ -247,6 +247,7 @@ open TypeArguments.FFI
 opaque emitItem (context : USize) (isAnnotation : UInt8)
     (start nameStart nameEnd argumentsStart endIndex : USize) : IO Unit
 
+-- @describe borrowedQueryScan ParserProofs.Runtime.PrimaryConstructorHeaderFFI.scanFrom ParserProofs.Runtime.PrimaryConstructorHeaderFFI.emitItem
 @[export kswiftk_lean_primary_constructor_header]
 def scanFrom (context count start : USize) : IO UInt64 := do
   let scan := PrimaryConstructorHeader.scan (callbackInput context count) start.toNat
@@ -326,6 +327,7 @@ theorem scanArgumentsUsesExhaustedEnd
 @[extern "kswiftk_lean_emit_secondary_constructor_delegation"]
 opaque emitScan (context keywordIndex argumentsStart argumentsEnd : USize) : IO Unit
 
+-- @describe borrowedQueryScan ParserProofs.Runtime.SecondaryConstructorDelegation.scanFrom ParserProofs.Runtime.SecondaryConstructorDelegation.emitScan
 @[export kswiftk_lean_secondary_constructor_delegation]
 def scanFrom (context count start : USize) : IO UInt64 := do
   let some result := scan (callbackInput context count) start.toNat | return 0
@@ -343,52 +345,27 @@ set_option warningAsError true
 
 namespace TypeArguments.FFI
 
-structure WhereClauseDepth where
-  angle : Nat := 0
-  paren : Nat := 0
-  bracket : Nat := 0
-  brace : Nat := 0
-  template : Nat := 0
-  deriving DecidableEq
-
-def WhereClauseDepth.isAtTopLevel (depth : WhereClauseDepth) : Bool :=
-  depth.angle == 0 && depth.paren == 0 && depth.bracket == 0 && depth.brace == 0
-
-def WhereClauseDepth.track (depth : WhereClauseDepth) (kind : Kind) : WhereClauseDepth :=
-  match kind with
-  | .openAngle => { depth with angle := depth.angle + 1 }
-  | .closeAngle => { depth with angle := depth.angle - 1 }
-  | .openParen => { depth with paren := depth.paren + 1 }
-  | .closeParen => { depth with paren := depth.paren - 1 }
-  | .openBracket => { depth with bracket := depth.bracket + 1 }
-  | .closeBracket => { depth with bracket := depth.bracket - 1 }
-  | .openBrace => { depth with brace := depth.brace + 1 }
-  | .closeBrace => { depth with brace := depth.brace - 1 }
-  | .templateStart => { depth with template := depth.template + 1 }
-  | .templateEnd => { depth with template := depth.template - 1 }
-  | _ => depth
-
 def isWhereClauseBoundBoundary (kind : Kind) : Bool :=
   kind == .comma || kind == .openBrace || kind == .semicolon || kind == .assign
 
-def findWhereClauseStart (input : Input) (index : Nat) (depth : WhereClauseDepth) : Nat → Option Nat
+def findWhereClauseStart (input : Input) (index : Nat) (depth : WhenSubjectTypeDepth) : Nat → Option Nat
   | 0 => none
   | work + 1 =>
     if index < input.count then
       let token := input.get index
-      let nextDepth := depth.track token.kind
-      if nextDepth.isAtTopLevel && token.kind == .whereKeyword then some index
+      let nextDepth := depth.step token.kind
+      if nextDepth.isTopLevel && token.kind == .whereKeyword then some index
       else findWhereClauseStart input (index + 1) nextDepth work
     else none
 
 def scanTopLevelUntil (input : Input) (stop : Kind → Bool) (index : Nat)
-    (depth : WhereClauseDepth) : Nat → Nat
+    (depth : WhenSubjectTypeDepth) : Nat → Nat
   | 0 => index
   | work + 1 =>
     if index < input.count then
       let token := input.get index
-      if depth.isAtTopLevel && stop token.kind then index
-      else scanTopLevelUntil input stop (index + 1) (depth.track token.kind) work
+      if depth.isTopLevel && stop token.kind then index
+      else scanTopLevelUntil input stop (index + 1) (depth.step token.kind) work
     else index
 
 structure WhereClauseName where
@@ -426,41 +403,41 @@ theorem nextWhereClauseNameKeepsMissingColon (input : Input) (index work : Nat)
   simp [nextWhereClauseName, within, notBrace, notSemicolon, notAssign, name, missingColon]
 
 
-def whereClauseBoundEnd (input : Input) (index : Nat) (depth : WhereClauseDepth) (work : Nat) : Nat :=
+def whereClauseBoundEnd (input : Input) (index : Nat) (depth : WhenSubjectTypeDepth) (work : Nat) : Nat :=
   scanTopLevelUntil input isWhereClauseBoundBoundary index depth work
 
-theorem whereKeywordLeavesDepthUnchanged (depth : WhereClauseDepth) :
-    depth.track .whereKeyword = depth := by
+theorem whereKeywordLeavesDepthUnchanged (depth : WhenSubjectTypeDepth) :
+    depth.step .whereKeyword = depth := by
   rfl
 
 theorem findWhereClauseStartStopsAtTopLevelWhere
     (within : index < input.count)
-    (topLevel : depth.isAtTopLevel = true)
+    (topLevel : depth.isTopLevel = true)
     (whereKeyword : (input.get index).kind = .whereKeyword) :
     findWhereClauseStart input index depth (work + 1) = some index := by
-  simp [findWhereClauseStart, within, topLevel, whereKeyword, WhereClauseDepth.track]
+  simp [findWhereClauseStart, within, topLevel, whereKeyword, WhenSubjectTypeDepth.step, GroupDepth.step]
 
 theorem findWhereClauseStartSkipsNestedWhere
     (within : index < input.count)
-    (nested : (depth.track .whereKeyword).isAtTopLevel = false)
+    (nested : (depth.step .whereKeyword).isTopLevel = false)
     (whereKeyword : (input.get index).kind = .whereKeyword) :
     findWhereClauseStart input index depth (work + 1) =
-      findWhereClauseStart input (index + 1) (depth.track .whereKeyword) work := by
+      findWhereClauseStart input (index + 1) (depth.step .whereKeyword) work := by
   simp [findWhereClauseStart, within, nested, whereKeyword]
 
 theorem whereClauseBoundEndStopsAtTopLevelBoundary
     (within : index < input.count)
-    (topLevel : depth.isAtTopLevel = true)
+    (topLevel : depth.isTopLevel = true)
     (boundary : isWhereClauseBoundBoundary (input.get index).kind = true) :
     whereClauseBoundEnd input index depth (work + 1) = index := by
   simp [whereClauseBoundEnd, scanTopLevelUntil, within, topLevel, boundary]
 
 theorem whereClauseBoundEndIncludesNestedComma
     (within : index < input.count)
-    (nested : depth.isAtTopLevel = false)
+    (nested : depth.isTopLevel = false)
     (comma : (input.get index).kind = .comma) :
     whereClauseBoundEnd input index depth (work + 1) =
-      whereClauseBoundEnd input (index + 1) (depth.track .comma) work := by
+      whereClauseBoundEnd input (index + 1) (depth.step .comma) work := by
   simp [whereClauseBoundEnd, scanTopLevelUntil, within, nested, comma, isWhereClauseBoundBoundary]
 
 theorem whereClauseBoundEndIncludesGenericArgumentComma
@@ -468,9 +445,9 @@ theorem whereClauseBoundEndIncludesGenericArgumentComma
     (angleDepth : depth.angle > 0)
     (comma : (input.get index).kind = .comma) :
     whereClauseBoundEnd input index depth (work + 1) =
-      whereClauseBoundEnd input (index + 1) (depth.track .comma) work := by
-  have nested : depth.isAtTopLevel = false := by
-    simp [WhereClauseDepth.isAtTopLevel, Nat.ne_of_gt angleDepth]
+      whereClauseBoundEnd input (index + 1) (depth.step .comma) work := by
+  have nested : depth.isTopLevel = false := by
+    simp [WhenSubjectTypeDepth.isTopLevel, Nat.ne_of_gt angleDepth]
   exact whereClauseBoundEndIncludesNestedComma within nested comma
 
 end TypeArguments.FFI
@@ -536,6 +513,7 @@ def scanLocalDeclarationTail (input : Input) : LocalDeclarationTail :=
 opaque writeLocalDeclarationTail (context annotationStart annotationEnd diagnosticIndex initializerMarker : USize) :
     IO Unit
 
+-- @describe borrowedQueryScan TypeArguments.FFI.scanLocalDeclarationTailFrom TypeArguments.FFI.writeLocalDeclarationTail
 @[export kswiftk_lean_local_declaration_tail]
 def scanLocalDeclarationTailFrom (context count : USize) : IO UInt64 := do
   let plan := scanLocalDeclarationTail (callbackInput context count)
@@ -563,13 +541,13 @@ private def isLocalFunctionBodyStart (kind : Kind) : Bool :=
   kind == .assign || kind == .openBrace
 
 private def scanLocalFunctionBoundary (input : Input) (stop : Nat → Kind → Bool)
-    (index : Nat) (depth : WhereClauseDepth) : Nat → Nat
+    (index : Nat) (depth : WhenSubjectTypeDepth) : Nat → Nat
   | 0 => index
   | work + 1 =>
     if index < input.count then
       let kind := (input.get index).kind
-      if depth.isAtTopLevel && stop index kind then index
-      else scanLocalFunctionBoundary input stop (index + 1) (depth.track kind) work
+      if depth.isTopLevel && stop index kind then index
+      else scanLocalFunctionBoundary input stop (index + 1) (depth.step kind) work
     else index
 
 structure LocalFunctionHeaderTail where
@@ -597,6 +575,7 @@ def scanLocalFunctionHeaderTail (input : Input) (start : Nat) (allowsWhereClause
 @[extern "kswiftk_lean_write_local_function_return_type_end"]
 opaque writeLocalFunctionReturnTypeEnd (context endIndex : USize) : IO Unit
 
+-- @describe borrowedQueryScan TypeArguments.FFI.localFunctionHeaderTailFrom TypeArguments.FFI.writeLocalFunctionReturnTypeEnd
 @[export kswiftk_lean_local_function_header_tail]
 def localFunctionHeaderTailFrom (context count start : USize) (allowsWhereClause : UInt8) : IO UInt64 := do
   let tail := scanLocalFunctionHeaderTail (callbackInput context count) start.toNat (allowsWhereClause != 0)

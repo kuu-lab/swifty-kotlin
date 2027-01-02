@@ -298,7 +298,6 @@ if (( ${#generated[@]} == 0 )); then
 fi
 
 # Initialize every runtime module so a feature bridge in Bridge/*.c needs no edit to Bridge.c.
-# Lean module initializers are idempotent, so modules that Bridge.c already initializes are harmless.
 # Keep the generated translation unit at a stable path so content-addressed
 # objects can be reused across builds; only this generator writes that path.
 object_cache_root="$source_dir/.lake/build/kswiftk-obj"

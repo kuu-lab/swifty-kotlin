@@ -4,31 +4,8 @@ import Testing
 import RuntimeABI
 
 extension WasmCodegenTests {
-    @Test
-    func floatingRangeBridgesUseOrderedIEEEComparisonsAndTypedProbes() throws {
+    private func emitRangeHelpers(_ helpers: [(String, String, Int)]) throws -> [UInt8] {
         let arena = KIRArena()
-        var helpers: [(String, String, Int)] = []
-        for (prefix, width) in [("d", "double"), ("f", "float")] {
-            helpers += [
-                (prefix + "Closed", "__kk_" + width + "_rangeTo", 2),
-                (prefix + "Open", "__kk_" + width + "_rangeUntil", 2),
-                (prefix + "Start", "__kk_" + width + "_range_start", 1),
-                (prefix + "End", "__kk_" + width + "_range_endInclusive", 1),
-                (prefix + "Contains", "__kk_" + width + "_range_contains", 2),
-                (prefix + "Empty", "__kk_" + width + "_range_isEmpty", 1),
-                (prefix + "Less", "__kk_" + width + "_range_lessThanOrEquals", 3),
-                (prefix + "Box", "__kk_wasm_box_" + width, 1),
-                (prefix + "Unbox", "__kk_wasm_unbox_" + width, 1),
-            ]
-        }
-        helpers += [
-            ("probeEndpoint", "__kk_floating_range_endpoint_or_null", 2),
-            ("probeContains", "__kk_floating_range_contains_or_null", 2),
-            ("probeEmpty", "__kk_floating_range_isEmpty_or_null", 1),
-            ("probeLess", "__kk_floating_range_lessThanOrEquals_or_null", 3),
-            ("other", "kk_object_new", 2),
-            ("isType", "kk_op_is", 2),
-        ]
         let declarations = helpers.enumerated().map { index, helper in
             let parameters = (0..<helper.2).map {
                 KIRParameter(symbol: SymbolID(rawValue: Int32(index * 4 + $0 + 100)), type: TypeID(rawValue: 0))
@@ -55,12 +32,90 @@ extension WasmCodegenTests {
         )
         #expect(!diagnostics.hasError)
         #expect(emission.stubbedCallees.isEmpty)
+        return emission.bytes
+    }
+
+    @Test
+    func intRangeProbeRecognizesOnlyFactoryAllocatedIntRanges() throws {
+        let bytes = try emitRangeHelpers([
+            ("probe", "__kk_int_range_box_or_null", 1),
+            ("closed", "__kk_op_rangeTo", 2),
+            ("open", "__kk_op_rangeUntil", 2),
+            ("contains", "__kk_range_contains", 2),
+            ("empty", "__kk_range_isEmpty", 1),
+            ("down", "__kk_op_downTo", 2),
+            ("long", "__kk_long_rangeTo", 2),
+            ("char", "__kk_char_rangeTo", 2),
+            ("uint", "__kk_uint_rangeTo", 2),
+            ("ulong", "__kk_ulong_rangeTo", 2),
+            ("float", "__kk_float_rangeUntil", 2),
+            ("double", "__kk_double_rangeUntil", 2),
+            ("other", "kk_object_new", 2),
+            ("array", "kk_array_new", 1),
+        ])
+        guard nodePath() != nil else { return }
+        let nominal = WasmRuntimeHelpers.stableNominalTypeID("kotlin.ranges.IntRange")
+        let run = try runUnderNode(bytes, script: """
+        import fs from "node:fs";
+        const { instance } = await WebAssembly.instantiate(fs.readFileSync(process.argv[2]));
+        const e = instance.exports;
+        const sentinel = -(1n << 63n), nominal = \(nominal)n;
+        function check(ok, message) { if (!ok) throw new Error(message); }
+        const closed = e.closed(-2n,3n), open = e.open(-2n,3n), empty = e.open(0n,-2147483648n);
+        for (const r of [closed,open,empty]) check(e.probe(r) === r, "factory " + r);
+        check(e.contains(closed,3n) === 1n && e.contains(open,3n) === 0n, "endpoints");
+        check(e.empty(empty) === 1n, "exclusive minimum");
+        const other = e.other(5n,nominal), array = e.array(5n);
+        for (const r of [other,array,0n,1n,-1n,sentinel,closed+1n,closed+(1n<<32n),closed-(1n<<32n),
+                         e.down(3n,1n),e.long(1n,3n),e.char(1n,3n),e.uint(1n,3n),e.ulong(1n,3n),
+                         e.float(0n,0n),e.double(0n,0n)]) {
+            check(e.probe(r) === sentinel, "invalid " + r);
+        }
+        const short = e.other(1n,nominal);
+        const view = new DataView(e.memory.buffer);
+        const meta = r => view.getBigInt64(Number(r)-8,true);
+        check(meta(other) === 5n && meta(array) === 5n, "layout and length");
+        check(view.getBigInt64(Number(open)-16,true) === nominal, "nominal identity");
+        view.setBigInt64(Number(short)-8,meta(open),true);
+        check(e.probe(short) === sentinel, "truncated object");
+        view.setBigInt64(Number(open)-16,nominal+1n,true);
+        check(e.probe(open) === sentinel, "wrong type");
+        """)
+        let result = try #require(run)
+        #expect(result.status == 0, Comment(rawValue: result.stderr))
+    }
+
+    @Test
+    func floatingRangeBridgesUseOrderedIEEEComparisonsAndTypedProbes() throws {
+        var helpers: [(String, String, Int)] = []
+        for (prefix, width) in [("d", "double"), ("f", "float")] {
+            helpers += [
+                (prefix + "Closed", "__kk_" + width + "_rangeTo", 2),
+                (prefix + "Open", "__kk_" + width + "_rangeUntil", 2),
+                (prefix + "Start", "__kk_" + width + "_range_start", 1),
+                (prefix + "End", "__kk_" + width + "_range_endInclusive", 1),
+                (prefix + "Contains", "__kk_" + width + "_range_contains", 2),
+                (prefix + "Empty", "__kk_" + width + "_range_isEmpty", 1),
+                (prefix + "Less", "__kk_" + width + "_range_lessThanOrEquals", 3),
+                (prefix + "Box", "__kk_wasm_box_" + width, 1),
+                (prefix + "Unbox", "__kk_wasm_unbox_" + width, 1),
+            ]
+        }
+        helpers += [
+            ("probeEndpoint", "__kk_floating_range_endpoint_or_null", 2),
+            ("probeContains", "__kk_floating_range_contains_or_null", 2),
+            ("probeEmpty", "__kk_floating_range_isEmpty_or_null", 1),
+            ("probeLess", "__kk_floating_range_lessThanOrEquals_or_null", 3),
+            ("other", "kk_object_new", 2),
+            ("isType", "kk_op_is", 2),
+        ]
+        let bytes = try emitRangeHelpers(helpers)
         guard nodePath() != nil else { return }
         let closedToken = (WasmRuntimeHelpers.stableNominalTypeID("kotlin.ranges.ClosedRange") << 9) | 6
         let openToken = (WasmRuntimeHelpers.stableNominalTypeID("kotlin.ranges.OpenEndRange") << 9) | 6
         let floatingToken = (WasmRuntimeHelpers.stableNominalTypeID("kotlin.ranges.ClosedFloatingPointRange") << 9) | 6
         let userRangeType = WasmRuntimeHelpers.stableNominalTypeID("example.UserRange")
-        let run = try runUnderNode(emission.bytes, script: """
+        let run = try runUnderNode(bytes, script: """
         import fs from "node:fs";
         const { instance } = await WebAssembly.instantiate(fs.readFileSync(process.argv[2]));
         const e = instance.exports;

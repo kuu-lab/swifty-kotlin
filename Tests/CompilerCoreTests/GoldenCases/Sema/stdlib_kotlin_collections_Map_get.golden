@@ -22,10 +22,10 @@ expr e@7:63 name(map) type=kotlin.collections.Map<String, Int?> ref=golden.sema.
 expr e@7:77 name(key) type=String ref=golden.sema.mapGetOrElse.$2.key[kind=vparam;origin=fixture]
 expr e@7:84 name(null) type=Nothing?
 expr e@7:82 lambda params=[] body=e@7:84 label=getOrElse type=() -> Int?
-expr e@7:63#1 memberCall recv=e@7:63 callee=getOrElse args=[_:e@7:77,_:e@7:82] type=Int? call=kotlin.collections.getOrElse[kind=fun;recv=kotlin.collections.Map<T0,T1>;params=T0,fn{p=;ret=T1};ret=T1;gen=2;names=[key,defaultValue]]
+expr e@7:63#1 memberCall recv=e@7:63 callee=getOrElse args=[_:e@7:77,_:e@7:82] type=Int? call=kotlin.collections.getOrElse[kind=fun;recv=kotlin.collections.Map<T0,T1>;params=T0,fn{p=;ret=T1};ret=T1;gen=2;names=[key,defaultValue]] targs=[String,Int?]
 expr e@9:60 name(map) type=kotlin.collections.Map<String, Int> ref=golden.sema.mapGetValue.$3.map[kind=vparam;origin=fixture]
 expr e@9:73 name(key) type=String ref=golden.sema.mapGetValue.$3.key[kind=vparam;origin=fixture]
-expr e@9:60#1 memberCall recv=e@9:60 callee=getValue args=[_:e@9:73] type=Int call=kotlin.collections.getValue[kind=fun;recv=kotlin.collections.Map<T0,T1>;params=T0;ret=T1;gen=2;names=[key]]
+expr e@9:60#1 memberCall recv=e@9:60 callee=getValue args=[_:e@9:73] type=Int call=kotlin.collections.getValue[kind=fun;recv=kotlin.collections.Map<T0,T1>;params=T0;ret=T1;gen=2;names=[key]] targs=[String,Int]
 expr e@12:32 name(map) type=kotlin.collections.Map<in String, Int> ref=golden.sema.mapDelegate.$0.map[kind=vparam;origin=fixture]
 expr e@12:5 localDecl delegatedValue mutable=0 type=Int init=e@12:32 delegated=1 type=Unit ref=__local_0.delegatedValue[kind=local;type=Int;origin=fixture]
 expr e@13:13 name(delegatedValue) type=Int ref=__local_0.delegatedValue[kind=local;type=Int;origin=fixture]

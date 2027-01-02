@@ -212,7 +212,7 @@ struct WasmUnavailableHelperDiagnosticTests {
             let clockBridges = WasmRuntimeHelpers.clockBridges.sorted { $0.key < $1.key }
                 .map { ($0.key, $0.value.arity) }
             let missingImports = clockBridges + [
-                (WasmRuntimeHelpers.wasiRandomSeedBridge, 0),
+                (WasmRuntimeHelpers.randomSeedBridge, 0),
                 (WasmRuntimeHelpers.wasiCloseBridge, 1),
                 (WasmRuntimeHelpers.wasiReadBridge, 4),
             ]

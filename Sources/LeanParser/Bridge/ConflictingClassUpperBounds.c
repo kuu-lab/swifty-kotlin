@@ -39,8 +39,5 @@ uint8_t kswiftk_lean_parser_conflicting_class_upper_bounds(
         return 0;
     }
     upper_bound_callbacks callbacks = {.state = state, .kind = kind, .is_subtype = is_subtype, .emit = emit};
-    lean_object *result = kswiftk_lean_conflicting_class_upper_bounds((size_t)&callbacks, count);
-    uint8_t ok = lean_io_result_is_ok(result);
-    lean_dec_ref(result);
-    return ok;
+    return kswiftk_lean_bridge_succeeded(kswiftk_lean_conflicting_class_upper_bounds((size_t)&callbacks, count));
 }

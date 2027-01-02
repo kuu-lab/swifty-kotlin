@@ -46,7 +46,7 @@ expr e@9:77 lambda params=[index,value] body=e@10:9 label=flatMapIndexedTo type=
 expr e@9:40#1 memberCall recv=e@9:40 callee=flatMapIndexedTo args=[_:e@9:64,_:e@9:77] type=kotlin.collections.MutableList<Any?> call=kotlin.text.flatMapIndexedTo[kind=fun;recv=kotlin.CharSequence;params=T1,fn{p=Int,Char;ret=kotlin.collections.Iterable<T0>};ret=T1;gen=2;bounds=[_,kotlin.collections.MutableCollection<in T0>];names=[destination,transform]] targs=[kotlin.Comparable<*>,kotlin.collections.MutableList<Any?>]
 expr e@9:5 localDecl indexedTo mutable=0 type=MutableList<Any?> init=e@9:40#1 type=Unit ref=__local_4.indexedTo[kind=local;type=kotlin.collections.MutableList<Any?>;origin=fixture]
 expr e@12:29 string() type=String
-expr e@12:42 call callee=e@12:42#1 args=[] type=kotlin.collections.List<out Any?> call=kotlin.collections.emptyList[kind=fun;params=;ret=kotlin.collections.List<T0>;gen=1] targs=[Any?]
+expr e@12:42 call callee=e@12:42#1 args=[] type=kotlin.collections.List<Any?> call=kotlin.collections.emptyList[kind=fun;params=;ret=kotlin.collections.List<T0>;gen=1] targs=[Any?]
 expr e@12:40 lambda params=[] body=e@12:42 label=flatMap type=(Char) -> kotlin.collections.Iterable<Any?>
 expr e@12:29#1 memberCall recv=e@12:29 callee=flatMap args=[_:e@12:40] type=kotlin.collections.List<Any?> call=kotlin.text.flatMap[kind=fun;recv=kotlin.CharSequence;params=fn{p=Char;ret=kotlin.collections.Iterable<T0>};ret=kotlin.collections.List<T0>;gen=1;names=[transform]] targs=[Any?]
 expr e@12:5 localDecl empty mutable=0 type=List<Any?> init=e@12:29#1 type=Unit ref=__local_5.empty[kind=local;type=kotlin.collections.List<Any?>;origin=fixture]
