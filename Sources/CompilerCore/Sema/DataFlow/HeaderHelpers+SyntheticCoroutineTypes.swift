@@ -253,8 +253,11 @@ extension DataFlowSemaPhase {
                 named: "E", owner: channelSymbol, ownerFQName: channelFQName,
                 symbols: symbols, interner: interner
             )
-        symbols.setParentSymbol(channelSymbol, for: channelElementTypeParameterSymbol)
         if channelTypeParameterSymbols.isEmpty {
+            // Only a newly supplied bootstrap binder is a local declaration
+            // owned by Channel. Imported T<n> IDs are producer-local tokens,
+            // not SymbolTable children; preserve already decoded ownership.
+            symbols.setParentSymbol(channelSymbol, for: channelElementTypeParameterSymbol)
             types.setNominalTypeParameterSymbols([channelElementTypeParameterSymbol], for: channelSymbol)
             types.setNominalTypeParameterVariances([.invariant], for: channelSymbol)
         }
