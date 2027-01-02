@@ -112,7 +112,7 @@ struct NativeFreezingExceptionOwnershipTests {
     private func contextWithFreezingDeclaration(_ usage: String) throws -> CompilationContext {
         let ctx = makeContextFromSource(usage)
         let sources = try BundledStdlib.collectBundledStdlibSources()
-        for path in ["internal/Annotations.kt", "native/concurrent/Freezing.kt"] {
+        for path in ["internal/Annotations.kt", "DeprecatedSinceKotlin.kt", "native/concurrent/Freezing.kt"] {
             let source = try #require(sources.first { $0.path == "__bundled_kotlin/\(path)" })
             _ = ctx.sourceManager.addFile(path: source.path, contents: source.contents, origin: .bundledStdlib)
         }
