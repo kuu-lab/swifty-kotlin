@@ -98,13 +98,17 @@ extension DataFlowSemaPhase {
 
         let mutexMembers = coroutineMemberRows(of: mutexSymbol, type: mutexType, symbols: symbols, interner: interner)
         let mutexFQName = syncPkg + [interner.intern("Mutex")]
-        if !context.bundledIndex.contains(ownerFQName: mutexFQName, name: interner.intern("lock"), arity: 0) {
+        if !context.bundledIndex.contains(ownerFQName: mutexFQName, name: interner.intern("lock"), arity: 0),
+           !context.bundledIndex.containsImportedDefaultedMember(ownerFQName: mutexFQName, name: interner.intern("lock"), arity: 0)
+        {
             mutexMembers.fn("lock", "kk_mutex_lock", ret: types.unitType, isSuspend: true)
         }
         if !context.bundledIndex.contains(ownerFQName: mutexFQName, name: interner.intern("lock"), arity: 1) {
             mutexMembers.fn("lock", "__kk_mutex_lock_owner", [(name: "owner", type: types.nullableAnyType)], ret: types.unitType, isSuspend: true)
         }
-        if !context.bundledIndex.contains(ownerFQName: mutexFQName, name: interner.intern("unlock"), arity: 0) {
+        if !context.bundledIndex.contains(ownerFQName: mutexFQName, name: interner.intern("unlock"), arity: 0),
+           !context.bundledIndex.containsImportedDefaultedMember(ownerFQName: mutexFQName, name: interner.intern("unlock"), arity: 0)
+        {
             mutexMembers.fn("unlock", "kk_mutex_unlock", ret: types.unitType)
         }
         if !context.bundledIndex.contains(ownerFQName: mutexFQName, name: interner.intern("unlock"), arity: 1) {
