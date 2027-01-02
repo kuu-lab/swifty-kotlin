@@ -910,6 +910,7 @@ public final class ASTModule {
     public let declarationCount: Int
     public let tokenCount: Int
     public let activeDeclsByFileRawID: [Int32: [DeclID]]
+    var uncheckedBodyRanges: [FileID: [SourceRange]] = [:]
 
     public let sortedFiles: [ASTFile]
 

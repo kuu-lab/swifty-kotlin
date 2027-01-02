@@ -1,6 +1,8 @@
 #if canImport(Testing)
 @testable import CompilerBackend
+@testable import CompilerCore
 @testable import TestStdlibCache
+@testable import CompilerTestSupport
 import Dispatch
 import Foundation
 import Testing
@@ -80,6 +82,127 @@ struct TestStdlibCacheContentAddressingTests {
         try FileManager.default.createDirectory(atPath: artifactPath, withIntermediateDirectories: true)
         try marker.write(toFile: artifactPath + "/marker.txt", atomically: true, encoding: .utf8)
         return artifactPath
+    }
+
+    @Test
+    func ciSourceSelectionKeepsSameCompilerKeyButNotChangedImageOrSemanticInputs() throws {
+        let firstSelection = #"{"CompilerBackendTests":["Strings.swift"]}"#
+        let secondSelection = #"{"CompilerBackendTests":["ResultAndThrowable.swift"]}"#
+        func context(selection: String, semantic: String = "1", lean: String = "lean-a") -> String {
+            let env = TestStdlibCompilerIdentity.environmentFingerprint([
+                "KSWIFTK_CI_TEST_SOURCES_JSON": selection,
+                "KSWIFTK_KIR_VERIFY": semantic,
+            ])
+            return "host|llvm|\(lean)|\(env)"
+        }
+        let first = context(selection: firstSelection)
+        let second = context(selection: secondSelection)
+        #expect(first == second)
+
+        try withTempBuildDirectory { root in
+            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+            let image = root.appendingPathComponent("CompilerBackendTests")
+            try Data("compiler-image-a".utf8).write(to: image)
+            func key(
+                _ context: String, sources: String = "stdlib-a",
+                recipe: TestStdlibCache.ProducerRecipe = .ordinaryFixture
+            ) throws -> String {
+                let compiler = try #require(TestStdlibCache.fullImageFingerprint(imageURL: image, context: context))
+                return try TestStdlibCache.contentKey(
+                    manifestHash: sources, compilerFingerprint: compiler, recipe: recipe
+                )
+            }
+            let ordinary = try key(first)
+            #expect(try key(second) == ordinary)
+            #expect(try key(first, recipe: .sharedDefault) != ordinary)
+            #expect(try key(first, sources: "stdlib-b") != ordinary)
+            #expect(try key(context(selection: secondSelection, semantic: "0")) != ordinary)
+            #expect(try key(context(selection: secondSelection, lean: "lean-b")) != ordinary)
+            // A changed selected test image must still invalidate the conservative
+            // fallback even though the selector's text is now ignored.
+            try Data("compiler-image-b".utf8).write(to: image)
+            #expect(try key(second) != ordinary)
+        }
+    }
+
+    @Test
+    func ordinaryFixtureRecipeAndIdentityAreSeparateFromSharedDefault() throws {
+        let original = CompilerTestSupport.makeCompilationContext(
+            inputs: [], moduleName: "KSwiftKStdlib", emit: .library,
+            outputPath: "/fixture-output", includeStdlib: true,
+            stdlibOnly: true, allowDefaultStdlibLibrary: false
+        )
+        let options = TestStdlibCache.fixtureOptions(outputBase: "/fixture-output")
+        #expect(options == original.options)
+        #expect(options.stdlibProfile == .full)
+        #expect(options.frontendFlags.isEmpty && options.runtimeFlags.isEmpty)
+        #expect(options.optLevel == .O0 && options.stdlibOnly)
+        #expect(options.stdlibLibraryPath == nil && !options.allowDefaultStdlibLibrary)
+        #expect(!TestStdlibCache.shouldReuseOrdinaryFixture(environment: [:]))
+        #expect(!TestStdlibCache.shouldReuseOrdinaryFixture(environment: ["KSWIFTK_STDLIB_CACHE_DIR": ""]))
+        #expect(TestStdlibCache.shouldReuseOrdinaryFixture(environment: ["KSWIFTK_STDLIB_CACHE_DIR": "/shared"]))
+        #expect(!TestStdlibCache.shouldReuseOrdinaryFixture(environment: [
+            "KSWIFTK_STDLIB_CACHE_DIR": "/shared", "KSWIFTK_TEST_ARTIFACT_TMPDIR": "/fresh",
+        ]))
+
+        let compiler = "loaded-compiler|host|llvm|lean|semantic-environment"
+        let standard = try TestStdlibCache.contentKey(manifestHash: "sources", compilerFingerprint: compiler)
+        let fixture = try TestStdlibCache.contentKey(
+            manifestHash: "sources", compilerFingerprint: compiler, recipe: .ordinaryFixture
+        )
+        #expect(fixture != standard)
+        #expect(fixture == "ordinary-fixture-v1-" + standard)
+        #expect(try TestStdlibCache.contentKey(
+            manifestHash: "changed-sources", compilerFingerprint: compiler, recipe: .ordinaryFixture
+        ) != fixture)
+        #expect(try TestStdlibCache.contentKey(
+            manifestHash: "sources", compilerFingerprint: compiler + "|changed", recipe: .ordinaryFixture
+        ) != fixture)
+        #expect(throws: (any Error).self) {
+            try TestStdlibCache.contentKey(
+                manifestHash: "sources", compilerFingerprint: nil, recipe: .ordinaryFixture
+            )
+        }
+
+        try withTempBuildDirectory { root in
+            var builds = 0
+            func resolve(_ key: String) throws -> String {
+                try TestStdlibCache.resolveOrBuildArtifact(buildDirectory: root, contentKey: key) {
+                    builds += 1
+                    return try fakeBuild(outputBase: $0, marker: "build-\(builds)")
+                }
+            }
+            let defaultPath = try resolve(standard)
+            let fixturePath = try resolve(fixture)
+            #expect(fixturePath != defaultPath)
+            #expect(try resolve(fixture) == fixturePath)
+            #expect(builds == 2)
+            #expect(try String(contentsOfFile: defaultPath + "/marker.txt", encoding: .utf8) == "build-1")
+            #expect(try String(contentsOfFile: fixturePath + "/marker.txt", encoding: .utf8) == "build-2")
+        }
+    }
+
+    @Test
+    func ordinaryFixtureRejectsAnIncompleteArtifactShape() throws {
+        try withTempBuildDirectory { root in
+            let fm = FileManager.default
+            try fm.createDirectory(at: root, withIntermediateDirectories: true)
+            for file in ["manifest.json", "metadata.bin"] {
+                try Data().write(to: root.appendingPathComponent(file))
+            }
+            try fm.createDirectory(at: root.appendingPathComponent("objects"), withIntermediateDirectories: false)
+            let inline = root.appendingPathComponent("inline-kir")
+            #expect(throws: (any Error).self) {
+                try TestStdlibCache.requireFixtureArtifactShape(root.path)
+            }
+            try Data().write(to: inline)
+            #expect(throws: (any Error).self) {
+                try TestStdlibCache.requireFixtureArtifactShape(root.path)
+            }
+            try fm.removeItem(at: inline)
+            try fm.createDirectory(at: inline, withIntermediateDirectories: false)
+            try TestStdlibCache.requireFixtureArtifactShape(root.path)
+        }
     }
 
     @Test

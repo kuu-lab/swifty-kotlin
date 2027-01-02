@@ -1,6 +1,7 @@
 package java.util
 
 import kotlin.collections.LinkedHashSet
+import kotlin.internal.KsPlatformType
 
 public class Properties : Hashtable<Any, Any>() {
     private var defaults: Properties? = null
@@ -11,16 +12,16 @@ public class Properties : Hashtable<Any, Any>() {
         this.defaults = defaults
     }
 
-    public fun getProperty(key: String): String? {
+    public fun getProperty(key: String): @KsPlatformType String {
         val value = get(key)
         if (value is String) return value
         return defaults?.getProperty(key)
     }
 
-    public fun getProperty(key: String, defaultValue: String): String =
+    public fun getProperty(key: String, defaultValue: String): @KsPlatformType String =
         getProperty(key) ?: defaultValue
 
-    public fun setProperty(key: String, value: String): Any? = put(key, value)
+    public fun setProperty(key: String, value: String): @KsPlatformType Any = put(key, value)
 
     public fun propertyNames(): Enumeration<Any> {
         val names = LinkedHashSet<Any>()

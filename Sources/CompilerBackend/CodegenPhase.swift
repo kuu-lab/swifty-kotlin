@@ -153,7 +153,9 @@ public final class CodegenPhase: CompilerPhase {
             entrySymbol: entrySymbol,
             target: ctx.options.target,
             diagnostics: ctx.diagnostics,
-            assertionsMode: ctx.options.assertionsMode
+            assertionsMode: ctx.options.assertionsMode,
+            jsClocks: Set(ctx.options.runtimeFlags.compactMap(WasmJSClock.init(rawValue:))),
+            jsRandomSeed: ctx.options.runtimeFlags.contains("wasm-js-random-seed")
         )
         guard result.directlyReachedStubs.isEmpty else {
             ctx.diagnostics.error(
@@ -567,6 +569,7 @@ public final class CodegenPhase: CompilerPhase {
         if isWasm {
             let functionsBySymbol = module.inlineArtifactFunctionsBySymbol()
             let functionValueFactories = WasmArchivedFunctionValueFactories(interner: ctx.interner)
+            let registerItableMethod = ctx.interner.intern("kk_object_register_itable_method")
             var worklist = initBodyFunctions + standaloneBodyFunctions
             var visited: Set<SymbolID> = []
             while let function = worklist.popLast() {
@@ -574,9 +577,12 @@ public final class CodegenPhase: CompilerPhase {
                     continue
                 }
                 let body = module.inlineArtifactBody(for: function)
+                var itableAddresses: Set<KIRExprID> = []
                 var closureBodyParameterCounts: [KIRExprID: Int] = [:]
                 for case let .call(_, callee, arguments, _, _, _, _, _) in body {
-                    if let closure = functionValueFactories.closureBody(callee: callee, arguments: arguments) {
+                    if callee == registerItableMethod, arguments.count == 4 {
+                        itableAddresses.insert(arguments[3])
+                    } else if let closure = functionValueFactories.closureBody(callee: callee, arguments: arguments) {
                         closureBodyParameterCounts[closure.expression] = closure.parameterCount
                     }
                 }
@@ -590,6 +596,12 @@ public final class CodegenPhase: CompilerPhase {
                            isDirectCall: call.isDirectCall
                        ) {
                         targetFunction = calledFunction
+                    } else if case let .constValue(result, .symbolRef(symbol)) = instruction,
+                              itableAddresses.contains(result), symbol.rawValue < 0,
+                              let bridge = functionsBySymbol[symbol],
+                              ctx.interner.resolve(bridge.name).hasPrefix("kk_itable_bridge_"),
+                              !bridge.isSuspend, !functionLinkInfo.unemittedFunctionSymbols.contains(symbol) {
+                        targetFunction = bridge
                     } else if case let .constValue(result, .symbolRef(symbol)) = instruction,
                               let expectedParameters = closureBodyParameterCounts[result],
                               let closure = functionsBySymbol[symbol],

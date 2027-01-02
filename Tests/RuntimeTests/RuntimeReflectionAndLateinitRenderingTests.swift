@@ -8,16 +8,9 @@ import Testing
     import Darwin
 #endif
 
-private func makeRuntimeString(_ value: String) -> Int {
-    value.withCString { cstr in
-        cstr.withMemoryRebound(to: UInt8.self, capacity: max(1, value.utf8.count)) { ptr in
-            Int(bitPattern: kk_string_from_utf8(ptr, Int32(value.utf8.count)))
-        }
-    }
-}
 
 private func kk_println_any(_ value: Int) {
-    __kk_print_raw(makeRuntimeString(runtimeRenderAnyForPrint(value) + "\n"))
+    __kk_print_raw(runtimeTestStringRawWithNonemptyBuffer(runtimeRenderAnyForPrint(value) + "\n"))
 }
 
 private func kk_println_any(_ value: UnsafeMutableRawPointer?) {
@@ -28,8 +21,8 @@ private func kk_println_any(_ value: UnsafeMutableRawPointer?) {
 struct RuntimeKTypeReflectionTests {
 
     private func registerKClassMetadata(typeToken: Int, qualifiedName: String, simpleName: String) {
-        let qualifiedNameRaw = makeRuntimeString(qualifiedName)
-        let simpleNameRaw = makeRuntimeString(simpleName)
+        let qualifiedNameRaw = runtimeTestStringRawWithNonemptyBuffer(qualifiedName)
+        let simpleNameRaw = runtimeTestStringRawWithNonemptyBuffer(simpleName)
         let result = __kk_kclass_register_metadata(typeToken, qualifiedNameRaw, simpleNameRaw, 0, 0, -1, -1, 0)
         #expect(result == 0)
     }
@@ -218,21 +211,21 @@ struct RuntimeKTypeReflectionTests {
             simpleName: "Void"
         )
 
-        let nothingType = kk_typeof(0, makeRuntimeString("java.lang.Void"), 0, 0)
-        let nullableNothingType = kk_typeof(0, makeRuntimeString("kotlin.Nothing"), 0, 1)
-        let otherUnknownType = kk_typeof(0, makeRuntimeString("com.example.Unresolved"), 0, 0)
+        let nothingType = kk_typeof(0, runtimeTestStringRawWithNonemptyBuffer("java.lang.Void"), 0, 0)
+        let nullableNothingType = kk_typeof(0, runtimeTestStringRawWithNonemptyBuffer("kotlin.Nothing"), 0, 1)
+        let otherUnknownType = kk_typeof(0, runtimeTestStringRawWithNonemptyBuffer("com.example.Unresolved"), 0, 0)
 
         #expect(runtimeRenderAnyForPrint(nothingType) == "kotlin.Nothing")
         #expect(runtimeRenderAnyForPrint(nullableNothingType) == "kotlin.Nothing?")
         #expect(runtimeRenderAnyForPrint(otherUnknownType) == "com.example.Unresolved")
 
-        let voidClass = __kk_kclass_create(0, makeRuntimeString("java.lang.Void"))
-        let kotlinNothingClass = __kk_kclass_create(0, makeRuntimeString("kotlin.Nothing"))
-        let unresolvedClass = __kk_kclass_create(0, makeRuntimeString("com.example.Unresolved"))
+        let voidClass = __kk_kclass_create(0, runtimeTestStringRawWithNonemptyBuffer("java.lang.Void"))
+        let kotlinNothingClass = __kk_kclass_create(0, runtimeTestStringRawWithNonemptyBuffer("kotlin.Nothing"))
+        let unresolvedClass = __kk_kclass_create(0, runtimeTestStringRawWithNonemptyBuffer("com.example.Unresolved"))
         #expect(voidClass != kotlinNothingClass)
         #expect(voidClass != unresolvedClass)
         #expect(kotlinNothingClass != unresolvedClass)
-        #expect(__kk_kclass_create(0, makeRuntimeString("java.lang.Void")) == voidClass)
+        #expect(__kk_kclass_create(0, runtimeTestStringRawWithNonemptyBuffer("java.lang.Void")) == voidClass)
     }
 
     @Test func invalidHandlesReturnSentinels() {
@@ -431,7 +424,7 @@ struct RuntimeKClassStringTests {
 @Suite(.serialized, .runtimeIsolation(.gcOnly))
 struct RuntimeLateinitExceptionTests {
     private func getOrThrow(_ value: Int, thrown: inout Int) -> Int {
-        kk_lateinit_get_or_throw(value, makeRuntimeString("name"), &thrown)
+        kk_lateinit_get_or_throw(value, runtimeTestStringRawWithNonemptyBuffer("name"), &thrown)
     }
 
     @Test func lateinitIsInitializedReturnsRawBoolean() {

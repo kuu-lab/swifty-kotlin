@@ -51,8 +51,10 @@ extension JVMBackendTests {
             let source = #"""
             fun main() {
                 println(sequenceOf(1.toByte(), 2.toByte()).sum())
+                println(sequenceOf(4.toShort(), 5.toShort()).sum())
                 println(sequenceOf(10, 20).sum())
                 println(sequenceOf(30L, 40L).sum())
+                println(sequenceOf(1.25f, 4.25f).sum())
                 println(sequenceOf(1.25, 2.75).sum())
                 println(sequenceOf(2L, 4L).average())
                 println(sequenceOf<Int>().sum())
@@ -67,8 +69,18 @@ extension JVMBackendTests {
             #expect(compilation.0 == 0, "\(compilation.1.map(\.message))")
 
             let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
+            let calls = try javap(["-classpath", artifact, "-c", "HelloKt"])
+            try #require(calls.exitCode == 0, "\(calls.stderr)")
+            for (type, result) in [
+                ("Byte", "I"), ("Short", "I"), ("Int", "I"),
+                ("Long", "J"), ("Float", "F"), ("Double", "D"),
+            ] {
+                let method = "kotlin/sequences/SequencesKt.sumOf\(type):(Lkotlin/sequences/Sequence;)\(result)"
+                #expect(calls.stdout.contains(method), "missing \(method)")
+            }
             let candidate = try java(["-cp", artifact + ":" + runtime, "HelloKt"])
-            #expect(candidate.stdout == "3\n30\n70\n4.0\n3.0\n0\ntrue\n")
+            #expect(candidate.exitCode == 0, "\(candidate.stderr)")
+            #expect(candidate.stdout == "3\n9\n30\n70\n5.5\n4.0\n3.0\n0\ntrue\n")
             #expect(candidate.stderr.isEmpty)
 
             let referenceCompile = try jvmTool(
@@ -81,6 +93,7 @@ extension JVMBackendTests {
                 "-cp", root.appendingPathComponent("reference.jar").path + ":" + runtime,
                 "HelloKt",
             ])
+            #expect(reference.exitCode == 0, "\(reference.stderr)")
             #expect(candidate.stdout == reference.stdout)
             #expect(reference.stderr.isEmpty)
         }

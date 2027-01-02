@@ -345,6 +345,29 @@ extension WasmRuntimeHelpers {
         emitHelperCall(&code, ctx: ctx, "__kk_array_component_type", 2)
     }
 
+    static func emitKClassIsInstanceBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
+        let component = 2
+        // Native returns false for a non-KClass receiver, and checks the
+        // stored token before applying the optional reference-array constraint.
+        emitBoxReceiverGuard(&code, ctx: ctx, typeID: L.kclassTypeID, minimumWords: 11, missing: 0)
+        code.localGet(1)
+        emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
+        emitHelperCall(&code, ctx: ctx, "kk_op_is", 2)
+        code.op(WasmOpcode.i64Eqz)
+        code.returnIf(0)
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.kclassArrayComponentOffset)
+        code.localTee(component)
+        code.op(WasmOpcode.i64Eqz)
+        code.returnIf(1)
+        emitIsReferenceArray(&code, ctx: ctx, local: 1)
+        code.op(WasmOpcode.i32Eqz)
+        code.returnIf(0)
+        emitLoadArrayComponent(&code, array: 1)
+        code.i64ExtendFromComparison()
+        code.localGet(component)
+        emitHelperCall(&code, ctx: ctx, "$__kk_wasm_array_component_assignable", 2)
+    }
+
     static func emitArrayOpCastBody(_ code: inout WasmCode, ctx: WasmModuleContext, safe: Bool) {
         code.localGet(0)
         code.localGet(1)

@@ -12,13 +12,7 @@ extension WasmRuntimeHelpers {
     emitBeginReglistLoop(&code, entryLocal: entry)
     // appendKClassObjectRegistration supplies the allocated singleton
     // and its no-argument ensure-init function as a table index.
-    emitLoadAt(&code, baseLocal: entry, byteOffset: 16)
-    code.i64Const(2)
-    code.op(WasmOpcode.i64Eq)
-    emitLoadAt(&code, baseLocal: entry, byteOffset: 24)
-    code.i64Const(2)
-    code.op(WasmOpcode.i64Eq)
-    code.op(WasmOpcode.i32And)
+    emitKClassRegistrationKindAndArityMatch(&code, entry: entry, kind: 2, arity: 2)
     code.openIf()
     emitLoadAt(&code, baseLocal: entry, byteOffset: 40)
     code.localTee(initializer)

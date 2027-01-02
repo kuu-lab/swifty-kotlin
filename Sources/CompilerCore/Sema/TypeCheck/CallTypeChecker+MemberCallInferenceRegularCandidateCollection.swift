@@ -413,8 +413,13 @@ extension CallTypeChecker {
             // imported package declarations may have the same semantic parent,
             // so determine ownership from the declaration FQN.
             let nominalRangeMembers: [SymbolID] = {
-                guard !rangeSourceCandidates.isEmpty, request.args.isEmpty,
+                guard !rangeSourceCandidates.isEmpty,
                       request.ast.arena.isExplicitCall(request.id),
+                      !request.ast.arena.isInfixCall(request.id),
+                      request.args.isEmpty || (
+                          request.args.count == 1 && argTypes.count == 1
+                              && request.explicitTypeArgs.isEmpty && !request.args[0].isSpread
+                      ),
                       let owner = driver.helpers.nominalSymbol(
                           of: memberLookupType, types: request.sema.types
                       ),
@@ -425,7 +430,15 @@ extension CallTypeChecker {
                     named: request.calleeName, receiverType: memberLookupType, sema: request.sema,
                     interner: request.interner
                 ).filter { candidate in
-                    request.sema.symbols.symbol(candidate)?.fqName == memberFQName
+                    // Extend the existing nominal tier only to a proven exact
+                    // unary signature: numeric conversion or nullable coercion
+                    // must not hide cross-width or nullable extensions.
+                    guard request.args.isEmpty || (
+                        request.sema.symbols.functionSignature(for: candidate).map {
+                            $0.typeParameterSymbols.isEmpty && $0.parameterTypes == argTypes
+                        } == true
+                    ) else { return false }
+                    return request.sema.symbols.symbol(candidate)?.fqName == memberFQName
                         && request.sema.symbols.isSourceBackedSymbol(candidate)
                         && !request.sema.symbols.isSyntheticStubSymbol(candidate)
                         && request.sema.symbols.memberExtensionOwnerSymbol(for: candidate) == nil
@@ -594,8 +607,8 @@ extension CallTypeChecker {
                 if let preferred = nonEmpty(arrayConversionSourceCandidates)
                     ?? nonEmpty(mutableMapPutAllSourceCandidates)
                     ?? nonEmpty(primitiveArraySourceCandidates)
-                    ?? nonEmpty(scopedRangeUserCandidates)
                     ?? nonEmpty(nominalRangeMembers)
+                    ?? nonEmpty(scopedRangeUserCandidates)
                     ?? nonEmpty(rangeSourceCandidates)
                 {
                     return preferred

@@ -759,8 +759,7 @@ extension CallLowerer {
             isSuspend: true, isInline: false
         )))
         driver.ctx.appendGeneratedCallableDecl(decl)
-        let ref = arena.appendExpr(.symbolRef(symbol), type: convertedType)
-        instructions.append(.constValue(result: ref, value: .symbolRef(symbol)))
+        let ref = emitConstant(.symbolRef(symbol), type: convertedType, arena: arena, into: &instructions)
         driver.ctx.registerCallableValue(
             ref, symbol: symbol, callee: name,
             captureArguments: [originalValue], hasClosureParam: true

@@ -17,19 +17,6 @@ struct CollectionImplicitToListApplicabilityTests {
             return path.path
         }
 
-        func context(_ inputs: [String], emit: EmitMode = .kirDump,
-                     output: String = "/unused", search: [String] = []) throws -> CompilationContext {
-            let ctx = CompilationContext(
-                options: CompilerOptions(moduleName: emit == .library ? "Provider" : "Consumer",
-                    inputs: inputs, outputPath: output, emit: emit, searchPaths: search,
-                    target: .hostDefault(), includeStdlib: false, allowDefaultStdlibLibrary: false),
-                sourceManager: SourceManager(), diagnostics: DiagnosticEngine(), interner: StringInterner()
-            )
-            for phase: CompilerPhase in [LoadSourcesPhase(), LexPhase(), ParsePhase(), BuildASTPhase(), SemaPhase()] {
-                try phase.run(ctx)
-            }
-            return ctx
-        }
 
         let provider = try write("Provider.kt", """
             package example
@@ -61,7 +48,7 @@ struct CollectionImplicitToListApplicabilityTests {
         var search: [String] = []
         if imported {
             let artifact = directory.appendingPathComponent("Provider.kklib").path
-            let producer = try context([provider], emit: .library, output: artifact)
+            let producer = try makeOrdinaryResolutionFixtureContext([provider], emit: .library, output: artifact)
             try #require(!producer.diagnostics.hasError)
             try BuildKIRPhase().run(producer)
             try LoweringPhase().run(producer)
@@ -88,7 +75,7 @@ struct CollectionImplicitToListApplicabilityTests {
                 return (id, range.start.offset)
             }.sorted { $0.1 < $1.1 }.map(\.0)
         }
-        let ctx = try context(imported ? [consumer] : [provider, consumer], search: search)
+        let ctx = try makeOrdinaryResolutionFixtureContext(imported ? [consumer] : [provider, consumer], search: search)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let types = sema.types
@@ -130,7 +117,7 @@ struct CollectionImplicitToListApplicabilityTests {
             #expect(binding.substitutedTypeArguments.isEmpty)
         }
 
-        let rejected = try context(imported ? [invalid] : [provider, invalid], search: search)
+        let rejected = try makeOrdinaryResolutionFixtureContext(imported ? [invalid] : [provider, invalid], search: search)
         let diagnostics = rejected.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(diagnostics.map(\.code).sorted() == ["KSWIFTK-SEMA-0002", "KSWIFTK-SEMA-0473"])
         #expect(diagnostics.allSatisfy { $0.primaryRange != nil })

@@ -770,6 +770,18 @@ extension DataFlowSemaPhase {
                 for: symbol
             )
 
+            if sourceManager.origin(of: file.fileID) == .bundledStdlib,
+               sourceManager.jvmProvenance(of: file.fileID) == nil,
+               funDecl.modifiers.contains(.external), funDecl.body == .unit,
+               let receiverType, case .primitive(_, .nonNull) = types.kind(of: receiverType),
+               let signature = symbols.functionSignatureIfKnown(for: symbol) {
+                adoptMarkedPrimitiveMemberAuthority(
+                    symbol, signature: signature, origin: .authoredBundledSource,
+                    annotations: symbols.annotations(for: symbol),
+                    externalLinkName: symbols.externalLinkNameIfKnown(for: symbol),
+                    symbols: symbols, types: types, interner: interner
+                )
+            }
             if sourceManager.hasBundledDeclarationAuthority(for: file.fileID),
                let receiverType, case .primitive = types.kind(of: receiverType) {
                 adoptBundledPrimitiveMemberIfOwned(

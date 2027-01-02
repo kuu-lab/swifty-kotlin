@@ -355,7 +355,7 @@ final class ABILoweringPass: LoweringPass {
             ) -> KIRExprID? {
                 guard classType.nullability == .nonNull,
                       symbols.symbol(classType.classSymbol)?.flags.contains(.valueType) == true,
-                      let boxCallee = boxingCallee(
+                      let boxPlan = boxingPlan(
                           argType: argType, paramType: types.anyType, callee: callee,
                           types: types, interner: ctx.interner, boxingCalleeTable: boxingCalleeTable,
                           symbols: symbols, preferStaticPrimitive: true
@@ -363,7 +363,7 @@ final class ABILoweringPass: LoweringPass {
                 else { return nil }
                 let boxedValueClass = module.arena.appendTemporary(type: types.anyType)
                 emitBoxCallWithValueClassTag(
-                    boxCallee: boxCallee, value: operand, rawSourceKind: types.kind(of: argType),
+                    boxPlan: boxPlan, value: operand, rawSourceKind: types.kind(of: argType),
                     result: boxedValueClass, resultType: types.anyType,
                     types: types, symbols: symbols, interner: ctx.interner,
                     arena: module.arena, sema: ctx.sema, cache: ctx.nominalDispatchCache,
@@ -1129,14 +1129,14 @@ final class ABILoweringPass: LoweringPass {
                             // boxed `Double`/`Float` against raw bit patterns,
                             // which boxing here would defeat.
                             guard i > 0,
-                                  let boxCallee = boxCalleeForPrimitive(
+                                  let boxPlan = primitiveBoxingPlan(
                                       types.kind(of: argType),
                                       boxingCalleeTable: boxingCalleeTable,
                                       preferStaticPrimitive: true
                                   )
                             else { continue }
                             boxedArguments[i] = emitBoxedTemporary(
-                                boxCallee: boxCallee, value: boxedArguments[i],
+                                boxPlan: boxPlan, value: boxedArguments[i],
                                 rawSourceKind: types.kind(of: argType), resultType: types.anyType,
                                 types: types, symbols: symbols, interner: ctx.interner, arena: module.arena,
                                 sema: ctx.sema, cache: ctx.nominalDispatchCache, into: &newBody
@@ -1189,14 +1189,14 @@ final class ABILoweringPass: LoweringPass {
                         resolveValueClassKind($0, types: types, symbols: symbols)
                     }
                     if let argKind,
-                       let boxCallee = boxCalleeForPrimitive(
+                       let boxPlan = primitiveBoxingPlan(
                            argKind,
                            boxingCalleeTable: boxingCalleeTable,
                            preferStaticPrimitive: true
                        )
                     {
                         boxedArguments[0] = emitBoxedTemporary(
-                            boxCallee: boxCallee, value: firstArg, rawSourceKind: rawArgKind ?? argKind,
+                            boxPlan: boxPlan, value: firstArg, rawSourceKind: rawArgKind ?? argKind,
                             resultType: types.anyType, types: types, symbols: symbols,
                             interner: ctx.interner, arena: module.arena, sema: ctx.sema,
                             cache: ctx.nominalDispatchCache, into: &newBody
@@ -1407,7 +1407,7 @@ final class ABILoweringPass: LoweringPass {
         guard isAnyOrNullableAny(functionReturnKind)
             || isNonValueClassReference(functionReturnKind, symbols: symbols)
             || needsBoxingForCopy(sourceKind: resolvedValueKind, targetKind: functionReturnKind),
-              let boxCallee = boxCalleeForPrimitive(
+              let boxPlan = primitiveBoxingPlan(
                   resolvedValueKind,
                   boxingCalleeTable: boxingCalleeTable,
                   preferStaticPrimitive: true
@@ -1417,7 +1417,7 @@ final class ABILoweringPass: LoweringPass {
         }
         var instructions: [KIRInstruction] = []
         let boxedResult = emitBoxedTemporary(
-            boxCallee: boxCallee, value: value, rawSourceKind: rawValueKind,
+            boxPlan: boxPlan, value: value, rawSourceKind: rawValueKind,
             resultType: returnType, types: types, symbols: symbols, interner: interner,
             arena: module.arena, sema: sema, cache: cache, into: &instructions
         )
@@ -1483,7 +1483,7 @@ final class ABILoweringPass: LoweringPass {
         if isDirectNonNullEnumCopy { return nil }
         if isAnyOrNullableAny(toKind) || needsBoxingForCopy(sourceKind: fromKind, targetKind: toKind)
             || isNonValueClassReference(rawToKind, symbols: symbols),
-           let boxCallee = boxCalleeForPrimitive(
+           let boxPlan = primitiveBoxingPlan(
                fromKind,
                boxingCalleeTable: boxingCalleeTable,
                preferStaticPrimitive: true
@@ -1491,7 +1491,7 @@ final class ABILoweringPass: LoweringPass {
         {
             var instructions: [KIRInstruction] = []
             emitBoxCallWithValueClassTag(
-                boxCallee: boxCallee,
+                boxPlan: boxPlan,
                 value: from,
                 rawSourceKind: rawFromKind,
                 result: to,

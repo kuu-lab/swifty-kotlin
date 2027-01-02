@@ -184,6 +184,12 @@ backend_case() {
   fi
 }
 
+is_source_domain() {
+  local file="$1"
+  [[ "$file" == */* ]] || file="./$file"
+  [[ "${file%/*}" -ef "$SCRIPT_DIR/diff_source_cases" ]]
+}
+
 jvm_optimization_profile() {
   [[ "$1" == class || "$1" == jar ]]
 }
@@ -376,6 +382,16 @@ for file in "${CASES[@]}"; do
     continue
   fi
   selected=$((selected + 1))
+  if is_source_domain "$file"; then
+    if [[ "$DIFF_NATIVE_STDLIB_MODE" != source ]]; then
+      echo "FAIL $file (requires DIFF_NATIVE_STDLIB_MODE=source)" >&2
+      exit 1
+    fi
+    if [[ ! -f "${file%.kt}.out" ]]; then
+      echo "FAIL $file (missing fixed Native source stdout: ${file%.kt}.out)" >&2
+      exit 1
+    fi
+  fi
   if [[ "$DIFF_BACKEND" == jvm ]]; then
     if [[ -z "${DIFF_JVM_OPTIMIZATION:-}" ]]; then
       validate_jvm_runtime_parity_marker "$file" || exit 1
@@ -985,6 +1001,14 @@ run_case() {
     validate_runtime_expectation_compatibility "$file" "$xfail_reason" \
       "DIFF_EXPECT_EXIT cannot be used with compile_fail, XFAIL, or JVM runtime parity" || return 1
   fi
+  local source_oracle="" output
+  if [[ "$DIFF_NATIVE_STDLIB_MODE" == source ]] && is_source_domain "$file"; then
+    if [[ -n "$xfail_reason" || $expected_exit -ne 0 ]]; then
+      echo "FAIL $file (Native source domains require zero exit and cannot use XFAIL)"
+      return 1
+    fi
+    source_oracle="${file%.kt}.out"
+  fi
   local expect_stderr_empty=0 stderr_header stderr_status=0
   stderr_header="$(grep -nE '^[[:space:]]*//[[:space:]]*DIFF_EXPECT_STDERR_EMPTY([[:space:]:]|$)' "$file")" || stderr_status=$?
   if (( stderr_status > 1 )); then
@@ -1247,6 +1271,14 @@ run_case() {
   fi
   if [[ $stdout_diff -eq 0 && $ref_run -eq $expected_exit && $candidate_run -eq $expected_exit ]]; then
     if [[ -n "$xfail_reason" ]]; then echo "XPASS $file ($xfail_reason)"; return 1; fi
+    if [[ -n "$source_oracle" ]]; then
+      for output in "$dir/reference.stdout" "$dir/candidate.stdout"; do
+        if ! diff -u -- "$source_oracle" "$output"; then
+          echo "FAIL $file (differs from fixed Native source stdout)"
+          return 1
+        fi
+      done
+    fi
     echo "PASS $file"; return 0
   fi
 

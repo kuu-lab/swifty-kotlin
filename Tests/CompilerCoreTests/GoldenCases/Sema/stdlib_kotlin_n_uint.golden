@@ -11,7 +11,7 @@ expr e@4:5 localDecl values mutable=0 type=_ init=e@4:18 type=Unit ref=__local_0
 expr e@5:19 uint(17) type=UInt
 expr e@5:5 localDecl divisor mutable=0 type=_ init=e@5:19 type=Unit ref=__local_1.divisor[kind=local;type=UInt;origin=fixture]
 expr e@6:13 name(values) type=kotlin.UIntArray ref=__local_0.values[kind=local;type=kotlin.UIntArray;origin=fixture]
-expr e@6:13#1 memberCall recv=e@6:13 callee=size args=[] type=Int call=kotlin.collections.size.$get[kind=fun;recv=kotlin.UIntArray;params=;ret=Int]
+expr e@6:13#1 memberCall recv=e@6:13 callee=size args=[] type=Int ref=kotlin.UIntArray.size[kind=prop;type=Int]
 expr e@6:5 call callee=e@6:5#1 args=[_:e@6:13#1] type=Unit call=kotlin.io.println[kind=fun;params=Int;ret=Unit;names=[message]]
 expr e@7:13 name(values) type=kotlin.UIntArray ref=__local_0.values[kind=local;type=kotlin.UIntArray;origin=fixture]
 expr e@7:20 int(1) type=Int

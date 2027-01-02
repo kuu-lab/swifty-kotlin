@@ -499,7 +499,7 @@ extension NativeEmitter.FunctionEmissionContext {
         // it must not be treated as a direct callee here: doing so turns
         // a captured parameter such as `transform` into an undefined
         // external `_transform` symbol (KSP-499 compiler regression).
-        let isFunctionValueInvoke = NativeEmitter.functionValueInvokeCallees.contains(calleeName)
+        let isFunctionValueInvoke = RuntimeFunctionInvocation.byName[calleeName] != nil
         // SequenceScope symbols retain generic parameter types for ABI
         // boxing, but their source bodies do not implement the runtime
         // builder. Honor the remapped bridge after boxing is complete.

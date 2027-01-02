@@ -18,7 +18,7 @@ expr e@6:20 name(map) type=kotlin.collections.MutableMap<String, Int?> ref=getOr
 expr e@6:33 name(key) type=String ref=getOrPutNullable.$0.key[kind=vparam;origin=fixture]
 expr e@6:40 int(2) type=Int
 expr e@6:38 lambda params=[] body=e@6:40 label=getOrPut type=() -> Int?
-expr e@6:20#1 memberCall recv=e@6:20 callee=getOrPut args=[_:e@6:33,_:e@6:38] type=Int? call=kotlin.collections.getOrPut[kind=fun;recv=kotlin.collections.MutableMap<T0,T1>;params=T0,fn{p=;ret=T1};ret=T1;gen=2;names=[key,defaultValue]]
+expr e@6:20#1 memberCall recv=e@6:20 callee=getOrPut args=[_:e@6:33,_:e@6:38] type=Int? call=kotlin.collections.getOrPut[kind=fun;recv=kotlin.collections.MutableMap<T0,T1>;params=T0,fn{p=;ret=T1};ret=T1;gen=2;names=[key,defaultValue]] targs=[String,Int?]
 expr e@6:5 localDecl existing mutable=0 type=_ init=e@6:20#1 type=Unit ref=__local_0.existing[kind=local;type=Int?;origin=fixture]
 expr e@7:33 name(existing) type=Int? ref=__local_0.existing[kind=local;type=Int?;origin=fixture]
 expr e@7:5 localDecl checkedExisting mutable=0 type=Int? init=e@7:33 type=Unit ref=__local_1.checkedExisting[kind=local;type=Int?;origin=fixture]
@@ -26,7 +26,7 @@ expr e@8:19 name(map) type=kotlin.collections.MutableMap<String, Int?> ref=getOr
 expr e@8:32 string(missing) type=String
 expr e@8:45 name(null) type=Nothing?
 expr e@8:43 lambda params=[] body=e@8:45 label=getOrPut type=() -> Int?
-expr e@8:19#1 memberCall recv=e@8:19 callee=getOrPut args=[_:e@8:32,_:e@8:43] type=Int? call=kotlin.collections.getOrPut[kind=fun;recv=kotlin.collections.MutableMap<T0,T1>;params=T0,fn{p=;ret=T1};ret=T1;gen=2;names=[key,defaultValue]]
+expr e@8:19#1 memberCall recv=e@8:19 callee=getOrPut args=[_:e@8:32,_:e@8:43] type=Int? call=kotlin.collections.getOrPut[kind=fun;recv=kotlin.collections.MutableMap<T0,T1>;params=T0,fn{p=;ret=T1};ret=T1;gen=2;names=[key,defaultValue]] targs=[String,Int?]
 expr e@8:5 localDecl missing mutable=0 type=_ init=e@8:19#1 type=Unit ref=__local_2.missing[kind=local;type=Int?;origin=fixture]
 expr e@9:32 name(missing) type=Int? ref=__local_2.missing[kind=local;type=Int?;origin=fixture]
 expr e@9:5 localDecl checkedMissing mutable=0 type=Int? init=e@9:32 type=Unit ref=__local_3.checkedMissing[kind=local;type=Int?;origin=fixture]

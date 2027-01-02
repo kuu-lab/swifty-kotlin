@@ -125,7 +125,10 @@ extension DataFlowSemaPhase {
                 usageID: ann.usageID
             )
         }
-        symbols.setAnnotations(records, for: symbol)
+        symbols.setDeclarationAnnotations(
+            records, for: symbol,
+            isBundled: sourceFileID.map { sourceManager?.hasBundledDeclarationAuthority(for: $0) == true } ?? false
+        )
 
         if astAnnotations.contains(where: { KnownCompilerAnnotation.ksSymbolName.matches($0.name) }) {
             if !isBundledSourceFile(sourceFileID, sourceManager: sourceManager) {

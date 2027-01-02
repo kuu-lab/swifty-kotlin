@@ -24,7 +24,7 @@ public open class OutputStreamWriter : Writer {
 
     public fun write(value: CharArray): Unit = write(String(value))
 
-    public fun write(value: CharArray, offset: Int, length: Int): Unit {
+    public override fun write(value: CharArray, offset: Int, length: Int): Unit {
         checkReaderWriterRange(offset, length, value)
         write(String(value, offset, length))
     }

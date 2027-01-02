@@ -22,7 +22,7 @@ expr e@8:19 call callee=e@8:19#1 args=[_:e@8:26#1] type=UByte call=kotlin.UByte[
 expr e@8:5 localDecl allBits mutable=0 type=_ init=e@8:19 type=Unit ref=__local_2.allBits[kind=local;type=UByte;origin=fixture]
 expr e@9:21 name(Byte) type=kotlin.Byte.Companion ref=kotlin.Byte[kind=class]
 expr e@9:21#1 memberCall recv=e@9:21 callee=MIN_VALUE args=[] type=Byte call=kotlin.MIN_VALUE.$get[kind=fun;recv=kotlin.Byte.Companion;params=;ret=Byte]
-expr e@9:21#2 memberCall recv=e@9:21#1 callee=toByte args=[] type=Byte
+expr e@9:21#2 memberCall recv=e@9:21#1 callee=toByte args=[] type=Byte call=kotlin.Byte.toByte[kind=fun;recv=Byte;params=;ret=Byte]
 expr e@9:15 call callee=e@9:15#1 args=[_:e@9:21#2] type=UByte call=kotlin.UByte[kind=fun;params=Byte;ret=UByte;names=[data]]
 expr e@9:5 localDecl min mutable=0 type=_ init=e@9:15 type=Unit ref=__local_3.min[kind=local;type=UByte;origin=fixture]
 expr e@10:33 int(0) type=Int

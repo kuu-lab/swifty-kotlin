@@ -198,6 +198,30 @@ that the official and repository runtime JARs are distinct.
 
 ## Standalone exceptions
 
+Nightly runs [the Native source domains](../diff_source_cases) at O0 and O2
+with the stdlib compiled in-module. Each program and its Kotlin reference
+must exit successfully and reproduce the adjacent `.out` exactly. The
+artifact corpus in this directory runs separately. To run one domain locally,
+use `env -u DIFF_STDLIB_LIBRARY DIFF_NATIVE_STDLIB_MODE=source DIFF_KSWIFTC_FLAGS=-O0 bash Scripts/diff_kotlinc.sh Scripts/diff_source_cases/time.kt`.
+
+- [Control flow](../diff_source_cases/control_flow.kt) checks non-local
+  returns from Set and IntArray iteration and indexed List iteration.
+- [Time](../diff_source_cases/time.kt) checks Duration operations, including
+  a DurationUnit ordinal path that differs in the compiled library.
+- [Collection views](../diff_source_cases/collection_views.kt) checks inferred
+  and erased view types and backing-list mutation. The cached counterpart
+  stays in `collection_views.kt`.
+- [Classes and delegation](../diff_source_cases/classes_delegation.kt) runs
+  inherited captures, AbstractIterator subclasses, generic nullable fields
+  interface default bodies, erased generic returns from nested singletons
+  and HashSet superclass constructors. Cached coverage remains in
+  `classes_delegation.kt` and `nested_object_generic_return_matrix.kt`.
+- [Value rendering](../diff_source_cases/interfaces_value_classes.kt) checks
+  generated data-class methods for Unit and nullable Unit properties.
+- [Native strings](../diff_source_cases/strings_native.kt) tests the
+  `CharSequence.length` interface slot with the top-level stdlib extensions
+  present in the same module.
+
 The system_output_close.kt case irreversibly closes System.out; a shared
 executable would suppress every subsequent case. Keep this one process distinct.
 

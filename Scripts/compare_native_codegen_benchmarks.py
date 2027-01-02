@@ -142,6 +142,8 @@ def load(path, parallel):
     jobs = receipt["jobs"]
     check(type(jobs) is int and jobs > 1, "expected more than one explicit frontend worker")
     cap = receipt.get("codegen_jobs_requested")
+    check(receipt.get("codegen_serial_partitions", False) is False,
+          "serial library partitions are not the monolithic same-compiler baseline")
     check(receipt["codegen_parallel"] is parallel, "expected serial baseline then parallel candidate")
     if parallel:
         check(type(cap) is int and cap > 1

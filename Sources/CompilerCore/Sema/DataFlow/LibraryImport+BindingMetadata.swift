@@ -61,7 +61,7 @@ extension DataFlowSemaPhase {
         applyImportedBindingMetadata(record, symbol: symbol, symbols: symbols)
 
         if !record.annotations.isEmpty {
-            symbols.setAnnotations(record.annotations, for: symbol)
+            symbols.setDeclarationAnnotations(record.annotations, for: symbol, isBundled: isStdlibArtifact)
         }
 
         applyImportedCallableMetadata(
@@ -199,6 +199,21 @@ extension DataFlowSemaPhase {
                 isStdlibArtifact: isStdlibArtifact
             )
             symbols.setFunctionSignature(signature, for: symbol)
+            if isStdlibArtifact, binding.isStdlibArtifact, !binding.isKlib,
+               symbols.isImportedStdlibSymbol(symbol), record.kind == .function,
+               record.callableBodyOrigin == .noSourceBody, !record.isMemberExtension,
+               record.arity == 0,
+               record.annotations.contains(where: {
+                   $0.annotationFQName == KnownCompilerAnnotation.ksPrimitiveMember.qualifiedName
+                       && $0.retention == .binary
+               }) {
+                adoptMarkedPrimitiveMemberAuthority(
+                    symbol, signature: signature, origin: .validatedOwnStdlibImport,
+                    annotations: record.annotations,
+                    externalLinkName: record.externalLinkName,
+                    symbols: symbols, types: types, interner: interner
+                )
+            }
             if record.kind == .function {
                 symbols.markImportedKotlinCallableBodyOrigin(record.callableBodyOrigin, for: symbol)
             }

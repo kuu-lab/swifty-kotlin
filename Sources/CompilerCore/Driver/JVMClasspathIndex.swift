@@ -1723,7 +1723,6 @@ final class JVMClasspathIndex {
     }
 
     private func isCovered(_ name: String, covered: Set<String>) -> Bool {
-        // The repository JVM profile does not define kotlin.uuid, so an explicit stdlib classpath must supply it.
         let providedByKotlinRuntime = name.hasPrefix("kotlin/") && !name.hasPrefix("kotlin/uuid/")
             && !requiredLazyClassNames.contains(name)
         return providedByKotlinRuntime || covered.contains(name) || sourceClassNames.contains(name)
@@ -1765,6 +1764,13 @@ final class JVMClasspathIndex {
             JVMPluginSyntheticDeclarationContext(classpath: self, sourceManager: ctx.sourceManager)
         )
         let projectedMethods = pluginBindings.projectedMethodKeys
+        var authoredFacadeMethods = [String: Set<String>]()
+        for declaration in try JVMStdlibCatalog.manifest().declarations {
+            guard let facade = declaration.runtimeFacade, let methods = declaration.authoredFacadeMethods,
+                  let companion = declaration.companionSingletonField,
+                  classes[companion.companion] != nil else { continue }
+            authoredFacadeMethods[facade, default: []].formUnion(methods)
+        }
         let neededLazy = lazyClassNames.isEmpty ? nil : referencedLazyClasses(
             into: ctx, covered: covered, additionalRoots: requiredLazyClassNames, preparedInheritance: &preparedInheritance
         )
@@ -1804,6 +1810,9 @@ final class JVMClasspathIndex {
             let statics = own.filter {
                 $0.isStatic && !projectedMethods.contains($0.owner + "." + $0.name + $0.descriptor)
             }
+            let facadeFunctions = authoredFacadeMethods[info.name].map { authored in
+                statics.filter { !authored.contains($0.name + $0.descriptor) }
+            } ?? statics
             let topLevelProperties = info.kotlinTopLevelProperties.filter {
                 !JVMFrameworkClasspathExposureRules.replacesImportedProperty($0.source, getter: $0.getter)
                     && JVMFrameworkClasspathExposureRules.exposesTopLevelProperty($0.source, getter: $0.getter, owner: info, in: self)
@@ -1833,7 +1842,7 @@ final class JVMClasspathIndex {
                     }
                     source += "}\n"
                 }
-                for method in statics {
+                for method in facadeFunctions {
                     if let suspend = method.kotlinSuspendFunction, method.kotlinFunction == nil {
                         source += "external " + functionDeclaration(method, asExtension: suspend.receiverIsNullable != nil) + "\n"
                         continue
@@ -1911,7 +1920,7 @@ final class JVMClasspathIndex {
             sourceClasses[file] = info
             declarationFiles.insert(file)
             if info.isKotlinFileFacade == true {
-                kotlinFacadeMethods[file] = statics
+                kotlinFacadeMethods[file] = facadeFunctions
                 if !topLevelProperties.isEmpty {
                     kotlinFacadeGetters[file] = topLevelProperties.map(\.getter)
                 }
@@ -2411,6 +2420,16 @@ final class JVMClasspathIndex {
                 source += modifiers + "val `\(propertyName)`: \(propertyType) get() = null!!\n"
             }
         }
+        func isMutableField(_ name: String, getter: JVMForeignMethod) -> Bool {
+            guard getter.isAccessorlessField, info.kotlinFieldProperties[name]?.isVar == true else { return false }
+            if info.fields.contains(where: { $0.name == name && $0.descriptor == getter.result.descriptor }) { return true }
+            guard metadata?.isCompanion == true, let outer = innerClassMetadata[info.name]?.outerName.flatMap({ classes[$0] }),
+                  kotlinCompanion(of: outer)?.name == info.name else { return false }
+            return outer.fields.contains {
+                $0.name == name && $0.descriptor == getter.result.descriptor && $0.isStatic
+                    && $0.isPublic && !$0.isFinal && $0.constantValue == nil
+            }
+        }
         for (name, property) in exposedKotlinProperties.sorted(by: { $0.key < $1.key }) {
             let getter = property.getter
             if property.hiddenSetter != nil {
@@ -2427,7 +2446,7 @@ final class JVMClasspathIndex {
             }
             let annotations = JVMFrameworkClasspathExposureRules.propertySourceAnnotation(getter, role: .nominalMember)
             let isMutable = property.isVar && (property.setter != nil || property.hiddenSetter != nil)
-                || property.getter.isAccessorlessField && info.kotlinFieldProperties[name]?.isVar == true
+                || isMutableField(name, getter: getter)
             source += (isMutable ? "var" : "val") + " `\(name)`: \(kotlinKeywordEscapedType(property.sourceType))"
             if !info.isInterface || annotations != nil
                 || hasLegacyDefaultGetter(for: name, getter: getter, in: info, properties: kotlinProperties) {
@@ -3261,6 +3280,20 @@ final class JVMClasspathIndex {
         return (parameters, result)
     }
 
+    func jdkInterfaceOverrides(
+        _ name: String, superclassInterface: String
+    ) -> (parent: String, source: String, methods: [JVMForeignMethod]) {
+        guard let info = classes[name], info.isInterface, info.interfaces.contains(superclassInterface) else {
+            return (superclassInterface, "", [])
+        }
+        let abstract = info.methods.filter {
+            $0.isAbstract && !$0.isStatic && isExposed($0)
+                && (javaCollectionResult($0) != nil || !overridesParent($0, in: info))
+        }
+        let source = abstract.map { "    override external " + functionDeclaration($0) }.joined(separator: "\n")
+        return (name, source, abstract)
+    }
+
     private func functionDeclaration(
         _ method: JVMForeignMethod, asExtension: Bool = false, asFacadeMember: Bool = false,
         acceptsDefaults: Bool = false, usesKotlinMetadata: Bool = true, forcedResult: String? = nil
@@ -3505,14 +3538,19 @@ final class JVMClasspathIndex {
         return signatures.contains(signature)
     }
 
-    private func platformType(_ type: TypeID, array: SymbolID?, types: TypeSystem, includingArrayElements: Bool = false) -> TypeID {
+    private func platformType(
+        _ type: TypeID, array: SymbolID?, types: TypeSystem, includingArrayElements: Bool = false,
+        includingProjectedArguments: Bool = false
+    ) -> TypeID {
         switch types.kind(of: type) {
-        case let .classType(nominal) where includingArrayElements && nominal.classSymbol == array:
+        case let .classType(nominal) where includingArrayElements && nominal.classSymbol == array
+            || includingProjectedArguments:
             let arguments = nominal.args.map { argument in
                 argument.mapTypes { platformType($0, array: array, types: types, includingArrayElements: true) }
             }
             return types.make(.classType(ClassType(
-                classSymbol: nominal.classSymbol, args: arguments, nullability: .platformType
+                classSymbol: nominal.classSymbol, args: arguments,
+                enclosingTypeArgs: nominal.enclosingTypeArgs, nullability: .platformType
             )))
         case .classType, .stringStruct, .any, .typeParam:
             return types.withNullability(.platformType, for: type)
@@ -3785,15 +3823,32 @@ final class JVMClasspathIndex {
         if !preservesJDKSignature, !JVMStdlibCatalog.preservesAuthoredMemberSignature(
             file: site.start.file, ownerFQName: parent?.fqName ?? [], in: ctx
         ) {
-            func importedType(_ type: TypeID, includingArrayElements: Bool = false) throws -> TypeID {
+            func importedType(
+                _ type: TypeID, includingArrayElements: Bool = false, includingProjectedArguments: Bool = false
+            ) throws -> TypeID {
                 if case let .classType(nominal) = sema.types.kind(of: type),
                    try Self.callableReferenceSupertype(nominal, sema: sema, ctx: ctx) != nil,
                    kotlinFunction(method) != nil {
                     return type
                 }
-                return platformType(type, array: array, types: sema.types, includingArrayElements: includingArrayElements)
+                return platformType(
+                    type, array: array, types: sema.types, includingArrayElements: includingArrayElements,
+                    includingProjectedArguments: includingProjectedArguments
+                )
             }
-            let returnType = method.isConstructor ? signature.returnType : try importedType(signature.returnType, includingArrayElements: info.isKotlinFileFacade == nil)
+            let returnType: TypeID
+            let collectionResult = javaCollectionResult(method)
+            if method.isConstructor {
+                returnType = signature.returnType
+            } else if collectionResult == .previousValue {
+                returnType = sema.types.withNullability(.nullable, for: signature.returnType)
+            } else {
+                returnType = try importedType(
+                    signature.returnType,
+                    includingArrayElements: info.isKotlinFileFacade == nil,
+                    includingProjectedArguments: collectionResult == .comparator || collectionResult == .mutableEntry
+                )
+            }
             sema.symbols.setFunctionSignature(FunctionSignature(
                 receiverType: try signature.receiverType.map { try importedType($0) },
                 contextReceiverTypes: signature.contextReceiverTypes, contextParameterSymbols: signature.contextParameterSymbols,
