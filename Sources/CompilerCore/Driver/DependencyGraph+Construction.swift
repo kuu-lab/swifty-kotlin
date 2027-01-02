@@ -231,6 +231,24 @@ extension DependencyGraph {
             }
         }
 
+        private mutating func collectBinaryExpr(_ exprID: ExprID) {
+            var leftmost = exprID
+            var rightOperands: [ExprID] = []
+            spine: while let expr = ast.arena.expr(leftmost) {
+                switch expr {
+                case let .binary(_, lhs, rhs, _), let .inExpr(lhs, rhs, _), let .notInExpr(lhs, rhs, _):
+                    rightOperands.append(rhs)
+                    leftmost = lhs
+                default:
+                    break spine
+                }
+            }
+            collectExpr(leftmost)
+            for operand in rightOperands.reversed() {
+                collectExpr(operand)
+            }
+        }
+
         private mutating func collectExpr(_ exprID: ExprID) {
             guard let expr = ast.arena.expr(exprID) else { return }
 
@@ -289,9 +307,8 @@ extension DependencyGraph {
                 for index in indices {
                     collectExpr(index)
                 }
-            case let .binary(_, lhs, rhs, _), let .inExpr(lhs, rhs, _), let .notInExpr(lhs, rhs, _):
-                collectExpr(lhs)
-                collectExpr(rhs)
+            case .binary, .inExpr, .notInExpr:
+                collectBinaryExpr(exprID)
             case let .whenExpr(subject, branches, elseExpr, _):
                 if let subject {
                     collectExpr(subject)
