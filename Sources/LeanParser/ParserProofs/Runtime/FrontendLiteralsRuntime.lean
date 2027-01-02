@@ -254,10 +254,10 @@ def scan (read : Nat → UInt8) (count start : Nat) : Result :=
       finish read count start (decodeContent read count start cursor first)
 
 @[extern "kswiftk_lean_char_literal_read_byte"]
-private opaque readByte (buffer index : USize) : UInt8
+opaque readByte (buffer index : USize) : UInt8
 
 @[extern "kswiftk_lean_char_literal_write_word"]
-private opaque writeWord (buffer index : USize) (word : UInt64) : IO Unit
+opaque writeWord (buffer index : USize) (word : UInt64) : IO Unit
 
 private def Problem.code : Problem → UInt64
   | .unterminated => 1
@@ -269,6 +269,7 @@ private def Problem.code : Problem → UInt64
   | .nonBMP => 7
   | .surplus => 8
 
+-- @describe borrowedByteScan ParserProofs.Runtime.CharacterLiteralScan.scanBuffer ParserProofs.Runtime.CharacterLiteralScan.readByte ParserProofs.Runtime.CharacterLiteralScan.writeWord
 @[export kswiftk_lean_char_literal_scan]
 def scanBuffer (buffer count start output capacity : USize) : IO UInt64 := do
   if start >= count || readByte buffer start != 0x27 then
