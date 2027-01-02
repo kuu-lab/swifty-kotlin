@@ -59,7 +59,7 @@ package struct AndroidPreparationAttachment {
 
     /// javac uses the same generated app and library declarations, after
     /// explicitly provided classpath entries, in resource link order.
-    var javaResourceClassFiles: [(String, Data)] {
+    package var javaResourceClassFiles: [(String, Data)] {
         (resources?.classFiles ?? []) + (resources?.libraryClassFiles ?? [])
     }
 }
