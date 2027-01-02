@@ -818,7 +818,7 @@ public func kk_list_subList(
         }
         return registerRuntimeObject(
             RuntimeListBox(subListOf: list, fromIndex: fromIndex, toIndex: toIndex),
-            typeID: runtimeSubListTypeID(listRaw)
+            typeID: runtimeSubListTypeID(listRaw, list: list)
         )
     }
 }
@@ -1587,7 +1587,7 @@ public func kk_list_as_reversed(_ listRaw: Int) -> Int {
         invalidContainerPanic(#function, "list")
     }
     return registerRuntimeObject(
-        RuntimeListBox(reversedViewOf: list),
+        RuntimeListBox(reversedViewOf: list, readOnlyOverload: true),
         typeID: runtimeListViewTypeID(mutable: false, randomAccess: false)
     )
 }

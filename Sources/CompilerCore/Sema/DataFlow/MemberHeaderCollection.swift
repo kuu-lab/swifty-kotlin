@@ -358,7 +358,7 @@ extension DataFlowSemaPhase {
                 fallbackType: anyType
             )
 
-            var returnType: TypeID = if let explicit = resolveTypeRef(
+            let returnType: TypeID = if let explicit = resolveTypeRef(
                 funDecl.returnType,
                 ast: ast,
                 symbols: symbols,
@@ -381,12 +381,6 @@ extension DataFlowSemaPhase {
                 case .expr:
                     anyType
                 }
-            }
-
-            if ctx.sourceManager.origin(of: sourceFileID)?.isBundledStdlib == true {
-                returnType = javaCollectionsReturnType(
-                    returnType, fqName: memberFQName, types: types, interner: interner
-                )
             }
 
             let allTypeParameterSymbols = classTypeParameterSymbols + typeParamResult.typeParameterSymbols
@@ -420,12 +414,7 @@ extension DataFlowSemaPhase {
                     contextParameterTypes: contextParams.paramTypes,
                     parameterTypes: sourceManager.origin(of: sourceFileID)?.isBundledStdlib == true
                         ? javaComparatorParameterTypes(
-                            javaCollectionsParameterTypes(
-                                params.paramTypes, fqName: memberFQName, types: types, interner: interner
-                            ),
-                            fqName: memberFQName,
-                            types: types,
-                            interner: interner
+                            params.paramTypes, fqName: memberFQName, types: types, interner: interner
                         ) : params.paramTypes,
                     returnType: returnType,
                     isSuspend: funDecl.isSuspend,

@@ -7,6 +7,7 @@ enum CoroutineClasspathLibrary {
         source: "package kotlinx.coroutines\nval kotlin.coroutines.CoroutineContext.isActive: Boolean get() = null!!\n",
         matches: { property, getter in
             property.name == "isActive" && property.receiver == "kotlin.coroutines.CoroutineContext"
+                && property.typeParameters.isEmpty && property.result == "kotlin.Boolean"
                 && getter.owner.hasPrefix("kotlinx/coroutines/")
                 && getter.descriptor == "(Lkotlin/coroutines/CoroutineContext;)Z"
         }

@@ -309,6 +309,81 @@ struct NativeCInteropPointerElementOpsTests {
     }
 
     @Test(arguments: [false, true])
+    func missingNullableAddressConversionKeepsOrdinaryBinderOwnership(occupied: Bool) throws {
+        let phase = DataFlowSemaPhase()
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        let interner = StringInterner()
+        types.symbolTable = symbols
+        let pkg = phase.ensurePackage(path: ["kotlinx", "cinterop"], symbols: symbols, interner: interner)
+        func nominal(_ name: String) -> SymbolID {
+            phase.ensureClassSymbol(named: name, in: pkg, symbols: symbols, interner: interner)
+        }
+        let pointer = nominal("CPointer")
+        let pointed = types.make(.classType(ClassType(classSymbol: nominal("CPointed"))))
+        let variable = types.make(.classType(ClassType(classSymbol: nominal("CVariable"))))
+        let name = interner.intern("toLong")
+        let fqName = pkg + [name]
+        let tName = interner.intern("T")
+        let original = fqName + [tName]
+        var ordinary: (owner: SymbolID, binder: SymbolID, reserved: SymbolID, signature: FunctionSignature)?
+        if occupied {
+            let binder = symbols.define(kind: .typeParameter, name: tName, fqName: original,
+                                        declSite: nil, visibility: .private)
+            let reserved = symbols.define(kind: .typeParameter, name: tName,
+                                          fqName: original + [interner.intern("$compat0")],
+                                          declSite: nil, visibility: .private)
+            symbols.setTypeParameterUpperBounds([variable], for: binder)
+            symbols.setTypeParameterUpperBounds([variable], for: reserved)
+            let owner = symbols.define(kind: .function, name: name, fqName: fqName,
+                                       declSite: nil, visibility: .public)
+            symbols.setParentSymbol(owner, for: binder)
+            let element = types.make(.typeParam(TypeParamType(symbol: binder, nullability: .nonNull)))
+            let receiver = types.make(.classType(ClassType(classSymbol: pointer,
+                args: [.invariant(element)], nullability: .nullable)))
+            let signature = FunctionSignature(receiverType: receiver, parameterTypes: [],
+                returnType: types.longType, typeParameterSymbols: [binder],
+                typeParameterUpperBoundsList: [[variable]])
+            symbols.setFunctionSignature(signature, for: owner)
+            symbols.setExternalLinkName("kk_cpointer_toLong", for: owner)
+            ordinary = (owner, binder, reserved, signature)
+        }
+        let sourceManager = SourceManager()
+        var previousFallback: SymbolID?
+        for _ in 0 ..< 2 {
+            phase.registerMissingCInteropPointerFallbacks(symbols: symbols, types: types,
+                interner: interner, sourceManager: sourceManager)
+            let candidates = symbols.lookupAll(fqName: fqName)
+            #expect(candidates.count == (occupied ? 2 : 1))
+            if let row = ordinary {
+                #expect(symbols.parentSymbol(for: row.binder) == row.owner)
+                #expect(symbols.typeParameterUpperBounds(for: row.binder) == [variable])
+                #expect(symbols.symbol(row.binder)?.flags.contains(.synthetic) == false)
+                #expect(symbols.functionSignature(for: row.owner) == row.signature)
+                #expect(symbols.parentSymbol(for: row.reserved) == nil)
+                #expect(symbols.typeParameterUpperBounds(for: row.reserved) == [variable])
+                #expect(symbols.symbol(row.reserved)?.flags.contains(.synthetic) == false)
+            }
+            let fallback = try #require(candidates.first {
+                symbols.isSyntheticStubSymbol($0) && symbols.externalLinkName(for: $0) == "kk_cpointer_toLong"
+            })
+            if let previousFallback { #expect(previousFallback == fallback) }
+            previousFallback = fallback
+            let signature = try #require(symbols.functionSignature(for: fallback))
+            let binder = try #require(signature.typeParameterSymbols.first)
+            #expect(symbols.parentSymbol(for: binder) == fallback)
+            #expect(symbols.typeParameterUpperBounds(for: binder) == [pointed])
+            #expect(signature.typeParameterUpperBoundsList == [[pointed]])
+            let expected = occupied ? original + [interner.intern("$compat1")] : original
+            #expect(symbols.symbol(binder)?.fqName == expected)
+            #expect(signature.returnType == types.longType)
+            let element = types.make(.typeParam(TypeParamType(symbol: binder, nullability: .nonNull)))
+            #expect(signature.receiverType == types.make(.classType(ClassType(classSymbol: pointer,
+                args: [.invariant(element)], nullability: .nullable))))
+        }
+    }
+
+    @Test(arguments: [false, true])
     func sourceAndImportedPointerGetKeepReturnTypesAndExtensionPrecedence(library: Bool) throws {
         let ctx = try context("""
         @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)

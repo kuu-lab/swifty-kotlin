@@ -21,6 +21,9 @@ final class RuntimeListBox {
 
     private var storage: Storage
     private(set) var isReadOnly = false
+    // The actual read-only asReversed overload uses Kotlin AbstractList.
+    // Its descendants inherit that implementation, not the parent's flags.
+    private(set) var isReadOnlyReversedListFamily = false
 
     var isEffectivelyReadOnly: Bool {
         if isReadOnly { return true }
@@ -63,8 +66,9 @@ final class RuntimeListBox {
         storage = .direct(DirectStorage(values: values))
     }
 
-    init(reversedViewOf base: RuntimeListBox) {
+    init(reversedViewOf base: RuntimeListBox, readOnlyOverload: Bool = false) {
         storage = .reversedViewOf(base)
+        isReadOnlyReversedListFamily = readOnlyOverload
     }
 
     init(arrayViewOf base: RuntimeArrayBox, elementKind: RuntimePrimitiveArrayElementKind? = nil) {
@@ -121,6 +125,7 @@ final class RuntimeListBox {
 
     init(subListOf base: RuntimeListBox, fromIndex: Int, toIndex: Int) {
         storage = .subList(RuntimeListSlice(base: base, fromIndex: fromIndex, toIndex: toIndex))
+        isReadOnlyReversedListFamily = base.isReadOnlyReversedListFamily
     }
 
     init(mapValuesOf mapRaw: Int) {

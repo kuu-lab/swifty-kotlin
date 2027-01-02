@@ -170,6 +170,10 @@ elab "#describe " "borrowedQueryScan" fn:ident callback:ident : command => liftT
       queryParameters == ["USize", "UInt8"] && queryResult == "IO UInt8") ||
       (parameters == ["USize", "UInt8", "UInt8", "UInt8", "UInt8"] && result == "IO Unit" &&
       queryParameters == ["USize", "UInt8", "USize", "USize"] && queryResult == "IO USize") ||
+      (parameters == ["USize"] && result == "IO UInt64" &&
+      queryParameters == ["USize", "UInt8"] && queryResult == "IO Bool") ||
+      (parameters == ["USize", "UInt64"] && result == "UInt64" &&
+      queryParameters == ["USize", "UInt8", "UInt64"] && queryResult == "UInt64") ||
       (parameters == ["USize", "UInt8", "UInt64", "UInt64", "USize"] && result == "IO UInt8" &&
       queryParameters == ["USize", "UInt8", "UInt64"] && queryResult == "IO UInt64") ||
       (parameters == ["USize", "USize", "USize", "UInt8"] && result == "IO UInt8" &&
@@ -177,6 +181,8 @@ elab "#describe " "borrowedQueryScan" fn:ident callback:ident : command => liftT
       ((parameters == ["USize", "UInt8", "USize", "USize"] || parameters == ["USize", "USize", "UInt8", "UInt8"]) &&
       result == "IO UInt64" &&
       queryParameters == ["USize", "UInt8", "USize"] && queryResult == "IO UInt8") ||
+      (parameters == ["UInt8", "USize", "USize"] && result == "UInt8" &&
+      queryParameters == ["USize", "USize"] && queryResult == "UInt8") ||
       isBorrowedTokenCallback parameters result queryParameters queryResult ||
       (parameters == ["USize", "USize", "USize", "USize", "Bool", "Bool"] && result == "IO UInt64" &&
       queryParameters == ["USize", "UInt8", "USize", "USize"] && queryResult == "IO UInt64") ||

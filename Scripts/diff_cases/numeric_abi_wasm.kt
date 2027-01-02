@@ -233,7 +233,77 @@ private fun caseRepeatedObjectDispatch() {
     println("[wasm_repeated_object_dispatch] $sum")
 }
 
+private fun showNarrowBox(value: Any?) {
+    println(value is Byte)
+    println(value is Short)
+    println(value is UInt)
+    println(value is UByte)
+    println(value is UShort)
+    println(value is Byte?)
+    println((value as? Byte)?.toInt())
+    println((value as? Short)?.toInt())
+    println((value as? UInt)?.toLong())
+    println((value as? UByte)?.toInt())
+    println((value as? UShort)?.toInt())
+    if (value != null) {
+        println(value.toString())
+        println(value.hashCode())
+    }
+}
+
+private fun narrowPeers(first: Any, second: Any) {
+    println(first == second)
+    println(first === second)
+}
+
+private fun invokeNarrow(value: Any, callback: (Any) -> Int) {
+    try {
+        println(callback(value))
+    } catch (failure: ClassCastException) {
+        println("wrong argument")
+    }
+}
+
+@Suppress("UNCHECKED_CAST")
+private fun caseNarrowIntegerBoxes() {
+    println("[wasm_narrow_integer_boxes]")
+    showNarrowBox(7.toByte())
+    showNarrowBox(8.toShort())
+    showNarrowBox(0u)
+    showNarrowBox(7u.toUByte())
+    showNarrowBox(8u.toUShort())
+    showNarrowBox(7)
+    showNarrowBox(8)
+    showNarrowBox(null)
+    showNarrowBox(Byte.MIN_VALUE)
+    showNarrowBox(Short.MIN_VALUE)
+    showNarrowBox(UInt.MAX_VALUE)
+    showNarrowBox(UByte.MAX_VALUE)
+    showNarrowBox(UShort.MAX_VALUE)
+    val stored: Any = 7u
+    narrowPeers(stored, stored)
+    narrowPeers(stored, 7u)
+    narrowPeers(stored, 7)
+    narrowPeers(7.toByte(), 7.toShort())
+    narrowPeers(7u.toUByte(), 7u.toUShort())
+    val maybe: UInt? = optionalUInt(7u)
+    println(maybe == 7u)
+    println(7u != maybe)
+    println(maybe?.toString())
+    val unsigned: (UInt) -> Int = { it.toInt() + 1 }
+    val signed: (Byte) -> Int = { it.toInt() + 2 }
+    val erasedUnsigned = unsigned as (Any) -> Int
+    val erasedSigned = signed as (Any) -> Int
+    invokeNarrow(7u, erasedUnsigned)
+    invokeNarrow(8u, erasedUnsigned)
+    invokeNarrow(8, erasedUnsigned)
+    invokeNarrow(7.toByte(), erasedSigned)
+    invokeNarrow(8.toByte(), erasedSigned)
+    invokeNarrow(7u.toUByte(), erasedSigned)
+}
+
 private fun caseNullableScalarLiteralEquality() {
+    caseNarrowIntegerBoxes()
     println("[wasm_int_array_nullable_endpoints]")
     println(intArrayOf().firstOrNull() == null)
     println(intArrayOf().lastOrNull() == null)
