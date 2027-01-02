@@ -2286,60 +2286,6 @@ def borrowed_token_result_swift(spec, reader, callback):
     ]
 
 
-def borrowed_token_callback_scan(op):
-    function = op["function"]
-    spec = BORROWED_TOKEN_CALLBACKS[function]
-    inputs = ["USize", "USize"] + [ty for ty, _ in spec.extra]
-    fields = [ty for ty, _ in spec.fields]
-    if (set(op) != {"abi", "function", "parameters", "result", "callback"}
-            or op["parameters"] != inputs or op["result"] != "IO UInt64"):
-        raise ValueError(f"unsupported borrowedQueryScan signature: {function}")
-    if op["callback"] != {
-        "function": spec.callback, "parameters": ["USize"] + fields, "result": spec.callback_result,
-    }:
-        raise ValueError(f"unsupported borrowedQueryScan callback signature: {function}")
-    if spec.decode and (spec.callback_result != "IO Unit" or any(ty != "USize" for ty in fields)):
-        raise ValueError(f"expected a fixed index result: {function}")
-    context = f"kswiftk_{spec.name}_context"
-    c_result, swift_result, _ = QUERY_RESULTS[spec.callback_result]
-    callback_types = "".join(f", {QUERY_C_TYPES[ty]}" for ty in fields)
-    callback = f"{c_result} (*callback)(void *{callback_types})"
-    inputs_c = ["size_t count"] + [f"{QUERY_C_TYPES[ty]} {name}" for ty, name in spec.extra]
-    args = ", ".join(["count"] + [name for _, name in spec.extra])
-    tail = inputs_c + ["void *output", callback] if spec.decode else [callback] + inputs_c
-    guard = "start > count || " if spec.check_start else ""
-    # The token reader receives the initial parser_callbacks member. Fixed
-    # results have a separate borrowed destination for this invocation only.
-    c = [
-        "",
-        "typedef struct {",
-        "    parser_callbacks tokens;",
-        "    void *state;",
-        f"    {callback};",
-        f"}} {context};",
-        *borrowed_query_callback(context, spec.symbol, "callback", spec.fields, spec.callback_result),
-        f"uint64_t {spec.entry}(void *state, read_token_fn read_token, {', '.join(tail)}) {{",
-        f"    if ({guard}!kswiftk_lean_bridge_prepare_thread()) {{ return UINT64_MAX; }}",
-        f"    {context} io = {{",
-        "        .tokens = {.state = state, .read_token = read_token},",
-        f"        .state = {'output' if spec.decode else 'state'}, .callback = callback,",
-        "    };",
-        "    return kswiftk_lean_bridge_unpack_uint64(",
-        f"        {spec.compute}((size_t)&io, {args}));",
-        "}",
-    ]
-    reader = "    typealias Reader = @convention(c) (UnsafeMutableRawPointer, Int) -> UInt32"
-    swift_fields = "".join(f", {QUERY_SWIFT_TYPES[ty]}" for ty in fields)
-    signature = f"@convention(c) (UnsafeMutableRawPointer{swift_fields}) -> {swift_result}"
-    if spec.decode:
-        return c, borrowed_token_result_swift(spec, reader, signature)
-    aliases = [reader, f"    typealias Callback = {signature}"]
-    types = {"state": "UnsafeMutableRawPointer", "reader": "Reader", "callback": "Callback", "count": "Int"}
-    types.update({name: QUERY_SWIFT_TYPES[ty] for ty, name in spec.extra})
-    return c, borrowed_entry_swift(spec.name, spec.entry, aliases, list(types), types,
-                                   {key: f"_ {key}: {ty}" for key, ty in types.items()}, "UInt64")
-
-
 def deflate_bit_reader(op):
     namespace = "ParserProofs.Runtime.DeflateBitReaderFFI."
     callback = {"function": namespace + "finish", "parameters": ["USize"] * 3 + ["UInt64"] * 2,
@@ -2420,6 +2366,60 @@ struct DeflateBitReaderScan: Sendable {
 }
 """.splitlines()
     return c, swift
+
+
+def borrowed_token_callback_scan(op):
+    function = op["function"]
+    spec = BORROWED_TOKEN_CALLBACKS[function]
+    inputs = ["USize", "USize"] + [ty for ty, _ in spec.extra]
+    fields = [ty for ty, _ in spec.fields]
+    if (set(op) != {"abi", "function", "parameters", "result", "callback"}
+            or op["parameters"] != inputs or op["result"] != "IO UInt64"):
+        raise ValueError(f"unsupported borrowedQueryScan signature: {function}")
+    if op["callback"] != {
+        "function": spec.callback, "parameters": ["USize"] + fields, "result": spec.callback_result,
+    }:
+        raise ValueError(f"unsupported borrowedQueryScan callback signature: {function}")
+    if spec.decode and (spec.callback_result != "IO Unit" or any(ty != "USize" for ty in fields)):
+        raise ValueError(f"expected a fixed index result: {function}")
+    context = f"kswiftk_{spec.name}_context"
+    c_result, swift_result, _ = QUERY_RESULTS[spec.callback_result]
+    callback_types = "".join(f", {QUERY_C_TYPES[ty]}" for ty in fields)
+    callback = f"{c_result} (*callback)(void *{callback_types})"
+    inputs_c = ["size_t count"] + [f"{QUERY_C_TYPES[ty]} {name}" for ty, name in spec.extra]
+    args = ", ".join(["count"] + [name for _, name in spec.extra])
+    tail = inputs_c + ["void *output", callback] if spec.decode else [callback] + inputs_c
+    guard = "start > count || " if spec.check_start else ""
+    # The token reader receives the initial parser_callbacks member. Fixed
+    # results have a separate borrowed destination for this invocation only.
+    c = [
+        "",
+        "typedef struct {",
+        "    parser_callbacks tokens;",
+        "    void *state;",
+        f"    {callback};",
+        f"}} {context};",
+        *borrowed_query_callback(context, spec.symbol, "callback", spec.fields, spec.callback_result),
+        f"uint64_t {spec.entry}(void *state, read_token_fn read_token, {', '.join(tail)}) {{",
+        f"    if ({guard}!kswiftk_lean_bridge_prepare_thread()) {{ return UINT64_MAX; }}",
+        f"    {context} io = {{",
+        "        .tokens = {.state = state, .read_token = read_token},",
+        f"        .state = {'output' if spec.decode else 'state'}, .callback = callback,",
+        "    };",
+        "    return kswiftk_lean_bridge_unpack_uint64(",
+        f"        {spec.compute}((size_t)&io, {args}));",
+        "}",
+    ]
+    reader = "    typealias Reader = @convention(c) (UnsafeMutableRawPointer, Int) -> UInt32"
+    swift_fields = "".join(f", {QUERY_SWIFT_TYPES[ty]}" for ty in fields)
+    signature = f"@convention(c) (UnsafeMutableRawPointer{swift_fields}) -> {swift_result}"
+    if spec.decode:
+        return c, borrowed_token_result_swift(spec, reader, signature)
+    aliases = [reader, f"    typealias Callback = {signature}"]
+    types = {"state": "UnsafeMutableRawPointer", "reader": "Reader", "callback": "Callback", "count": "Int"}
+    types.update({name: QUERY_SWIFT_TYPES[ty] for ty, name in spec.extra})
+    return c, borrowed_entry_swift(spec.name, spec.entry, aliases, list(types), types,
+                                   {key: f"_ {key}: {ty}" for key, ty in types.items()}, "UInt64")
 
 
 def borrowed_query_scans(operations):
@@ -3805,8 +3805,12 @@ def generate(operations, out):
 def verify_described_operations(operations, directives_path):
     expected = Counter()
     for line in directives_path.read_text(encoding="utf-8").splitlines():
+        fields = line.split()
+        if len(fields) == 5 and fields[:2] == ["#describe", "borrowedByteEventScan"]:
+            expected[tuple(fields[1:])] += 1
+            continue
         command, abi, function, *callback = line.split()
-        if command != "#describe" or len(callback) not in {"borrowedQueryScan": (1,), "borrowedMultiQueryScan": (2, 3, 4, 5), "borrowedByteEventScan": (2, 3, 4)}.get(abi, (0,)):
+        if command != "#describe" or len(callback) not in {"borrowedQueryScan": (1,), "borrowedMultiQueryScan": (2, 3, 4, 5), "borrowedByteEventScan": (3, 4)}.get(abi, (0,)):
             raise ValueError(f"invalid describe directive: {line}")
         expected[(abi, function, *callback)] += 1
     if not expected:
