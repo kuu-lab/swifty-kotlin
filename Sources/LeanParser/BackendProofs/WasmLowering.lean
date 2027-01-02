@@ -86,6 +86,16 @@ def wbuBoxHelper (name : WBUBytes) : Option WBUBytes :=
     some wasmBoxULongSentinel
   else if name == kkBoxFloat || name == kkBoxFloatStatic then
     some wasmBoxFloat
+  else if name == wbuASCII "kk_box_byte" || name == wbuASCII "__kk_box_byte_static" then
+    some (wbuASCII "__kk_wasm_box_byte")
+  else if name == wbuASCII "kk_box_short" || name == wbuASCII "__kk_box_short_static" then
+    some (wbuASCII "__kk_wasm_box_short")
+  else if name == wbuASCII "kk_box_uint" || name == wbuASCII "__kk_box_uint_static" then
+    some (wbuASCII "__kk_wasm_box_uint")
+  else if name == wbuASCII "kk_box_ubyte" || name == wbuASCII "__kk_box_ubyte_static" then
+    some (wbuASCII "__kk_wasm_box_ubyte")
+  else if name == wbuASCII "kk_box_ushort" || name == wbuASCII "__kk_box_ushort_static" then
+    some (wbuASCII "__kk_wasm_box_ushort")
   else
     none
 
@@ -101,6 +111,8 @@ def wbuUnboxHelper (name : WBUBytes) : Option WBUBytes :=
     some wasmUnboxULong
   else if name == kkUnboxFloat || name == kkUnboxFloatStatic then
     some wasmUnboxFloat
+  else if name == wbuASCII "kk_unbox_int" || name == wbuASCII "__kk_unbox_int_static" then
+    some (wbuASCII "__kk_wasm_unbox_int")
   else
     none
 
@@ -182,6 +194,23 @@ theorem exact_unbox_helper_selection :
       wbuUnboxHelper kkUnboxULongNonnullStatic = some wasmUnboxULong ∧
       wbuUnboxHelper kkUnboxFloat = some wasmUnboxFloat ∧
       wbuUnboxHelper kkUnboxFloatStatic = some wasmUnboxFloat := by
+  decide
+
+theorem narrow_integer_helpers_preserve_box_kinds :
+    wbuBoxHelper (wbuASCII "kk_box_byte") = some (wbuASCII "__kk_wasm_box_byte") ∧
+      wbuBoxHelper (wbuASCII "__kk_box_byte_static") = some (wbuASCII "__kk_wasm_box_byte") ∧
+      wbuBoxHelper (wbuASCII "kk_box_short") = some (wbuASCII "__kk_wasm_box_short") ∧
+      wbuBoxHelper (wbuASCII "__kk_box_short_static") = some (wbuASCII "__kk_wasm_box_short") ∧
+      wbuBoxHelper (wbuASCII "kk_box_uint") = some (wbuASCII "__kk_wasm_box_uint") ∧
+      wbuBoxHelper (wbuASCII "__kk_box_uint_static") = some (wbuASCII "__kk_wasm_box_uint") ∧
+      wbuBoxHelper (wbuASCII "kk_box_ubyte") = some (wbuASCII "__kk_wasm_box_ubyte") ∧
+      wbuBoxHelper (wbuASCII "__kk_box_ubyte_static") = some (wbuASCII "__kk_wasm_box_ubyte") ∧
+      wbuBoxHelper (wbuASCII "kk_box_ushort") = some (wbuASCII "__kk_wasm_box_ushort") ∧
+      wbuBoxHelper (wbuASCII "__kk_box_ushort_static") = some (wbuASCII "__kk_wasm_box_ushort") ∧
+      wbuUnboxHelper (wbuASCII "kk_unbox_int") = some (wbuASCII "__kk_wasm_unbox_int") ∧
+      wbuUnboxHelper (wbuASCII "__kk_unbox_int_static") = some (wbuASCII "__kk_wasm_unbox_int") ∧
+      wbuBoxHelper (wbuASCII "__kk_box_int_static") = none ∧
+      wbuBoxHelper (wbuASCII "kk_box_byte_extra") = none := by
   decide
 
 theorem embedded_and_unicode_names_keep_exact_prefix_and_helper_rules :

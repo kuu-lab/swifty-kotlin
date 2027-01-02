@@ -285,6 +285,18 @@ public final class CodegenPhase: CompilerPhase {
             }
             manifestDict["bundledMemberIndex"] = "bundled-members.bin"
             manifestDict["precomputedSyntheticStubs"] = true
+        } else if let backend, !relativeObjectPaths.isEmpty, !ctx.options.effectiveLibrarySearchPaths.isEmpty,
+                  NativeObjectInventory.selectedTool(library: backend.bindings.libraryPath) != nil {
+            let inputs = LinkPhase().discoverLibraryLinkInputs(
+                searchPaths: ctx.options.effectiveLibrarySearchPaths,
+                target: ctx.options.target
+            )
+            let root = URL(fileURLWithPath: outputDir).resolvingSymlinksInPath().standardizedFileURL
+            manifestDict["requiredNativeStdlibSymbols"] = try inputs.dependencies.validate(
+                emitted: relativeObjectPaths.map { root.appendingPathComponent($0).path },
+                ctx: ctx,
+                bindings: backend.bindings
+            )
         }
         if let topLevelInitializer = module.arena.declarations.lazy.compactMap({ declaration -> KIRFunction? in
             guard case let .function(function) = declaration,

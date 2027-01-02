@@ -331,6 +331,41 @@ assert "maxHeader := (readWord ctx (2 + packedWords + 1).toUInt64)" in typed
 assert "arr.push" not in typed
 
 # Borrowed-token scanners do not go through the word/scalar materializing transports.
+fingerprint_op = {
+    "module": "ParserProofs.Runtime.HashingRuntime",
+    "signature": {
+        "abi": "borrowedByteScan", "function": "ParserProofs.Runtime.FileFingerprintSHA256.digest",
+        "parameters": ["USize", "USize"], "result": "ByteArray",
+        "callbacks": [
+            {"function": "ParserProofs.Runtime.FileFingerprintSHA256." + name,
+             "parameters": ["USize", "USize"], "result": result}
+            for name, result in (("readByte", "UInt8"), ("readWord", "UInt32"))
+        ],
+    },
+}
+Generate.generate([fingerprint_op], out)
+dispatch = (out / "TypedDispatch.c").read_text()
+swift = (out / "Generated.swift").read_text()
+assert "kswiftk_lean_file_sha256_digest((size_t)&input, count)" in dispatch
+assert "lean_sarray_size(digest) == 32" in dispatch and "lean_dec(digest)" in dispatch
+assert "malloc(" not in dispatch and "lean_alloc_sarray" not in dispatch
+assert dispatch.count("memcpy(") == 1 and "memcpy(output, lean_sarray_cptr(digest), 32)" in dispatch
+assert "struct FileFingerprintDigest: Sendable" in swift and "UnsafeRawBufferPointer" in swift
+callbacks = fingerprint_op["signature"]["callbacks"]
+for key, value in (("function", "Unknown.digest"), ("result", "UInt64"),
+                   ("parameters", ["USize"]), ("callbacks", callbacks[:1]),
+                   ("callbacks", callbacks[::-1]), ("callbacks", callbacks + callbacks[:1]),
+                   ("callbacks", [callbacks[0], dict(callbacks[1], result="UInt8")]),
+                   ("callbacks", [dict(callbacks[0], parameters=["USize"]), callbacks[1]])):
+    bad = json.loads(json.dumps(fingerprint_op))
+    bad["signature"][key] = value
+    try:
+        Generate.generate([bad], out)
+    except ValueError as error:
+        assert "unsupported borrowedByteScan" in str(error)
+    else:
+        raise AssertionError(f"accepted invalid fingerprint signature: {key}={value}")
+
 borrowed_ops = [{
     "module": "ParserProofs.Runtime.BorrowedTokenTests",
     "signature": {"abi": "borrowedTokenScan", "function": function,
@@ -550,6 +585,59 @@ except ValueError as error:
 else:
     raise AssertionError("accepted a tagged event as an untagged span")
 
+receiver_op = {
+    "module": "ParserProofs.Runtime.SemaReceiverExtensionRuntime",
+    "signature": {"abi": "borrowedQueryScan",
+                  "function": "ParserProofs.Runtime.ImplicitPropertyReceiverFFI.selectReceiver",
+                  "parameters": ["USize"], "result": "IO UInt64",
+                  "callback": {"function": "ParserProofs.Runtime.ImplicitPropertyReceiverFFI.probe",
+                               "parameters": ["USize", "UInt8"], "result": "IO Bool"}},
+}
+Generate.generate([receiver_op], out)
+dispatch = (out / "TypedDispatch.c").read_text()
+swift = (out / "Generated.swift").read_text()
+assert "lean_io_result_mk_ok(lean_box(callbacks->query(callbacks->state, input0)))" in dispatch
+assert "kswiftk_lean_bridge_unpack_uint64(kswiftk_lean_implicit_property_receiver_select(" in dispatch
+assert "struct ImplicitPropertyReceiverScan: Sendable" in swift
+assert "func call(_ probe: (Candidate) -> Bool) -> Bool?" in swift
+for field, value in [("result", "IO UInt8"), ("parameters", ["USize", "UInt64"]),
+                     ("function", "ParserProofs.Runtime.NominalInvokeApplicabilityFFI.readTier")]:
+    bad = json.loads(json.dumps(receiver_op))
+    bad["signature"]["callback"][field] = value
+    try:
+        Generate.generate([bad], out)
+    except ValueError as error:
+        assert "unsupported borrowedQueryScan callback" in str(error)
+    else:
+        raise AssertionError(f"accepted invalid implicit receiver probe {field}")
+
+wasm_name_op = {
+    "module": "ParserProofs.Runtime.WasmLoweringRuntime",
+    "signature": {"abi": "borrowedQueryScan",
+                  "function": "ParserProofs.Runtime.WasmFunctionNameFFI.compute",
+                  "parameters": ["USize", "UInt64"], "result": "UInt64",
+                  "callback": {"function": "ParserProofs.Runtime.WasmFunctionNameFFI.query",
+                               "parameters": ["USize", "UInt8", "UInt64"], "result": "UInt64"}},
+}
+Generate.generate([wasm_name_op], out)
+dispatch = (out / "TypedDispatch.c").read_text()
+swift = (out / "Generated.swift").read_text()
+assert "KSWIFTK_LEAN_INTERNAL uint64_t kswiftk_lean_wasm_function_name_query(" in dispatch
+assert "return kswiftk_lean_wasm_function_name_end((size_t)&callbacks, flag0);" in dispatch
+assert "struct WasmFunctionNameScan: Sendable" in swift
+assert "query: (Kind, UInt64) -> UInt64?" in swift
+assert "ask.pointee(kind, offset) ?? .max" in swift
+for key, value in [("parameters", ["USize", "USize"]), ("result", "IO UInt64"),
+                   ("callback", dict(wasm_name_op["signature"]["callback"], result="IO UInt64"))]:
+    bad = json.loads(json.dumps(wasm_name_op))
+    bad["signature"][key] = value
+    try:
+        Generate.generate([bad], out)
+    except ValueError as error:
+        assert "unsupported borrowedQueryScan" in str(error)
+    else:
+        raise AssertionError(f"accepted invalid Wasm name query {key}")
+
 borrowed_query_op = {
     "module": "ParserProofs.Runtime.BorrowedTokenTests",
     "signature": {"abi": "borrowedQueryScan",
@@ -713,6 +801,41 @@ except ValueError as error:
     assert "unsupported borrowedQueryScan callback" in str(error)
 else:
     raise AssertionError("accepted a narrowed annotation symbol result")
+
+indexed_query_op = {
+    "module": "ParserProofs.Runtime.BorrowedTokenTests",
+    "signature": {"abi": "borrowedQueryScan",
+                  "function": "ParserProofs.Runtime.IndexedOperatorExtensionFFI.compute",
+                  "parameters": ["UInt8", "USize", "USize"], "result": "UInt8",
+                  "callback": {"function": "ParserProofs.Runtime.IndexedOperatorExtensionFFI.query",
+                               "parameters": ["USize", "USize"], "result": "UInt8"}},
+}
+Generate.generate([indexed_query_op], out)
+dispatch = (out / "TypedDispatch.c").read_text()
+swift = (out / "Generated.swift").read_text()
+assert "uint8_t kswiftk_lean_parser_indexed_operator_extension(uint8_t flag0, size_t flag1, const void *state, uint8_t (*query)(const void *, size_t))" in dispatch
+assert "if (!query || !kswiftk_lean_bridge_prepare_thread()) return UINT8_MAX;" in dispatch
+assert "return kswiftk_lean_indexed_operator_extension_compute(flag0, flag1, (size_t)&callbacks);" in dispatch
+assert "lean_io_result" not in dispatch and "lean_dec" not in dispatch
+assert "struct IndexedOperatorExtensionBorrowedQueryScan: Sendable" in swift
+assert "typealias Query = @convention(c) (UnsafeRawPointer, Int) -> UInt8" in swift
+assert "typealias Entry = @convention(c) (UInt8, Int, UnsafeRawPointer, Query) -> UInt8" in swift
+assert "entry(flag0, flag1, state, query)" in swift
+for callback, field, value in (
+    (False, "parameters", ["USize", "UInt8", "USize"]),
+    (False, "result", "IO UInt8"),
+    (True, "parameters", ["USize", "UInt32"]),
+    (True, "result", "UInt64"),
+):
+    bad = json.loads(json.dumps(indexed_query_op))
+    signature = bad["signature"]
+    (signature["callback"] if callback else signature)[field] = value
+    try:
+        Generate.generate([bad], out)
+    except ValueError as error:
+        assert "unsupported borrowedQueryScan" in str(error)
+    else:
+        raise AssertionError("accepted wrong indexed operator extension ABI")
 
 identity_query_op = {
     "module": "ParserProofs.Runtime.BorrowedTokenTests",

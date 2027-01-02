@@ -85,7 +85,7 @@ final class LLVMBackend {
     private let optLevel: OptimizationLevel
     private let debugInfo: Bool
     let diagnostics: DiagnosticEngine
-    private let bindings: LLVMCAPIBindings
+    let bindings: LLVMCAPIBindings
     private let reusableContext: LLVMCAPIBindings.LLVMContextRef?
     private let phaseTimer: PhaseTimer?
     private let parallelJobs: Int

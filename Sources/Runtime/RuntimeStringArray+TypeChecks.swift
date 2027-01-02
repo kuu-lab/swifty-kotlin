@@ -39,9 +39,11 @@ private struct RuntimePrimitiveNominalTypeIDs {
             }
             let comparable = runtimeStableNominalTypeID(fqName: "kotlin.Comparable")
             let number = runtimeStableNominalTypeID(fqName: "kotlin.Number")
-            state.typeParents[number, default: []].insert(
-                runtimeStableNominalTypeID(fqName: "java.io.Serializable")
-            )
+            let serializable = runtimeStableNominalTypeID(fqName: "java.io.Serializable")
+            state.typeParents[number, default: []].insert(serializable)
+            for id in [char, boolean] {
+                state.typeParents[id, default: []].insert(serializable)
+            }
             for id in [byte, short, int, long, float, double] {
                 state.typeParents[id, default: []].insert(number)
                 state.typeParents[id, default: []].insert(comparable)
@@ -355,8 +357,18 @@ public func kk_op_is(_ value: Int, _ typeToken: Int) -> Int {
         }
         if let sourceTypeID = runtimeObjectTypeID(rawValue: value) {
             registerSortedCollectionTypeEdgesOnce()
+            // The canonical EmptyList reuses the general List tag; only this
+            // exact singleton is Serializable, not other List-tagged boxes.
             if runtimeIsAssignable(sourceTypeID: sourceTypeID, targetTypeID: payload)
+                || (sourceTypeID == listRuntimeTypeID
+                    && payload == runtimeListSerializableTypeID
+                    && value == emptyListSingletonRaw)
                 || runtimeIsJvmErasedListAssignable(
+                    rawValue: value,
+                    sourceTypeID: sourceTypeID,
+                    targetTypeID: payload
+                )
+                || runtimeCanonicalEmptyListHasRandomAccess(
                     rawValue: value,
                     sourceTypeID: sourceTypeID,
                     targetTypeID: payload

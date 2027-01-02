@@ -1445,6 +1445,15 @@ def borrowed_scalar_event_scan(op):
 # Synchronous borrowed host query. The entry owns neither caller state nor
 # query; only the returned Lean IO result is owned by the entry.
 BORROWED_QUERY_SCAN_EXPORTS = {
+    "ParserProofs.Runtime.ImplicitPropertyReceiverFFI.selectReceiver": (
+        "ImplicitPropertyReceiverScan", "kswiftk_lean_parser_select_implicit_property_receiver",
+        "kswiftk_lean_implicit_property_receiver_select",
+        "ParserProofs.Runtime.ImplicitPropertyReceiverFFI.probe", "kswiftk_lean_probe_implicit_property_receiver", "receiver",
+    ),
+    "ParserProofs.Runtime.WasmFunctionNameFFI.compute": (
+        "WasmFunctionNameScan", "kswiftk_lean_parser_wasm_function_name", "kswiftk_lean_wasm_function_name_end",
+        "ParserProofs.Runtime.WasmFunctionNameFFI.query", "kswiftk_lean_wasm_function_name_query", "wasmName",
+    ),
     "ParserProofs.Runtime.NominalInvokeApplicabilityFFI.selectTier": (
         "NominalInvokeBorrowedQueryScan", "kswiftk_lean_parser_nominal_invoke_select_tier",
         "kswiftk_lean_nominal_invoke_select_tier",
@@ -1474,6 +1483,11 @@ BORROWED_QUERY_SCAN_EXPORTS = {
         "kswiftk_lean_jvm_context_resolution_compute",
         "ParserProofs.Runtime.JVMContextResolutionFFI.probe",
         "kswiftk_lean_jvm_context_probe", "context",
+    ),
+    "ParserProofs.Runtime.IndexedOperatorExtensionFFI.compute": (
+        "IndexedOperatorExtensionBorrowedQueryScan", "kswiftk_lean_parser_indexed_operator_extension",
+        "kswiftk_lean_indexed_operator_extension_compute", "ParserProofs.Runtime.IndexedOperatorExtensionFFI.query",
+        "kswiftk_lean_indexed_operator_extension_query", "indexed",
     ),
     "ParserProofs.Runtime.CatchTypeResolutionFFI.compute": (
         "CatchTypeBorrowedQueryScan", "kswiftk_lean_parser_catch_type_resolution",
@@ -1567,7 +1581,7 @@ def borrowed_product_callback(context, symbol, field, args, result):
     ]
 
 
-def borrowed_query_callback(context, symbol, field, args, result, transform=None, guards=(), lazy=False):
+def borrowed_query_callback(context, symbol, field, args, result, transform=None, guards=(), lazy=False, internal=False):
     if result == "IO (Option String)":
         if transform or guards:
             raise ValueError("text callback cannot also use transform or bounds")
@@ -1622,6 +1636,8 @@ def borrowed_query_callback(context, symbol, field, args, result, transform=None
         query_call = f"{transform}(tag, first, second)"
     query_return = f"lean_io_result_mk_ok({box}({query_call}))" if box else query_call
     callback_c_type = "lean_object *" if box else c_result + " "
+    if internal:
+        callback_c_type = "KSWIFTK_LEAN_INTERNAL " + callback_c_type
     guard_setup = []
     if guards:
         guard_return = "lean_io_result_mk_ok(lean_box(0))" if result == "IO Unit" else "0"
@@ -1648,12 +1664,15 @@ def borrowed_query_scan(op, shared_context=None, emit_adapter=True):
         raise ValueError(f"unsupported borrowedQueryScan signature: {function}")
     name, entry, compute, callback, query, shape = BORROWED_QUERY_SCAN_EXPORTS[function]
     entry_parameters, result_type, query_parameters, query_result = {
+        "receiver": (["USize"], "IO UInt64", ["USize", "UInt8"], "IO Bool"),
+        "wasmName": (["USize", "UInt64"], "UInt64", ["USize", "UInt8", "UInt64"], "UInt64"),
         "uint64": (["USize"], "IO UInt64", ["USize", "UInt8"], "IO UInt8"),
         "status": (["USize"] + ["UInt8"] * 4, "IO Unit", ["USize", "UInt8", "USize", "USize"], "IO USize"),
         "decision": (["USize", "UInt8", "UInt64", "UInt64", "USize"], "IO UInt8",
                      ["USize", "UInt8", "UInt64"], "IO UInt64"),
         "match": (["USize", "USize", "USize", "UInt8"], "IO UInt8", ["USize", "UInt8", "USize"], "IO UInt8"),
         "context": (["USize", "UInt8", "USize", "USize"], "IO UInt64", ["USize", "UInt8", "USize"], "IO UInt8"),
+        "indexed": (["UInt8", "USize", "USize"], "UInt8", ["USize", "USize"], "UInt8"),
         "catchType": (["USize", "USize", "UInt8", "UInt8"], "IO UInt64", ["USize", "UInt8", "USize"], "IO UInt8"),
         "annotationSymbol": (["USize", "USize", "USize", "USize", "Bool", "Bool"], "IO UInt64",
                              ["USize", "UInt8", "USize", "USize"], "IO UInt64"),
@@ -1668,18 +1687,21 @@ def borrowed_query_scan(op, shared_context=None, emit_adapter=True):
         raise ValueError(f"unsupported borrowedQueryScan callback signature: {function}")
     context = shared_context or f"kswiftk_{name}_context"
     mutable = shape in ("status", "match", "context", "annotationSymbol", "identity", "aliasTarget", "aliasMember")
-    query_last = shape == "decision"
+    context_slot = len(entry_parameters) - 1 if shape == "indexed" else 0
     state_type = "void *" if mutable else "const void *"
     swift_state = "UnsafeMutableRawPointer" if mutable else "UnsafeRawPointer"
     c_types = QUERY_C_TYPES
     swift_types = QUERY_SWIFT_TYPES
     query_c_result, query_swift_result, _ = QUERY_RESULTS[query_result]
     c_result, swift_result, failure = {
+        "receiver": ("uint64_t", "UInt64", "UINT64_MAX"),
+        "wasmName": ("uint64_t", "UInt64", "UINT64_MAX"),
         "uint64": ("uint64_t", "UInt64", "UINT64_MAX"),
         "status": ("uint8_t", "UInt8", "0"),
         "decision": ("int32_t", "Int32", "-1"),
         "match": ("uint8_t", "UInt8", "UINT8_MAX"),
         "context": ("uint64_t", "UInt64", "UINT64_MAX"),
+        "indexed": ("uint8_t", "UInt8", "UINT8_MAX"),
         "catchType": ("uint64_t", "UInt64", "UINT64_MAX"),
         "annotationSymbol": ("uint64_t", "UInt64", "UINT64_MAX"),
         "identity": ("uint8_t", "UInt8", "UINT8_MAX"),
@@ -1690,26 +1712,33 @@ def borrowed_query_scan(op, shared_context=None, emit_adapter=True):
     query_args = [(ty, f"input{i}") for i, ty in enumerate(query_parameters[1:])]
     # The shipped pure identity entry places wildcards after lhs/rhs; Lean
     # takes it first. This explicit permutation is part of the legacy ABI map.
-    compute_args = [(ty, f"flag{i}") for i, ty in enumerate(entry_parameters[1:])]
+    operand_types = entry_parameters[:context_slot] + entry_parameters[context_slot + 1:]
+    compute_args = [(ty, f"flag{i}") for i, ty in enumerate(operand_types)]
     entry_order = [1, 2, 0] if shape == "identity" else list(range(len(compute_args)))
     entry_args = [compute_args[i] for i in entry_order]
     query_arg_types = ", ".join(c_types[ty] for ty, _ in query_args)
     query_decl = f"{query_c_result} (*query)({state_type}, {query_arg_types})"
-    entry_arg_decls = "".join(f", {c_types[ty]} {arg}" for ty, arg in entry_args)
-    entry_arg_names = "".join(f", {arg}" for _, arg in entry_args)
-    c_entry_tail = f"{entry_arg_decls}, {query_decl}" if query_last else f", {query_decl}{entry_arg_decls}"
+    def host_parameters(state, callback, operands):
+        if shape == "indexed":
+            return ", ".join([*operands, state, callback])
+        if shape == "decision":
+            return ", ".join([state, *operands, callback])
+        return ", ".join([state, callback, *operands])
+
+    c_parameters = host_parameters(f"{state_type}state", query_decl, [f"{c_types[ty]} {arg}" for ty, arg in entry_args])
     c = [
         "",
         f"typedef struct {{ {state_type}state; {query_decl}; }} {context};",
-        *borrowed_query_callback(context, query, "query", query_args, query_result),
+        *borrowed_query_callback(context, query, "query", query_args, query_result, internal=shape == "wasmName"),
     ] if emit_adapter else []
     c.extend([
-        f"{c_result} {entry}({state_type}state{c_entry_tail}) {{",
+        f"{c_result} {entry}({c_parameters}) {{",
         f"    if (!query || !kswiftk_lean_bridge_prepare_thread()) return {failure};",
         f"    {context} callbacks = {{.state = state, .query = query}};",
     ])
-    compute_arg_names = "".join(f", {arg}" for _, arg in compute_args)
-    compute_call = f"{compute}((size_t)&callbacks{compute_arg_names})"
+    compute_arg_names = [arg for _, arg in compute_args]
+    compute_arg_names.insert(context_slot, "(size_t)&callbacks")
+    compute_call = f"{compute}({', '.join(compute_arg_names)})"
     if shape == "status":
         c.extend([f"    lean_object *result = {compute_call};", "    uint8_t succeeded = lean_io_result_is_ok(result);",
                   "    lean_dec(result);", "    return succeeded;"])
@@ -1721,29 +1750,81 @@ def borrowed_query_scan(op, shared_context=None, emit_adapter=True):
         c.extend([f"    lean_object *result = {compute_call};",
                   "    uint8_t matched = lean_io_result_is_ok(result) ? lean_unbox(lean_io_result_get_value(result)) : UINT8_MAX;",
                   "    lean_dec(result);", "    return matched;"])
-    elif shape == "identity":
+    elif shape in ("identity", "indexed", "wasmName"):
         c.append(f"    return {compute_call};")
     else:
         c.append(f"    return kswiftk_lean_bridge_unpack_uint64({compute_call});")
     c.append("}")
     swift_query_args = "".join(f", {swift_types[ty]}" for ty, _ in query_args)
-    swift_entry_types = "".join(f", {swift_types[ty]}" for ty, _ in entry_args)
-    swift_entry_decls = "".join(f", _ {arg}: {swift_types[ty]}" for ty, arg in entry_args)
-    swift_entry_tail = f"{swift_entry_types}, Query" if query_last else f", Query{swift_entry_types}"
-    swift_call_decls = f"{swift_entry_decls}, _ query: Query" if query_last else f", _ query: Query{swift_entry_decls}"
-    swift_call_args = f"{entry_arg_names}, query" if query_last else f", query{entry_arg_names}"
+    swift_entry_types = host_parameters(swift_state, "Query", [swift_types[ty] for ty, _ in entry_args])
+    swift_call_decls = host_parameters(f"_ state: {swift_state}", "_ query: Query", [
+        f"_ {arg}: {swift_types[ty]}" for ty, arg in entry_args
+    ])
+    swift_call_args = host_parameters("state", "query", [arg for _, arg in entry_args])
+    call = [
+        f"    func call({swift_call_decls}) -> {swift_result} {{",
+        f"        entry({swift_call_args})",
+        "    }",
+    ]
+    if shape == "receiver":
+        call = """    enum Candidate: UInt8 {
+        case backingFieldOwner = 0
+        case extensionReceiver = 1
+        case nominalOwner = 2
+        case capturedOwner = 3
+        case capturedSubtype = 4
+        case objectLiteralCapture = 5
+        case inheritedCompanion = 6
+        case activeReceiver = 7
+    }
+
+    func call(_ probe: (Candidate) -> Bool) -> Bool? {
+        let status = withoutActuallyEscaping(probe) { scoped in
+            withUnsafePointer(to: scoped) { pointer in
+                entry(pointer) { state, tag in
+                    guard let candidate = Candidate(rawValue: tag) else {
+                        preconditionFailure("Invalid Lean implicit property receiver candidate")
+                    }
+                    let ask = state.assumingMemoryBound(to: ((Candidate) -> Bool).self)
+                    return ask.pointee(candidate) ? 1 : 0
+                }
+            }
+        }
+        return status <= 1 ? status == 1 : nil
+    }
+""".splitlines()
+    elif shape == "wasmName":
+        call = """    enum Kind: UInt8 {
+        case namespaceSeparator = 0
+        case syntheticIDSuffix = 1
+        case numberSuffix = 2
+        case syntheticPrefix = 3
+    }
+
+    func call(endOffset: UInt64, query: (Kind, UInt64) -> UInt64?) -> UInt64 {
+        withoutActuallyEscaping(query) { scoped in
+            withUnsafePointer(to: scoped) { pointer in
+                entry(pointer, { state, tag, offset in
+                    guard let kind = Kind(rawValue: tag) else {
+                        preconditionFailure("Lean requested an unknown Wasm function name query")
+                    }
+                    let ask = state.assumingMemoryBound(to: ((Kind, UInt64) -> UInt64?).self)
+                    return ask.pointee(kind, offset) ?? .max
+                }, endOffset)
+            }
+        }
+    }
+""".splitlines()
     swift = [
         f"struct {name}: Sendable {{",
         f"    typealias Query = @convention(c) ({swift_state}{swift_query_args}) -> {query_swift_result}",
-        f"    private typealias Entry = @convention(c) ({swift_state}{swift_entry_tail}) -> {swift_result}",
+        f"    private typealias Entry = @convention(c) ({swift_entry_types}) -> {swift_result}",
         "    private let entry: Entry",
         "    init?(resolve: (String) -> UnsafeMutableRawPointer?) {",
         f'        guard let address = resolve("{entry}") else {{ return nil }}',
         "        entry = unsafeBitCast(address, to: Entry.self)",
         "    }",
-        f"    func call(_ state: {swift_state}{swift_call_decls}) -> {swift_result} {{",
-        f"        entry(state{swift_call_args})",
-        "    }",
+        *call,
         "}",
     ]
     return c, swift
@@ -2823,6 +2904,69 @@ def borrowed_byte_support():
     ]
 
 
+BORROWED_BYTE_DIGESTS = {
+    "ParserProofs.Runtime.FileFingerprintSHA256.digest": (
+        "FileFingerprintDigest", "kswiftk_lean_file_sha256", 32,
+    ),
+}
+
+
+def borrowed_byte_digest(op):
+    function = op["function"]
+    namespace = function.rsplit(".", 1)[0]
+    dimensions = ["USize", "USize"]
+    if (function not in BORROWED_BYTE_DIGESTS
+            or set(op) != {"abi", "function", "parameters", "result", "callbacks"}
+            or op["parameters"] != dimensions or op["result"] != "ByteArray"
+            or op["callbacks"] != [
+                {"function": namespace + ".readByte", "parameters": dimensions, "result": "UInt8"},
+                {"function": namespace + ".readWord", "parameters": dimensions, "result": "UInt32"},
+            ]):
+        raise ValueError(f"unsupported borrowedByteScan digest signature: {function}")
+    name, entry, length = BORROWED_BYTE_DIGESTS[function]
+    context = f"{entry}_input"
+    c = [
+        "",
+        f"typedef struct {{ const uint8_t *bytes; size_t count; }} {context};",
+        f"uint8_t {entry}_read_byte(size_t context, size_t index) {{",
+        f"    const {context} *input = (const {context} *)context;",
+        "    return kswiftk_borrowed_byte_at(input->bytes, input->count, index, NULL);",
+        "}",
+        f"uint32_t {entry}_read_word(size_t context, size_t index) {{",
+        f"    const {context} *input = (const {context} *)context;",
+        "    if (index > input->count || input->count - index < 4) return 0;",
+        "    const uint8_t *bytes = input->bytes + index;",
+        "    return ((uint32_t)bytes[0] << 24) | ((uint32_t)bytes[1] << 16) |",
+        "        ((uint32_t)bytes[2] << 8) | (uint32_t)bytes[3];",
+        "}",
+        f"int32_t {entry}(const uint8_t *bytes, size_t count, uint8_t *output) {{",
+        "    if ((!bytes && count) || !output || !kswiftk_lean_bridge_prepare_thread()) return 0;",
+        f"    {context} input = {{.bytes = bytes, .count = count}};",
+        f"    lean_object *digest = {entry}_digest((size_t)&input, count);",
+        f"    bool valid = lean_sarray_size(digest) == {length};",
+        f"    if (valid) memcpy(output, lean_sarray_cptr(digest), {length});",
+        "    lean_dec(digest);",
+        "    return valid;",
+        "}",
+    ]
+    swift = [
+        f"struct {name}: Sendable {{",
+        "    private typealias Entry = @convention(c) (UnsafePointer<UInt8>?, Int, UnsafeMutablePointer<UInt8>) -> Int32",
+        "    private let entry: Entry",
+        "    init?(resolve: (String) -> UnsafeMutableRawPointer?) {",
+        f'        guard let address = resolve("{entry}") else {{ return nil }}',
+        "        entry = unsafeBitCast(address, to: Entry.self)",
+        "    }",
+        "    func call(_ bytes: UnsafeRawBufferPointer) -> [UInt8]? {",
+        f"        var output = [UInt8](repeating: 0, count: {length})",
+        "        guard entry(bytes.bindMemory(to: UInt8.self).baseAddress, bytes.count, &output) == 1 else { return nil }",
+        "        return output",
+        "    }",
+        "}",
+    ]
+    return c, swift
+
+
 BORROWED_BYTE_EVENT_SCAN_EXPORTS = {
     "ParserProofs.Runtime.ZipDirectoryFFI.decodeDirectory": (
         "ZipDirectoryBorrowedByteEventScan", "kswiftk_lean_parser_decode_zip_directory",
@@ -3039,8 +3183,10 @@ def generate(operations, out):
                              for op in operations if op["signature"]["abi"] == "borrowedMultiQueryScan"}
     borrowed_byte_events = borrowed_byte_event_scans([op["signature"] for op in operations
                                                        if op["signature"]["abi"] == "borrowedByteEventScan"])
+    borrowed_bytes = {op["signature"]["function"]: borrowed_byte_digest(op["signature"])
+                      for op in operations if op["signature"]["abi"] == "borrowedByteScan"}
     enums = collect_enums([op for op in operations if op["signature"]["abi"] not in
-                           ("borrowedTokenScan", "borrowedScalarScan", "borrowedScalarEventScan", "borrowedQueryScan", "borrowedMultiQueryScan", "borrowedByteEventScan")])
+                           ("borrowedTokenScan", "borrowedScalarScan", "borrowedScalarEventScan", "borrowedQueryScan", "borrowedMultiQueryScan", "borrowedByteEventScan", "borrowedByteScan")])
     generate_scalars([op for op in operations if op["signature"]["abi"] == "scalar"], out)
     shard_imports = [[] for _ in range(DISPATCH_SHARDS)]
     shard_defs = [[] for _ in range(DISPATCH_SHARDS)]
@@ -3066,7 +3212,7 @@ def generate(operations, out):
     if any(function in BORROWED_ARRAY_QUERY_EXPORTS for function in borrowed_queries):
         c_decls.extend(BORROWED_ARRAY_EMIT_HELPER)
     c_cases = []
-    c_legacy_exports = borrowed_byte_support() if borrowed_events or borrowed_byte_events or byte_queries_present(borrowed_queries) else []
+    c_legacy_exports = borrowed_byte_support() if borrowed_events or borrowed_byte_events or borrowed_bytes or byte_queries_present(borrowed_queries) else []
     if borrowed_scalar or borrowed_events:
         c_legacy_exports.extend(borrowed_scalar_support())
     swift = render_swift_enums(enums)
@@ -3081,7 +3227,7 @@ def generate(operations, out):
             raise ValueError("operation identifier collision")
         seen.add(key)
         function = op["function"]
-        if op["abi"] in ("borrowedTokenScan", "borrowedScalarScan", "borrowedScalarEventScan", "borrowedQueryScan", "borrowedMultiQueryScan", "borrowedByteEventScan"):
+        if op["abi"] in ("borrowedTokenScan", "borrowedScalarScan", "borrowedScalarEventScan", "borrowedQueryScan", "borrowedMultiQueryScan", "borrowedByteEventScan", "borrowedByteScan"):
             c_borrowed, swift_borrowed = {
                 "borrowedTokenScan": borrowed,
                 "borrowedScalarScan": borrowed_scalar,
@@ -3089,6 +3235,7 @@ def generate(operations, out):
                 "borrowedQueryScan": borrowed_queries,
                 "borrowedMultiQueryScan": borrowed_multi_queries,
                 "borrowedByteEventScan": borrowed_byte_events,
+                "borrowedByteScan": borrowed_bytes,
             }[op["abi"]][function]
             c_legacy_exports.extend(c_borrowed)
             swift.extend(swift_borrowed)
@@ -3192,13 +3339,15 @@ def verify_described_operations(operations, directives_path):
     expected = Counter()
     for line in directives_path.read_text(encoding="utf-8").splitlines():
         command, abi, function, *callback = line.split()
-        if command != "#describe" or len(callback) not in {"borrowedQueryScan": (1,), "borrowedMultiQueryScan": (2, 3, 4, 5), "borrowedByteEventScan": (3, 4)}.get(abi, (0,)):
+        counts = {"borrowedQueryScan": (1,), "borrowedMultiQueryScan": (2, 3, 4, 5),
+                  "borrowedByteEventScan": (3, 4), "borrowedByteScan": (2,)}
+        if command != "#describe" or len(callback) not in counts.get(abi, (0,)):
             raise ValueError(f"invalid describe directive: {line}")
         expected[(abi, function, *callback)] += 1
     if not expected:
         raise ValueError("no expected Lean describe directives")
     actual = Counter((op["abi"], op["function"], *([op["callback"]["function"]] if op["abi"] == "borrowedQueryScan" else
-                    [callback["function"] for callback in op["callbacks"]] + ([op["transform"]["function"]] if "transform" in op else []) if op["abi"] in ("borrowedMultiQueryScan", "borrowedByteEventScan") else []))
+                    [callback["function"] for callback in op["callbacks"]] + ([op["transform"]["function"]] if "transform" in op else []) if op["abi"] in ("borrowedMultiQueryScan", "borrowedByteEventScan", "borrowedByteScan") else []))
                      for op in (operation["signature"] for operation in operations))
     if actual != expected:
         raise ValueError(f"Lean describe output does not match directives: "

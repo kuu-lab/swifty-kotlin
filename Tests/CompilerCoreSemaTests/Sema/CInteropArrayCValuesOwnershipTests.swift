@@ -59,6 +59,75 @@ struct CInteropArrayCValuesOwnershipTests {
     }
 
     @Test
+    func missingGenericIndexKeepsOccupiedOrdinaryBindersAndBounds() throws {
+        let phase = DataFlowSemaPhase()
+        let types = TypeSystem()
+        let symbols = SymbolTable()
+        let interner = StringInterner()
+        types.symbolTable = symbols
+        let pkg = phase.ensurePackage(path: ["kotlinx", "cinterop"], symbols: symbols, interner: interner)
+        func nominal(_ name: String) -> SymbolID {
+            phase.ensureClassSymbol(named: name, in: pkg, symbols: symbols, interner: interner)
+        }
+        let pointer = nominal("CPointer")
+        let pointed = types.make(.classType(ClassType(classSymbol: nominal("CPointed"))))
+        let variable = types.make(.classType(ClassType(classSymbol: nominal("CVariable"))))
+        let get = interner.intern("get")
+        let name = interner.intern("T")
+        let fqName = pkg + [get]
+        var occupied: [(owner: SymbolID, binder: SymbolID, reserved: SymbolID, signature: FunctionSignature)] = []
+        for (indexType, suffix) in [(types.intType, []), (types.longType, [interner.intern("$longIndex")])] {
+            let originalBinder = fqName + [name] + suffix
+            let binder = symbols.define(kind: .typeParameter, name: name, fqName: originalBinder,
+                                        declSite: nil, visibility: .private)
+            let reserved = symbols.define(kind: .typeParameter, name: name,
+                                          fqName: originalBinder + [interner.intern("$compat0")],
+                                          declSite: nil, visibility: .private)
+            symbols.setTypeParameterUpperBounds([variable], for: binder)
+            symbols.setTypeParameterUpperBounds([variable], for: reserved)
+            let owner = symbols.define(kind: .function, name: get, fqName: fqName,
+                                       declSite: nil, visibility: .public, flags: [.operatorFunction])
+            symbols.setParentSymbol(owner, for: binder)
+            let t = types.make(.typeParam(TypeParamType(symbol: binder, nullability: .nonNull)))
+            let receiver = types.make(.classType(ClassType(classSymbol: pointer, args: [.invariant(t)])))
+            let sig = FunctionSignature(
+                receiverType: receiver, parameterTypes: [indexType], returnType: t,
+                typeParameterSymbols: [binder], typeParameterUpperBoundsList: [[variable]]
+            )
+            symbols.setFunctionSignature(sig, for: owner)
+            symbols.setExternalLinkName("kk_cpointer_get", for: owner)
+            occupied.append((owner, binder, reserved, sig))
+        }
+        let sourceManager = SourceManager()
+        for _ in 0 ..< 2 {
+            phase.registerMissingCInteropPointerFallbacks(
+                symbols: symbols, types: types, interner: interner, sourceManager: sourceManager
+            )
+            let candidates = symbols.lookupAll(fqName: fqName)
+            #expect(candidates.count == 4)
+            var seen = Set(occupied.flatMap { [$0.binder, $0.reserved] })
+            for row in occupied {
+                #expect(symbols.parentSymbol(for: row.binder) == row.owner)
+                #expect(symbols.typeParameterUpperBounds(for: row.binder) == [variable])
+                #expect(symbols.functionSignature(for: row.owner) == row.signature)
+                #expect(symbols.parentSymbol(for: row.reserved) == nil)
+                #expect(symbols.typeParameterUpperBounds(for: row.reserved) == [variable])
+                let fallback = try #require(candidates.first { id in
+                    symbols.isSyntheticStubSymbol(id)
+                        && symbols.externalLinkName(for: id) == "kk_cpointer_get"
+                        && symbols.functionSignature(for: id)?.parameterTypes == row.signature.parameterTypes
+                })
+                let signature = try #require(symbols.functionSignature(for: fallback))
+                let binder = try #require(signature.typeParameterSymbols.first)
+                #expect(seen.insert(binder).inserted)
+                #expect(symbols.parentSymbol(for: binder) == fallback)
+                #expect(symbols.typeParameterUpperBounds(for: binder) == [pointed])
+                #expect(signature.typeParameterUpperBoundsList == [[pointed]])
+            }
+        }
+    }
+
+    @Test
     func barePointerElementPlusSetAndGetKeepSelectedLinks() throws {
         let ctx = try semaContext(from: """
             @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)

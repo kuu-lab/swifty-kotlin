@@ -148,6 +148,7 @@ opaque readByte (context index : USize) : UInt8
 @[extern "kswiftk_lean_file_sha256_read_word"]
 opaque readWord (context index : USize) : UInt32
 
+-- @describe borrowedByteScan ParserProofs.Runtime.FileFingerprintSHA256.digest ParserProofs.Runtime.FileFingerprintSHA256.readByte ParserProofs.Runtime.FileFingerprintSHA256.readWord
 @[export kswiftk_lean_file_sha256_digest]
 def digest (context count : USize) : ByteArray :=
   ParserProofs.FileFingerprintSHA256.digest (fun index => readWord context index.toUSize)
