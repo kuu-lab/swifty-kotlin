@@ -728,6 +728,41 @@ for field, value in (("result", "UInt64"), ("parameters", ["USize", "USize"]),
     else:
         raise AssertionError("accepted invalid query schema")
 
+unsafe_variance_op = {
+    "module": "ParserProofs.Runtime.TypeVarianceBoundsRuntime",
+    "signature": {"abi": "borrowedQueryScan",
+                  "function": "ParserProofs.Runtime.UnsafeVarianceSymbols.collect",
+                  "parameters": ["USize", "UInt32"], "result": "IO UInt64",
+                  "callback": {"function": "ParserProofs.Runtime.UnsafeVarianceSymbols.exchange",
+                               "parameters": ["USize", "UInt8", "UInt64"], "result": "IO UInt64"}},
+}
+Generate.generate([unsafe_variance_op], out)
+dispatch = (out / "TypedDispatch.c").read_text()
+swift = (out / "Generated.swift").read_text()
+assert "uint64_t kswiftk_lean_parser_unsafe_variance_symbols(uint32_t flag0, void *state, uint64_t (*query)(void *, uint8_t, uint64_t))" in dispatch
+assert "if (!query || !kswiftk_lean_bridge_prepare_thread()) return UINT64_MAX;" in dispatch
+assert "lean_io_result_mk_ok(lean_box_uint64(callbacks->query(callbacks->state, input0, input1)))" in dispatch
+assert "kswiftk_lean_bridge_unpack_uint64(kswiftk_lean_unsafe_variance_collect((size_t)&callbacks, flag0))" in dispatch
+assert "struct UnsafeVarianceSymbolsBorrowedQueryScan: Sendable" in swift
+assert "typealias Query = @convention(c) (UnsafeMutableRawPointer, UInt8, UInt64) -> UInt64" in swift
+assert "typealias Entry = @convention(c) (UInt32, UnsafeMutableRawPointer, Query) -> UInt64" in swift
+for callback, field, value in (
+    (False, "parameters", ["USize", "UInt64"]),
+    (False, "result", "IO Unit"),
+    (True, "parameters", ["USize", "UInt32", "UInt64"]),
+    (True, "parameters", ["USize", "UInt8", "UInt32"]),
+    (True, "result", "IO UInt32"),
+):
+    bad = json.loads(json.dumps(unsafe_variance_op))
+    target = bad["signature"]["callback"] if callback else bad["signature"]
+    target[field] = value
+    try:
+        Generate.generate([bad], out)
+    except ValueError as error:
+        assert "unsupported borrowedQueryScan" in str(error)
+    else:
+        raise AssertionError("accepted wrong unsafe variance exchange ABI")
+
 abstract_query_op = {
     "module": "ParserProofs.Runtime.BorrowedTokenTests",
     "signature": {"abi": "borrowedQueryScan",

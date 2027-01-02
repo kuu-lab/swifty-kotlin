@@ -1237,13 +1237,8 @@ extension LeanParser {
 // MARK: - UnsafeVarianceSymbols
 
 extension LeanParser {
-    private typealias ExchangeUnsafeVarianceWord = @convention(c) (UnsafeMutableRawPointer, UInt8, UInt64) -> UInt64
-    private typealias CollectUnsafeVarianceSymbols = @convention(c) (
-        UInt32, UnsafeMutableRawPointer, ExchangeUnsafeVarianceWord
-    ) -> UInt64
-
-    private static let unsafeVarianceSymbolsEntry = featureSymbol(
-        "kswiftk_lean_parser_unsafe_variance_symbols", as: CollectUnsafeVarianceSymbols.self
+    private static let unsafeVarianceSymbolsEntry = UnsafeVarianceSymbolsBorrowedQueryScan(
+        resolve: resolveFeatureSymbol
     )
 
     private final class UnsafeVarianceSource {
@@ -1365,7 +1360,7 @@ extension LeanParser {
         let collect = requireLeanResult(unsafeVarianceSymbolsEntry)
         let source = UnsafeVarianceSource(arena: arena, types: types, localSymbols: localSymbols, resolve: resolve)
         let status = withExtendedLifetime(source) {
-            collect(UInt32(bitPattern: root.rawValue), Unmanaged.passUnretained(source).toOpaque()) { context, request, word in
+            collect.call(UInt32(bitPattern: root.rawValue), Unmanaged.passUnretained(source).toOpaque()) { context, request, word in
                 Unmanaged<UnsafeVarianceSource>.fromOpaque(context).takeUnretainedValue().exchange(request, word)
             }
         }

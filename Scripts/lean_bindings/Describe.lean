@@ -188,6 +188,8 @@ elab "#describe " "borrowedQueryScan" fn:ident callback:ident : command => liftT
       (parameters == ["UInt8", "USize", "USize"] && result == "UInt8" &&
       queryParameters == ["USize", "USize"] && queryResult == "UInt8") ||
       isBorrowedTokenCallback parameters result queryParameters queryResult ||
+      (parameters == ["USize", "UInt32"] && result == "IO UInt64" &&
+      queryParameters == ["USize", "UInt8", "UInt64"] && queryResult == "IO UInt64") ||
       (parameters == ["USize", "USize", "USize", "USize", "Bool", "Bool"] && result == "IO UInt64" &&
       queryParameters == ["USize", "UInt8", "USize", "USize"] && queryResult == "IO UInt64") ||
       (parameters == ["USize", "Bool", "UInt32", "UInt32"] && result == "Bool" &&
