@@ -15,7 +15,8 @@ extension ComposePlugin {
         let owner = compositionLocalOwner
         guard info.name == owner,
               let getter = classpath.composeMethod(owner: owner, name: "getCurrent",
-                  descriptor: "(L\(JVMCompose.composer);I)Ljava/lang/Object;", isStatic: false) else { return nil }
+                  descriptor: "(L\(JVMCompose.composer);I)Ljava/lang/Object;", isStatic: false),
+              Self.hasJVMComposableAnnotation(getter.annotations) else { return nil }
         let name = compositionLocalSourceName
         let source: String?
         if info.kotlinMemberProperties[name] == nil, let type = info.classTypeParameterNames.first {
