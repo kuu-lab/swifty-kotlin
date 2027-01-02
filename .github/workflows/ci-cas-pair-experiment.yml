@@ -1,0 +1,167 @@
+name: CI CAS paired experiment
+
+on:
+  workflow_dispatch:
+    inputs:
+      experiment_head:
+        description: "Exact checkout commit SHA"
+        required: true
+        type: string
+      experiment_base:
+        description: "Exact comparison commit SHA"
+        required: true
+        type: string
+      order:
+        description: "Arm order"
+        type: choice
+        options:
+          - restore-first
+          - cold-first
+        default: restore-first
+      measure_cas_layout:
+        description: "Optional CAS layout telemetry (exclude separate telemetry step timings from arm comparison)"
+        type: boolean
+        default: false
+      capture_cache_diagnostics:
+        description: "Optional compiler cache remarks and complete test discovery (diagnostic timings are separate)"
+        type: boolean
+        default: false
+      sample_disk_highwater:
+        description: "Optional whole-arm disk high-water sampling (250ms nominal interval)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  pair:
+    name: CAS paired experiment (manual only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      KSWIFTK_CI_FAST_BUILD: "1"
+      KSWIFTK_CI_REBUILD_TEST_INDEX_UNITS: "1"
+      SWIFT_BUILD_SYSTEM: native
+      SWIFT_ENABLE_COMPILE_CACHE: "1"
+      SWIFT_ENABLE_CACHE_REMARKS: ${{ inputs.capture_cache_diagnostics && '1' || '0' }}
+      SWIFT_CAS_PATH: ${{ github.workspace }}/.build/out/CompilationCache.noindex
+      SWIFT_XSWIFTC_FLAGS: -Xswiftc -swift-version -Xswiftc 6 -Xswiftc -strict-concurrency=complete -Xswiftc -warn-concurrency
+      CI_COMPARE_BASE: ${{ inputs.experiment_base }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Validate exact experiment revision
+        env:
+          EXPERIMENT_HEAD: ${{ inputs.experiment_head }}
+          EXPERIMENT_ORDER: ${{ inputs.order }}
+        run: |
+          case "$EXPERIMENT_ORDER" in
+            restore-first|cold-first) ;;
+            *) echo "::error::Invalid experiment order"; exit 1 ;;
+          esac
+          for sha in "$EXPERIMENT_HEAD" "$CI_COMPARE_BASE"; do
+            if [[ ! "$sha" =~ ^[0-9a-f]{40}$ || "$sha" == 0000000000000000000000000000000000000000 ]]; then
+              echo "::error::Experiment requires exact nonzero commit SHAs"
+              exit 1
+            fi
+          done
+          [[ "$(git rev-parse HEAD)" == "$EXPERIMENT_HEAD" ]] ||
+            { echo "::error::Unexpected checkout HEAD"; exit 1; }
+          if ! git cat-file -e "$CI_COMPARE_BASE^{commit}" 2>/dev/null; then
+            git fetch --no-tags --depth=1 origin "$CI_COMPARE_BASE"
+          fi
+          git cat-file -e "$CI_COMPARE_BASE^{commit}"
+          printf 'CAS pair: %s\nHead: %s\nBase: %s\n' \
+            "$EXPERIMENT_ORDER" "$EXPERIMENT_HEAD" "$CI_COMPARE_BASE" >> "$GITHUB_STEP_SUMMARY"
+      - name: Repository checks
+        run: |
+          if [[ -e Scripts/lean_checks || -L Scripts/lean_checks ]]; then
+            echo "::error::Scripts/lean_checks must not be recreated. Register Lean regression checks in Scripts/lean_checks.tsv instead."
+            exit 1
+          fi
+          python3 Scripts/check_action_pins.py
+      - name: Review new test growth
+        run: python3 Scripts/check_test_growth.py "$CI_COMPARE_BASE" HEAD
+      - name: Verify CAS experiment lifecycle controls
+        run: PYTHONDONTWRITEBYTECODE=1 python3 Scripts/test_ci_cas_experiment.py
+      - name: Setup Swift
+        uses: ./.github/actions/setup-swift
+        with:
+          swift-version: "6.3"
+      - name: Setup Lean
+        uses: ./.github/actions/setup-lean
+      - name: Setup Lean parser cache
+        uses: ./.github/actions/setup-lean-cache
+        with:
+          save: "false"
+          use-restore-keys: "true"
+      - name: Build bundled Lean parser
+        run: |
+          bash Scripts/build_lean.sh --verify || bash Scripts/build_lean.sh
+          # The resource cache does not include the generated enum source.
+          bash Scripts/build_lean.sh --generate-enum-codes
+      - name: Build Lean proof and test modules
+        working-directory: Sources/LeanParser
+        run: lake build ParserProofs BackendProofs SemaProofs KIRProofs ParserProofsTests
+      - name: Show toolchain versions
+        run: swift --version
+      - name: Check Runtime ABI snapshots and link fixture
+        run: bash Scripts/check_runtime_abi_snapshot.sh
+      - name: Configure build and test parallelism
+        run: |
+          worker_count="$(nproc)"
+          if ! [[ "$worker_count" =~ ^[1-9][0-9]*$ ]]; then
+            echo "Unable to detect a positive logical CPU count: $worker_count" >&2
+            exit 1
+          fi
+          {
+            echo "SWIFT_TEST_BUILD_JOBS=$worker_count"
+            echo "SWIFT_TEST_WORKERS=$worker_count"
+          } >> "$GITHUB_ENV"
+          echo "Detected $worker_count logical CPUs"
+      - name: First arm
+        id: first
+        uses: ./.github/actions/ci-cas-experiment-arm
+        with:
+          mode: ${{ inputs.order == 'restore-first' && 'restore' || 'cold' }}
+          measure-cas-layout: ${{ inputs.measure_cas_layout }}
+          capture-cache-diagnostics: ${{ inputs.capture_cache_diagnostics }}
+          sample-disk-highwater: ${{ inputs.sample_disk_highwater }}
+      - name: Second arm
+        id: second
+        uses: ./.github/actions/ci-cas-experiment-arm
+        with:
+          mode: ${{ inputs.order == 'restore-first' && 'cold' || 'restore' }}
+          measure-cas-layout: ${{ inputs.measure_cas_layout }}
+          capture-cache-diagnostics: ${{ inputs.capture_cache_diagnostics }}
+          sample-disk-highwater: ${{ inputs.sample_disk_highwater }}
+      - name: Validate same selected workload
+        env:
+          FIRST_SELECTION: ${{ steps.first.outputs.selection }}
+          SECOND_SELECTION: ${{ steps.second.outputs.selection }}
+          FIRST_ABI: ${{ steps.first.outputs.runtime_abi_parity }}
+          SECOND_ABI: ${{ steps.second.outputs.runtime_abi_parity }}
+          FIRST_STDLIB: ${{ steps.first.outputs.bundled_stdlib }}
+          SECOND_STDLIB: ${{ steps.second.outputs.bundled_stdlib }}
+          CAPTURE_CACHE_DIAGNOSTICS: ${{ inputs.capture_cache_diagnostics }}
+          FIRST_DISCOVERY: ${{ steps.first.outputs.discovery }}
+          SECOND_DISCOVERY: ${{ steps.second.outputs.discovery }}
+          FIRST_DISCOVERY_COUNT: ${{ steps.first.outputs.discovery_count }}
+          SECOND_DISCOVERY_COUNT: ${{ steps.second.outputs.discovery_count }}
+        run: |
+          [[ "$FIRST_SELECTION" =~ ^[0-9a-f]{64}$ && "$FIRST_SELECTION" == "$SECOND_SELECTION" ]] ||
+            { echo "::error::Experiment arms disagree on selection"; exit 1; }
+          [[ "$FIRST_ABI" =~ ^(true|false)$ && "$FIRST_ABI" == "$SECOND_ABI" ]] ||
+            { echo "::error::Experiment arms disagree on Runtime ABI gate"; exit 1; }
+          [[ "$FIRST_STDLIB" =~ ^(true|false)$ && "$FIRST_STDLIB" == "$SECOND_STDLIB" ]] ||
+            { echo "::error::Experiment arms disagree on bundled stdlib gate"; exit 1; }
+          printf 'Matched selection SHA256: %s\nRuntime ABI parity: %s\nBundled stdlib: %s\n' \
+            "$FIRST_SELECTION" "$FIRST_ABI" "$FIRST_STDLIB" >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$CAPTURE_CACHE_DIAGNOSTICS" == true ]]; then
+            [[ "$FIRST_DISCOVERY" =~ ^[0-9a-f]{64}$ && "$FIRST_DISCOVERY" == "$SECOND_DISCOVERY" &&
+               "$FIRST_DISCOVERY_COUNT" =~ ^[1-9][0-9]*$ && "$FIRST_DISCOVERY_COUNT" == "$SECOND_DISCOVERY_COUNT" ]] ||
+              { echo "::error::Experiment arms disagree on actual test discovery"; exit 1; }
+            printf 'Matched actual discovery SHA256: %s (%s IDs)\n' \
+              "$FIRST_DISCOVERY" "$FIRST_DISCOVERY_COUNT" >> "$GITHUB_STEP_SUMMARY"
+          fi

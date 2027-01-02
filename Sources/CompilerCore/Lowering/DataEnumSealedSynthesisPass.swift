@@ -427,6 +427,17 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
             return
         }
 
+        let declaredNominalSymbols = Set(module.arena.declarations.compactMap { declaration -> SymbolID? in
+            guard case let .nominalType(nominal) = declaration else {
+                return nil
+            }
+            return nominal.symbol
+        })
+        // Keep probe discovery above: it may resolve generated members.
+        // Only still-missing declarations can consume the reference scans.
+        probes.removeAll { declaredNominalSymbols.contains($0.classSymbol) }
+        guard !probes.isEmpty else { return }
+
         var memberToProbes: [SymbolID: [Int]] = [:]
         for (index, probe) in probes.enumerated() {
             for member in probe.memberSymbols {
@@ -460,16 +471,7 @@ final class DataEnumSealedSynthesisPass: LoweringPass {
             }
         }
 
-        let declaredNominalSymbols = Set(module.arena.declarations.compactMap { declaration -> SymbolID? in
-            guard case let .nominalType(nominal) = declaration else {
-                return nil
-            }
-            return nominal.symbol
-        })
         for (index, probe) in probes.enumerated() where isReferenced[index] {
-            guard !declaredNominalSymbols.contains(probe.classSymbol) else {
-                continue
-            }
             _ = module.arena.appendDecl(.nominalType(KIRNominalType(symbol: probe.classSymbol)))
         }
     }

@@ -2514,10 +2514,15 @@ private fun case_sequence_destination_to() {
     println(sequenceOf(1, 2).flatMapIndexedTo(flatMapIndexedDestination) { index, value -> listOf(index, value * 10) })
 
     val filterNotNullDestination = mutableListOf(99)
-    println(sequenceOf<Int?>(1, null, 2, null).filterNotNullTo(filterNotNullDestination))
+    val nonNull = sequenceOf<Int?>(1, null, 2, null).filterNotNullTo(filterNotNullDestination)
+    println(nonNull)
+    println(nonNull === filterNotNullDestination)
 
+    val mixed: Sequence<Any?> = sequenceOf(1, "two", 3, null)
     val filterIsInstanceDestination = mutableListOf(0)
-    println(sequenceOf<Any?>(1, "two", 3).filterIsInstanceTo<Int, MutableList<Int>>(filterIsInstanceDestination))
+    val instances = mixed.filterIsInstanceTo<Int, MutableList<Int>>(filterIsInstanceDestination)
+    println(instances)
+    println(instances === filterIsInstanceDestination)
 }
 
 // KUU-1221: Explicit builder type arguments must survive a direct terminal chain.

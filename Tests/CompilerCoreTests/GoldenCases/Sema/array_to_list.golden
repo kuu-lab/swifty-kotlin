@@ -12,7 +12,7 @@ expr e@5:5 localDecl copy mutable=0 type=_ init=e@5:16#1 type=Unit ref=__local_0
 expr e@6:30 name(copy) type=kotlin.collections.List<Int> ref=__local_0.copy[kind=local;type=kotlin.collections.List<Int>;origin=fixture]
 expr e@6:5 localDecl checked mutable=0 type=List<Int> init=e@6:30 type=Unit ref=__local_1.checked[kind=local;type=kotlin.collections.List<Int>;origin=fixture]
 expr e@7:16 name(objects) type=kotlin.Array<Int> ref=golden.sema.genericArrayList.$0.objects[kind=vparam;origin=fixture]
-expr e@7:16#1 memberCall recv=e@7:16 callee=size args=[] type=Int call=kotlin.collections.size.$get[kind=fun;recv=kotlin.Array<*>;params=;ret=Int]
+expr e@7:16#1 memberCall recv=e@7:16 callee=size args=[] type=Int ref=kotlin.Array.size[kind=prop;type=Int]
 expr e@7:5 localDecl size mutable=0 type=_ init=e@7:16#1 type=Unit ref=__local_2.size[kind=local;type=Int;origin=fixture]
 expr e@8:28 name(size) type=Int ref=__local_2.size[kind=local;type=Int;origin=fixture]
 expr e@8:5 localDecl checkedSize mutable=0 type=Int init=e@8:28 type=Unit ref=__local_3.checkedSize[kind=local;type=Int;origin=fixture]

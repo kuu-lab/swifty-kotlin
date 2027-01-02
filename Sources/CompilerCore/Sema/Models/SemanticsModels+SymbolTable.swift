@@ -577,6 +577,9 @@ public final class SymbolTable {
     /// this version instead of re-running the drain+filter pipeline on every
     /// query (KUU-4021).
     private var fqNameListVersions: [[InternedString]: Int] = [:]
+    // Shared epoch of the exact per-name version writes below. Memoized
+    // package scopes can skip the whole vector when no binding changed.
+    private var fqNameListMutationVersion: UInt64 = 0
     private var childrenDrainInProgress: Set<[InternedString]> = []
     private var shortNameDrainInProgress: Set<InternedString> = []
     private var importedLayoutSynthesizer: ((SymbolID) -> Void)?
@@ -640,6 +643,7 @@ public final class SymbolTable {
         worker.byKind = byKind
         worker.byParentFQName = byParentFQName
         worker.fqNameListVersions = fqNameListVersions
+        worker.fqNameListMutationVersion = fqNameListMutationVersion
         worker.byDeclSite = byDeclSite
         worker.functionSignatures = functionSignatures
         worker.generatedDataClassCopySymbols = generatedDataClassCopySymbols
@@ -1331,6 +1335,16 @@ public final class SymbolTable {
         byParentFQName.reserveCapacity(byParentFQName.count + count / 2)
     }
 
+    /// Test FQName membership in an earlier append-only storage prefix.
+    /// Unlike lookup, this neither materializes imports nor records reads.
+    func containsStoredFQName(_ fqName: [InternedString], before count: Int) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return byFQName[fqName]?.contains { id in
+            id.rawValue >= 0 && Int(id.rawValue) < count
+        } ?? false
+    }
+
     public func lookup(fqName: [InternedString]) -> SymbolID? {
         lock.lock()
         defer { lock.unlock() }
@@ -1360,31 +1374,36 @@ public final class SymbolTable {
         return byFQName[fqName] ?? []
     }
 
-    /// `lookupAll` plus the binding list's mutation version in one critical
-    /// section, so a concurrent `define` cannot slip between the read and its
-    /// version stamp. Callers memoizing the result revalidate with
-    /// `fqNameListVersionsMatch` instead of re-querying (KUU-4021).
-    func lookupAllWithVersion(fqName: [InternedString]) -> (symbols: [SymbolID], version: Int) {
+    /// `lookupAll`, the binding-list version and table epoch in one critical
+    /// section, sampled after any lazy drain. A concurrent `define` cannot
+    /// slip between the read and either version stamp.
+    func lookupAllWithVersion(fqName: [InternedString]) -> (
+        symbols: [SymbolID], version: Int, mutationVersion: UInt64
+    ) {
         lock.lock()
         defer { lock.unlock() }
         drainIndexedEntries(fqName: fqName)
         recordOverloadFQNameRead(fqName)
-        return (byFQName[fqName] ?? [], fqNameListVersions[fqName] ?? 0)
+        return (byFQName[fqName] ?? [], fqNameListVersions[fqName] ?? 0, fqNameListMutationVersion)
     }
 
-    /// Whether every `(fqName, version)` pair still matches the live binding
-    /// list — one critical section for a whole batch of memoized snapshots.
-    /// A symbol registering or reordering under any listed name bumps its
-    /// version and fails the check.
-    func fqNameListVersionsMatch<S: Sequence>(
-        _ expected: S
-    ) -> Bool where S.Element == (fqName: [InternedString], version: Int) {
+    /// Validates a per-name vector and returns its table-wide epoch in the
+    /// same critical section. If all vector entries were observed at or
+    /// after the supplied epoch (or previously validated there), an unchanged
+    /// table proves the vector without hashing every FQName. Otherwise use
+    /// the precise per-name checks.
+    func validatedFQNameListVersion<S: Sequence>(
+        _ expected: S, unchangedSince: UInt64? = nil
+    ) -> UInt64? where S.Element == (fqName: [InternedString], version: Int) {
         lock.lock()
         defer { lock.unlock() }
-        for entry in expected where (fqNameListVersions[entry.fqName] ?? 0) != entry.version {
-            return false
+        if unchangedSince == fqNameListMutationVersion {
+            return fqNameListMutationVersion
         }
-        return true
+        for entry in expected where (fqNameListVersions[entry.fqName] ?? 0) != entry.version {
+            return nil
+        }
+        return fqNameListMutationVersion
     }
 
     /// Read existing FQName binding versions without looking up or
@@ -1452,6 +1471,7 @@ public final class SymbolTable {
         while let current = stack.popLast() {
             guard let fqName = self.symbol(current)?.fqName else { continue }
             fqNameListVersions[fqName, default: 0] += 1
+            fqNameListMutationVersion += 1
             if let children = childrenByParent[current] {
                 stack.append(contentsOf: children)
             }
@@ -1601,6 +1621,7 @@ public final class SymbolTable {
             byFQName[fqName, default: []].append(id)
         }
         fqNameListVersions[fqName, default: 0] += 1
+        fqNameListMutationVersion += 1
         byShortName[name, default: []].append(id)
         byKind[kind, default: []].append(id)
         if fqName.count >= 1 {
@@ -2346,6 +2367,17 @@ public final class SymbolTable {
         delegateStorageSymbols[property]
     }
 
+    /// Merge the same property records as the full-symbol snapshot, visiting only
+    /// registered delegate storage. No lazy lookups or overload reads are needed.
+    func mergeDelegateStorageSymbols(into storage: inout [SymbolID: SymbolID]) {
+        for (property, symbol) in delegateStorageSymbols {
+            let index = Int(property.rawValue)
+            guard symbolsStorage.indices.contains(index),
+                  symbolsStorage[index].kind == .property else { continue }
+            storage[property] = symbol
+        }
+    }
+
     public func delegateProperty(forStorageSymbol storage: SymbolID) -> SymbolID? {
         delegatePropertiesByStorageSymbol[storage]
     }
@@ -2612,6 +2644,21 @@ public final class SymbolTable {
     /// Returns module members in assignment order without forcing imported metadata.
     public func symbols(inModule moduleFQN: InternedString) -> [SymbolID] {
         byModuleFQN[moduleFQN] ?? []
+    }
+
+    func setDeclarationAnnotations(_ annotations: [MetadataAnnotationRecord], for symbol: SymbolID, isBundled: Bool) {
+        setAnnotations(annotations, for: symbol)
+        if isBundled, self.symbol(symbol)?.kind == .function,
+           annotations.contains(where: { $0.annotationFQName == KnownCompilerAnnotation.ksJDKEnhancedMember.qualifiedName }) {
+            insertFlags(.jdkEnhancedMember, for: symbol)
+        }
+    }
+
+    func isJDKEnhancedMember(_ symbol: SymbolID) -> Bool {
+        if isImportedStdlibSymbol(symbol) {
+            ensureLazyImportedMetadataLoaded(for: symbol)
+        }
+        return self.symbol(symbol)?.flags.contains(.jdkEnhancedMember) == true
     }
 
     public func setAnnotations(_ annotations: [MetadataAnnotationRecord], for symbol: SymbolID) {

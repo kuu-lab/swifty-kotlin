@@ -228,12 +228,7 @@ public final class JvmPluginHostClient: @unchecked Sendable {
             "/opt/homebrew/opt/kotlin/libexec/lib/kotlin-compiler.jar",
             "/usr/local/opt/kotlin/libexec/lib/kotlin-compiler.jar",
         ]
-        for c in commonCandidates {
-            if FileManager.default.fileExists(atPath: c) {
-                return c
-            }
-        }
-        return nil
+        return commonCandidates.first { FileManager.default.fileExists(atPath: $0) }
     }
 
     public func findJvmPluginHostSource() -> String? {
@@ -252,18 +247,7 @@ public final class JvmPluginHostClient: @unchecked Sendable {
     }
 
     public func inspectPlugin(pluginJarPath: String) throws -> JvmPluginInspectionResult {
-        guard let javaBin = findJavaExecutable() else {
-            throw JvmPluginError.javaNotFound
-        }
-        guard let hostSource = findJvmPluginHostSource() else {
-            throw JvmPluginError.hostRunnerNotFound
-        }
-        let compilerJar = findKotlinCompilerJar() ?? "-"
-
-        let data = try runPluginHost(
-            javaBin: javaBin, arguments: [hostSource, "inspect", pluginJarPath, compilerJar]
-        )
-        return try JSONDecoder().decode(JvmPluginInspectionResult.self, from: data)
+        try runHost("inspect", pluginJarPath: pluginJarPath)
     }
 
     public func transformSema(
@@ -271,25 +255,24 @@ public final class JvmPluginHostClient: @unchecked Sendable {
         options: [String: [String]],
         classes: [JvmSemaClassPayload]
     ) throws -> JvmSemaTransformPlan {
-        guard let javaBin = findJavaExecutable() else {
-            throw JvmPluginError.javaNotFound
-        }
-        guard let hostSource = findJvmPluginHostSource() else {
-            throw JvmPluginError.hostRunnerNotFound
-        }
-        let compilerJar = findKotlinCompilerJar() ?? "-"
-
-        let request = JvmSemaTransformRequest(options: options, classes: classes)
-        let encoder = JSONEncoder()
-        let payloadData = try encoder.encode(request)
-        guard let payloadJson = String(data: payloadData, encoding: .utf8) else {
-            throw JvmPluginError.executionFailed(exitCode: 1, message: "Failed to encode request payload")
-        }
-
-        let data = try runPluginHost(
-            javaBin: javaBin, arguments: [hostSource, "transformSema", pluginJarPath, compilerJar, payloadJson]
+        try runHost(
+            "transformSema", pluginJarPath: pluginJarPath,
+            request: JvmSemaTransformRequest(options: options, classes: classes)
         )
-        return try JSONDecoder().decode(JvmSemaTransformPlan.self, from: data)
+    }
+
+    private func runHost<Output: Decodable>(
+        _ command: String, pluginJarPath: String, request: JvmSemaTransformRequest? = nil
+    ) throws -> Output {
+        guard let javaBin = findJavaExecutable() else { throw JvmPluginError.javaNotFound }
+        guard let hostSource = findJvmPluginHostSource() else { throw JvmPluginError.hostRunnerNotFound }
+        var arguments = [hostSource, command, pluginJarPath, findKotlinCompilerJar() ?? "-"]
+        if let request {
+            let payload = try JSONEncoder().encode(request)
+            arguments.append(String(decoding: payload, as: UTF8.self))
+        }
+        let data = try runPluginHost(javaBin: javaBin, arguments: arguments)
+        return try JSONDecoder().decode(Output.self, from: data)
     }
 
     private func runPluginHost(javaBin: String, arguments: [String]) throws -> Data {
@@ -472,6 +455,11 @@ final class JvmCompilerPlugin: CompilerPlugin, @unchecked Sendable {
         }
     }
 
+    private func symbol(named fqName: String, in context: CompilerPluginSemaContext) -> SemanticSymbol? {
+        context.symbols.lookup(fqName: context.interner.internQualifiedName(fqName))
+            .flatMap { context.symbols.symbol($0) }
+    }
+
     private func applySyntheticMethods(_ plan: JvmSemaTransformPlan, context: CompilerPluginSemaContext) {
         guard !plan.syntheticMethods.isEmpty else { return }
         let symbols = context.symbols
@@ -479,57 +467,32 @@ final class JvmCompilerPlugin: CompilerPlugin, @unchecked Sendable {
         let types = context.types
 
         for methodPlan in plan.syntheticMethods {
-            let classParts = methodPlan.classFqName.split(separator: ".").map { interner.intern(String($0)) }
-            guard let classSymbol = symbols.lookup(fqName: classParts),
-                  let classInfo = symbols.symbol(classSymbol)
-            else { continue }
+            guard let classInfo = symbol(named: methodPlan.classFqName, in: context) else { continue }
+            let classSymbol = classInfo.id
 
             let methodName = interner.intern(methodPlan.name)
             let methodFQName = classInfo.fqName + [methodName]
 
-            let returnTypeID: TypeID
-            if methodPlan.returnType == "kotlin.Int" {
-                returnTypeID = types.intType
-            } else if methodPlan.returnType == "kotlin.String" {
-                returnTypeID = types.stringType
-            } else if methodPlan.returnType == "kotlin.Boolean" {
-                returnTypeID = types.booleanType
-            } else if methodPlan.returnType == "kotlin.Unit" {
-                returnTypeID = types.unitType
-            } else {
-                returnTypeID = types.unitType
+            let returnTypeID = switch methodPlan.returnType {
+            case "kotlin.Int": types.intType
+            case "kotlin.String": types.stringType
+            case "kotlin.Boolean": types.booleanType
+            default: types.unitType
             }
 
-            let ownTypeParams = types.nominalTypeParameterSymbols(for: classSymbol)
-            let enclosingTypeParams = types.enclosingTypeParameterSymbols(for: classSymbol)
-            let selfArgs: (own: [TypeArg], enclosing: [TypeArg]) = (
-                own: ownTypeParams.map { .invariant(types.make(.typeParam(TypeParamType(symbol: $0)))) },
-                enclosing: enclosingTypeParams.map { .invariant(types.make(.typeParam(TypeParamType(symbol: $0)))) }
+            let selfType = context.nominalSelfType(for: classSymbol)
+            let classType = types.make(.classType(selfType.nominal))
+            let methodSymbol = symbols.defineSynthetic(
+                .function, methodName, fqName: methodFQName, parent: classSymbol
             )
-            let classType = types.make(.classType(ClassType(
-                classSymbol: classSymbol,
-                args: selfArgs.own,
-                enclosingTypeArgs: selfArgs.enclosing,
-                nullability: .nonNull
-            )))
-
-            let methodSymbol = symbols.define(
-                kind: .function,
-                name: methodName,
-                fqName: methodFQName,
-                declSite: nil,
-                visibility: .public,
-                flags: [.synthetic]
-            )
-            symbols.setParentSymbol(classSymbol, for: methodSymbol)
             symbols.setFunctionSignature(
                 FunctionSignature(
                     receiverType: classType,
                     parameterTypes: [],
                     returnType: returnTypeID,
                     valueParameterSymbols: [],
-                    typeParameterSymbols: ownTypeParams,
-                    classTypeParameterCount: ownTypeParams.count
+                    typeParameterSymbols: selfType.ownParameters,
+                    classTypeParameterCount: selfType.ownParameters.count
                 ),
                 for: methodSymbol
             )
@@ -550,10 +513,8 @@ final class JvmCompilerPlugin: CompilerPlugin, @unchecked Sendable {
         let initName = interner.intern("<init>")
 
         for ctorPlan in plan.syntheticConstructors {
-            let classParts = ctorPlan.classFqName.split(separator: ".").map { interner.intern(String($0)) }
-            guard let classSymbol = symbols.lookup(fqName: classParts),
-                  let classInfo = symbols.symbol(classSymbol)
-            else { continue }
+            guard let classInfo = symbol(named: ctorPlan.classFqName, in: context) else { continue }
+            let classSymbol = classInfo.id
 
             let ctorFQName = classInfo.fqName + [initName]
 
@@ -592,12 +553,8 @@ final class JvmCompilerPlugin: CompilerPlugin, @unchecked Sendable {
 
     private func applySerializableClasses(_ plan: JvmSemaTransformPlan, context: CompilerPluginSemaContext) {
         guard let serializable = plan.serializableClasses, !serializable.isEmpty else { return }
-        let symbols = context.symbols
-        let interner = context.interner
         for fqName in serializable {
-            let parts = fqName.split(separator: ".").map { interner.intern(String($0)) }
-            guard let symbolID = symbols.lookup(fqName: parts),
-                  let symbolInfo = symbols.symbol(symbolID),
+            guard let symbolInfo = symbol(named: fqName, in: context),
                   symbolInfo.kind == .class || symbolInfo.kind == .object || symbolInfo.kind == .enumClass,
                   !symbolInfo.flags.contains(.innerClass)
             else { continue }
@@ -607,33 +564,24 @@ final class JvmCompilerPlugin: CompilerPlugin, @unchecked Sendable {
 
     private func applySamWithReceiverInterfaces(_ plan: JvmSemaTransformPlan, context: CompilerPluginSemaContext) {
         guard let interfaces = plan.samWithReceiverInterfaces, !interfaces.isEmpty else { return }
-        let symbols = context.symbols
-        let interner = context.interner
         for fqName in interfaces {
-            let parts = fqName.split(separator: ".").map { interner.intern(String($0)) }
-            guard let symbolID = symbols.lookup(fqName: parts),
-                  let symbolInfo = symbols.symbol(symbolID),
+            guard let symbolInfo = symbol(named: fqName, in: context),
                   symbolInfo.kind == .interface,
                   symbolInfo.flags.contains(.funInterface)
             else { continue }
-            context.sema.samWithReceiverInterfaces.insert(symbolID)
+            context.sema.samWithReceiverInterfaces.insert(symbolInfo.id)
         }
     }
 
     private func applyAssignmentOverloadTargets(_ plan: JvmSemaTransformPlan, context: CompilerPluginSemaContext) {
         guard let targets = plan.assignmentOverloadTargets, !targets.isEmpty else { return }
-        let symbols = context.symbols
-        let interner = context.interner
         for fqName in targets {
-            let parts = fqName.split(separator: ".").map { interner.intern(String($0)) }
-            guard let symbolID = symbols.lookup(fqName: parts),
-                  let symbolInfo = symbols.symbol(symbolID)
-            else { continue }
+            guard let symbolInfo = symbol(named: fqName, in: context) else { continue }
             switch symbolInfo.kind {
             case .class, .interface, .object, .enumClass:
-                context.sema.assignmentOverloadTypes.insert(symbolID)
+                context.sema.assignmentOverloadTypes.insert(symbolInfo.id)
             case .property, .field:
-                context.sema.assignmentOverloadProperties.insert(symbolID)
+                context.sema.assignmentOverloadProperties.insert(symbolInfo.id)
             default:
                 break
             }
@@ -729,25 +677,21 @@ final class JvmPluginLoweringPass: LoweringPass {
                     instructions.append(.returnUnit)
                 case .returnInt:
                     let val = instr.intValue ?? 0
-                    let expr = arena.appendExpr(.intLiteral(Int64(val)), type: sema.types.intType)
-                    instructions.append(.constValue(result: expr, value: .intLiteral(Int64(val))))
+                    let expr = emitConstant(.intLiteral(Int64(val)), type: sema.types.intType, arena: arena, into: &instructions)
                     instructions.append(.returnValue(expr))
                 case .returnString:
                     let val = instr.stringValue ?? ""
                     let internedStr = interner.intern(val)
-                    let expr = arena.appendExpr(.stringLiteral(internedStr), type: sema.types.stringType)
-                    instructions.append(.constValue(result: expr, value: .stringLiteral(internedStr)))
+                    let expr = emitConstant(.stringLiteral(internedStr), type: sema.types.stringType, arena: arena, into: &instructions)
                     instructions.append(.returnValue(expr))
                 case .returnBoolean:
                     let val = instr.boolValue ?? false
-                    let expr = arena.appendExpr(.boolLiteral(val), type: sema.types.booleanType)
-                    instructions.append(.constValue(result: expr, value: .boolLiteral(val)))
+                    let expr = emitConstant(.boolLiteral(val), type: sema.types.booleanType, arena: arena, into: &instructions)
                     instructions.append(.returnValue(expr))
                 }
             }
         } else if let intRet = plan.defaultIntReturn {
-            let constExpr = arena.appendExpr(.intLiteral(Int64(intRet)), type: sema.types.intType)
-            instructions.append(.constValue(result: constExpr, value: .intLiteral(Int64(intRet))))
+            let constExpr = emitConstant(.intLiteral(Int64(intRet)), type: sema.types.intType, arena: arena, into: &instructions)
             instructions.append(.returnValue(constExpr))
         } else {
             instructions.append(.returnUnit)

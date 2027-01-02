@@ -79,7 +79,7 @@ struct ABIMismatchRuntimeExportParityTests {
     func testNullableDefaultRangeSelectionHasNoThrownResultChannel() throws {
         let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
         for name in [
-            "__kk_range_firstOrNull", "__kk_range_lastOrNull",
+            "__kk_int_range_box_or_null", "__kk_range_firstOrNull", "__kk_range_lastOrNull",
             "__kk_range_randomOrNull", "__kk_long_range_randomOrNull", "__kk_char_range_randomOrNull",
             "__kk_uint_range_randomOrNull", "__kk_ulong_range_randomOrNull",
         ] {
@@ -148,6 +148,24 @@ struct ABIMismatchRuntimeExportParityTests {
             missing.isEmpty,
             "Runtime exported ABI names missing from RuntimeABISpec: \(missing.joined(separator: ", "))"
         )
+    }
+
+    @Test
+    func vtableRegistrationUsesInternalThreeWordABI() throws {
+        let name = "__kk_object_register_vtable_method"
+        let exports = Dictionary(uniqueKeysWithValues: try runtimeExportedABIs().map { ($0.name, $0) })
+        let spec = try #require(RuntimeABISpec.byName[name])
+        let export = try #require(exports[name])
+        let legacy = String(name.dropFirst(2))
+        #expect(RuntimeABISpec.byName[legacy] == nil)
+        #expect(exports[legacy] == nil)
+        #expect(!spec.isThrowing)
+        #expect(RuntimeABISpec.nonThrowingRuntimeCalleeNames.contains(name))
+        #expect(spec.parameters.map(\.name) == ["objectRaw", "methodSlot", "functionRaw"])
+        #expect(spec.parameters.map(\.type) == [.intptr, .intptr, .intptr])
+        #expect(spec.returnType == .intptr)
+        #expect(spec.parameterTypeStrings == export.parameterTypes)
+        #expect(spec.returnTypeString == export.returnType)
     }
 
     @Test

@@ -152,6 +152,45 @@ struct CoroutineReachabilityTests {
     }
 
     @Test
+    func onlyClassifiedSuspensionsWithAFollowingReachableStateBecomeTransitions() throws {
+        let interner = StringInterner()
+        let callee = interner.intern("suspendFixture")
+        let ordinary = SymbolID(rawValue: 17)
+        let arena = KIRArena()
+        let module = KIRModule(files: [], arena: arena)
+        let pass = CoroutineLoweringPass()
+        let policy = SuspendCallIdentityPolicy(ordinaryFunctionSymbols: [ordinary])
+        let ordinaryCall = KIRInstruction.call(symbol: ordinary, callee: callee, arguments: [], result: nil, canThrow: false)
+        let suspension = KIRInstruction.call(callee: callee, arguments: [], result: nil, canThrow: false)
+        func plan(_ body: [KIRInstruction]) -> CoroutineLoweringPass.SuspendLoweringPlan {
+            pass.analyzeSuspendLoweringPlan(
+                originalBody: body, module: module, suspendFunctionSymbols: [],
+                suspendFunctionNames: [callee], runtimeSuspendCallNames: [], identityPolicy: policy
+            )
+        }
+        let terminal = plan([suspension])
+        #expect(terminal.stateBlocks.count == 1)
+        #expect(terminal.transitionsByResumeLabel.isEmpty)
+        #expect(terminal.spillPlan.exprsByTransitionSource.isEmpty)
+
+        let body: [KIRInstruction] = [
+            ordinaryCall, .label(1), suspension, .returnUnit,
+            .label(2), suspension, .returnUnit,
+        ]
+        let mixed = plan(body)
+        let blocks = pass.buildSuspendStateBlocks(
+            originalBody: body, suspendFunctionSymbols: [], suspendFunctionNames: [callee],
+            runtimeSuspendCallNames: [], identityPolicy: policy
+        )
+        #expect(mixed.stateBlocks.map(\.resumeLabel) == blocks.map(\.resumeLabel))
+        #expect(mixed.stateBlocks.map { $0.instructions.map(\.sourceIndex) } == [[0], [1, 2], [3]])
+        #expect(mixed.transitionsByResumeLabel.count == 1)
+        let transition = try #require(mixed.transitionsByResumeLabel[2])
+        #expect(transition.sourceInstructionIndex == 2)
+        #expect(transition.suspendingInstructionCallInfo.originalInstruction == suspension)
+    }
+
+    @Test
     func resumeLabelsFollowSourceOrderAndSkipUnreachableBlocks() {
         let callee = StringInterner().intern("suspendPoint")
         let suspendPoint = KIRInstruction.call(callee: callee, arguments: [], result: nil, canThrow: false)

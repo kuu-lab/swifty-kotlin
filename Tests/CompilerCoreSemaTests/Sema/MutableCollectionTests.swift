@@ -516,6 +516,24 @@ struct MutableCollectionAddArgumentTests {
 @Suite
 struct MutableMapJava8DefaultMethodsTests {
     @Test
+    func unmarkedRemoveOverloadsRequireOverrideEvenWithTheCanonicalOwnerName() throws {
+        _ = try semaContext(from: """
+        package kotlin.collections
+        interface MutableMap<K, V> {
+            fun remove(key: K): V?
+            fun remove(key: K, value: V): Boolean
+        }
+        interface Intermediate : MutableMap<String, Int> {
+            fun remove(key: String, value: String): Boolean
+        }
+        interface Child : Intermediate {
+            fun remove(key: String): Int?
+            fun remove(key: String, value: Int): Boolean
+        }
+        """, expecting: [.error("KSWIFTK-SEMA-OVERRIDE", containing: "remove", count: 2)])
+    }
+
+    @Test
     func java8DefaultMethodsResolveFromSource() throws {
         let source = try diffCaseSource("kuu_3123_mutable_map_java8_defaults.kt", file: #filePath)
         let ctx = try semaContext(from: source, emit: .kirDump, includeStdlib: true, allowDefaultStdlibLibrary: false)

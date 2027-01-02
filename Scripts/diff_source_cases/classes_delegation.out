@@ -1,0 +1,67 @@
+OK
+OK
+OK
+OK
+base|derived
+OK
+42
+42
+42
+7
+9000000000
+6
+true
+true
+14
+member
+conv=hi
+name=objname
+num=7
+direct
+base
+generic
+in.txt
+42
+43
+true
+false
+SECOND
+pair:7
+echo
+8
+plain
+nested-class
+top
+object-nested
+1
+1
+7
+3
+3
+1
+42
+total:41
+43
+2
+true
+true
+2
+false
+false
+3
+0
+2
+true
+0
+true
+0
+0
+0
+rejected negative capacity
+rejected negative factor capacity
+rejected zero factor
+rejected negative factor
+rejected NaN factor
+2
+0
+2

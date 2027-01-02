@@ -1,4 +1,5 @@
 import ParserProofs.Runtime.BalancedGroups
+import ParserProofs.Runtime.FunctionTypeHeaders
 
 set_option warningAsError true
 
@@ -192,47 +193,14 @@ theorem scanLeadingPrefixLeavesFollowingDeclaration
   exact ⟨by simp [scanLeadingPrefix, leadingPrefixStep, isLeadingPrefix, atSign, allowed, recovered],
     annotationArgumentBoundaryIsNotLeadingPrefix (declarationAnnotationRecoveryEndsAtBoundary recovered)⟩
 
-inductive AccessorParameterStep where
-  | eof
-  | closed
-  | advance (depth : Nat)
-
-def accessorParameterStep (kind : Kind) (depth : Nat) : AccessorParameterStep :=
-  match kind with
-  | .eof => .eof
-  | .openParen => .advance (depth + 1)
-  | .closeParen => if depth == 1 then .closed else .advance (depth - 1)
-  | _ => .advance depth
-
-def accessorParameterEnd (input : Input) (index depth : Nat) : Nat → Option Nat
-  | 0 => none
-  | work + 1 =>
-    match accessorParameterStep (input.get index).kind depth with
-    | .eof => none
-    | .closed => some (index + 1)
-    | .advance next => accessorParameterEnd input (index + 1) next work
-
-inductive AccessorParameterPath (input : Input) : Nat → Nat → Nat → Nat → Prop where
-  | empty : AccessorParameterPath input index depth 0 depth
-  | next (step : accessorParameterStep (input.get index).kind depth = .advance nextDepth)
-      (rest : AccessorParameterPath input (index + 1) nextDepth steps lastDepth) :
-      AccessorParameterPath input index depth (steps + 1) lastDepth
-
-theorem accessorParameterEndThroughPath (path : AccessorParameterPath input index depth steps lastDepth) :
-    accessorParameterEnd input index depth (steps + work) =
-      accessorParameterEnd input (index + steps) lastDepth work := by
-  induction path with
-  | empty => simp
-  | @next index depth nextDepth steps lastDepth step rest ih =>
-    simpa [Nat.add_right_comm steps 1 work, Nat.add_assoc, Nat.add_comm 1 steps,
-      accessorParameterEnd, step] using ih
+def accessorParameterEnd (input : Input) (index depth work : Nat) : Option Nat :=
+  (scanFunctionTypeParenClose input index depth work).map (· + 1)
 
 theorem accessorParameterEndAtMatchingClose
-    (path : AccessorParameterPath input index depth steps 1)
-    (close : (input.get (index + steps)).kind = .closeParen) :
-    accessorParameterEnd input index depth (steps + (work + 1)) = some (index + steps + 1) := by
-  rw [accessorParameterEndThroughPath path]
-  simp [accessorParameterEnd, accessorParameterStep, close]
+    (path : FunctionTypeParenPath input index depth close)
+    (enough : close - index + 1 ≤ work) :
+    accessorParameterEnd input index depth work = some (close + 1) := by
+  simp [accessorParameterEnd, scanFunctionTypeParenCloseMatchesPath path enough]
 
 def isAccessorKeyword (token : LexToken) : Bool :=
   token.kind != .eof && (token.getterKeyword || token.setterKeyword)

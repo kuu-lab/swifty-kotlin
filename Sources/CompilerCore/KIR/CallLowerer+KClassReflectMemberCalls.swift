@@ -686,13 +686,22 @@ extension CallLowerer {
                 return lhs.0.id.rawValue < rhs.0.id.rawValue
             }
 
+            // The declaration range belongs to this value snapshot. Only
+            // reorder its pure containment check when parent/predicate reads
+            // cannot materialize metadata or become recorded dependencies.
+            let canSkipUncontained = !sema.symbols.hasLazySymbolMaterialization
+                && !sema.symbols.isRecordingOverloadReads
             var best: (SemanticSymbol, Int)?
             for candidate in sema.symbols.allSymbols() {
+                let candidateRange = candidate.declSite
+                if canSkipUncontained, candidateRange?.contains(classRange) != true {
+                    continue
+                }
                 guard candidate.id != classSymbol,
                       sema.symbols.parentSymbol(for: candidate.id) != classSymbol,
                       predicate(candidate),
-                      let candidateRange = candidate.declSite,
-                      candidateRange.contains(classRange)
+                      let candidateRange,
+                      canSkipUncontained || candidateRange.contains(classRange)
                 else {
                     continue
                 }

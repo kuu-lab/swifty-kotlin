@@ -293,11 +293,29 @@ struct ConstantCollector {
     private func literalConstantBinaryExpr(
         op: BinaryOp, lhs: ExprID, rhs: ExprID, ast: ASTModule, interner: StringInterner?
     ) -> KIRExprKind? {
-        guard let lhsConst = literalConstantExpr(lhs, ast: ast, interner: interner),
-              let rhsConst = literalConstantExpr(rhs, ast: ast, interner: interner)
-        else {
+        var pending = [(op: op, rhs: rhs)]
+        var leftmost = lhs
+        while resolvedConstant?(leftmost) == nil, case let .binary(nextOp, nextLHS, nextRHS, _) = ast.arena.expr(leftmost) {
+            pending.append((op: nextOp, rhs: nextRHS))
+            leftmost = nextLHS
+        }
+        guard var result = literalConstantExpr(leftmost, ast: ast, interner: interner) else {
             return nil
         }
+        for step in pending.reversed() {
+            guard let rhsConst = literalConstantExpr(step.rhs, ast: ast, interner: interner),
+                  let folded = foldLiteralConstants(step.op, result, rhsConst, interner: interner)
+            else {
+                return nil
+            }
+            result = folded
+        }
+        return result
+    }
+
+    private func foldLiteralConstants(
+        _ op: BinaryOp, _ lhsConst: KIRExprKind, _ rhsConst: KIRExprKind, interner: StringInterner?
+    ) -> KIRExprKind? {
         if op == .add, case let .stringLiteral(lhsStr) = lhsConst, case let .stringLiteral(rhsStr) = rhsConst {
             guard let interner else { return nil }
             return .stringLiteral(interner.intern(interner.resolve(lhsStr) + interner.resolve(rhsStr)))
