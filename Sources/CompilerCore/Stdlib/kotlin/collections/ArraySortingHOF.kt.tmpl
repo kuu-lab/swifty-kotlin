@@ -10,13 +10,22 @@ import kotlin.comparisons.compareValuesUnchecked
 
 private fun checkBinarySearchBounds(size: Int, fromIndex: Int, toIndex: Int) {
     if (fromIndex > toIndex) {
-        throw IllegalArgumentException("fromIndex ($fromIndex) is greater than toIndex ($toIndex).")
+        throw IllegalArgumentException("fromIndex($fromIndex) > toIndex($toIndex)")
     }
     if (fromIndex < 0) {
-        throw IndexOutOfBoundsException("fromIndex ($fromIndex) is less than zero.")
+        throw ArrayIndexOutOfBoundsException("Array index out of range: $fromIndex")
     }
     if (toIndex > size) {
-        throw IndexOutOfBoundsException("toIndex ($toIndex) is greater than size ($size).")
+        throw ArrayIndexOutOfBoundsException("Array index out of range: $toIndex")
+    }
+}
+
+private fun checkUnsignedRangeIndexes(size: Int, fromIndex: Int, toIndex: Int) {
+    if (fromIndex < 0 || toIndex > size) {
+        throw IndexOutOfBoundsException("fromIndex: $fromIndex, toIndex: $toIndex, size: $size")
+    }
+    if (fromIndex > toIndex) {
+        throw IllegalArgumentException("fromIndex: $fromIndex > toIndex: $toIndex")
     }
 }
 
@@ -181,7 +190,11 @@ public fun {{T}}Array.sortDescending(fromIndex: Int, toIndex: Int) {
 }
 
 private fun {{T}}Array.sortRange(fromIndex: Int, toIndex: Int, descending: Boolean) {
+//@ only UByte UShort UInt ULong
+    checkUnsignedRangeIndexes(this.size, fromIndex, toIndex)
+//@ else
     checkBinarySearchBounds(this.size, fromIndex, toIndex)
+//@ end
     if (toIndex - fromIndex <= 1) return
     val sorted = this.copyOfRange(fromIndex, toIndex)
     sorted.stableSortImpl(descending)
@@ -193,7 +206,11 @@ private fun {{T}}Array.sortRange(fromIndex: Int, toIndex: Int, descending: Boole
 }
 
 public fun {{T}}Array.binarySearch(element: {{T}}, fromIndex: Int = 0, toIndex: Int = this.size): Int {
+//@ only UByte UShort UInt ULong
+    checkUnsignedRangeIndexes(this.size, fromIndex, toIndex)
+//@ else
     checkBinarySearchBounds(this.size, fromIndex, toIndex)
+//@ end
     var low = fromIndex
     var high = toIndex - 1
     while (low <= high) {

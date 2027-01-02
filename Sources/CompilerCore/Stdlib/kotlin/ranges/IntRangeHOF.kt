@@ -201,7 +201,7 @@ public fun IntRange.findLast(predicate: (Int) -> Boolean): Int? = lastOrNull(pre
 
 public fun IntRange.first(predicate: (Int) -> Boolean): Int {
     for (element in this) if (predicate(element)) return element
-    throw NoSuchElementException("No element found matching predicate.")
+    throw NoSuchElementException("Collection contains no element matching the predicate.")
 }
 
 public fun IntRange.firstOrNull(): Int? = if (isEmpty()) null else first
@@ -215,7 +215,7 @@ public fun IntRange.last(predicate: (Int) -> Boolean): Int {
     var found = false
     var result = 0
     for (element in this) if (predicate(element)) { result = element; found = true }
-    if (!found) throw NoSuchElementException("No element found matching predicate.")
+    if (!found) throw NoSuchElementException("Collection contains no element matching the predicate.")
     return result
 }
 
