@@ -87,7 +87,7 @@ struct ObjectLiteralOuterReceiversLeanTests {
         let captures = sema.bindings.objectLiteralCaptureSymbols(for: owner)
         #expect(receiver.ownerSymbol == deep)
         #expect(captures.contains(receiver.receiverSymbol))
-        #expect(captures.contains(tag))
+        #expect(!captures.contains(tag))
         #expect(!captures.contains(counter))
     }
 }

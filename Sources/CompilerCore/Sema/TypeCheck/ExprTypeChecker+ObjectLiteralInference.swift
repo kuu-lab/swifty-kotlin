@@ -82,7 +82,6 @@ extension ExprTypeChecker {
         ))
         let outerClassChain = outerReceivers.outerClasses
         let outerReceiverPropertySymbols = outerReceivers.properties
-        let mutableOuterReceiverPropertySymbols = outerReceivers.mutableProperties
         var captureOuterSymbols = outerSymbols
             .union(outerReceiverPropertySymbols)
             .union(ctx.outerReceiverTypes.compactMap(\.symbol))
@@ -519,14 +518,7 @@ extension ExprTypeChecker {
             return !sema.types.isNominalSubtypeSymbol(objectSymbol, of: owner)
         })
 
-        // Mutable outer receiver properties must keep addressing the enclosing
-        // instance. Capturing their current values would turn writes into writes
-        // to the anonymous object's copy, so capture the receiver once instead.
-        let capturesMutableOuterProperty = capturedSymbols.contains {
-            mutableOuterReceiverPropertySymbols.contains($0)
-        }
-        capturedSymbols.subtract(mutableOuterReceiverPropertySymbols)
-        if capturesMutableOuterProperty,
+        if capturedSymbols.contains(where: outerReceiverPropertySymbols.contains),
            let currentDeclSymbol = ctx.currentDeclSymbol,
            let implicitReceiverType = ctx.implicitReceiverType,
            let receiverOwnerSymbol = ctx.enclosingClassSymbol ?? driver.helpers.nominalSymbol(
@@ -534,6 +526,7 @@ extension ExprTypeChecker {
                types: sema.types
            )
         {
+            capturedSymbols.subtract(outerReceiverPropertySymbols)
             let receiverCaptureSymbol = SyntheticSymbolScheme.receiverParameterSymbol(for: currentDeclSymbol)
             capturedSymbols.insert(receiverCaptureSymbol)
             sema.bindings.bindCapturedLocalType(receiverCaptureSymbol, type: implicitReceiverType)
