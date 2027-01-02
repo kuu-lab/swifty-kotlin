@@ -194,6 +194,79 @@ struct ReflectKCallableBootstrapIdentityTests {
         }
     }
 
+    @Test(arguments: [false, true], ["bare", "source", "imported", "legacyImported"])
+    func functionGenericShellFollowsItsOwnDeclarationOwner(callableSource: Bool, functionMode: String) throws {
+        let phase = DataFlowSemaPhase()
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        let interner = StringInterner()
+        types.symbolTable = symbols
+        let pkg = phase.ensurePackage(path: ["kotlin", "reflect"], symbols: symbols, interner: interner)
+        let callableName = pkg + [interner.intern("KCallable")]
+        let functionName = pkg + [interner.intern("KFunction")]
+        let syntheticBinderName = functionName + [interner.intern("R")]
+        var owners = Set<[InternedString]>()
+        if callableSource { owners.insert(callableName) }
+        if functionMode == "source" { owners.insert(functionName) }
+        let callable = phase.ensureInterfaceSymbol(named: "KCallable", in: pkg, symbols: symbols, interner: interner)
+        let function = phase.ensureInterfaceSymbol(named: "KFunction", in: pkg, symbols: symbols, interner: interner)
+        var importedBinder: SymbolID?
+        if functionMode == "imported" || functionMode == "legacyImported" {
+            symbols.insertFlags(.importedLibrary, for: function)
+            symbols.markImportedStdlibSymbol(function)
+        }
+        if functionMode == "imported" {
+            let name = interner.intern("Result")
+            let binder = symbols.define(kind: .typeParameter, name: name, fqName: functionName + [name],
+                                        declSite: nil, visibility: .private, flags: [.importedLibrary])
+            symbols.setParentSymbol(function, for: binder)
+            types.setNominalTypeParameterSymbols([binder], for: function)
+            types.setNominalTypeParameterVariances([.out], for: function)
+            let argument = types.make(.typeParam(TypeParamType(symbol: binder, nullability: .nonNull)))
+            symbols.setSupertypeTypeArgs([.invariant(argument)], for: function, supertype: callable)
+            types.setNominalSupertypeTypeArgs([.invariant(argument)], for: function, supertype: callable)
+            importedBinder = binder
+        }
+        let keys: Set<BundledMemberKey> = [
+            BundledMemberKey(ownerFQName: pkg + ["KMutableProperty", "Setter"].map(interner.intern),
+                             name: interner.intern("property"), arity: 0),
+            BundledMemberKey(ownerFQName: pkg + [interner.intern("KProperty0")],
+                             name: interner.intern("get"), arity: 0),
+        ]
+        phase.registerSyntheticPropertyInterfaceStubs(symbols: symbols, types: types, interner: interner,
+            bundledIndex: BundledDeclarationIndex(keys: keys, nominalFQNames: owners))
+
+        #expect(types.kCallableInterfaceSymbol == callable)
+        #expect(types.kFunctionInterfaceSymbol == function)
+        #expect(symbols.directSupertypes(for: function).contains(callable))
+        // The existing KCallable member fallback is still controlled by
+        // KCallable, not the presence of the independent KFunction nominal.
+        let calls = symbols.lookupAll(fqName: callableName + [interner.intern("call")])
+        #expect(calls.isEmpty == callableSource)
+        if let call = calls.first {
+            #expect(symbols.functionSignature(for: call)?.valueParameterIsVararg == [true])
+        }
+        if functionMode == "source" {
+            #expect(symbols.lookupAll(fqName: syntheticBinderName).isEmpty)
+            #expect(types.nominalTypeParameterSymbols(for: function).isEmpty)
+            #expect(types.nominalSupertypeTypeArgs(for: function, supertype: callable).isEmpty)
+            return
+        }
+        let binder = try #require(types.nominalTypeParameterSymbols(for: function).first)
+        #expect(types.nominalTypeParameterSymbols(for: function) == [binder])
+        #expect(types.nominalTypeParameterVariances(for: function) == [.out])
+        #expect(symbols.parentSymbol(for: binder) == function)
+        if let importedBinder {
+            #expect(binder == importedBinder)
+            #expect(symbols.lookupAll(fqName: syntheticBinderName).isEmpty)
+        } else {
+            #expect(symbols.lookupAll(fqName: syntheticBinderName) == [binder])
+        }
+        let argument = types.make(.typeParam(TypeParamType(symbol: binder, nullability: .nonNull)))
+        #expect(symbols.supertypeTypeArgs(for: function, supertype: callable) == [.invariant(argument)])
+        #expect(types.nominalSupertypeTypeArgs(for: function, supertype: callable) == [.invariant(argument)])
+    }
+
     @Test func bareReflectionIdentityUsesOneInheritedContract() throws {
         let ctx = try kirContext(from: """
         import kotlin.reflect.KCallable

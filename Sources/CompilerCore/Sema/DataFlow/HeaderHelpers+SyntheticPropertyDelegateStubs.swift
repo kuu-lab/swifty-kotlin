@@ -210,7 +210,15 @@ extension DataFlowSemaPhase {
             named: "KFunction", in: kotlinReflectPkg, symbols: symbols, interner: interner
         )
         types.kFunctionInterfaceSymbol = kFunctionSymbol
-        if !hasSourceBackedKCallable, let kFunctionInfo = symbols.symbol(kFunctionSymbol) {
+        let kFunctionFQName = kotlinReflectPkg + [interner.intern("KFunction")]
+        let hasSourceBackedKFunction = bundledIndex.containsNominal(fqName: kFunctionFQName)
+            || symbols.symbol(kFunctionSymbol)?.declSite != nil
+        let hasImportedKFunctionBinder = symbols.symbol(kFunctionSymbol)?.flags.contains(.importedLibrary) == true
+            && types.nominalTypeParameterSymbols(for: kFunctionSymbol).count == 1
+        // The sibling's presence cannot establish this nominal's ownership:
+        // retain complete imported metadata, while missing metadata still
+        // needs the historical generic shell.
+        if !hasSourceBackedKFunction, !hasImportedKFunctionBinder, let kFunctionInfo = symbols.symbol(kFunctionSymbol) {
             let parameter = symbols.define(
                 kind: .typeParameter, name: returnTypeParameterName,
                 fqName: kFunctionInfo.fqName + [returnTypeParameterName],
