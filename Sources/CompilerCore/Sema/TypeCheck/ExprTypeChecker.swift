@@ -2043,31 +2043,12 @@ final class ExprTypeChecker {
         }
 
         if !operatorCandidates.isEmpty {
-            let hasUninferredOperatorReturn = operatorCandidates.contains { candidate in
-                driver.inferredReturnFunctions[candidate] != nil
-                    && !driver.checkedInferredReturnFunctions.contains(candidate)
-                    && !driver.checkingInferredReturnFunctions.contains(candidate)
-            }
-            if hasUninferredOperatorReturn {
-                let inputSelection = ctx.resolver.resolveCall(
-                    candidates: operatorCandidates,
-                    call: operatorCall,
-                    expectedType: nil,
-                    implicitReceiverType: operandType,
-                    ctx: sema
-                )
-                if inputSelection.diagnostic == nil,
-                   let chosen = inputSelection.chosenCallee
-                {
-                    driver.inferFunctionReturnTypesIfNeeded(for: [chosen])
-                }
-            }
-            let resolved = ctx.resolver.resolveCall(
+            let resolved = driver.resolveCallInferringSelectedReturn(
                 candidates: operatorCandidates,
                 call: operatorCall,
                 expectedType: expectedType,
                 implicitReceiverType: operandType,
-                ctx: ctx.sema
+                ctx: ctx
             )
             if let diagnostic = resolved.diagnostic {
                 if operandIsNullableReceiver { return unsafeNullableReceiver() }
