@@ -218,13 +218,17 @@ private def describeBorrowedMultiQueries (fn : Syntax) (queries : Array Syntax)
   let moduleName := env.allImportedModuleNames[moduleIdx.toNat]!
   let (parameters, result) ← describeBorrowedMachineFunction (← getConstInfo name).type
   let names ← queries.mapM fun callback => realizeGlobalConstNoOverloadWithInfo callback
+  let sharedTokens := name == `ParserProofs.Runtime.LambdaArrowSelectionFFI.lambdaArrowSelectionFrom &&
+    names == #[`TypeArguments.FFI.readToken, `ParserProofs.Runtime.LambdaArrowSelectionFFI.prefixValid]
   let shapes ← names.mapM fun callback => do
-    unless env.getModuleIdxFor? callback == some moduleIdx do
+    unless (sharedTokens && callback == `TypeArguments.FFI.readToken) || env.getModuleIdxFor? callback == some moduleIdx do
       throwError "borrowedMultiQueryScan callbacks must belong to the operation's imported module"
     describeBorrowedMachineFunction (← getConstInfo callback).type
   let transformField ← match transform with
     | none =>
-      unless parameters == ["USize", "USize"] && result == "IO UInt64" &&
+      unless sharedTokens && parameters == ["USize", "USize"] && result == "UInt64" &&
+          shapes == #[(["USize", "USize"], "UInt32"), (["USize", "USize"], "UInt8")] ||
+          parameters == ["USize", "USize"] && result == "IO UInt64" &&
           shapes == #[(["USize", "USize"], "UInt64"), (["USize", "Bool", "USize"], "IO UInt64"),
             (["USize", "Bool", "USize", "UInt64"], "IO Unit")] ||
           parameters == ["USize", "USize"] && result == "IO UInt64" &&

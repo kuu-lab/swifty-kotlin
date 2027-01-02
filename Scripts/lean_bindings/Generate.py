@@ -2887,8 +2887,71 @@ def gc_root_liveness_scan(op):
     return c, swift
 
 
+def lambda_arrow_scan(op):
+    namespace = "ParserProofs.Runtime.LambdaArrowSelectionFFI."
+    parameters = ["USize", "USize"]
+    callbacks = [
+        {"function": "TypeArguments.FFI.readToken", "parameters": parameters, "result": "UInt32"},
+        {"function": namespace + "prefixValid", "parameters": parameters, "result": "UInt8"},
+    ]
+    if op != {"abi": "borrowedMultiQueryScan", "function": namespace + "lambdaArrowSelectionFrom",
+              "parameters": parameters, "result": "UInt64", "callbacks": callbacks}:
+        raise ValueError("unsupported lambda arrow callback signature")
+    # The shared readToken adapter in Bridge.c requires parser_callbacks.
+    c = """
+typedef uint8_t (*kswiftk_prefix_valid_fn)(void *, size_t);
+
+uint8_t kswiftk_lean_lambda_arrow_prefix_valid(size_t context, size_t index) {
+    parser_callbacks *callbacks = (parser_callbacks *)context;
+    kswiftk_prefix_valid_fn *validate = callbacks->feature;
+    return (*validate)(callbacks->state, index);
+}
+
+uint64_t kswiftk_lean_parser_lambda_arrow_selection(
+    void *state, read_token_fn read_token, kswiftk_prefix_valid_fn prefix_valid, size_t count
+) {
+    if (!read_token || !prefix_valid || !kswiftk_lean_bridge_prepare_thread()) return UINT64_MAX;
+    parser_callbacks callbacks = {.state = state, .read_token = read_token, .feature = &prefix_valid};
+    return kswiftk_lean_lambda_arrow_selection((size_t)&callbacks, count);
+}
+""".splitlines()
+    swift = """
+struct LambdaArrowScan: Sendable {
+    private typealias Reader = @convention(c) (UnsafeMutableRawPointer, Int) -> UInt32
+    private typealias Prefix = @convention(c) (UnsafeMutableRawPointer, Int) -> UInt8
+    private typealias Entry = @convention(c) (UnsafeMutableRawPointer, Reader, Prefix, Int) -> UInt64
+    private typealias Queries = (token: (Int) -> UInt32, prefix: (Int) -> Bool)
+    private let entry: Entry
+
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_lean_parser_lambda_arrow_selection") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+
+    func call(count: Int, readToken: (Int) -> UInt32, prefixValid: (Int) -> Bool) -> UInt64 {
+        guard count >= 0 else { return .max }
+        return withoutActuallyEscaping(readToken) { token in
+            withoutActuallyEscaping(prefixValid) { prefix in
+                var queries: Queries = (token, prefix)
+                return withUnsafeMutablePointer(to: &queries) { state in
+                    entry(state, { raw, index in
+                        raw.assumingMemoryBound(to: Queries.self).pointee.token(index)
+                    }, { raw, end in
+                        raw.assumingMemoryBound(to: Queries.self).pointee.prefix(end) ? 1 : 0
+                    }, count)
+                }
+            }
+        }
+    }
+}
+""".splitlines()
+    return c, swift
+
+
 def borrowed_multi_query_scan(op):
     function = op["function"]
+    if function == "ParserProofs.Runtime.LambdaArrowSelectionFFI.lambdaArrowSelectionFrom":
+        return lambda_arrow_scan(op)
     if function == "ParserProofs.Runtime.GCRootLivenessFFI.compute":
         return gc_root_liveness_scan(op)
     transform = MULTI_QUERY_TRANSFORMS.get(function)

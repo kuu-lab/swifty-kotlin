@@ -93,7 +93,10 @@ def discover(runtime_dir: Path):
                 counts = {"borrowedQueryScan": (1,), "borrowedMultiQueryScan": (2, 3, 4, 5), "borrowedByteEventScan": (3, 4),
                           "borrowedByteScan": (2,)}[abi]
                 pattern = BORROWED_TOKEN_FUNCTION if token_function else FUNCTION
-                if len(callbacks) not in counts or not all(pattern.fullmatch(name) for name in (fn, *callbacks)):
+                shared_tokens = (abi == "borrowedMultiQueryScan" and
+                                 fn == "ParserProofs.Runtime.LambdaArrowSelectionFFI.lambdaArrowSelectionFrom" and
+                                 callbacks == ["TypeArguments.FFI.readToken", "ParserProofs.Runtime.LambdaArrowSelectionFFI.prefixValid"])
+                if len(callbacks) not in counts or not (shared_tokens or all(pattern.fullmatch(name) for name in (fn, *callbacks))):
                     raise ValueError(f"Invalid -- @describe directive in {file}: {line}")
             elif abi not in ("word", "scalar", "borrowedTokenScan", "borrowedScalarScan", "borrowedScalarEventScan") or len(fields) > 2:
                 raise ValueError(f"Invalid -- @describe directive in {file}: {line}")

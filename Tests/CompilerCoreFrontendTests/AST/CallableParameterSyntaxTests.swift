@@ -7,6 +7,73 @@ import Testing
 @Suite
 struct FunctionAndLambdaParameterSyntaxTests {
     @Test
+    func lambdaArrowsValidateOnlyTopLevelCandidatesFromRightToLeft() {
+        let input = lex("x -> { y -> y } -> z")
+        var checked: [Int] = []
+        let selected = LeanParser.lambdaArrowIndex(
+            in: input.tokens, diagnostics: input.diagnostics
+        ) { prefix in
+            checked.append(prefix.endIndex)
+            return prefix.count == 1
+        }
+        #expect(selected == 1)
+        #expect(checked == [7, 1])
+        checked.removeAll()
+        let last = LeanParser.lambdaArrowIndex(
+            in: input.tokens, diagnostics: input.diagnostics
+        ) { prefix in
+            checked.append(prefix.endIndex)
+            return true
+        }
+        #expect(last == 7)
+        #expect(checked == [7])
+        #expect(input.diagnostics.diagnostics.isEmpty)
+    }
+
+    @Test
+    func lambdaArrowQueriesCanReenterWithoutReplacingTheOuterPrefix() throws {
+        let scan = try #require(LambdaArrowScan(resolve: LeanParser.resolveFeatureSymbol))
+        let arrow = LeanParser.TokenCode.arrow.rawValue
+        let tokens = [arrow, LeanParser.TokenCode.identifier.rawValue, arrow]
+        var observed: [Int] = []
+        var nested: UInt64 = .max
+        let result = scan.call(count: tokens.count, readToken: { tokens[$0] }) { end in
+            observed.append(end)
+            if end == 2 {
+                nested = scan.call(count: 1, readToken: { _ in arrow }, prefixValid: { $0 == 0 })
+                return false
+            }
+            return true
+        }
+        #expect(observed == [2, 0])
+        #expect(nested == 1)
+        #expect(result == 1)
+        let empty = scan.call(count: 0, readToken: { _ in
+            Issue.record("An empty scan read a token")
+            return .max
+        }, prefixValid: { _ in
+            Issue.record("An empty scan validated a prefix")
+            return true
+        })
+        #expect(empty == 0)
+    }
+
+    @Test
+    func nestedAndRejectedArrowsLeaveNoParameterBoundary() {
+        for (source, expected) in [("{ x -> x }", 0), ("(a -> b)", 0), ("a -> b", 1), ("", 0)] {
+            let input = lex(source)
+            var checks = 0
+            let boundary = LeanParser.lambdaArrowIndex(in: input.tokens, diagnostics: input.diagnostics) { _ in
+                checks += 1
+                return false
+            }
+            #expect(boundary == nil)
+            #expect(checks == expected)
+            #expect(input.diagnostics.diagnostics.isEmpty)
+        }
+    }
+
+    @Test
     func lambdaParameterRangesKeepEmptyPolicyAndNestedCommas() {
         let cases: [(String, [Range<Int>], [Range<Int>])] = [
             ("", [], []),

@@ -13,6 +13,7 @@ open TypeArguments.FFI
 @[extern "kswiftk_lean_lambda_arrow_prefix_valid"]
 opaque prefixValid (context endIndex : USize) : UInt8
 
+-- @describe borrowedMultiQueryScan ParserProofs.Runtime.LambdaArrowSelectionFFI.lambdaArrowSelectionFrom TypeArguments.FFI.readToken ParserProofs.Runtime.LambdaArrowSelectionFFI.prefixValid
 @[export kswiftk_lean_lambda_arrow_selection]
 def lambdaArrowSelectionFrom (context count : USize) : UInt64 :=
   let input := callbackInput context count
