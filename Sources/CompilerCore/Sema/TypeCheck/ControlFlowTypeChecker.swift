@@ -313,13 +313,13 @@ final class ControlFlowTypeChecker {
             }
 
             return ResolvedLoopOperator(
-                call: ctx.resolver.resolveCall(
+                call: driver.resolveCallInferringSelectedReturn(
                     candidates: viable,
                     call: call,
                     expectedType: nil,
                     implicitReceiverType: receiverType,
                     preserveMemberExtensionAmbiguity: dispatchReceiver != nil,
-                    ctx: sema
+                    ctx: ctx
                 ),
                 dispatchReceiverSymbol: dispatchReceiver?.symbol
             )
