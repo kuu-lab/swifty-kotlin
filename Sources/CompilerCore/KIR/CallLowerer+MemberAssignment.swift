@@ -41,15 +41,12 @@ extension CallLowerer {
         interner: StringInterner,
         instructions: inout [KIRInstruction]
     ) -> KIRExprID {
-        guard let declaredType = sema.symbols.propertyType(for: propertySymbol),
-              kirIsNonReifiedErasedABIType(declaredType, sema: sema),
-              let valueType = arena.exprType(value)
+        guard let declaredType = sema.symbols.propertyType(for: propertySymbol)
         else {
             return value
         }
-        return boxValueForAnySlot(
-            value, sourceType: valueType, types: sema.types, symbols: sema.symbols,
-            interner: interner, arena: arena, sema: sema, into: &instructions
+        return boxedValueForReferenceSlot(
+            value, slotType: declaredType, sema: sema, interner: interner, arena: arena, into: &instructions
         )
     }
 
@@ -266,7 +263,7 @@ extension CallLowerer {
                 ?? SyntheticSymbolScheme.propertySetterAccessorSymbol(for: propertySymbol)
             appendMemberPropertySetterCall(
                 setterSymbol: setterSymbol, receiverID: receiverID, valueID: valueID,
-                callExprID: exprID,
+                callExprID: exprID, erasedValueProperty: propertySymbol,
                 sema: sema, arena: arena, interner: interner, instructions: &instructions
             )
             return emitConstant(.unit, type: sema.types.unitType, arena: arena, into: &instructions)
@@ -285,7 +282,7 @@ extension CallLowerer {
         {
             appendMemberPropertySetterCall(
                 setterSymbol: setterSymbol, receiverID: receiverID, valueID: valueID,
-                callExprID: exprID,
+                callExprID: exprID, erasedValueProperty: propertySymbol,
                 sema: sema, arena: arena, interner: interner, instructions: &instructions
             )
             return emitConstant(.unit, type: sema.types.unitType, arena: arena, into: &instructions)
@@ -307,10 +304,11 @@ extension CallLowerer {
         {
             let propType = sema.symbols.propertyType(for: propertySymbol) ?? sema.types.anyType
             if let backingField = sema.symbols.backingFieldSymbol(for: propertySymbol) {
-                let storedValue = normalizedValueForNullablePrimitiveSlot(
+                let storedValue = valueForPropertySlot(
                     valueID,
                     slotType: sema.symbols.propertyType(for: backingField) ?? propType,
-                    types: sema.types,
+                    sema: sema,
+                    interner: interner,
                     arena: arena,
                     into: &instructions
                 )
@@ -394,10 +392,11 @@ extension CallLowerer {
                 sema.symbols.backingFieldSymbol(for: propertySymbol) ?? propertySymbol
             ] {
                 let offsetExpr = emitConstant(.intLiteral(Int64(fieldOffset)), type: sema.types.intType, arena: arena, into: &instructions)
-                let storedValueID = normalizedValueForNullablePrimitiveSlot(
+                let storedValueID = valueForPropertySlot(
                     valueID,
                     slotType: sema.symbols.propertyType(for: propertySymbol) ?? sema.types.anyType,
-                    types: sema.types,
+                    sema: sema,
+                    interner: interner,
                     arena: arena,
                     into: &instructions
                 )
@@ -1310,12 +1309,16 @@ extension CallLowerer {
             symbol: ownerSymbol, sema: sema, interner: interner
         )
         let setterSymbol = SyntheticSymbolScheme.propertySetterAccessorSymbol(for: propertySymbol)
+        let setterValueID = erasedVirtualSetterValue(
+            loweredValueID, propertySymbol: propertySymbol,
+            sema: sema, arena: arena, interner: interner, instructions: &instructions
+        )
         let result = arena.appendTemporary(type: sema.types.unitType)
         instructions.append(.virtualCall(
             symbol: setterSymbol,
             callee: interner.intern("set"),
             receiver: loweredReceiverID,
-            arguments: [loweredValueID],
+            arguments: [setterValueID],
             result: result,
             canThrow: false,
             dispatch: .itableDynamic(interfaceTypeID: interfaceTypeID, methodSlot: methodSlot)

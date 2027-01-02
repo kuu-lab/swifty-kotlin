@@ -48,6 +48,81 @@ struct LockNominalSourceOwnershipTests {
 
 @Suite
 struct MutexSourceOwnershipTests {
+    @Test(arguments: ["imported-default", "imported-required", "authored", "bare"])
+    func importedDefaultOwnerSuppressesOnlyRedundantZeroArgumentMutexRows(mode: String) throws {
+        let ctx = makeCompilationContext(inputs: [], emit: .jvmJar, includeStdlib: false)
+        let interner = ctx.interner
+        let owner = ["kotlinx", "coroutines", "sync", "Mutex"].map(interner.intern)
+        let index: BundledDeclarationIndex
+        if mode == "bare" {
+            index = .empty
+        } else {
+            let declarations = mode == "authored" ? """
+                suspend fun lock()
+                suspend fun lock(owner: Any?)
+                fun unlock()
+                fun unlock(owner: Any?)
+                """ : """
+                suspend fun lock(owner: Any?\(mode == "imported-default" ? " = null" : ""))
+                fun unlock(owner: Any?\(mode == "imported-default" ? " = null" : ""))
+                """
+            let source = """
+                package kotlinx.coroutines.sync
+                interface Mutex {
+                    \(declarations)
+                }
+                """
+            if mode == "authored" {
+                _ = ctx.sourceManager.addFile(path: "Mutex.kt", contents: Data(source.utf8), origin: .bundledStdlib)
+            } else {
+                try #require(ctx.sourceManager.addGeneratedJVMDeclaration(
+                    path: "Mutex.kt", contents: Data(source.utf8), provenance: .importedClassfile
+                ) != nil)
+            }
+            try LexPhase().run(ctx)
+            try ParsePhase().run(ctx)
+            try BuildASTPhase().run(ctx)
+            try #require(!ctx.diagnostics.hasError)
+            let ast = try #require(ctx.ast)
+            index = BundledDeclarationIndex.build(ast: ast, sourceManager: ctx.sourceManager, interner: interner)
+            for name in ["lock", "unlock"].map(interner.intern) {
+                #expect(index.contains(ownerFQName: owner, name: name, arity: 1))
+                #expect(index.contains(ownerFQName: owner, name: name, arity: 0) == (mode == "authored"))
+                #expect(index.containsImportedDefaultedMember(ownerFQName: owner, name: name, arity: 0)
+                    == (mode == "imported-default"))
+            }
+        }
+        let phase = DataFlowSemaPhase()
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        types.symbolTable = symbols
+        var context = SyntheticCoroutineRegistryContext(
+            symbols: symbols, types: types, interner: interner,
+            bundledIndex: index, projectsCoroutineContextIsActive: false
+        )
+        phase.registerCoroutinePackageTree(context: &context)
+        for _ in 0 ..< 2 {
+            phase.registerCoroutineSyncStubs(context: &context)
+            for name in ["lock", "unlock"] {
+                let members = symbols.lookupAll(fqName: owner + [interner.intern(name)])
+                let signatures = members.compactMap { symbols.functionSignature(for: $0) }
+                let expected = mode == "bare" ? [0, 1] : mode == "imported-required" ? [0] : []
+                #expect(signatures.map { $0.parameterTypes.count }.sorted() == expected)
+                #expect(signatures.allSatisfy { $0.isSuspend == (name == "lock") })
+                if let zero = members.first(where: { symbols.functionSignature(for: $0)?.parameterTypes.isEmpty == true }) {
+                    #expect(symbols.externalLinkName(for: zero) == "kk_mutex_\(name)")
+                }
+            }
+            let semaphore = ["kotlinx", "coroutines", "sync", "Semaphore"].map(interner.intern)
+            for name in ["acquire", "release"] {
+                let rows = symbols.lookupAll(fqName: semaphore + [interner.intern(name)])
+                #expect(rows.count == 1)
+                let row = try #require(rows.first)
+                #expect(symbols.externalLinkName(for: row) == "kk_semaphore_\(name)")
+            }
+        }
+    }
+
     @Test
     func userSynchronizationDeclarationsAreNotSynthetic() throws {
         let ctx = makeContextFromSource("""

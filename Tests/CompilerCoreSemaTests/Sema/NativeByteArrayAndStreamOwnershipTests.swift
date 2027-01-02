@@ -64,26 +64,28 @@ struct NativeByteArrayDeclarationTests {
 @Suite
 struct ByteArrayInputStreamDeclarationTests {
     @Test(arguments: StdlibProfile.allCases)
-    func constructorUsesNativeDeclarationOrImplementedWasmBootstrap(profile: StdlibProfile) throws {
-        let sourcePath = "__bundled_native/ByteArrayInputStream.kt"
+    func constructorUsesSharedDeclarationOrImplementedWasmBootstrap(profile: StdlibProfile) throws {
+        let sourcePath = "__bundled_java/io/ByteArrayInputStream.kt"
         let source = try #require(BundledStdlib.collectBundledStdlibSources(profile: profile).first {
             $0.path == sourcePath
         })
-        #expect(try !BundledStdlib.collectBundledStdlibSources(
+        let wasmSource = try #require(BundledStdlib.collectBundledStdlibSources(
             profile: profile, forWasmTarget: true
-        ).contains { $0.path == sourcePath })
+        ).first { $0.path == sourcePath })
+        #expect(wasmSource.contents == source.contents)
         let text = """
         import java.io.ByteArrayInputStream
         fun make(buffer: ByteArray): ByteArrayInputStream? =
             try { ByteArrayInputStream(buffer) } catch (error: Throwable) { null }
         """
-        for target in [TargetTriple.hostDefault(), .wasmWASI] {
+        for target in [TargetTriple.hostDefault(), .wasmWASI, .wasmJS] {
             let path = "byte-array-input-stream-consumer.kt"
-            for bundled in (target.isWasm ? [false] : [false, true]) {
+            for bundled in [false, true] {
                 let manager = SourceManager()
                 _ = manager.addFile(path: path, contents: Data(text.utf8))
                 if bundled {
-                    _ = manager.addFile(path: source.path, contents: source.contents, origin: .bundledStdlib)
+                    let declaration = target.isWasm ? wasmSource : source
+                    _ = manager.addFile(path: declaration.path, contents: declaration.contents, origin: .bundledStdlib)
                 }
                 let ctx = CompilationContext(options: CompilerOptions(
                     moduleName: "ByteArrayInputStreamDeclaration", inputs: [path],
@@ -108,7 +110,7 @@ struct ByteArrayInputStreamDeclarationTests {
                 let constructor = try #require(constructors.first)
                 let declaration = try #require(sema.symbols.symbol(constructor))
                 #expect(declaration.declSite.map { manager.path(of: $0.start.file) } == (bundled ? sourcePath : nil))
-                #expect(sema.symbols.isSyntheticStubSymbol(constructor) == target.isWasm)
+                #expect(sema.symbols.isSyntheticStubSymbol(constructor) == (target.isWasm && !bundled))
                 #expect(sema.symbols.externalLinkName(for: constructor) == "__kk_bytearrayinputstream_new")
 
                 try BuildKIRPhase().run(ctx)
@@ -132,7 +134,7 @@ struct ByteArrayInputStreamDeclarationTests {
 struct NativeByteArrayOutputStreamSourceOwnershipTests {
     @Test(arguments: StdlibProfile.allCases)
     func nativeBufferMembersKeepRuntimeABIAndInheritedDispatch(profile: StdlibProfile) throws {
-        let sourcePath = "__bundled_native/ByteArrayOutputStream.kt"
+        let sourcePath = "__bundled_java/io/ByteArrayOutputStream.kt"
         let source = try #require(BundledStdlib.collectBundledStdlibSources(profile: profile).first {
             $0.path == sourcePath
         })
@@ -140,7 +142,10 @@ struct NativeByteArrayOutputStreamSourceOwnershipTests {
             $0.path == "__bundled_native/OutputStream.kt"
         })
         let wasmSources = try BundledStdlib.collectBundledStdlibSources(profile: profile, forWasmTarget: true)
-        #expect(!wasmSources.contains { $0.path == sourcePath || $0.path == rootSource.path })
+        let wasmSource = try #require(wasmSources.first { $0.path == sourcePath })
+        #expect(wasmSource.contents == source.contents)
+        #expect(!wasmSources.contains { $0.path == rootSource.path })
+        #expect(!wasmSources.contains { $0.path == "__bundled_native/ByteArrayOutputStream.kt" })
         let linkage = [
             "__kk_bytearray_output_stream_new_default": 0,
             "__kk_bytearray_output_stream_new": 1,
@@ -150,11 +155,12 @@ struct NativeByteArrayOutputStreamSourceOwnershipTests {
             "__kk_bytearray_output_stream_to_string": 1,
         ]
         var baselineThrowability: [String: Bool] = [:]
-        for (target, bundled) in [(TargetTriple.hostDefault(), false), (.hostDefault(), true), (.wasmWASI, false)] {
+        for (target, bundled) in [(TargetTriple.hostDefault(), false), (.hostDefault(), true), (.wasmWASI, false), (.wasmWASI, true)] {
             let path = "output-stream-consumer.kt"
             let manager = SourceManager()
             if bundled {
-                for file in [source, rootSource].sorted(by: { $0.path < $1.path }) {
+                let files = target.isWasm ? [wasmSource] : [source, rootSource]
+                for file in files.sorted(by: { $0.path < $1.path }) {
                     _ = manager.addFile(path: file.path, contents: file.contents, origin: .bundledStdlib)
                 }
             }

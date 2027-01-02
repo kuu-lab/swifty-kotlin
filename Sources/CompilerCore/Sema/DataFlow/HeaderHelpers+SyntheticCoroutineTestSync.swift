@@ -55,8 +55,27 @@ extension DataFlowSemaPhase {
         )
         let testScopeType = nominalType(testScopeSymbol, types: types)
         symbols.setPropertyType(testScopeType, for: testScopeSymbol)
-        symbols.setDirectSupertypes([coroutineScopeSymbol], for: testScopeSymbol)
-        types.setNominalDirectSupertypes([coroutineScopeSymbol], for: testScopeSymbol)
+        let installBootstrapScopeHierarchy = {
+            // Preserve each store's authored/imported parents (including
+            // partial metadata), adding only the required legacy scope edge.
+            // Do not infer other parents or rewrite declared type arguments.
+            if symbols.isSourceBackedSymbol(testScopeSymbol) {
+                let declaredParents = symbols.directSupertypes(for: testScopeSymbol)
+                if !declaredParents.contains(coroutineScopeSymbol) {
+                    symbols.setDirectSupertypes(declaredParents + [coroutineScopeSymbol], for: testScopeSymbol)
+                }
+                let nominalParents = types.directNominalSupertypes(for: testScopeSymbol)
+                if !nominalParents.contains(coroutineScopeSymbol) {
+                    types.setNominalDirectSupertypes(nominalParents + [coroutineScopeSymbol], for: testScopeSymbol)
+                }
+                return
+            }
+            symbols.setDirectSupertypes([coroutineScopeSymbol], for: testScopeSymbol)
+            types.setNominalDirectSupertypes([coroutineScopeSymbol], for: testScopeSymbol)
+        }
+        if !symbols.deferUntilAfterImportedShellMaterializes(testScopeSymbol, work: installBootstrapScopeHierarchy) {
+            installBootstrapScopeHierarchy()
+        }
         for (name, type, link) in [
             ("testScheduler", testSchedulerType, "kk_test_scope_scheduler"),
             ("backgroundScope", Optional(coroutineScopeType), "kk_test_scope_background_scope"),
@@ -98,13 +117,17 @@ extension DataFlowSemaPhase {
 
         let mutexMembers = coroutineMemberRows(of: mutexSymbol, type: mutexType, symbols: symbols, interner: interner)
         let mutexFQName = syncPkg + [interner.intern("Mutex")]
-        if !context.bundledIndex.contains(ownerFQName: mutexFQName, name: interner.intern("lock"), arity: 0) {
+        if !context.bundledIndex.contains(ownerFQName: mutexFQName, name: interner.intern("lock"), arity: 0),
+           !context.bundledIndex.containsImportedDefaultedMember(ownerFQName: mutexFQName, name: interner.intern("lock"), arity: 0)
+        {
             mutexMembers.fn("lock", "kk_mutex_lock", ret: types.unitType, isSuspend: true)
         }
         if !context.bundledIndex.contains(ownerFQName: mutexFQName, name: interner.intern("lock"), arity: 1) {
             mutexMembers.fn("lock", "__kk_mutex_lock_owner", [(name: "owner", type: types.nullableAnyType)], ret: types.unitType, isSuspend: true)
         }
-        if !context.bundledIndex.contains(ownerFQName: mutexFQName, name: interner.intern("unlock"), arity: 0) {
+        if !context.bundledIndex.contains(ownerFQName: mutexFQName, name: interner.intern("unlock"), arity: 0),
+           !context.bundledIndex.containsImportedDefaultedMember(ownerFQName: mutexFQName, name: interner.intern("unlock"), arity: 0)
+        {
             mutexMembers.fn("unlock", "kk_mutex_unlock", ret: types.unitType)
         }
         if !context.bundledIndex.contains(ownerFQName: mutexFQName, name: interner.intern("unlock"), arity: 1) {

@@ -144,10 +144,11 @@ extension KIRLoweringDriver {
         // setter accessor call whenever the property also emits a setter —
         // but Kotlin initializers always write the field directly and never
         // dispatch through accessors.
-        let storedValueID = normalizedValueForNullablePrimitiveSlot(
+        let storedValueID = valueForPropertySlot(
             initValue,
             slotType: backingFieldType,
-            types: sema.types,
+            sema: sema,
+            interner: shared.interner,
             arena: arena,
             into: &initInstructions
         )
@@ -329,10 +330,11 @@ extension KIRLoweringDriver {
             // Property initialization seeds storage directly; invoking a
             // custom setter here would run user code before the property has
             // its declared initial value.
-            let storedValueID = normalizedValueForNullablePrimitiveSlot(
+            let storedValueID = valueForPropertySlot(
                 initValue,
                 slotType: backingFieldType,
-                types: sema.types,
+                sema: sema,
+                interner: shared.interner,
                 arena: arena,
                 into: &initInstructions
             )

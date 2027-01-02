@@ -444,7 +444,10 @@ extension BuildASTPhase {
     private static func isLabelPosition<C: BidirectionalCollection>(
         before index: C.Index, in tokens: C
     ) -> Bool where C.Element == Token {
-        guard index > tokens.startIndex else { return false }
+        guard index > tokens.startIndex, !tokens[index].leadingTrivia.contains(where: { piece in
+            if case .newline = piece { return true }
+            return false
+        }) else { return false }
         var scan = tokens.index(before: index)
 
         while true {

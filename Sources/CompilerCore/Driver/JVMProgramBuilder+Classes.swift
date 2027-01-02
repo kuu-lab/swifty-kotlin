@@ -1,3 +1,4 @@
+import CompilerJVMABI
 import Foundation
 
 final class JVMClassPlan {

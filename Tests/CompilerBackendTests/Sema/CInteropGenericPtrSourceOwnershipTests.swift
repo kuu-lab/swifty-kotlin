@@ -375,6 +375,52 @@ struct CInteropGenericPtrSourceOwnershipTests {
         #expect(chosen(use, in: sema) == property)
     }
 
+    @Test(arguments: [false, true])
+    func replacementRequiresConsistentExplicitGetterLink(imported: Bool) throws {
+        let directory = try makeBackendTestTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let artifact = directory.appendingPathComponent("PtrGetterAuthority.kklib")
+        if imported { _ = try producer(at: artifact, authored: true) }
+        let path = "/virtual/ptr-getter-authority.kt"
+        let ctx = makeCompilationContext(inputs: [path], includeStdlib: false,
+            stdlibLibraryPath: imported ? artifact.path : nil, allowDefaultStdlibLibrary: false)
+        if !imported { try addFixture(to: ctx, authored: true) }
+        _ = ctx.sourceManager.addFile(path: path, contents: Data("""
+            @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+            import kotlinx.cinterop.CVariable
+            import kotlinx.cinterop.CPointer
+            import kotlinx.cinterop.ptr
+            fun read(v: CVariable): CPointer<CVariable> = v.ptr
+            """.utf8))
+        try runSema(ctx)
+        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let property = try #require(ctx.symbol("kotlinx.cinterop.ptr"))
+        let getter = try #require(sema.symbols.extensionPropertyGetterAccessor(for: property))
+        let originalSignature = try #require(sema.symbols.functionSignature(for: getter))
+        let owners = ["CVariable", "CStructVar", "CEnumVar", "IntVar"]
+        let legacy = try owners.map { try #require(ctx.symbol("kotlinx.cinterop.\($0).ptr")) }
+        #expect(legacy.allSatisfy { sema.linkedPropertyCompatibilityReplacements[$0] == property })
+        let phase = DataFlowSemaPhase()
+        // Isolate the registrar's decision. Consumers can restore an explicit
+        // getter link separately from the property link via imported metadata.
+        // Do not lower or execute the deliberately differing link.
+        for link in ["", "kk_cvar_ptr", "ordinary_ptr_getter"] {
+            sema.symbols.setExternalLinkName(link, for: getter)
+            sema.linkedPropertyCompatibilityReplacements.removeAll()
+            phase.registerCInteropPtrCompatibilityReplacements(
+                sema: sema, sourceManager: ctx.sourceManager, interner: ctx.interner
+            )
+            if link == "ordinary_ptr_getter" {
+                #expect(sema.linkedPropertyCompatibilityReplacements.isEmpty)
+            } else {
+                #expect(legacy.allSatisfy { sema.linkedPropertyCompatibilityReplacements[$0] == property })
+            }
+            #expect(sema.symbols.externalLinkName(for: property) == "kk_cvar_ptr")
+            #expect(sema.symbols.functionSignature(for: getter) == originalSignature)
+        }
+    }
+
     @Test(arguments: ["wrongBound", "wrongLink", "user"])
     func ineligibleReplacementDoesNotRetireConcreteLegacyMember(mode: String) throws {
         let path = "/virtual/wrong-ptr-contract.kt"

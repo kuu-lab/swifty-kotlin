@@ -29,7 +29,7 @@ struct OutputStreamDescriptionOverrideProbeTests {
     @Test func authoredRootUsesReservedSlotAndSuperStaysDirect() throws {
         let input = "output-description-consumer.kt"
         let sources = try BundledStdlib.collectBundledStdlibSources(profile: .minimal).filter {
-            $0.path == "__bundled_native/OutputStream.kt" || $0.path == "__bundled_native/ByteArrayOutputStream.kt"
+            $0.path == "__bundled_native/OutputStream.kt" || $0.path == "__bundled_java/io/ByteArrayOutputStream.kt"
         }.sorted { $0.path < $1.path }
         try #require(sources.count == 2)
         let manager = SourceManager()

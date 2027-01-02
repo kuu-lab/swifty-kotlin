@@ -231,6 +231,55 @@ func emitConstant<C: RangeReplaceableCollection>(
     return result
 }
 
+func boxedValueForReferenceSlot<C: RangeReplaceableCollection>(
+    _ value: KIRExprID,
+    slotType: TypeID,
+    sema: SemaModule,
+    interner: StringInterner,
+    arena: KIRArena,
+    into instructions: inout C
+) -> KIRExprID where C.Element == KIRInstruction {
+    let types = sema.types
+    if case .primitive = types.kind(of: slotType) {
+        return value
+    }
+    guard let valueType = arena.exprType(value),
+          kirIsNonReifiedErasedABIType(slotType, sema: sema)
+          || ABILoweringPass().boxingPlan(
+              argType: valueType,
+              paramType: slotType,
+              callee: nil,
+              types: types,
+              interner: interner,
+              boxingCalleeTable: BoxingCalleeTable.forLowering(interner: interner, arena: arena),
+              symbols: sema.symbols,
+              boxTypeParamBoundary: true
+          ) != nil
+    else {
+        return value
+    }
+    return boxValueForAnySlot(
+        value, sourceType: valueType, types: types, symbols: sema.symbols,
+        interner: interner, arena: arena, sema: sema, into: &instructions
+    )
+}
+
+func valueForPropertySlot<C: RangeReplaceableCollection>(
+    _ value: KIRExprID,
+    slotType: TypeID,
+    sema: SemaModule,
+    interner: StringInterner,
+    arena: KIRArena,
+    into instructions: inout C
+) -> KIRExprID where C.Element == KIRInstruction {
+    let boxed = boxedValueForReferenceSlot(
+        value, slotType: slotType, sema: sema, interner: interner, arena: arena, into: &instructions
+    )
+    return normalizedValueForNullablePrimitiveSlot(
+        boxed, slotType: slotType, types: sema.types, arena: arena, into: &instructions
+    )
+}
+
 @discardableResult
 func emitNonThrowingCall<C: RangeReplaceableCollection>(
     callee: InternedString,
