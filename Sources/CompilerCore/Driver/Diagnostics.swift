@@ -304,13 +304,7 @@ public final class DiagnosticEngine: @unchecked Sendable {
     public func printDiagnostics(to stderr: Bool = true, from sourceManager: SourceManager) {
         let output = render(sourceManager)
         if output.isEmpty { return }
-        if stderr {
-            let handle = FileHandle.standardError
-            handle.write(output.data(using: .utf8) ?? Data())
-            handle.write(Data([0x0A]))
-        } else {
-            print(output)
-        }
+        writeRenderedDiagnostics(output, to: stderr)
     }
 
     public func printDiagnostics(
@@ -483,6 +477,10 @@ public final class DiagnosticEngine: @unchecked Sendable {
 
     public func printDiagnosticsJSON(to stderr: Bool = true, from sourceManager: SourceManager) {
         let output = renderJSON(sourceManager)
+        writeRenderedDiagnostics(output, to: stderr)
+    }
+
+    private func writeRenderedDiagnostics(_ output: String, to stderr: Bool) {
         if stderr {
             let handle = FileHandle.standardError
             handle.write(output.data(using: .utf8) ?? Data())
