@@ -1,8 +1,5 @@
+import CompilerJVMABI
 import Foundation
-
-func jvmMemberKey(_ method: JVMForeignMethod) -> String {
-    method.name + method.descriptor
-}
 
 private struct JVMInterfaceDefaultCandidate {
     let method: JVMForeignMethod

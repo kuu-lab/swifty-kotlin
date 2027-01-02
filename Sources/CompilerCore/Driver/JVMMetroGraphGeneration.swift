@@ -1,3 +1,5 @@
+import CompilerJVMABI
+
 extension JVMProgramBuilder {
     func prepareMetroGraphs() throws {
         guard context.jvmImports?.pluginFile(for: MetroPlugin.syntheticFileKey) != nil else { return }
