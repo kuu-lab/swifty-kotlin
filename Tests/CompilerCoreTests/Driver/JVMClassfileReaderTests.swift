@@ -615,6 +615,35 @@ struct JVMClassReaderNestingTests {
     }
 
     @Test
+    func explicitJvmNameIsPhysicalClassfileMetadataInIndependentABI() {
+        let descriptor = CompilerJVMABI.JVMForeignMethod.jvmNameAnnotationDescriptor
+        #expect(descriptor == "Lkotlin/jvm/JvmName;")
+        func annotation(_ name: String, visible: Bool = true) -> JVMAnnotation {
+            JVMAnnotation(descriptor: descriptor, values: [("name", .constant(.string(name)))], visible: visible)
+        }
+        let rows: [([JVMAnnotation], Bool)] = [
+            ([], false),
+            ([annotation("readValue")], true),
+            ([annotation("readValue", visible: false)], true),
+            ([annotation("sourceValue")], false),
+            ([annotation("ReadValue")], false),
+            ([JVMAnnotation(descriptor: "Lfixture/JvmName;", values: [("name", .constant(.string("readValue")))])], false),
+            ([JVMAnnotation(descriptor: descriptor)], false),
+            ([JVMAnnotation(descriptor: descriptor, values: [("value", .constant(.string("readValue")))])], false),
+            ([JVMAnnotation(descriptor: descriptor, values: [("name", .constant(.int(42)))])], false),
+            ([annotation("sourceValue"), annotation("readValue")], true),
+            ([JVMAnnotation(descriptor: descriptor, values: [("other", .constant(.string("ignored"))), ("name", .constant(.string("readValue")))])], true),
+            ([annotation("")], false),
+        ]
+        for (annotations, expected) in rows {
+            let method = CompilerJVMABI.JVMForeignMethod(owner: "fixture/Owner", name: "readValue",
+                descriptor: "()Ljava/lang/String;", parameters: [], result: .string,
+                isStatic: false, isInterface: false, isAbstract: false, annotations: annotations)
+            #expect(method.hasExplicitJvmNameAnnotation == expected)
+        }
+    }
+
+    @Test
     func decodedKotlinClassMetadataUsesIndependentPackageRecords() {
         #expect(ObjectIdentifier(CompilerCore.JVMKotlinClassMetadata.self) == ObjectIdentifier(CompilerJVMABI.JVMKotlinClassMetadata.self))
         #expect(ObjectIdentifier(CompilerCore.JVMKotlinFunctionInfo.self) == ObjectIdentifier(CompilerJVMABI.JVMKotlinFunctionInfo.self))
