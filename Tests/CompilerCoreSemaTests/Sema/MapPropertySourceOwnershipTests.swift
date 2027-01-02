@@ -364,6 +364,87 @@ struct MapSizeSourceOwnershipTests {
 }
 
 extension MapEntriesSourceOwnershipTests {
+    @Test(arguments: ["empty", "symbol", "nominal", "both", "legacy"])
+    func importedMutableMapRetainsDecodedSupertypeAuthority(metadata: String) throws {
+        let phase = DataFlowSemaPhase()
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        let interner = StringInterner()
+        types.symbolTable = symbols
+
+        let packagePath = phase.ensurePackage(path: ["kotlin", "collections"], symbols: symbols, interner: interner)
+        let mapPath = packagePath + [interner.intern("Map")]
+        let mutablePath = packagePath + [interner.intern("MutableMap")]
+        func owner(_ path: [InternedString], imported: Bool, variances: [TypeVariance]) throws -> (SymbolID, [SymbolID]) {
+            let id = symbols.define(
+                kind: .interface, name: try #require(path.last), fqName: path,
+                declSite: nil, visibility: .public, flags: imported ? [.importedLibrary] : [.synthetic]
+            )
+            let binders = ["Key", "Value"].map { name -> SymbolID in
+                let nameID = interner.intern(name)
+                let binder = symbols.define(
+                    kind: .typeParameter, name: nameID, fqName: path + [nameID],
+                    declSite: nil, visibility: .private, flags: imported ? [.importedLibrary] : [.synthetic]
+                )
+                symbols.setParentSymbol(id, for: binder)
+                return binder
+            }
+            types.setNominalTypeParameterSymbols(binders, for: id)
+            types.setNominalTypeParameterVariances(variances, for: id)
+            return (id, binders)
+        }
+        let legacy = metadata == "legacy"
+        let (map, mapBinders) = try owner(mapPath, imported: true, variances: [.invariant, .out])
+        let (mutable, mutableBinders) = try owner(mutablePath, imported: !legacy, variances: [.invariant, .invariant])
+        let (marker, _) = try owner(packagePath + [interner.intern("Marker")], imported: true, variances: [.invariant, .out])
+        let markerArguments: [TypeArg] = [.invariant(types.stringType), .out(types.intType)]
+        symbols.setDirectSupertypes([marker], for: mutable)
+        types.setNominalDirectSupertypes([marker], for: mutable)
+        symbols.setSupertypeTypeArgs(markerArguments, for: mutable, supertype: marker)
+        types.setNominalSupertypeTypeArgs(markerArguments, for: mutable, supertype: marker)
+        let declaredArguments: [TypeArg] = mutableBinders.map {
+            .invariant(types.make(.typeParam(TypeParamType(symbol: $0, nullability: .nonNull))))
+        }
+        if metadata == "symbol" || metadata == "both" {
+            symbols.setDirectSupertypes([marker, map], for: mutable)
+            symbols.setSupertypeTypeArgs(declaredArguments, for: mutable, supertype: map)
+        }
+        if metadata == "nominal" || metadata == "both" {
+            types.setNominalDirectSupertypes([marker, map], for: mutable)
+            types.setNominalSupertypeTypeArgs(declaredArguments, for: mutable, supertype: map)
+        }
+        var previousBinders: [SymbolID]?
+        for _ in 0 ..< 2 {
+            phase.registerSyntheticMapRuntimeResiduals(
+                symbols: symbols, types: types, interner: interner,
+                kotlinCollectionsPkg: packagePath, bundledIndex: .empty,
+                importedMapParameters: (mapBinders[0], mapBinders[1])
+            )
+            #expect(types.nominalTypeParameterSymbols(for: map) == mapBinders)
+            let binders = types.nominalTypeParameterSymbols(for: mutable)
+            try #require(binders.count == 2)
+            if !legacy {
+                #expect(binders == mutableBinders)
+                #expect(Set(symbols.directSupertypes(for: mutable)) == Set([marker, map]))
+                #expect(Set(types.directNominalSupertypes(for: mutable)) == Set([marker, map]))
+                #expect(symbols.supertypeTypeArgs(for: mutable, supertype: marker) == markerArguments)
+                #expect(types.nominalSupertypeTypeArgs(for: mutable, supertype: marker) == markerArguments)
+            } else {
+                #expect(symbols.directSupertypes(for: mutable) == [map])
+                #expect(types.directNominalSupertypes(for: mutable) == [map])
+            }
+            let fallbackArguments: [TypeArg] = [
+                .invariant(types.make(.typeParam(TypeParamType(symbol: binders[0], nullability: .nonNull)))),
+                .out(types.make(.typeParam(TypeParamType(symbol: binders[1], nullability: .nonNull)))),
+            ]
+            let expected = legacy || metadata == "empty" ? fallbackArguments : declaredArguments
+            #expect(symbols.supertypeTypeArgs(for: mutable, supertype: map) == expected)
+            #expect(types.nominalSupertypeTypeArgs(for: mutable, supertype: map) == expected)
+            if let previousBinders { #expect(previousBinders == binders) }
+            previousBinders = binders
+        }
+    }
+
     @Test(arguments: [0, 1, 2])
     func syntheticMapPropertiesKeepDistinctOwnersAndCollectionShapes(importMode: Int) throws {
         let importedChecked = importMode == 2
