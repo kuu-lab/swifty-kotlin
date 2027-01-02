@@ -119,18 +119,53 @@ extension DataFlowSemaPhase {
             supertype: SymbolID,
             bound: () -> TypeID
         ) {
-            self.configureSingleTypeParameterNominal(
-                ownerSymbol: owner,
-                fqName: cinteropPkg + [interner.intern(name)],
-                parameterName: "T",
-                supertype: supertype,
-                supertypeIsGeneric: false,
-                symbols: symbols,
-                types: types,
-                interner: interner
-            )
+            let importedParameters = symbols.symbol(owner)?.flags.contains(.importedLibrary) == true
+                ? types.nominalTypeParameterSymbols(for: owner) : []
+            let importedBounds = importedParameters.count == 1
+                ? types.nominalTypeParameterUpperBounds(for: owner) : nil
+            let hasImportedShape = importedBounds?.count == 1
+                && importedBounds?.first?.isEmpty == false
+            if !hasImportedShape {
+                self.configureSingleTypeParameterNominal(
+                    ownerSymbol: owner,
+                    fqName: cinteropPkg + [interner.intern(name)],
+                    parameterName: "T",
+                    supertype: supertype,
+                    supertypeIsGeneric: false,
+                    symbols: symbols,
+                    types: types,
+                    interner: interner
+                )
+            } else {
+                // Either store may already contain decoded parent edges.
+                // Mirror known edges without replacing the other store's
+                // parents or inventing an extra direct superclass. Use the
+                // historical handle edge only when neither store has one.
+                let symbolParents = symbols.directSupertypes(for: owner)
+                let typeParents = types.directNominalSupertypes(for: owner)
+                let knownParents = symbolParents + typeParents.filter { !symbolParents.contains($0) }
+                let parents = knownParents.isEmpty ? [supertype] : knownParents
+                let missingSymbolParents = parents.filter { !symbolParents.contains($0) }
+                if !missingSymbolParents.isEmpty {
+                    symbols.setDirectSupertypes(symbolParents + missingSymbolParents, for: owner)
+                    for parent in missingSymbolParents where symbols.supertypeTypeArgs(for: owner, supertype: parent).isEmpty {
+                        let args = types.nominalSupertypeTypeArgs(for: owner, supertype: parent)
+                        if !args.isEmpty { symbols.setSupertypeTypeArgs(args, for: owner, supertype: parent) }
+                    }
+                }
+                let missingTypeParents = parents.filter { !typeParents.contains($0) }
+                if !missingTypeParents.isEmpty {
+                    types.setNominalDirectSupertypes(typeParents + missingTypeParents, for: owner)
+                    for parent in missingTypeParents where types.nominalSupertypeTypeArgs(for: owner, supertype: parent).isEmpty {
+                        let args = symbols.supertypeTypeArgs(for: owner, supertype: parent)
+                        if !args.isEmpty { types.setNominalSupertypeTypeArgs(args, for: owner, supertype: parent) }
+                    }
+                }
+            }
             guard let parameter = types.nominalTypeParameterSymbols(for: owner).first else { return }
-            symbols.setTypeParameterUpperBounds([bound()], for: parameter)
+            if !hasImportedShape {
+                symbols.setTypeParameterUpperBounds([bound()], for: parameter)
+            }
             let parameterType = types.make(.typeParam(TypeParamType(
                 symbol: parameter,
                 nullability: .nonNull
@@ -140,6 +175,11 @@ extension DataFlowSemaPhase {
                 args: [.invariant(parameterType)],
                 nullability: .nonNull
             )))
+            // Imported T<n> tokens can be shared by independent owners.
+            // Do not replace the decoded binder or publish its bound globally.
+            if hasImportedShape, symbols.propertyType(for: owner) == nil {
+                symbols.setPropertyType(ownerType, for: owner)
+            }
             self.registerSyntheticCInteropConstructor(
                 ownerSymbol: owner,
                 ownerType: ownerType,
