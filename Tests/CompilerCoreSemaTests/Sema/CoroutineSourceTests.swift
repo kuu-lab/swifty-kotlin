@@ -6,6 +6,90 @@ import Testing
 
 @Suite
 struct CoroutineScopeSourceMigrationTests {
+    @Test(arguments: [false, true], [false, true])
+    func channelFactoryAndInterfaceKeepSeparateBinders(imported: Bool, hasNominal: Bool) throws {
+        let phase = DataFlowSemaPhase()
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        let interner = StringInterner()
+        types.symbolTable = symbols
+        var context = SyntheticCoroutineRegistryContext(
+            symbols: symbols, types: types, interner: interner,
+            bundledIndex: .empty, projectsCoroutineContextIsActive: false
+        )
+        phase.registerCoroutinePackageTree(context: &context)
+        phase.registerChannelAndFlowPackages(context: &context)
+        let path = context.channelsPkg + [interner.intern("Channel")]
+        let binderName = interner.intern("E")
+        let binderPath = path + [binderName]
+        let location = SourceLocation(file: FileID(rawValue: 0), offset: 0)
+        let range = SourceRange(start: location, end: location)
+        let flags: SymbolFlags = imported ? [.importedLibrary] : []
+        let factory = symbols.define(
+            kind: .function, name: interner.intern("Channel"), fqName: path,
+            declSite: imported ? nil : range, visibility: .public, flags: flags
+        )
+        let factoryBinder = symbols.define(
+            kind: .typeParameter, name: binderName, fqName: binderPath,
+            declSite: imported ? nil : range, visibility: .private, flags: flags
+        )
+        symbols.setParentSymbol(factory, for: factoryBinder)
+        let argument = types.make(.typeParam(TypeParamType(symbol: factoryBinder, nullability: .nonNull)))
+        let signature = FunctionSignature(
+            parameterTypes: [argument], returnType: argument, typeParameterSymbols: [factoryBinder]
+        )
+        symbols.setFunctionSignature(signature, for: factory)
+        let declaredNominal: SymbolID?
+        let declaredBinder: SymbolID?
+        if hasNominal {
+            let owner = symbols.define(
+                kind: .interface, name: interner.intern("Channel"), fqName: path,
+                declSite: imported ? nil : range, visibility: .public, flags: flags
+            )
+            let parameter = symbols.define(
+                kind: .typeParameter, name: binderName,
+                fqName: path + [interner.intern("$iface\(owner.rawValue)"), binderName],
+                declSite: imported ? nil : range, visibility: .private, flags: flags
+            )
+            symbols.setParentSymbol(owner, for: parameter)
+            types.setNominalTypeParameterSymbols([parameter], for: owner)
+            types.setNominalTypeParameterVariances([.invariant], for: owner)
+            declaredNominal = owner
+            declaredBinder = parameter
+        } else {
+            declaredNominal = nil
+            declaredBinder = nil
+        }
+        var previous: SymbolID?
+        for _ in 0 ..< 2 {
+            phase.registerCoreCoroutineTypes(context: &context)
+            phase.registerCoroutineNominalTypes(context: &context)
+            let owner = try #require(context.channelSymbol)
+            let binder = try #require(types.nominalTypeParameterSymbols(for: owner).first)
+            #expect(owner != factory && binder != factoryBinder)
+            #expect(symbols.symbol(owner)?.kind == .interface)
+            #expect(symbols.lookupNominal(fqName: path) == owner)
+            #expect(symbols.lookupAll(fqName: binderPath) == [factoryBinder])
+            #expect(types.nominalOwner(ofTypeParameter: binder) == owner)
+            #expect(types.nominalOwner(ofTypeParameter: factoryBinder) != owner)
+            #expect(symbols.parentSymbol(for: factoryBinder) == factory)
+            #expect(symbols.parentSymbol(for: binder) == owner)
+            #expect(symbols.functionSignature(for: factory) == signature)
+            #expect(types.nominalTypeParameterVariances(for: owner) == [.invariant])
+            if let declaredNominal, let declaredBinder {
+                #expect(owner == declaredNominal && binder == declaredBinder)
+            }
+            let element = types.make(.typeParam(TypeParamType(symbol: binder, nullability: .nonNull)))
+            #expect(context.channelType == types.make(.classType(ClassType(
+                classSymbol: owner, args: [.invariant(element)], nullability: .nonNull
+            ))))
+            if let previous {
+                #expect(binder == previous)
+            }
+            previous = binder
+        }
+    }
+
     @Test
     func bootstrapCoroutineNominalTypesPreserveInternedShapeAndOrder() throws {
         let phase = DataFlowSemaPhase()

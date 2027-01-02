@@ -246,12 +246,12 @@ extension DataFlowSemaPhase {
             )
         }
         let channelTypeParameterSymbols = types.nominalTypeParameterSymbols(for: channelSymbol)
+        // A same-name factory can already own Channel.E. Reuse only
+        // the nominal's registered binder, or allocate an owner-scoped one.
         let channelElementTypeParameterSymbol = channelTypeParameterSymbols.first
-            ?? ensureSyntheticTypeParameterSymbol(
-                named: "E",
-                in: channelsPkg + [interner.intern("Channel")],
-                symbols: symbols,
-                interner: interner
+            ?? defineSyntheticInterfaceTypeParameter(
+                named: "E", owner: channelSymbol, ownerFQName: channelFQName,
+                symbols: symbols, interner: interner
             )
         symbols.setParentSymbol(channelSymbol, for: channelElementTypeParameterSymbol)
         if channelTypeParameterSymbols.isEmpty {
