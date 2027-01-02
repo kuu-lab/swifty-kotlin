@@ -109,6 +109,27 @@ struct BoxingCalleeTable {
         .double: "__kk_box_double_nonnull_static",
     ]
 
+    static let unboxCalleeNamesByBoxCalleeName: [String: Set<String>] = {
+        var result: [String: Set<String>] = [:]
+        let boxTables = [
+            primitiveBoxingCalleeNamesByPrimitive,
+            staticPrimitiveBoxCalleeNamesByPrimitive,
+            nonNullOnlyBoxCalleeOverridesByPrimitive,
+            staticNonNullOnlyBoxCalleeOverridesByPrimitive,
+        ]
+        for (primitive, boxName) in boxTables.flatMap({ $0 }) {
+            var unboxNames = Set([
+                primitiveUnboxingCalleeNamesByPrimitive[primitive],
+                staticPrimitiveUnboxCalleeNamesByPrimitive[primitive],
+            ].compactMap(\.self))
+            if primitive == .double {
+                unboxNames.formUnion(["kk_unbox_double_nonnull", "__kk_unbox_double_nonnull_static"])
+            }
+            result[boxName] = unboxNames
+        }
+        return result
+    }()
+
     private let calleesByPrimitive: [PrimitiveType: InternedPrimitiveCallees]
     private let nonNullOnlyBoxOverridesByPrimitive: [PrimitiveType: InternedString]
     private let staticBoxCalleesByPrimitive: [PrimitiveType: InternedString]
