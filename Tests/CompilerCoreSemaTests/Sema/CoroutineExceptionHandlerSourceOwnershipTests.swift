@@ -60,6 +60,62 @@ struct CoroutineExceptionHandlerSourceOwnershipTests {
         }
     }
 
+    @Test(arguments: [0, 1, 2, 3, 4])
+    func importedExceptionHandlerPreservesDeclaredParents(edgeMode: Int) throws {
+        let phase = DataFlowSemaPhase()
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        let interner = StringInterner()
+        types.symbolTable = symbols
+        var context = SyntheticCoroutineRegistryContext(
+            symbols: symbols, types: types, interner: interner,
+            bundledIndex: .empty, projectsCoroutineContextIsActive: false
+        )
+        phase.registerCoroutinePackageTree(context: &context)
+        phase.registerChannelAndFlowPackages(context: &context)
+        phase.registerCoreCoroutineTypes(context: &context)
+        phase.registerCoroutineNominalTypes(context: &context)
+        phase.registerCoroutineContextHierarchy(context: &context)
+        let owner = try #require(context.coroutineContextSymbol)
+        let element = try #require(context.coroutineContextElementSymbol)
+        let handlerPath = context.coroutinesPkg + [interner.intern("CoroutineExceptionHandler")]
+        let handler = symbols.define(
+            kind: .interface, name: handlerPath.last!, fqName: handlerPath,
+            declSite: nil, visibility: .public, flags: [.importedLibrary]
+        )
+        let markerName = interner.intern("OtherHandlerParent")
+        let markerPath = context.coroutinesPkg + [markerName]
+        let marker = symbols.define(
+            kind: .interface, name: markerName, fqName: markerPath,
+            declSite: nil, visibility: .public, flags: [.importedLibrary]
+        )
+        let markerBinder = symbols.define(
+            kind: .typeParameter, name: interner.intern("T"),
+            fqName: markerPath + [interner.intern("T")], declSite: nil,
+            visibility: .private, flags: [.importedLibrary]
+        )
+        types.setNominalTypeParameterSymbols([markerBinder], for: marker)
+        types.setNominalTypeParameterVariances([.out], for: marker)
+        let markerArgs: [TypeArg] = [.invariant(types.stringType)]
+        let symbolParents = edgeMode == 4 ? [marker] : edgeMode == 1 || edgeMode == 3 ? [marker, element, owner] : [marker, element]
+        let typeParents = edgeMode == 4 ? [marker] : edgeMode == 2 || edgeMode == 3 ? [marker, owner, element] : [marker, owner]
+        symbols.setDirectSupertypes(symbolParents, for: handler)
+        types.setNominalDirectSupertypes(typeParents, for: handler)
+        symbols.setSupertypeTypeArgs(markerArgs, for: handler, supertype: marker)
+        types.setNominalSupertypeTypeArgs(markerArgs, for: handler, supertype: marker)
+        for _ in 0 ..< 2 {
+            phase.registerCoroutineContextElements(context: &context, isWasmTarget: false)
+            #expect(context.coroutineExceptionHandlerSymbol == handler)
+            #expect(symbols.directSupertypes(for: handler) == [marker, element, owner])
+            #expect(Set(types.directNominalSupertypes(for: handler)) == Set([marker, element, owner]))
+            #expect(symbols.directSubtypes(of: marker).contains(handler))
+            #expect(symbols.supertypeTypeArgs(for: handler, supertype: marker) == markerArgs)
+            #expect(types.nominalSupertypeTypeArgs(for: handler, supertype: marker) == markerArgs)
+            let key = try #require(symbols.companionObjectSymbol(for: handler))
+            #expect(symbols.parentSymbol(for: key) == handler)
+        }
+    }
+
     @Test
     func bootstrapContextAndContinuationNominalTypesRetainTheirShapes() throws {
         let previousIndex = BundledSyntheticStubRegistration.bundledIndex

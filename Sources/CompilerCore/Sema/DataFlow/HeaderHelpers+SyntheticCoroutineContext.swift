@@ -303,8 +303,25 @@ extension DataFlowSemaPhase {
         // (kotlinx declares `interface CoroutineExceptionHandler :
         // CoroutineContext.Element`), which its companion Key must satisfy
         // for `ctx[CoroutineExceptionHandler]` to type-check.
-        symbols.setDirectSupertypes([coroutineContextElementSymbol, coroutineContextSymbol], for: coroutineExceptionHandlerSymbol)
-        types.setNominalDirectSupertypes([coroutineContextElementSymbol, coroutineContextSymbol], for: coroutineExceptionHandlerSymbol)
+        let requiredHandlerParents = [coroutineContextElementSymbol, coroutineContextSymbol]
+        if symbols.symbol(coroutineExceptionHandlerSymbol)?.flags.contains(.importedLibrary) == true {
+            // Decoded metadata may include other declared parents. Preserve
+            // those edges and their arguments; supply only missing compatibility
+            // edges, independently in the two nominal graphs.
+            let symbolParents = symbols.directSupertypes(for: coroutineExceptionHandlerSymbol)
+            let missingSymbolParents = requiredHandlerParents.filter { !symbolParents.contains($0) }
+            if !missingSymbolParents.isEmpty {
+                symbols.setDirectSupertypes(symbolParents + missingSymbolParents, for: coroutineExceptionHandlerSymbol)
+            }
+            let typeParents = types.directNominalSupertypes(for: coroutineExceptionHandlerSymbol)
+            let missingTypeParents = requiredHandlerParents.filter { !typeParents.contains($0) }
+            if !missingTypeParents.isEmpty {
+                types.setNominalDirectSupertypes(typeParents + missingTypeParents, for: coroutineExceptionHandlerSymbol)
+            }
+        } else {
+            symbols.setDirectSupertypes(requiredHandlerParents, for: coroutineExceptionHandlerSymbol)
+            types.setNominalDirectSupertypes(requiredHandlerParents, for: coroutineExceptionHandlerSymbol)
+        }
 
         if symbols.companionObjectSymbol(for: coroutineExceptionHandlerSymbol) == nil {
             let keyName = interner.intern("Key")
