@@ -617,6 +617,35 @@ except ValueError as error:
 else:
     raise AssertionError("accepted a tagged event as an untagged span")
 
+list_view_op = {
+    "module": "ParserProofs.Runtime.ListViewCheckRuntime",
+    "signature": {"abi": "borrowedQueryScan",
+                  "function": "ParserProofs.Runtime.ListViewCheckContinuation.compute",
+                  "parameters": ["USize", "USize", "UInt32"], "result": "USize",
+                  "callback": {"function": "ParserProofs.Runtime.ListViewCheckContinuation.readWord",
+                               "parameters": ["USize", "USize", "UInt8"], "result": "UInt64"}},
+}
+Generate.generate([list_view_op], out)
+dispatch = (out / "TypedDispatch.c").read_text()
+swift = (out / "Generated.swift").read_text()
+assert "size_t kswiftk_lean_parser_list_view_check_continuation(const void *state, uint64_t (*query)(const void *, size_t, uint8_t)" in dispatch
+assert "return kswiftk_lean_list_view_check_continuation_compute((size_t)&callbacks, flag0, flag1);" in dispatch
+assert "return SIZE_MAX;" in dispatch
+assert "struct ListViewCheckContinuationScan: Sendable" in swift
+assert "entry(pointer, { state, index, tag in" in swift
+assert "case copyDestination = 1" in swift
+for field, value in [("result", "IO UInt64"), ("result", "USize"),
+                     ("parameters", ["USize", "UInt8", "USize"]),
+                     ("function", "ParserProofs.Runtime.NormalCompletionFFI.ask")]:
+    bad = json.loads(json.dumps(list_view_op))
+    bad["signature"]["callback"][field] = value
+    try:
+        Generate.generate([bad], out)
+    except ValueError as error:
+        assert "unsupported borrowedQueryScan callback" in str(error)
+    else:
+        raise AssertionError(f"accepted invalid list view query {field}")
+
 completion_op = {
     "module": "ParserProofs.Runtime.KIRCoreRuntime",
     "signature": {"abi": "borrowedQueryScan",

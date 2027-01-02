@@ -23,6 +23,7 @@ private def readInstruction (context : USize) (offset : Nat) : Instruction :=
   | 3 => .jumpIfNotNull operand
   | _ => .other
 
+-- @describe borrowedQueryScan ParserProofs.Runtime.ListViewCheckContinuation.compute ParserProofs.Runtime.ListViewCheckContinuation.readWord
 @[export kswiftk_lean_list_view_check_continuation_compute]
 def compute (context count : USize) (thrown : UInt32) : USize :=
   (prefixLength (readInstruction context) count.toNat thrown).toUSize
