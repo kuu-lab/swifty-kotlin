@@ -7,6 +7,81 @@ import RuntimeABI
 
 @Suite
 struct CollectionMarkerDeclarationTests {
+    @Test(arguments: [0, 1, 2, 3])
+    func importedMutableIterableKeepsItsDeclaredBinderAndParent(edgeMode: Int) throws {
+        let phase = DataFlowSemaPhase()
+        let interner = StringInterner()
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        types.symbolTable = symbols
+        let pkg = phase.ensurePackage(path: ["kotlin", "collections"], symbols: symbols, interner: interner)
+        let iterable = phase.registerSyntheticIterableStub(
+            symbols: symbols, types: types, interner: interner, kotlinCollectionsPkg: pkg
+        )
+        let path = pkg + [interner.intern("MutableIterable")]
+        let owner = symbols.define(
+            kind: .interface, name: interner.intern("MutableIterable"), fqName: path,
+            declSite: nil, visibility: .public, flags: [.importedLibrary]
+        )
+        let binderName = interner.intern("Element")
+        let binder = symbols.define(
+            kind: .typeParameter, name: binderName, fqName: path + [binderName],
+            declSite: nil, visibility: .private, flags: [.importedLibrary]
+        )
+        symbols.setParentSymbol(owner, for: binder)
+        types.setNominalTypeParameterSymbols([binder], for: owner)
+        types.setNominalTypeParameterVariances([.out], for: owner)
+        let element = types.make(.typeParam(TypeParamType(symbol: binder, nullability: .nonNull)))
+        let other = phase.ensureInterfaceSymbol(named: "OtherParent", in: pkg, symbols: symbols, interner: interner)
+        let otherParameter = phase.ensureSyntheticTypeParameterSymbol(
+            named: "E", in: pkg + [interner.intern("OtherParent")], symbols: symbols, interner: interner
+        )
+        types.setNominalTypeParameterSymbols([otherParameter], for: other)
+        types.setNominalTypeParameterVariances([.invariant], for: other)
+        let otherArgs: [TypeArg] = [.invariant(element)]
+        let parentArgs: [TypeArg] = edgeMode == 0 ? [.invariant(element)] : [.out(element)]
+        let symbolHasEdge = edgeMode == 1 || edgeMode == 3
+        let typeHasEdge = edgeMode == 2 || edgeMode == 3
+        symbols.setDirectSupertypes(symbolHasEdge ? [other, iterable] : [other], for: owner)
+        types.setNominalDirectSupertypes(typeHasEdge ? [other, iterable] : [other], for: owner)
+        symbols.setSupertypeTypeArgs(otherArgs, for: owner, supertype: other)
+        types.setNominalSupertypeTypeArgs(otherArgs, for: owner, supertype: other)
+        if symbolHasEdge {
+            symbols.setSupertypeTypeArgs(parentArgs, for: owner, supertype: iterable)
+        }
+        if typeHasEdge {
+            types.setNominalSupertypeTypeArgs(parentArgs, for: owner, supertype: iterable)
+        }
+        let memberPath = path + [interner.intern("iterator")]
+        for _ in 0 ..< 2 {
+            #expect(phase.registerSyntheticMutableIterableStub(
+                symbols: symbols, types: types, interner: interner, kotlinCollectionsPkg: pkg,
+                iterableInterfaceSymbol: iterable
+            ) == owner)
+            #expect(types.nominalTypeParameterSymbols(for: owner) == [binder])
+            #expect(types.nominalTypeParameterVariances(for: owner) == [.out])
+            #expect(symbols.lookupAll(fqName: path + [interner.intern("T")]).isEmpty)
+            #expect(symbols.directSupertypes(for: owner) == [other, iterable])
+            #expect(Set(types.directNominalSupertypes(for: owner)) == Set([other, iterable]))
+            #expect(symbols.directSubtypes(of: other).contains(owner))
+            #expect(symbols.supertypeTypeArgs(for: owner, supertype: other) == otherArgs)
+            #expect(types.nominalSupertypeTypeArgs(for: owner, supertype: other) == otherArgs)
+            #expect(symbols.supertypeTypeArgs(for: owner, supertype: iterable) == parentArgs)
+            #expect(types.nominalSupertypeTypeArgs(for: owner, supertype: iterable) == parentArgs)
+            let members = symbols.lookupAll(fqName: memberPath)
+            try #require(members.count == 1)
+            let member = try #require(members.first)
+            let signature = try #require(symbols.functionSignature(for: member))
+            #expect(symbols.parentSymbol(for: member) == owner)
+            #expect(signature.typeParameterSymbols == [binder])
+            #expect(signature.classTypeParameterCount == 1)
+            let iterator = try #require(symbols.lookupNominal(fqName: pkg + [interner.intern("MutableIterator")]))
+            #expect(signature.returnType == types.make(.classType(ClassType(
+                classSymbol: iterator, args: [.out(element)], nullability: .nonNull
+            ))))
+        }
+    }
+
     @Test
     func syntheticIteratorMembersKeepSourceGatesAndCallableShapes() throws {
         let rows: [(owner: String, member: String, canThrow: Bool, isOperator: Bool)] = [

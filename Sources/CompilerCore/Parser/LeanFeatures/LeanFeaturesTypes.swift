@@ -810,21 +810,13 @@ extension LeanParser {
         case interfaceType = 4
     }
 
-    private typealias ReadUpperBoundKind = @convention(c) (UnsafeMutableRawPointer, Int) -> UInt8
-    private typealias CheckUpperBoundSubtype = @convention(c) (UnsafeMutableRawPointer, Int, Int) -> UInt8
-    private typealias EmitUpperBoundConflict = @convention(c) (UnsafeMutableRawPointer, Int, Int) -> Void
-    private typealias ConflictingClassUpperBounds = @convention(c) (
-        UnsafeMutableRawPointer, Int, ReadUpperBoundKind, CheckUpperBoundSubtype, EmitUpperBoundConflict
-    ) -> UInt8
-
-    private static let conflictingClassUpperBoundsEntry = featureSymbol(
-        "kswiftk_lean_parser_conflicting_class_upper_bounds", as: ConflictingClassUpperBounds.self
+    private static let conflictingClassUpperBoundsEntry = ConflictingClassUpperBoundsBorrowedMultiQueryScan(
+        resolve: resolveFeatureSymbol
     )
 
     private final class UpperBoundContext {
         let kindAt: (Int) -> UpperBoundKind
         let isSubtype: (Int, Int) -> Bool
-        var conflict: (left: Int, right: Int)?
 
         init(kindAt: @escaping (Int) -> UpperBoundKind, isSubtype: @escaping (Int, Int) -> Bool) {
             self.kindAt = kindAt
@@ -846,8 +838,10 @@ extension LeanParser {
         }
 
         let context = UpperBoundContext(kindAt: kindAt, isSubtype: isSubtype)
+        var left = UInt.max
+        var right = UInt.max
         let ok = withExtendedLifetime(context) {
-            selectConflict(
+            selectConflict.call(
                 Unmanaged.passUnretained(context).toOpaque(),
                 count,
                 { state, index in
@@ -857,16 +851,19 @@ extension LeanParser {
                     let context = Unmanaged<UpperBoundContext>.fromOpaque(state).takeUnretainedValue()
                     return context.isSubtype(left, right) ? 1 : 0
                 },
-                { state, left, right in
-                    Unmanaged<UpperBoundContext>.fromOpaque(state).takeUnretainedValue().conflict = (left, right)
-                }
+                &left, &right
             )
         }
         guard ok != 0 else {
             reportUnavailable(diagnostics, at: range)
             return nil
         }
-        return context.conflict
+        if left == UInt.max, right == UInt.max { return nil }
+        guard left < right, right < UInt(count) else {
+            reportUnavailable(diagnostics, at: range)
+            return nil
+        }
+        return (Int(left), Int(right))
     }
 }
 

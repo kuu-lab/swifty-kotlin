@@ -868,7 +868,13 @@ extension DataFlowSemaPhase {
             )
         }
 
-        let typeParamSymbol = ensureSyntheticTypeParameterSymbol(
+        // Imported nominal metadata owns its binder even when the producer
+        // used a different type parameter name. Keep the bootstrap only for
+        // absent/incomplete metadata; do not replace the declared parent edge.
+        let isImported = symbols.symbol(mutableIterableSymbol)?.flags.contains(.importedLibrary) == true
+        let importedParameters = isImported ? types.nominalTypeParameterSymbols(for: mutableIterableSymbol) : []
+        let importedParameter = importedParameters.count == 1 ? importedParameters.first : nil
+        let typeParamSymbol = importedParameter ?? ensureSyntheticTypeParameterSymbol(
             named: "T",
             in: mutableIterableFQName,
             symbols: symbols,
@@ -878,12 +884,36 @@ extension DataFlowSemaPhase {
             symbol: typeParamSymbol,
             nullability: .nonNull
         )))
-        types.setNominalTypeParameterSymbols([typeParamSymbol], for: mutableIterableSymbol)
-        types.setNominalTypeParameterVariances([.out], for: mutableIterableSymbol)
-        symbols.setDirectSupertypes([iterableInterfaceSymbol], for: mutableIterableSymbol)
-        types.setNominalDirectSupertypes([iterableInterfaceSymbol], for: mutableIterableSymbol)
-        symbols.setSupertypeTypeArgs([.invariant(typeParamType)], for: mutableIterableSymbol, supertype: iterableInterfaceSymbol)
-        types.setNominalSupertypeTypeArgs([.invariant(typeParamType)], for: mutableIterableSymbol, supertype: iterableInterfaceSymbol)
+        if importedParameter == nil {
+            types.setNominalTypeParameterSymbols([typeParamSymbol], for: mutableIterableSymbol)
+            types.setNominalTypeParameterVariances([.out], for: mutableIterableSymbol)
+        }
+        if isImported {
+            // SymbolTable replaces its parent list; TypeSystem may union it.
+            // Preserve each existing list and complete only the Iterable edge.
+            let symbolParents = symbols.directSupertypes(for: mutableIterableSymbol)
+            if !symbolParents.contains(iterableInterfaceSymbol) {
+                symbols.setDirectSupertypes(symbolParents + [iterableInterfaceSymbol], for: mutableIterableSymbol)
+            }
+            let typeParents = types.directNominalSupertypes(for: mutableIterableSymbol)
+            if !typeParents.contains(iterableInterfaceSymbol) {
+                types.setNominalDirectSupertypes(typeParents + [iterableInterfaceSymbol], for: mutableIterableSymbol)
+            }
+            let symbolArgs = symbols.supertypeTypeArgs(for: mutableIterableSymbol, supertype: iterableInterfaceSymbol)
+            let typeArgs = types.nominalSupertypeTypeArgs(for: mutableIterableSymbol, supertype: iterableInterfaceSymbol)
+            let fallbackArgs: [TypeArg] = [.invariant(typeParamType)]
+            if symbolArgs.isEmpty {
+                symbols.setSupertypeTypeArgs(typeArgs.isEmpty ? fallbackArgs : typeArgs, for: mutableIterableSymbol, supertype: iterableInterfaceSymbol)
+            }
+            if typeArgs.isEmpty {
+                types.setNominalSupertypeTypeArgs(symbolArgs.isEmpty ? fallbackArgs : symbolArgs, for: mutableIterableSymbol, supertype: iterableInterfaceSymbol)
+            }
+        } else {
+            symbols.setDirectSupertypes([iterableInterfaceSymbol], for: mutableIterableSymbol)
+            types.setNominalDirectSupertypes([iterableInterfaceSymbol], for: mutableIterableSymbol)
+            symbols.setSupertypeTypeArgs([.invariant(typeParamType)], for: mutableIterableSymbol, supertype: iterableInterfaceSymbol)
+            types.setNominalSupertypeTypeArgs([.invariant(typeParamType)], for: mutableIterableSymbol, supertype: iterableInterfaceSymbol)
+        }
 
         let mutableIterableType = types.make(.classType(ClassType(
             classSymbol: mutableIterableSymbol,

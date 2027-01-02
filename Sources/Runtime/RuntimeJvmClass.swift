@@ -300,6 +300,7 @@ private let runtimeJavaNestedImplClassNames: Set<String> = [
     "kotlin.collections.builders.MapBuilder.KeySet",
     "kotlin.collections.AbstractList.IteratorImpl",
     "kotlin.collections.AbstractList.ListIteratorImpl",
+    "kotlin.collections.AbstractList.SubList",
 ]
 
 private let runtimeJavaDeeplyNestedImplClassNames: Set<String> = [
@@ -473,6 +474,9 @@ private func runtimeReflectedListViewClass(
     randomAccess: Bool
 ) -> RuntimeReflectedClassIdentity? {
     if list.isSubListStorageView {
+        if list.isReadOnlyReversedListFamily {
+            return .implementation("kotlin.collections.AbstractList.SubList")
+        }
         if let base = list.subListBaseBox,
            runtimeObjectTypeID(rawValue: runtimeObjectRawValue(base)) == arrayListRuntimeTypeID
         {

@@ -540,7 +540,6 @@ enum CLIParser {
             frontendFlags: frontendFlags,
             irFlags: irFlags,
             runtimeFlags: runtimeFlags,
-            stdlibSearchPaths: CompilerOptions.defaultStdlibSearchPaths(),
             includeStdlib: includeStdlib,
             incrementalCachePath: incrementalCachePath,
             diagnosticsFormat: diagnosticsFormat,

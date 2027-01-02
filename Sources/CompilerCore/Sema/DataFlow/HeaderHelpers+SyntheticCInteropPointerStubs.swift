@@ -56,8 +56,17 @@ extension DataFlowSemaPhase {
                 continue
             }
             let name = interner.intern("T")
-            let typeParameterFQName = getFQName + [name] + suffix
-            let typeParameter = symbols.lookup(fqName: typeParameterFQName) ?? symbols.define(
+            let originalBinder = getFQName + [name] + suffix
+            // A narrower ordinary overload can already own this spelling. Its
+            // binder, bounds and parent belong to that overload, not the
+            // compatibility entry point we are about to add.
+            var typeParameterFQName = originalBinder
+            var discriminator = 0
+            while !symbols.lookupAll(fqName: typeParameterFQName).isEmpty {
+                typeParameterFQName = originalBinder + [interner.intern("$compat\(discriminator)")]
+                discriminator += 1
+            }
+            let typeParameter = symbols.define(
                 kind: .typeParameter,
                 name: name,
                 fqName: typeParameterFQName,
@@ -261,25 +270,24 @@ extension DataFlowSemaPhase {
             return receiverParameter.symbol == parameter
                 && receiverParameter.nullability == .nonNull && receiverParameter.capture == nil
         }) { return }
-        let pointerToLongFunctionName = interner.intern("toLong")
-        let pointerToLongFunctionFQName = cinteropPkg + [pointerToLongFunctionName]
         let pointerToLongTypeParameterName = interner.intern("T")
-        let pointerToLongTypeParameterFQName = pointerToLongFunctionFQName + [pointerToLongTypeParameterName]
-        let pointerToLongTypeParameterSymbol: SymbolID = if let existing = symbols.lookup(
-            fqName: pointerToLongTypeParameterFQName
-        ) {
-            existing
-        } else {
-            symbols.define(
-                kind: .typeParameter,
-                name: pointerToLongTypeParameterName,
-                fqName: pointerToLongTypeParameterFQName,
-                declSite: nil,
-                visibility: .private,
-                flags: [.synthetic]
-            )
+        let originalBinder = toLongFQName + [pointerToLongTypeParameterName]
+        // A narrower ordinary overload may own the historical binder name.
+        // Preserve its declaration and allocate a separate fallback binder.
+        var binderFQName = originalBinder
+        var discriminator = 0
+        while !symbols.lookupAll(fqName: binderFQName).isEmpty {
+            binderFQName = originalBinder + [interner.intern("$compat\(discriminator)")]
+            discriminator += 1
         }
-        symbols.insertFlags([.synthetic], for: pointerToLongTypeParameterSymbol)
+        let pointerToLongTypeParameterSymbol = symbols.define(
+            kind: .typeParameter,
+            name: pointerToLongTypeParameterName,
+            fqName: binderFQName,
+            declSite: nil,
+            visibility: .private,
+            flags: [.synthetic]
+        )
         symbols.setTypeParameterUpperBounds([cPointedType], for: pointerToLongTypeParameterSymbol)
         let pointerToLongTypeParameterType = types.make(.typeParam(TypeParamType(
             symbol: pointerToLongTypeParameterSymbol,

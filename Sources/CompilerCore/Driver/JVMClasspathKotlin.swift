@@ -128,19 +128,6 @@ extension JVMClasspathIndex {
         )
     }
 
-    func composeCallbackParameters(_ method: JVMForeignMethod, descriptorTypes: [JVMValueType]) -> Set<Int>? {
-        guard !method.isStatic, method.parameters.count == descriptorTypes.count,
-              let function = kotlinFunction(method), !function.isSuspend, function.receiver == nil,
-              function.parameters.count == method.parameters.count else { return nil }
-        let callbacks = Set(function.parameters.indices.filter { index in
-            if case .function(_, _, _, _, false, _, true) = function.parameters[index].type { return true }
-            return false
-        })
-        return LeanJVMComposeABI.matchesCallbackCarriers(
-            physical: method.parameters, logical: descriptorTypes, callbacks: callbacks, leadingParameterCount: 0
-        ) ? callbacks : nil
-    }
-
     func matchesCatalogExtension(
         _ method: JVMForeignMethod, in owner: JVMClassInfo, receiver: TypeID,
         signature: FunctionSignature, sema: SemaModule, ctx: CompilationContext
@@ -318,18 +305,6 @@ extension JVMClasspathIndex {
             method, sourceTypes: sourceTypes, parameterIndices: Set(sourceTypes.indices),
             composableParameters: composableParameters, sema: sema, ctx: ctx
         )
-    }
-
-    func isComposeMemberCall(_ method: JVMForeignMethod, descriptorTypes: [JVMValueType]) -> Bool {
-        guard let function = kotlinFunction(method) else { return false }
-        let parameterCount = kotlinFunctionParameterCount(function)
-        guard isComposeMemberABI(method, function: function, parameterCount: parameterCount) else { return false }
-        let sourceCount = function.parameters.count + (function.receiver == nil ? 0 : 1)
-        guard sourceCount == descriptorTypes.count, method.parameters.count >= descriptorTypes.count else { return false }
-        return zip(method.parameters.prefix(descriptorTypes.count), descriptorTypes).allSatisfy { physical, logical in
-            let expected: JVMValueType = logical == .unit ? .reference("kotlin/Unit", nullable: false) : logical
-            return physical.descriptor == expected.descriptor || importedValueCarrier(for: expected)?.descriptor == physical.descriptor
-        }
     }
 
     func kotlinParameterDeclarations(_ parameters: [JVMKotlinParameterInfo], typeParameters: [Int: String]) -> [String] {

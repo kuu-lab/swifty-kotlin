@@ -89,7 +89,7 @@ struct JVMClasspathPluginCandidateBinding {
         let callbackMembers = stubCallbacks.isEmpty ? [] : candidates.filter {
             let function = classpath.kotlinFunction($0)
             let matchesLoweredCallbacks = function?.receiver != nil
-                || classpath.composeCallbackParameters($0, descriptorTypes: descriptorTypes) == stubCallbacks
+                || composeCallbackParameters($0) == stubCallbacks
             return $0.sourceName == name && $0.kotlinFunction?.composableParameters == stubCallbacks
                 && matchesLoweredCallbacks
                 && $0.matchesComposeCallbackMember(parameters: descriptorTypes, names: names)
@@ -105,7 +105,7 @@ struct JVMClasspathPluginCandidateBinding {
     }
 
     func matchOrdinaryCandidate(_ method: JVMForeignMethod) -> JVMClasspathPluginCandidateMatch {
-        let callbacks = classpath.composeCallbackParameters(method, descriptorTypes: descriptorTypes)
+        let callbacks = composeCallbackParameters(method)
         let declaredCallbacks = callbacks ?? method.kotlinFunction?.composableParameters ?? []
         let callbackTypesMatch = stubCallbacks.isEmpty || classpath.matchesComposableCallbackTypes(
             method, sourceTypes: signature.parameterTypes, callbackParameters: stubCallbacks, sema: sema, ctx: ctx
@@ -115,14 +115,39 @@ struct JVMClasspathPluginCandidateBinding {
     }
 
     func matchesAlternateABI(_ method: JVMForeignMethod, callbackParameters: Set<Int>?) -> Bool {
-        classpath.isComposeMemberCall(method, descriptorTypes: descriptorTypes)
+        isComposeMemberCall(method)
             || callbackParameters == stubCallbacks && !stubCallbacks.isEmpty
             || method.matchesComposeCallbackMember(parameters: descriptorTypes, names: names)
     }
 
     func ordinaryFacts(for method: JVMForeignMethod) -> JVMClasspathPluginBindingFacts {
-        if classpath.isComposeMemberCall(method, descriptorTypes: descriptorTypes) { return .init(isComposable: true) }
-        return .init(callbackParameters: classpath.composeCallbackParameters(method, descriptorTypes: descriptorTypes))
+        if isComposeMemberCall(method) { return .init(isComposable: true) }
+        return .init(callbackParameters: composeCallbackParameters(method))
+    }
+
+    private func composeCallbackParameters(_ method: JVMForeignMethod) -> Set<Int>? {
+        guard !method.isStatic, method.parameters.count == descriptorTypes.count,
+              let function = classpath.kotlinFunction(method), !function.isSuspend, function.receiver == nil,
+              function.parameters.count == method.parameters.count else { return nil }
+        let callbacks = Set(function.parameters.indices.filter { index in
+            if case .function(_, _, _, _, false, _, true) = function.parameters[index].type { return true }
+            return false
+        })
+        return LeanJVMComposeABI.matchesCallbackCarriers(
+            physical: method.parameters, logical: descriptorTypes, callbacks: callbacks, leadingParameterCount: 0
+        ) ? callbacks : nil
+    }
+
+    private func isComposeMemberCall(_ method: JVMForeignMethod) -> Bool {
+        guard let function = classpath.kotlinFunction(method) else { return false }
+        let parameterCount = classpath.kotlinFunctionParameterCount(function)
+        guard classpath.isComposeMemberABI(method, function: function, parameterCount: parameterCount) else { return false }
+        let sourceCount = function.parameters.count + (function.receiver == nil ? 0 : 1)
+        guard sourceCount == descriptorTypes.count, method.parameters.count >= descriptorTypes.count else { return false }
+        return zip(method.parameters.prefix(descriptorTypes.count), descriptorTypes).allSatisfy { physical, logical in
+            let expected: JVMValueType = logical == .unit ? .reference("kotlin/Unit", nullable: false) : logical
+            return physical.descriptor == expected.descriptor || classpath.importedValueCarrier(for: expected)?.descriptor == physical.descriptor
+        }
     }
 }
 

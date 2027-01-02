@@ -1,3 +1,4 @@
+import CompilerJVMABI
 import Foundation
 
 private enum JVMTextReferenceTarget {
@@ -49,7 +50,7 @@ extension JVMFunctionBuilder {
               defaults.last != true || (defaults.count > 1 && method.parameters.last == .int
                   && hasZeroDefault(entry.declarations))
         else { return nil }
-        let shape = entry.regexExtensionMember
+        let shape = entry.method.regexExtensionMember
         let symbols = program.sema.symbols
         let fqName = ["kotlin", "text", "Regex", shape.name].map(context.interner.intern)
         func matchesPhysicalMember(_ member: JVMForeignMethod) -> Bool {

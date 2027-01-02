@@ -91,7 +91,7 @@ struct RetainedFloatingModuloTests {
         })
         let unboxIndex = try #require(body.firstIndex {
             guard case let .call(_, callee, _, _, _, _, _, _) = $0 else { return false }
-            return ctx.interner.resolve(callee) == "kk_unbox_float_static"
+            return ctx.interner.resolve(callee) == "__kk_unbox_float_static"
         })
         let argumentIndex = try #require(body.firstIndex {
             guard case let .call(_, callee, _, _, _, _, _, _) = $0 else { return false }

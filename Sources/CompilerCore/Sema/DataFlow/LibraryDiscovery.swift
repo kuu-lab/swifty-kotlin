@@ -14,7 +14,7 @@ package struct LibraryManifest: Decodable {
 
     /// The current ordinary project writer omits libraryKind. Unknown or
     /// malformed explicit kinds must not confer project-provider authority.
-    var isCurrentProjectArtifact: Bool {
+    package var isCurrentProjectArtifact: Bool {
         formatVersion == 2 && sourceVarargStorageABI == "array-v1"
             && !hasExplicitLibraryKind && moduleName?.isEmpty == false
     }
@@ -25,7 +25,7 @@ package struct LibraryManifest: Decodable {
     package let compilerVersion: String?
     let sourceVarargStorageABI: String?
     let metadata: String?
-    let inlineKIRDir: String?
+    package let inlineKIRDir: String?
     let bundledMemberIndex: String?
     let precomputedSyntheticStubs: Bool?
     let precomputedReflectionRecords: Bool?
@@ -38,6 +38,13 @@ package struct LibraryManifest: Decodable {
     package let prelinkedRuntimeFingerprint: String?
     package let prelinkedLinkPlanKey: String?
     package let objects: [String]?
+    package let hasNativeStdlibABI: Bool
+    package let nativeStdlibABIDigest: String?
+    package let nativePrelinkedObjectDigest: String?
+    private let recordedNativeStdlibSymbols: [String]?
+    package var requiredNativeStdlibSymbols: [String]? {
+        isCurrentProjectArtifact ? recordedNativeStdlibSymbols : nil
+    }
 
     private enum CodingKeys: String, CodingKey {
         case formatVersion, moduleName, libraryKind, stdlibManifestHash, stdlibProfile
@@ -45,7 +52,8 @@ package struct LibraryManifest: Decodable {
         case sourceVarargStorageABI
         case compilerVersion, metadata, inlineKIRDir, bundledMemberIndex
         case precomputedSyntheticStubs, precomputedReflectionRecords
-        case topLevelInitializerLinkName, objects
+        case topLevelInitializerLinkName, objects, requiredNativeStdlibSymbols, nativeStdlibABI
+        case nativePrelinkedObjectDigest
         case runtimeReflectionMetadataScope, prelinkedObject, prelinkedObjectIncludesRuntime
         case prelinkedCompilerVersion, prelinkedFormatVersion, prelinkedRuntimeFingerprint, prelinkedLinkPlanKey
     }
@@ -76,6 +84,10 @@ package struct LibraryManifest: Decodable {
         prelinkedRuntimeFingerprint = try? container.decodeIfPresent(String.self, forKey: .prelinkedRuntimeFingerprint)
         prelinkedLinkPlanKey = try? container.decodeIfPresent(String.self, forKey: .prelinkedLinkPlanKey)
         objects = try? container.decodeIfPresent([String].self, forKey: .objects)
+        hasNativeStdlibABI = container.contains(.nativeStdlibABI)
+        nativeStdlibABIDigest = try? container.decodeIfPresent(String.self, forKey: .nativeStdlibABI)
+        nativePrelinkedObjectDigest = try? container.decodeIfPresent(String.self, forKey: .nativePrelinkedObjectDigest)
+        recordedNativeStdlibSymbols = try? container.decodeIfPresent([String].self, forKey: .requiredNativeStdlibSymbols)
     }
 }
 

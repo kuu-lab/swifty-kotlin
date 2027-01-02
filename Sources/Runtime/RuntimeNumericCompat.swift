@@ -318,7 +318,7 @@ private func runtimeAnyHashCode(_ value: Int, _ tag: Int32, outThrown: UnsafeMut
     }
     if let resultBox = tryCast(pointer, to: RuntimeResultBox.self) {
         let wrappedValue = resultBox.isSuccess ? resultBox.value : resultBox.exception
-        return kk_any_hashCode(wrappedValue, 0)
+        return runtimeAnyHashCodeWord(wrappedValue, 0, outThrown: outThrown)
     }
     // BigDecimal.hashCode() is 31 * unscaledValue.hashCode() + scale, so equal
     // values (same unscaled value and scale) hash identically (KUU-4630).
@@ -545,6 +545,14 @@ public func kk_any_hashCode(_ value: Int, _ tag: Int) -> Int {
     runtimeAnyHashCodeWord(value, tag, outThrown: nil)
 }
 
+@_cdecl("__kk_any_hashCode_throwing")
+public func __kk_any_hashCode_throwing(_ value: Int, _ tag: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
+    outThrown?.pointee = 0
+    let hash = runtimeAnyHashCodeWord(value, tag, outThrown: outThrown)
+    if let outThrown, outThrown.pointee != 0 { return 0 }
+    return hash
+}
+
 func runtimeAnyHashCodeWord(_ value: Int, _ tag: Int, outThrown: UnsafeMutablePointer<Int>?) -> Int {
     let tag32 = Int32(truncatingIfNeeded: tag)
     if tag32 == 14 {
@@ -554,21 +562,7 @@ func runtimeAnyHashCodeWord(_ value: Int, _ tag: Int, outThrown: UnsafeMutablePo
 }
 
 func runtimeValueHash(_ value: Int) -> Int {
-    var hash = kk_any_hashCode(value, 0)
-    if let ptr = UnsafeMutableRawPointer(bitPattern: value) {
-        let isObjectPointer = runtimeStorage.withGCLock { state in
-            state.objectPointers.contains(UInt(bitPattern: ptr))
-        }
-        if isObjectPointer {
-            if let floatBox = tryCast(ptr, to: RuntimeFloatBox.self), floatBox.value == 0 {
-                hash = kk_float_to_bits(Float(0))
-            } else if let doubleBox = tryCast(ptr, to: RuntimeDoubleBox.self), doubleBox.value == 0 {
-                let bits = Int64(bitPattern: UInt64(bitPattern: Int64(kk_double_to_bits(Double(0)))))
-                hash = Int(truncatingIfNeeded: bits ^ (bits >> 32))
-            }
-        }
-    }
-    return hash
+    kk_any_hashCode(value, 0)
 }
 
 @_cdecl("kk_any_equals")

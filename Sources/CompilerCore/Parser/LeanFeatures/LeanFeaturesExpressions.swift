@@ -549,13 +549,8 @@ extension LeanParser {
         case declaresReceiver, isHidden, isAccessible, isReplacedExpect, receiverMatches, isDslBlocked, isViable
     }
 
-    private typealias IndexedExtensionQuery = @convention(c) (UnsafeRawPointer, Int) -> UInt8
-    private typealias IndexedExtensionEntry = @convention(c) (
-        UInt8, Int, UnsafeRawPointer, IndexedExtensionQuery
-    ) -> UInt8
-
-    private static let indexedExtensionEntry = featureSymbol(
-        "kswiftk_lean_parser_indexed_operator_extension", as: IndexedExtensionEntry.self
+    private static let indexedExtensionEntry = IndexedOperatorExtensionBorrowedQueryScan(
+        resolve: resolveFeatureSymbol
     )
 
     static func indexedOperatorExtension(
@@ -571,7 +566,7 @@ extension LeanParser {
         }
         let result = withoutActuallyEscaping(query) { callback in
             withUnsafePointer(to: callback) { state in
-                entry(mode.rawValue, argument, state) { state, index in
+                entry.call(mode.rawValue, argument, state) { state, index in
                     let query = state.assumingMemoryBound(to: ((Int) -> Bool).self).pointee
                     return query(index) ? 1 : 0
                 }
@@ -890,6 +885,13 @@ extension LeanParser {
         }
     }
 
+    private static func isConstNumericConversion(_ operation: ConstMemberOperation) -> Bool {
+        switch operation {
+        case .toByte, .toShort, .toInt, .toLong, .toFloat, .toDouble, .toChar: true
+        default: false
+        }
+    }
+
     private static let constMemberFoldBinding = ConstMemberFoldScalar(resolve: resolveFeatureSymbol)
 
     static func canFoldConstMemberCall(
@@ -935,21 +937,19 @@ extension LeanParser {
         }
 
         var calleePath = constMemberSymbolPath(symbol?.fqName, member: member, interner: interner)
-        if (operation == .floorDiv || operation == .mod), calleePath == .kotlin,
-           let callee,
-           !symbols.isImportedStdlibSymbol(callee),
-           symbol?.declSite.flatMap({ sourceManager?.origin(of: $0.start.file) })?.isBundledStdlib != true
-        {
+        let isBundled = callee.map(symbols.isImportedStdlibSymbol) == true
+            || symbol?.declSite.flatMap({ sourceManager?.origin(of: $0.start.file) })?.isBundledStdlib == true
+        if (operation == .floorDiv || operation == .mod), calleePath == .kotlin, callee != nil, !isBundled {
             // A source extension in package kotlin is not automatically a
             // compiler-owned flooring declaration.
             calleePath = .other
         }
-        if operation == .toDouble, calleePath == .kotlinText, receiverType == types.charType,
-           let callee,
-           symbols.isImportedStdlibSymbol(callee)
-               || symbol?.declSite.flatMap({ sourceManager?.origin(of: $0.start.file) })?.isBundledStdlib == true
-        {
-            calleePath = .kotlin
+        if isConstNumericConversion(operation), calleePath == .kotlin || calleePath == .kotlinText, callee != nil {
+            if isBundled {
+                calleePath = .kotlin
+            } else if symbol?.flags.contains(.synthetic) != true {
+                calleePath = .other
+            }
         }
         guard let decision = constMemberFoldBinding?.call(ConstMemberFoldInput(
             operation: operation,

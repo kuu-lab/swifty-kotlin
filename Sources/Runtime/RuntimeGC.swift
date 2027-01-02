@@ -1905,6 +1905,7 @@ func kk_runtime_reset_metadata() {
     runtimeKNestedClassRegistry.reset()
     runtimeRegisterCollectionTypeEdges()
     runtimeRegisterBuilderTypeEdges()
+    runtimeRegisterStringTypeEdges()
     runtimeRestoreCanonicalCollectionSingletonMetadata()
 }
 
