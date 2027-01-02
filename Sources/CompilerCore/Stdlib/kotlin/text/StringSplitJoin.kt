@@ -74,7 +74,7 @@ public fun String.splitToSequence(
 ): Sequence<String> {
     val delimiterList = mutableListOf<String>()
     for (delimiter in delimiters) delimiterList.add(delimiter)
-    return splitByDelimiters(delimiterList, ignoreCase, limit).asSequence()
+    return lazySplitByDelimiters(delimiterList, ignoreCase, limit)
 }
 
 public fun String.splitToSequence(
@@ -84,7 +84,7 @@ public fun String.splitToSequence(
 ): Sequence<String> {
     val delimiterList = mutableListOf<String>()
     for (delimiter in delimiters) delimiterList.add(delimiter.toString())
-    return splitByDelimiters(delimiterList, ignoreCase, limit).asSequence()
+    return lazySplitByDelimiters(delimiterList, ignoreCase, limit)
 }
 
 // CharSequence split overloads stay source-backed so custom receivers do not
@@ -110,6 +110,9 @@ private fun CharSequence.splitByDelimiters(
     requireStringSplitLimit(limit)
     val source = materializeForSplit()
     if (limit == 1 || delimiters.isEmpty()) return listOf(source)
+    if (delimiters.size == 1 && isPlainDelimiter(delimiters[0])) {
+        return source.__kk_string_split_limit(delimiters[0], ignoreCase, limit)
+    }
 
     val result = mutableListOf<String>()
     var fieldStart = 0
@@ -136,6 +139,25 @@ private fun CharSequence.splitByDelimiters(
     return result
 }
 
+private fun isPlainDelimiter(delimiter: String): Boolean {
+    if (delimiter.length == 0) return false
+    for (char in delimiter) if (char.isSurrogate()) return false
+    return true
+}
+
+private fun String.lazySplitByDelimiters(
+    delimiters: List<String>,
+    ignoreCase: Boolean,
+    limit: Int
+): Sequence<String> {
+    requireStringSplitLimit(limit)
+    val source = this
+    return DelimitedFieldsSequence(source, limit) { startIndex ->
+        val match = findSplitDelimiter(source, delimiters, startIndex, ignoreCase)
+        if (match == null) null else Pair(match.first, match.second.length)
+    }
+}
+
 private fun findSplitDelimiter(
     source: String,
     delimiters: List<String>,
@@ -152,10 +174,12 @@ private fun findSplitDelimiter(
                 return Pair(index, delimiter)
             }
             if (index + delimiterLength <= source.length) {
-                val candidate = source.substring(index, index + delimiterLength)
-                if (candidate.equals(delimiter, ignoreCase)) {
-                    return Pair(index, delimiter)
+                val matches = if (ignoreCase) {
+                    source.substring(index, index + delimiterLength).equals(delimiter, ignoreCase)
+                } else {
+                    source.regionMatches(index, delimiter, 0, delimiterLength, false)
                 }
+                if (matches) return Pair(index, delimiter)
             }
             delimiterIndex++
         }
@@ -197,21 +221,11 @@ public fun CharSequence.splitToSequence(
     if (input is String) {
         val delimiterList = mutableListOf<String>()
         for (delimiter in delimiters) delimiterList.add(delimiter)
-        return StringSplitSequence(input, delimiterList, ignoreCase, limit)
+        return input.lazySplitByDelimiters(delimiterList, ignoreCase, limit)
     }
     return DelimitedFieldsSequence(input, limit) { startIndex ->
         input.findStringDelimiter(delimiters, startIndex, ignoreCase)
     }
-}
-
-private class StringSplitSequence(
-    private val input: String,
-    private val delimiters: List<String>,
-    private val ignoreCase: Boolean,
-    private val limit: Int
-) : Sequence<String> {
-    override fun iterator(): Iterator<String> =
-        input.splitByDelimiters(delimiters, ignoreCase, limit).iterator()
 }
 
 public fun CharSequence.splitToSequence(
