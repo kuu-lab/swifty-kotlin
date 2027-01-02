@@ -5,6 +5,61 @@ import Testing
 
 @Suite
 struct CoroutineExceptionHandlerSourceOwnershipTests {
+    @Test(arguments: [0, 1, 2, 3])
+    func importedContextElementPreservesDeclaredParents(edgeMode: Int) throws {
+        let phase = DataFlowSemaPhase()
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        let interner = StringInterner()
+        types.symbolTable = symbols
+        var context = SyntheticCoroutineRegistryContext(
+            symbols: symbols, types: types, interner: interner,
+            bundledIndex: .empty, projectsCoroutineContextIsActive: false
+        )
+        phase.registerCoroutinePackageTree(context: &context)
+        phase.registerChannelAndFlowPackages(context: &context)
+        phase.registerCoreCoroutineTypes(context: &context)
+        phase.registerCoroutineNominalTypes(context: &context)
+        let owner = try #require(context.kotlinCoroutineContextSymbol)
+        let path = context.kotlinCoroutinesPkg + ["CoroutineContext", "Element"].map(interner.intern)
+        let element = symbols.define(
+            kind: .interface, name: interner.intern("Element"), fqName: path,
+            declSite: nil, visibility: .public, flags: [.importedLibrary]
+        )
+        symbols.setParentSymbol(owner, for: element)
+        let markerName = interner.intern("OtherParent")
+        let markerPath = context.kotlinCoroutinesPkg + [markerName]
+        let marker = symbols.define(
+            kind: .interface, name: markerName, fqName: markerPath,
+            declSite: nil, visibility: .public, flags: [.importedLibrary]
+        )
+        let markerBinder = symbols.define(
+            kind: .typeParameter, name: interner.intern("T"),
+            fqName: markerPath + [interner.intern("T")], declSite: nil,
+            visibility: .private, flags: [.importedLibrary]
+        )
+        types.setNominalTypeParameterSymbols([markerBinder], for: marker)
+        types.setNominalTypeParameterVariances([.out], for: marker)
+        let markerArgs: [TypeArg] = [.invariant(types.stringType)]
+        symbols.setDirectSupertypes(edgeMode == 1 || edgeMode == 3 ? [marker, owner] : [marker], for: element)
+        types.setNominalDirectSupertypes(edgeMode == 2 || edgeMode == 3 ? [marker, owner] : [marker], for: element)
+        symbols.setSupertypeTypeArgs(markerArgs, for: element, supertype: marker)
+        types.setNominalSupertypeTypeArgs(markerArgs, for: element, supertype: marker)
+        for _ in 0 ..< 2 {
+            phase.registerCoroutineContextHierarchy(context: &context)
+            #expect(context.coroutineContextElementSymbol == element)
+            #expect(symbols.parentSymbol(for: element) == owner)
+            #expect(symbols.directSupertypes(for: element) == [marker, owner])
+            #expect(Set(types.directNominalSupertypes(for: element)) == Set([marker, owner]))
+            #expect(symbols.directSubtypes(of: marker).contains(element))
+            #expect(symbols.supertypeTypeArgs(for: element, supertype: marker) == markerArgs)
+            #expect(types.nominalSupertypeTypeArgs(for: element, supertype: marker) == markerArgs)
+            let job = try #require(context.jobSymbol)
+            #expect(symbols.directSupertypes(for: job).contains(element))
+            #expect(types.directNominalSupertypes(for: job).contains(element))
+        }
+    }
+
     @Test
     func bootstrapContextAndContinuationNominalTypesRetainTheirShapes() throws {
         let previousIndex = BundledSyntheticStubRegistration.bundledIndex

@@ -28,8 +28,21 @@ extension DataFlowSemaPhase {
         symbols.setParentSymbol(coroutineContextSymbol, for: coroutineContextElementSymbol)
         let coroutineContextElementType = nominalType(coroutineContextElementSymbol, types: types)
         symbols.setPropertyType(coroutineContextElementType, for: coroutineContextElementSymbol)
-        symbols.setDirectSupertypes([coroutineContextSymbol], for: coroutineContextElementSymbol)
-        types.setNominalDirectSupertypes([coroutineContextSymbol], for: coroutineContextElementSymbol)
+        if symbols.symbol(coroutineContextElementSymbol)?.flags.contains(.importedLibrary) == true {
+            // Keep decoded hierarchy authority; only supply the required
+            // Context edge where a compatibility record lacks it.
+            let symbolParents = symbols.directSupertypes(for: coroutineContextElementSymbol)
+            if !symbolParents.contains(coroutineContextSymbol) {
+                symbols.setDirectSupertypes(symbolParents + [coroutineContextSymbol], for: coroutineContextElementSymbol)
+            }
+            let typeParents = types.directNominalSupertypes(for: coroutineContextElementSymbol)
+            if !typeParents.contains(coroutineContextSymbol) {
+                types.setNominalDirectSupertypes(typeParents + [coroutineContextSymbol], for: coroutineContextElementSymbol)
+            }
+        } else {
+            symbols.setDirectSupertypes([coroutineContextSymbol], for: coroutineContextElementSymbol)
+            types.setNominalDirectSupertypes([coroutineContextSymbol], for: coroutineContextElementSymbol)
+        }
         if !symbols.isSourceBackedSymbol(jobSymbol) {
             symbols.setDirectSupertypes([coroutineContextElementSymbol], for: jobSymbol)
             types.setNominalDirectSupertypes([coroutineContextElementSymbol], for: jobSymbol)
