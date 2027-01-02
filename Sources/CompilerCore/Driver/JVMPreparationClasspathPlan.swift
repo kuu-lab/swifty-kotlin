@@ -1,4 +1,5 @@
 import Foundation
+import JVMFrontendSyntax
 
 /// Keeps classfile, catalog, parser and attachment details with their current
 /// owners. The outer preparation phase controls when this plan is constructed,
@@ -33,7 +34,7 @@ package struct JVMPreparationClasspathPlan {
         _ classpath: [String], lazilyInjecting lazyPaths: Set<String>,
         archiveCache: JVMClasspathArchiveCache?, in ctx: CompilationContext
     ) throws -> JVMPreparedClasspath {
-        let source = sourceDeclarations(in: ctx)
+        let source = Self.sourceDeclarations(in: ctx)
         let stdlibRequiredLazyClassNames = try JVMStdlibCatalog.manifest().requiredLazyClassNames ?? []
         let imports = try JVMClasspathIndex.load(
             classpath, lazilyInjecting: lazyPaths,
@@ -48,7 +49,7 @@ package struct JVMPreparationClasspathPlan {
         return JVMPreparedClasspath(imports: imports, selectedCatalogDeclarations: selectedCatalogDeclarations)
     }
 
-    private func sourceDeclarations(in ctx: CompilationContext) -> (packages: Set<String>, classes: Set<String>) {
+    static func sourceDeclarations(in ctx: CompilationContext) -> (packages: Set<String>, classes: Set<String>) {
         let diagnostics = DiagnosticEngine()
         let interner = StringInterner()
         var packages: Set<String> = []
@@ -58,32 +59,32 @@ package struct JVMPreparationClasspathPlan {
                                      interner: interner, diagnostics: diagnostics).lexAll()
             let (syntax, root) = KotlinParser(tokens: tokens, interner: interner, diagnostics: diagnostics).parseFile()
             let builder = BuildASTPhase()
-            let children = syntax.children(of: root).compactMap { child -> NodeID? in
-                guard case let .node(node) = child else { return nil }
-                return node
-            }
-            let packageHeader = children.first { syntax.node($0).kind == .packageHeader }
-            let package = packageHeader.map {
-                builder.extractQualifiedPath(from: $0, in: syntax, interner: interner, isPackageHeader: true)
-                    .map { interner.resolve($0) }.joined(separator: "/")
-            } ?? ""
-            packages.insert(package)
-            func collect(_ node: NodeID, prefix: String) {
-                switch syntax.node(node).kind {
-                case .classDecl, .interfaceDecl, .objectDecl:
-                    let name = interner.resolve(builder.declarationName(from: node, in: syntax, interner: interner))
-                    guard !name.isEmpty else { return }
-                    let binaryName = prefix + name
-                    classes.insert(binaryName)
-                    for case let .node(body) in syntax.children(of: node) where syntax.node(body).kind == .block {
-                        for case let .node(child) in syntax.children(of: body) {
-                            collect(child, prefix: binaryName + "$")
-                        }
+            let names = JVMSourceDeclarationScan.collect(
+                root: root,
+                children: { id in
+                    syntax.children(of: id).compactMap { child -> NodeID? in
+                        guard case let .node(node) = child else { return nil }
+                        return node
                     }
-                default: break
+                },
+                role: { id in
+                    switch syntax.node(id).kind {
+                    case .packageHeader: .packageHeader
+                    case .classDecl, .interfaceDecl, .objectDecl: .nominal
+                    case .block: .body
+                    default: .other
+                    }
+                },
+                packageName: {
+                    builder.extractQualifiedPath(from: $0, in: syntax, interner: interner, isPackageHeader: true)
+                        .map { interner.resolve($0) }.joined(separator: "/")
+                },
+                declarationName: {
+                    interner.resolve(builder.declarationName(from: $0, in: syntax, interner: interner))
                 }
-            }
-            for node in children { collect(node, prefix: package.isEmpty ? "" : package + "/") }
+            )
+            packages.insert(names.package)
+            classes.formUnion(names.classes)
         }
         return (packages, classes)
     }
