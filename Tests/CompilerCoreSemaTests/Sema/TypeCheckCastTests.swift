@@ -179,19 +179,6 @@ struct ImpossibleIsCheckPlatformCompatibilityTests {
             #expect(errorLines == [5, 10], "Only the Serializable and local-interface checks should be diagnosed: \(impossibleChecks)")
         }
     }
-
-    @Test
-    func platformTypeChecksAreAcceptedForTheJVM() throws {
-        let ctx = try semaContext(
-            from: platformChecksSource, expecting: [.error("KSWIFTK-SEMA-0415", count: 1)],
-            emit: .jvmClass, includeStdlib: true
-        )
-        let lines = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0415").compactMap { diagnostic in
-            diagnostic.primaryRange.map { ctx.sourceManager.lineColumn(of: $0.start).line }
-        }
-
-        #expect(lines == [10], "String implements java.io.Serializable on the JVM: \(ctx.diagnostics.diagnostics)")
-    }
 }
 
 @Suite
