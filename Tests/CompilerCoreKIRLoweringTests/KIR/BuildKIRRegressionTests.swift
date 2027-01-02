@@ -186,6 +186,7 @@ struct BuildKIRRegressionTests {
             "AssertionsModeLowering",
             "IntegerNarrowing",
             "ABILowering",
+            "BoxUnboxCancellation",
         ])
         #expect(module.functionCount >= 4)
     }

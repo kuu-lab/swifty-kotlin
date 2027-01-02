@@ -48,6 +48,7 @@ public final class LoweringPhase: CompilerPhase {
             // narrowing calls participate in throw-channel resolution.
             IntegerNarrowingPass(),
             ABILoweringPass(),
+            BoxUnboxCancellationPass(),
         ]
     }
 

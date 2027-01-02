@@ -448,6 +448,38 @@ enum InlineErasedLambdaABI {
         return boxed
     }
 
+    static func bindArgumentToReferenceParameter(
+        _ argument: KIRExprID,
+        parameterType: TypeID,
+        module: KIRModule,
+        ctx: KIRContext,
+        into body: inout KIRLoweringEmitContext
+    ) -> KIRExprID {
+        guard let sema = ctx.sema,
+              let argumentType = module.arena.exprType(argument),
+              ABILoweringPass().boxingPlan(
+                  argType: argumentType,
+                  paramType: parameterType,
+                  callee: nil,
+                  types: sema.types,
+                  interner: ctx.interner,
+                  boxingCalleeTable: ctx.boxingCallees(in: module.arena),
+                  symbols: sema.symbols,
+                  boxTypeParamBoundary: true
+              ) != nil
+        else {
+            return argument
+        }
+        let slotType = if case .typeParam = sema.types.kind(of: parameterType) {
+            sema.types.nullableAnyType
+        } else {
+            parameterType
+        }
+        let bound = module.arena.appendTemporary(type: slotType)
+        body.append(.copy(from: argument, to: bound))
+        return bound
+    }
+
     /// Binds a non-null enum argument to an interface-typed parameter of a
     /// spliced body through a parameter-typed `copy`, so ABILoweringPass boxes
     /// it (`kk_enum_box_ordinal` + itable registration) the way it boxes the

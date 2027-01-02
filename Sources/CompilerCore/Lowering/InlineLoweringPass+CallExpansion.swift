@@ -63,8 +63,11 @@ extension InlineLoweringPass {
             let bound = InlineErasedLambdaABI.bindEnumArgumentToInterfaceParameter(
                 argument, parameterType: param.type, module: module, ctx: ctx, into: &lowered
             )
-            parameterValues[param.symbol] = InlineErasedLambdaABI.bindStringArgumentToErasedParameter(
+            let stringBound = InlineErasedLambdaABI.bindStringArgumentToErasedParameter(
                 bound, parameterType: param.type, module: module, ctx: ctx, into: &lowered
+            )
+            parameterValues[param.symbol] = InlineErasedLambdaABI.bindArgumentToReferenceParameter(
+                stringBound, parameterType: param.type, module: module, ctx: ctx, into: &lowered
             )
         }
 
