@@ -165,14 +165,23 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private static let scanBracketLiteralEntry = featureSymbol(
-        "kswiftk_lean_parser_scan_bracket_literal", as: ScanBracketLiteral.self
-    )
+    private static let scanBracketLiteralEntry = BracketLiteralBorrowedScan(resolve: resolveFeatureSymbol)
 
-    private typealias ParseBracketElement = @convention(c) (UnsafeMutableRawPointer, Int) -> UInt64
-    private typealias ScanBracketLiteral = @convention(c) (
-        UnsafeMutableRawPointer, ReadToken, ParseBracketElement, Int, Int
-    ) -> UInt64
+    private struct BracketCursor {
+        let accepted: Bool
+        let endIndex: Int
+
+        var elementWord: UInt64 {
+            (UInt64(max(endIndex, 0)) << 1) | (accepted ? 1 : 0)
+        }
+
+        static func scanResult(_ word: UInt64, start: Int, count: Int) -> Self? {
+            guard word != .max, let consumed = Int(exactly: word >> 1) else { return nil }
+            let (end, overflow) = start.addingReportingOverflow(consumed)
+            guard !overflow, end >= start, end <= count else { return nil }
+            return Self(accepted: word & 1 != 0, endIndex: end)
+        }
+    }
 
     private final class BracketLiteralState {
         let parser: BuildASTPhase.ExpressionParser
@@ -183,26 +192,26 @@ extension LeanParser {
         }
     }
 
-    private static let readBracketToken: ReadToken = { state, index in
+    private static let readBracketToken: BracketLiteralBorrowedScan.Reader = { state, index in
         let literal = Unmanaged<BracketLiteralState>.fromOpaque(state).takeUnretainedValue()
         guard literal.parser.tokens.indices.contains(index) else { return TokenCode.eof.rawValue }
         return tokenCode(literal.parser.tokens[index].kind).rawValue
     }
 
-    private static let parseBracketElement: ParseBracketElement = { state, index in
+    private static let parseBracketElement: BracketLiteralBorrowedScan.Callback = { state, index in
         let literal = Unmanaged<BracketLiteralState>.fromOpaque(state).takeUnretainedValue()
         let parser = literal.parser
         guard index >= parser.tokens.startIndex, index <= parser.tokens.endIndex else {
-            return UInt64(max(index, 0)) << 1
+            return BracketCursor(accepted: false, endIndex: index).elementWord
         }
         parser.index = index
         guard let expression = parser.parseExpression(minPrecedence: 0),
-              let endIndex = UInt64(exactly: parser.index), endIndex <= UInt64.max >> 1
+              parser.index >= index, parser.index <= parser.tokens.endIndex
         else {
-            return UInt64(max(parser.index, 0)) << 1
+            return BracketCursor(accepted: false, endIndex: parser.index).elementWord
         }
         literal.arguments.append(CallArgument(expr: expression))
-        return (endIndex << 1) | 1
+        return BracketCursor(accepted: true, endIndex: parser.index).elementWord
     }
 
     /// Scans a bracket literal by driving element parsing from Lean: the scan
@@ -220,24 +229,17 @@ extension LeanParser {
         let start = parser.index
         let count = parser.tokens.endIndex
         let result = withExtendedLifetime(state) {
-            scanBracketLiteralCall(
+            scanBracketLiteralCall.call(
                 Unmanaged.passUnretained(state).toOpaque(), readBracketToken, parseBracketElement,
                 count, start
             )
         }
-        guard result != UInt64.max,
-              let consumed = Int(exactly: result >> 1)
-        else {
+        guard let cursor = BracketCursor.scanResult(result, start: start, count: count) else {
             reportUnavailable(parser.diagnostics, at: parser.current()?.range)
             return nil
         }
-        let (endIndex, overflow) = start.addingReportingOverflow(consumed)
-        guard !overflow, endIndex >= start, endIndex <= parser.tokens.endIndex else {
-            reportUnavailable(parser.diagnostics, at: parser.current()?.range)
-            return nil
-        }
-        parser.index = endIndex
-        return (result & 1 != 0, state.arguments)
+        parser.index = cursor.endIndex
+        return (cursor.accepted, state.arguments)
     }
 }
 
@@ -634,13 +636,7 @@ extension LeanParser {
         case resolved = 2
     }
 
-    private typealias CatchTypeQuery = @convention(c) (UnsafeRawPointer, UInt8, Int) -> UInt8
-    private typealias CatchTypeEntry = @convention(c) (
-        UnsafeRawPointer, CatchTypeQuery, Int, UInt8, UInt8
-    ) -> UInt64
-    private static let catchTypeEntry = featureSymbol(
-        "kswiftk_lean_parser_catch_type_resolution", as: CatchTypeEntry.self
-    )
+    private static let catchTypeEntry = CatchTypeBorrowedQueryScan(resolve: resolveFeatureSymbol)
 
     static func resolveCatchType(
         hasType: Bool,
@@ -651,7 +647,7 @@ extension LeanParser {
         guard let entry = catchTypeEntry else { return nil }
         return withoutActuallyEscaping(lookup) { callback in
             withUnsafePointer(to: callback) { state in
-                let result = entry(state, { state, operation, index in
+                let result = entry.call(state, { state, operation, index in
                     let lookup = state.assumingMemoryBound(to: ((CatchTypeLookup) -> Bool).self).pointee
                     switch operation {
                     case 0: return lookup(.exact) ? 1 : 0
@@ -923,15 +919,8 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private typealias EmitPrimaryConstructorHeaderItem = @convention(c) (
-        UnsafeMutableRawPointer, UInt8, Int, Int, Int, Int, Int
-    ) -> Void
-    private typealias ScanPrimaryConstructorHeader = @convention(c) (
-        UnsafeMutableRawPointer, ReadToken, EmitPrimaryConstructorHeaderItem, Int, Int
-    ) -> UInt64
-
-    private static let scanPrimaryConstructorHeaderEntry = featureSymbol(
-        "kswiftk_lean_parser_primary_constructor_header", as: ScanPrimaryConstructorHeader.self
+    private static let scanPrimaryConstructorHeaderEntry = PrimaryConstructorHeaderBorrowedScan(
+        resolve: resolveFeatureSymbol
     )
 
     struct PrimaryConstructorHeaderScan: Equatable {
@@ -954,7 +943,7 @@ extension LeanParser {
         var annotations: [PrimaryConstructorHeaderScan.AnnotationRange] = []
     }
 
-    private static let readPrimaryConstructorHeaderToken: ReadToken = { state, index in
+    private static let readPrimaryConstructorHeaderToken: PrimaryConstructorHeaderBorrowedScan.Reader = { state, index in
         let input = state.assumingMemoryBound(to: PrimaryConstructorHeaderInput.self).pointee
         guard input.tokens.indices.contains(index) else { return TokenCode.eof.rawValue }
         let token = input.tokens[index]
@@ -973,7 +962,7 @@ extension LeanParser {
         return result
     }
 
-    private static let emitPrimaryConstructorHeaderItem: EmitPrimaryConstructorHeaderItem = {
+    private static let emitPrimaryConstructorHeaderItem: PrimaryConstructorHeaderBorrowedScan.Callback = {
         state, isAnnotation, start, nameStart, nameEnd, argumentsStart, end in
         let input = state.assumingMemoryBound(to: PrimaryConstructorHeaderInput.self)
         if isAnnotation == 0 {
@@ -995,7 +984,7 @@ extension LeanParser {
         }
         var input = PrimaryConstructorHeaderInput(tokens: tokens, interner: interner)
         let result = withUnsafeMutablePointer(to: &input) { state in
-            scan(
+            scan.call(
                 UnsafeMutableRawPointer(state), readPrimaryConstructorHeaderToken, emitPrimaryConstructorHeaderItem,
                 tokens.count, classIndex + 1
             )
@@ -1011,16 +1000,11 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private typealias ScanSecondaryConstructorDelegation = @convention(c) (
-        UnsafeMutableRawPointer, ReadToken, Int, Int,
-        UnsafeMutablePointer<Int>, UnsafeMutablePointer<Int>, UnsafeMutablePointer<Int>
-    ) -> UInt64
-
-    private static let secondaryConstructorDelegationEntry = featureSymbol(
-        "kswiftk_lean_parser_secondary_constructor_delegation", as: ScanSecondaryConstructorDelegation.self
+    private static let secondaryConstructorDelegationEntry = SecondaryConstructorDelegationBorrowedScan(
+        resolve: resolveFeatureSymbol
     )
 
-    private static let readSecondaryConstructorDelegationToken: ReadToken = { state, index in
+    private static let readSecondaryConstructorDelegationToken: SecondaryConstructorDelegationBorrowedScan.Reader = { state, index in
         let tokens = state.assumingMemoryBound(to: UnsafeBufferPointer<Token>.self).pointee
         guard tokens.indices.contains(index) else { return TokenCode.eof.rawValue }
         return switch tokens[index].kind {
@@ -1043,33 +1027,25 @@ extension LeanParser {
             reportUnavailable(diagnostics, at: tokens[parameterOpen].range)
             return nil
         }
-        var keywordIndex = 0
-        var argumentsStart = 0
-        var argumentsEnd = 0
         let result = tokens.withUnsafeBufferPointer { buffer in
             withUnsafePointer(to: buffer) { state in
-                scan(
+                scan.call(
                     UnsafeMutableRawPointer(mutating: state), readSecondaryConstructorDelegationToken,
-                    buffer.count, parameterOpen, &keywordIndex, &argumentsStart, &argumentsEnd
+                    buffer.count, parameterOpen
                 )
             }
         }
-        if result == 0 { return nil }
-        let hasArguments = argumentsStart != 0
-        guard (result == 1 || result == 2),
-              tokens.indices.contains(keywordIndex), keywordIndex > parameterOpen,
-              hasArguments
-                  ? argumentsStart == keywordIndex + 2 && argumentsStart <= argumentsEnd && argumentsEnd <= tokens.count
-                  : argumentsEnd == 0
-        else {
+        switch result {
+        case .absent:
+            return nil
+        case .unavailable:
             reportUnavailable(diagnostics, at: tokens[parameterOpen].range)
             return nil
+        case let .found(kind, keywordIndex, arguments):
+            return SecondaryConstructorDelegationScan(
+                kind: kind == .this ? .this : .super_, keywordIndex: keywordIndex, arguments: arguments
+            )
         }
-        return SecondaryConstructorDelegationScan(
-            kind: result == 1 ? .this : .super_,
-            keywordIndex: keywordIndex,
-            arguments: hasArguments ? argumentsStart ..< argumentsEnd : nil
-        )
     }
 }
 

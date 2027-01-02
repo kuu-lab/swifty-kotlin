@@ -142,3 +142,99 @@ extension WasmCodegenTests {
         #expect(output.stdout == expected + "\n")
     }
 }
+
+
+extension WasmCodegenTests {
+    @Test
+    func characterCodingExceptionConstructorsPreserveOwnedThrowableContract() throws {
+        let arena = KIRArena(), type = TypeSystem().anyType
+        var declarations: [KIRDeclID] = []
+        appendWasmRuntimeWrapperDeclarations([
+            ("coding", "__kk_character_coding_exception_new", 0),
+            ("codingMessage", "__kk_character_coding_exception_new_message", 1),
+            ("typeID", "kk_object_type_id", 1),
+            ("assignable", "$__kk_wasm_is_assignable", 2),
+            ("message", "__kk_throwable_message", 1),
+            ("cause", "__kk_throwable_cause", 1),
+            ("toString", "__kk_throwable_toString", 1),
+            ("stringLength", "kk_string_length", 1),
+            ("stringChar", "kk_string_get", 2),
+            ("root", "__kk_exception_new_message", 1),
+            ("initCause", "__kk_throwable_initCause", 2),
+        ], arena: arena, type: type, interner: interner,
+           declarations: &declarations, buildWrapper: makeFunction)
+        for (index, text) in ["", "malformed Ω"].enumerated() {
+            let literal = KIRExprKind.stringLiteral(interner.intern(text))
+            let value = arena.appendExpr(literal)
+            declarations.append(arena.appendDecl(.function(makeFunction(
+                symbol: SymbolID(rawValue: Int32(30 + index)), name: "literal\(index)", params: [],
+                body: [.constValue(result: value, value: literal), .returnValue(value)]
+            ))))
+        }
+        for (index, fqName) in ["kotlin.text.CharacterCodingException", "kotlin.Exception",
+                                 "kotlin.Throwable", "kotlin.RuntimeException", "kotlin.Error",
+                                 "java.nio.charset.CharacterCodingException"].enumerated() {
+            let token = arena.appendExpr(.intLiteral(WasmRuntimeHelpers.stableNominalTypeID(fqName)))
+            declarations.append(arena.appendDecl(.function(makeFunction(
+                symbol: SymbolID(rawValue: Int32(40 + index)), name: "type\(index)", params: [],
+                body: [.returnValue(token)]
+            ))))
+        }
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)], arena: arena)
+        let js = try WasmEmitter().emitModule(module: module, interner: interner, symbols: nil, types: nil,
+                                             entrySymbol: nil, target: .wasmJS, diagnostics: nil)
+        let wasi = try WasmEmitter().emitModule(module: module, interner: interner, symbols: nil, types: nil,
+                                               entrySymbol: nil, target: .wasmWASI, diagnostics: nil)
+        #expect(js.stubbedCallees.isEmpty)
+        #expect(wasi.stubbedCallees.isEmpty)
+        guard js.stubbedCallees.isEmpty, wasi.stubbedCallees.isEmpty, nodePath() != nil else { return }
+        let script = """
+        import assert from "node:assert/strict";
+        import fs from "node:fs";
+        import { WASI } from "node:wasi";
+        const wasi = new WASI({version: "preview1", args: [], env: {}, returnOnExit: true});
+        const {instance}=await WebAssembly.instantiate(fs.readFileSync(process.argv[2]), {wasi_snapshot_preview1: wasi.wasiImport});
+        const e=instance.exports,n=-9223372036854775808n;
+        function text(s){return String.fromCharCode(...Array.from({length:Number(e.stringLength(s))},(_,i)=>Number(e.stringChar(s,BigInt(i)))));}
+        const cls="kotlin.text.CharacterCodingException";
+        const empty=e.literal0(),message=e.literal1();
+        const rows=[[e.coding(),n],[e.codingMessage(n),n],[e.codingMessage(empty),empty],[e.codingMessage(message),message]];
+        for(const [obj,msg] of rows){
+          assert.notEqual(obj,0n); assert.equal(e.typeID(obj),e.type0());
+          for(const i of [1,2]) assert.equal(e.assignable(e.typeID(obj),e["type"+i]()),1n);
+          for(const i of [3,4,5]) assert.equal(e.assignable(e.typeID(obj),e["type"+i]()),0n);
+          assert.equal(e.message(obj),msg); assert.equal(e.cause(obj),n);
+          assert.equal(text(e.toString(obj)),cls+(msg===n?"":": "+text(msg)));
+        }
+        assert.notEqual(e.coding(),e.coding());
+        const obj=e.codingMessage(message),cause=e.root(empty);
+        assert.equal(e.initCause(obj,cause),obj); assert.equal(e.cause(obj),cause);
+        assert.equal(e.message(obj),message);
+        console.log("coding constructors and hierarchy OK");
+        """
+        for bytes in [js.bytes, wasi.bytes] {
+            let run = try runUnderNode(bytes, script: script)
+            let result = try #require(run)
+            #expect(result.status == 0, Comment(rawValue: result.stderr))
+            #expect(result.stdout == "coding constructors and hierarchy OK\n")
+        }
+    }
+
+    @Test
+    func characterCodingExceptionConstructorsRejectWrongArity() throws {
+        let arena = KIRArena(), type = TypeSystem().anyType
+        var declarations: [KIRDeclID] = []
+        appendWasmRuntimeWrapperDeclarations([
+            ("wrongZero", "__kk_character_coding_exception_new", 1),
+            ("wrongMessage", "__kk_character_coding_exception_new_message", 0),
+        ], arena: arena, type: type, interner: interner,
+           declarations: &declarations, buildWrapper: makeFunction)
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: declarations)], arena: arena)
+        for target in [TargetTriple.wasmJS, .wasmWASI] {
+            let emission = try WasmEmitter().emitModule(module: module, interner: interner, symbols: nil, types: nil,
+                                                        entrySymbol: nil, target: target, diagnostics: nil)
+            #expect(Set(emission.stubbedCallees) == ["__kk_character_coding_exception_new", "__kk_character_coding_exception_new_message"])
+            #expect(emission.unresolvedCallees.allSatisfy { $0.reason == .invalidArity })
+        }
+    }
+}

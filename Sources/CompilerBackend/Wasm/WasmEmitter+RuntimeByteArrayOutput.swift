@@ -117,7 +117,7 @@ extension WasmRuntimeHelpers {
             code.localGet(object)
             code.i64Const(Int64(slot.rawValue))
             code.i64Const(tableSlot)
-            emitHelperCall(&code, ctx: ctx, "kk_object_register_vtable_method", 3)
+            emitHelperCall(&code, ctx: ctx, "__kk_object_register_vtable_method", 3)
             code.op(WasmOpcode.drop)
             if slot == .description {
                 code.localGet(object)

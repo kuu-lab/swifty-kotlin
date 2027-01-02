@@ -15,6 +15,7 @@ public abstract class MutablePropertyReference1 protected constructor(
         this(owner, name, signature, receiver, true)
 
     override fun invoke(receiver: Any?): Any? = get(receiver)
+    override fun getDelegate(receiver: Any?): Any? = delegateFor(receiver)
     override val getter: KProperty1.Getter<Any?, Any?> get() = RuntimeProperty1Getter(this)
     override val setter: KMutableProperty1.Setter<Any?, Any?> get() = RuntimeProperty1Setter(this)
 }

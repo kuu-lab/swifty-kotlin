@@ -135,9 +135,6 @@ extension DataFlowSemaPhase {
         }
     }
 
-    /// A real authored superclass has no imported binding to decode. Its
-    /// completed semantic layout is the corresponding current authority; a
-    /// synthetic bootstrap shell is not proof of a changed source layout.
     func validateImportedProjectVTableAgainstSourceParent(
         _ binding: ImportedLibraryBinding,
         symbols: SymbolTable,
@@ -152,7 +149,8 @@ extension DataFlowSemaPhase {
         let sources = symbols.directSupertypes(for: binding.symbol).compactMap { symbols.symbol($0) }
             .filter { parent in
                 parent.kind == .class && !parent.flags.contains(.importedLibrary)
-                    && (parent.declSite != nil || symbols.sourceFileID(for: parent.id) != nil)
+                    && (parent.declSite != nil || symbols.sourceFileID(for: parent.id) != nil
+                        || parent.flags.contains(.runtimeVTableContract))
                     && bindingForSymbol(parent.id) == nil
             }
         guard sources.count == 1, let parent = sources.first,
@@ -161,10 +159,11 @@ extension DataFlowSemaPhase {
         func reject(_ reason: String) {
             let childName = renderFQName(binding.record.fqName, interner: interner)
             let parentName = renderFQName(parent.fqName, interner: interner)
+            let origin = parent.flags.contains(.runtimeVTableContract) ? "runtime" : "source"
             diagnostics.error(
                 "KSWIFTK-LIB-0040",
                 "Incompatible inherited vtable layout for '\(childName)' in '\(binding.metadataPath)' "
-                    + "against current source superclass '\(parentName)': \(reason). Rebuild the dependent library.",
+                    + "against current \(origin) superclass '\(parentName)': \(reason). Rebuild the dependent library.",
                 range: nil
             )
         }

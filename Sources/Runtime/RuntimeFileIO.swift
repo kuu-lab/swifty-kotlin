@@ -1391,11 +1391,8 @@ public func __kk_kotlin_sink_output_stream(
 }
 
 
-private let kReaderCopyToDefaultBufferSize: Int = 16 * 1024
+private let kReaderCopyToDefaultBufferSize = 8192
 
-///   - Neither the receiver nor `out` is closed by this function.
-///   - A non-positive `bufferSize` raises `IllegalArgumentException` to match
-///     the behaviour of `kotlin.io.copyTo` on the JVM.
 @_cdecl("__kk_reader_copyTo")
 public func __kk_reader_copyTo(
     _ readerRaw: Int,
@@ -1403,93 +1400,38 @@ public func __kk_reader_copyTo(
     _ bufferSizeRaw: Int,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
-    runtimeThrowingBridge(outThrown, defaultOnFailure: kk_box_long(0)) {
+    var copied = 0
+    runtimeThrowingBridge(outThrown) {
+        guard bufferSizeRaw > 0 else {
+            throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(
+                message: "bufferSize must be positive (was \(bufferSizeRaw))"
+            ))
+        }
         guard let source = runtimeReaderCharSource(from: readerRaw) else {
             fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_reader_copyTo received invalid Reader handle")
         }
-        guard let writer = runtimeJavaWriterBox(from: writerRaw) else {
-            fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_reader_copyTo received invalid Writer handle")
-        }
-
-        if bufferSizeRaw <= 0 {
-            outThrown?.pointee = runtimeAllocateIllegalArgumentException(
-                message: "bufferSize must be positive (was \(bufferSizeRaw))"
-            )
-            return kk_box_long(0)
-        }
-
-        func writeChunk(_ text: String) -> Bool {
-            do {
-                try writer.write(text)
-                return true
-            } catch {
-                outThrown?.pointee = runtimeAllocateIOException(message: error.localizedDescription)
-                return false
-            }
-        }
-
-        if let kotlinSource = source as? RuntimeKotlinReaderCharSource {
-            // UTF-16-unit path — keeps surrogate pairs together and preserves
-            // the internal lone-surrogate marker encoding a scalar loop would
-            // reject (KUU-4031).
-            var copied: Int = 0
-            var pendingUnits: [UInt16] = []
-            pendingUnits.reserveCapacity(bufferSizeRaw)
-
-            while true {
-                let unit = kotlinSource.read()
-                if unit < 0 {
-                    break
-                }
-                pendingUnits.append(UInt16(truncatingIfNeeded: unit))
-                copied += 1
-
-                if pendingUnits.count >= bufferSizeRaw {
-                    guard writeChunk(runtimeKotlinStringFromUTF16CodeUnits(pendingUnits)) else { return kk_box_long(copied) }
-                    pendingUnits.removeAll(keepingCapacity: true)
-                }
-            }
-
-            if !pendingUnits.isEmpty {
-                guard writeChunk(runtimeKotlinStringFromUTF16CodeUnits(pendingUnits)) else { return kk_box_long(copied) }
-            }
-
-            if kotlinSource.thrown != 0 {
-                outThrown?.pointee = kotlinSource.thrown
-            }
-            return kk_box_long(copied)
-        }
-
-        var copied: Int = 0
-        var pending = String.UnicodeScalarView()
-        pending.reserveCapacity(bufferSizeRaw)
-
+        let entry = kk_vtable_lookup(writerRaw, RuntimeWriterVTableSlot.writeRange.rawValue)
+        let writeRange = unsafeBitCast(
+            entry, to: (@convention(c) (Int, Int, Int, Int, UnsafeMutablePointer<Int>?) -> Int).self
+        )
+        let buffer = RuntimeArrayBox(length: bufferSizeRaw)
+        let raw = registerRuntimeObject(buffer)
+        runtimeRegisterArrayType(rawValue: raw, typeID: runtimeStableNominalTypeID(fqName: "kotlin.CharArray"))
         while true {
-            let charCode = source.read()
-            if charCode < 0 {
-                break
+            let count = try source.readForCopy(into: buffer, raw: raw)
+            guard count >= 0 else { break }
+            guard count <= buffer.count else {
+                throw RuntimeThrownHandle(runtimeAllocateIndexOutOfBoundsException(
+                    message: "length=\(count) size=\(buffer.count)"
+                ))
             }
-            guard let scalar = Unicode.Scalar(UInt32(charCode)) else {
-                outThrown?.pointee = runtimeAllocateIOException(
-                    message: "invalid Unicode scalar in Reader stream (code point \(charCode))"
-                )
-                return kk_box_long(copied)
-            }
-            pending.append(scalar)
-            copied += 1
-
-            if pending.count >= bufferSizeRaw {
-                guard writeChunk(String(pending)) else { return kk_box_long(copied) }
-                pending.removeAll(keepingCapacity: true)
-            }
+            copied += count
+            var failure = 0
+            _ = writeRange(writerRaw, raw, 0, count, &failure)
+            if failure != 0 { throw RuntimeThrownHandle(failure) }
         }
-
-        if !pending.isEmpty {
-            guard writeChunk(String(pending)) else { return kk_box_long(copied) }
-        }
-
-        return kk_box_long(copied)
     }
+    return kk_box_long(copied)
 }
 
 @_cdecl("__kk_reader_copyTo_default")

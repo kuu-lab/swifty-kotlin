@@ -399,7 +399,7 @@ extension JVMPreparationPhase {
         for relativePath in manifest.commonSources {
             let source = try JVMStdlibCatalog.read(relativePath, commonSource: true)
             if relativePath.hasSuffix(BundledStdlibTemplate.fileSuffix) {
-                for output in try BundledStdlibTemplate.expand(source, at: relativePath) {
+                for output in try BundledStdlibTemplate.expand(source, at: relativePath, platform: .jvm) {
                     let path = base.appendingPathComponent(output.relativePath + ".kt").path
                     guard !ctx.sourceManager.containsFile(path: path) else {
                         throw JVMFrontendError(message: "Duplicate JVM stdlib implementation path: " + output.relativePath)

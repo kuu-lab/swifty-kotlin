@@ -230,7 +230,7 @@ extension JVMBackendTests {
                 let (_, exit, diagnostics) = try m22Build(root: root,
                     sources: [("Reject.kt", "import androidx.compose.runtime.Composable\n" + declaration)],
                     name: "reject-\(index).jar", classpath: classpath)
-                #expect(exit != 0, declaration)
+                #expect(exit != 0, "\(declaration)")
                 #expect(diagnostics.contains { $0.severity == .error })
             }
         }

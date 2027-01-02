@@ -358,7 +358,7 @@ struct AnyOperandContainsTests {
         fun suffixedLongOverload(): Boolean = 5L in IntOrLong()
         fun explicitInt(value: Int): Boolean = value in IntOrLong()
         fun directCall(): Boolean = LongR().contains(5)
-        """, includeStdlib: true)
+        """, includeStdlib: false)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)

@@ -8,7 +8,7 @@ file faccess_denied_exception package=golden.sema
   decl golden.sema.catchAccessDenied[kind=fun;params=;ret=String;origin=fixture] fun catchAccessDenied sym=golden.sema.catchAccessDenied[kind=fun;params=;ret=String;origin=fixture]
   decl golden.sema.catchAccessDeniedWithReason[kind=fun;params=;ret=String;origin=fixture] fun catchAccessDeniedWithReason sym=golden.sema.catchAccessDeniedWithReason[kind=fun;params=;ret=String;origin=fixture]
 expr e@8:22 string(/protected/file.txt) type=String
-expr e@8:17 call callee=e@8:17#1 args=[_:e@8:22] type=java.io.File call=java.io.File.<init>[kind=ctor;params=String;ret=java.io.File;names=[path]]
+expr e@8:17 call callee=e@8:17#1 args=[_:e@8:22] type=java.io.File call=java.io.File.<init>[kind=ctor;recv=java.io.File;params=String;ret=java.io.File;names=[path]]
 expr e@8:9 localDecl f mutable=0 type=_ init=e@8:17 type=Unit ref=__local_0.f[kind=local;type=java.io.File;origin=fixture]
 expr e@9:37 name(f) type=java.io.File ref=__local_0.f[kind=local;type=java.io.File;origin=fixture]
 expr e@9:15 call callee=e@9:15#1 args=[_:e@9:37] type=kotlin.io.AccessDeniedException call=kotlin.io.AccessDeniedException.<init>[kind=ctor;recv=kotlin.io.AccessDeniedException;params=java.io.File;ret=kotlin.io.AccessDeniedException;names=[file]]
@@ -18,7 +18,7 @@ expr e@11:9 string(access denied) type=String
 expr e@10:40 blockExpr stmts=[] trailing=e@11:9 type=String ref=__try_0_catch_0.e[kind=local;type=kotlin.io.AccessDeniedException;origin=fixture]
 expr e@7:5 try body=e@7:9 catches=[e@10:40] finally=_ type=String
 expr e@16:22 string(/protected/file.txt) type=String
-expr e@16:17 call callee=e@16:17#1 args=[_:e@16:22] type=java.io.File call=java.io.File.<init>[kind=ctor;params=String;ret=java.io.File;names=[path]]
+expr e@16:17 call callee=e@16:17#1 args=[_:e@16:22] type=java.io.File call=java.io.File.<init>[kind=ctor;recv=java.io.File;params=String;ret=java.io.File;names=[path]]
 expr e@16:9 localDecl f mutable=0 type=_ init=e@16:17 type=Unit ref=__local_1.f[kind=local;type=java.io.File;origin=fixture]
 expr e@17:37 name(f) type=java.io.File ref=__local_1.f[kind=local;type=java.io.File;origin=fixture]
 expr e@17:40 name(null) type=Nothing?

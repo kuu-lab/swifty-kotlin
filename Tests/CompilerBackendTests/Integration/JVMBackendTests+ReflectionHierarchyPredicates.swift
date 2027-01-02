@@ -271,7 +271,10 @@ extension JVMBackendTests {
                 get() = ordinary + 1
                 set(value) { ordinary = value - 1 }
         }
-        object Obj { @JvmField var mutable: Int = 7 }
+        object Obj {
+            @JvmField var mutable: Int = 7
+            @JvmField val value: Int = 42
+        }
         class Outer { companion object { @JvmField var exposed: Int = 8 } }
         interface Face { companion object { @JvmField val fixed: Int = 13 } }
         class PrivateControl {
@@ -280,8 +283,6 @@ extension JVMBackendTests {
             @JvmField val fixed: Int = 4
             @JvmField var nullable: String? = "before"
         }
-        """
-        let collision = """
         class Collision {
             @JvmField var x: Int = 1
             fun getX(): Int = 42
@@ -377,14 +378,12 @@ extension JVMBackendTests {
             try #require(result.0 == 0, "\(result.1.map(\.message))")
             let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
             let reference = root.appendingPathComponent(mode == .jvmJar ? "reference.jar" : "reference-classes").path
-            try collision.write(to: root.appendingPathComponent("Collision.kt"), atomically: true, encoding: .utf8)
             _ = try jvmTool("kotlinc", ["-cp", official, "hello.kt", "-d", reference], root: root)
-            _ = try jvmTool("kotlinc", ["-cp", official, "Collision.kt", "-d", "collision.jar"], root: root)
+            try checkJvmFieldSignatures(root: root, artifact: artifact, reference: reference, runtime: official)
             try probe.write(to: root.appendingPathComponent("ReflectionProbe.java"), atomically: true, encoding: .utf8)
             _ = try jvmTool("javac", ["-cp", official, "ReflectionProbe.java"], root: root)
-            let collisionArtifact = root.appendingPathComponent("collision.jar").path
             for (provider, runtime) in [(reference, official), (reference, own.path), (artifact, official), (artifact, own.path)] {
-                let execution = try java(["-cp", [root.path, provider, collisionArtifact, runtime].joined(separator: ":"), "ReflectionProbe"])
+                let execution = try java(["-cp", [root.path, provider, runtime].joined(separator: ":"), "ReflectionProbe"])
                 #expect(execution.exitCode == 0, "\(execution.stderr)")
                 #expect(execution.stdout == expected)
                 #expect(execution.stderr.isEmpty)
@@ -392,6 +391,64 @@ extension JVMBackendTests {
         }
     }
 
+    private func checkJvmFieldSignatures(root: URL, artifact: String, reference: String, runtime: String) throws {
+        let metadata = try kotlinMetadataJar()
+        try #"""
+        import kotlin.metadata.*
+        import kotlin.metadata.jvm.*
+
+        fun read(owner: Class<*>): KmClass =
+            (KotlinClassMetadata.readStrict(owner.getAnnotation(Metadata::class.java)) as KotlinClassMetadata.Class).kmClass
+
+        fun field(owner: Class<*>, name: String, mutable: Boolean) {
+            val property = read(owner).properties.single { it.name == name }
+            check(property.isVar == mutable && (property.setter != null) == mutable)
+            check(property.modality == Modality.FINAL)
+            check(property.fieldSignature == JvmFieldSignature(name, "I"))
+            check(property.getterSignature == null && property.setterSignature == null)
+            val suffix = name.replaceFirstChar { it.uppercase() }
+            check(owner.declaredMethods.none { it.name == "get$suffix" || it.name == "set$suffix" })
+        }
+
+        fun main() {
+            field(Holder::class.java, "actual", true)
+            field(Holder::class.java, "fixed", false)
+            field(Obj::class.java, "mutable", true)
+            field(Obj::class.java, "value", false)
+            field(Outer.Companion::class.java, "exposed", true)
+            val holder = read(Holder::class.java)
+            for (suffix in listOf("Ordinary", "Custom")) {
+                val property = holder.properties.single { it.name == suffix.lowercase() }
+                check(property.getterSignature == JvmMethodSignature("get$suffix", "()I"))
+                check(property.setterSignature == JvmMethodSignature("set$suffix", "(I)V"))
+            }
+            val collision = read(Collision::class.java)
+            check(collision.properties.single().getterSignature == null)
+            check(collision.properties.single().setterSignature == null)
+            check(collision.functions.map { it.name }.toSet() == setOf("getX", "setX"))
+            val explicit = Collision()
+            explicit.x = 5
+            check(explicit.x == 5 && explicit.getX() == 42)
+            val h = Holder()
+            h.actual += 11
+            Obj.mutable += 12
+            Outer.exposed += 13
+            h.custom = 23
+            check(h.actual == 14 && h.fixed == 4 && Obj.mutable == 19 && Obj.value == 42)
+            check(Outer.exposed == 21 && h.ordinary == 22 && h.custom == 23)
+            println("OK")
+        }
+        """#.write(to: root.appendingPathComponent("Fields.kt"), atomically: true, encoding: .utf8)
+        let consumer = root.appendingPathComponent("consumer.jar").path
+        let compilation = try jvmTool("kotlinc", ["Fields.kt", "-cp", [artifact, runtime, metadata].joined(separator: ":"), "-d", consumer], root: root)
+        try #require(compilation.exitCode == 0, "\(compilation.stderr)")
+        for provider in [reference, artifact] {
+            let execution = try java(["-cp", [consumer, provider, runtime, metadata].joined(separator: ":"), "FieldsKt"])
+            #expect(execution.exitCode == 0, "\(execution.stderr)")
+            #expect(execution.stdout == "OK\n")
+            #expect(execution.stderr.isEmpty)
+        }
+    }
 
     @Test(arguments: [EmitMode.jvmClass, .jvmJar])
     func functionModifierFlagsUseDeclaredClassfileGetters(mode: EmitMode) throws {

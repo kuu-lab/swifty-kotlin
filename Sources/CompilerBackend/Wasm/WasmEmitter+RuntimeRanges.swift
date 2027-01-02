@@ -12,6 +12,7 @@ extension WasmRuntimeHelpers {
         ctx: WasmModuleContext,
         typeID: Int64,
         objectLocal: Int,
+        intRange: Bool = false,
         unsignedBounds: Bool = false,
         emitFirst: (inout WasmCode) -> Void,
         emitLast: (inout WasmCode) -> Void,
@@ -20,7 +21,7 @@ extension WasmRuntimeHelpers {
         emitRangeBoxBody(
             &code, ctx: ctx,
             emitTypeID: { $0.i64Const(typeID) },
-            objectLocal: objectLocal, unsignedBounds: unsignedBounds,
+            objectLocal: objectLocal, intRange: intRange, unsignedBounds: unsignedBounds,
             emitFirst: emitFirst, emitLast: emitLast, emitStep: emitStep
         )
     }
@@ -30,6 +31,7 @@ extension WasmRuntimeHelpers {
         ctx: WasmModuleContext,
         emitTypeID: (inout WasmCode) -> Void,
         objectLocal: Int,
+        intRange: Bool = false,
         unsignedBounds: Bool = false,
         emitFirst: (inout WasmCode) -> Void,
         emitLast: (inout WasmCode) -> Void,
@@ -39,6 +41,9 @@ extension WasmRuntimeHelpers {
         emitTypeID(&code)
         emitHelperCall(&code, ctx: ctx, "kk_object_new", 2)
         code.localSet(objectLocal)
+        if intRange {
+            emitStoreAtConst(&code, baseLocal: objectLocal, byteOffset: L.metaOffset, value: L.intRangeBoxMarker)
+        }
         emitAddress(&code, baseLocal: objectLocal, byteOffset: 16)
         emitFirst(&code)
         code.i64Store(offset: 0)
@@ -57,6 +62,39 @@ extension WasmRuntimeHelpers {
             )
         }
         code.localGet(objectLocal)
+    }
+
+    static func emitIntRangeBoxProbe(_ code: inout WasmCode, ctx: WasmModuleContext) {
+        code.localGet(0)
+        code.globalGet(ctx.dataEndGlobal)
+        code.i64Const(16)
+        code.op(WasmOpcode.i64Add)
+        code.op(WasmOpcode.i64GeU)
+        code.localGet(0)
+        code.globalGet(ctx.heapGlobal)
+        code.i64Const(40)
+        code.op(WasmOpcode.i64Sub)
+        code.op(WasmOpcode.i64LeU)
+        code.op(WasmOpcode.i32And)
+        code.localGet(0)
+        code.i64Const(7)
+        code.op(WasmOpcode.i64And)
+        code.op(WasmOpcode.i64Eqz)
+        code.op(WasmOpcode.i32And)
+        code.openIf()
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.metaOffset)
+        code.i64Const(L.intRangeBoxMarker)
+        code.op(WasmOpcode.i64Eq)
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
+        code.i64Const(stableNominalTypeID("kotlin.ranges.IntRange"))
+        code.op(WasmOpcode.i64Eq)
+        code.op(WasmOpcode.i32And)
+        code.openIf()
+        code.localGet(0)
+        code.op(WasmOpcode.return)
+        code.end()
+        code.end()
+        code.i64Const(L.nullSentinel)
     }
 
     static func emitFloatingRangeConstructor(
