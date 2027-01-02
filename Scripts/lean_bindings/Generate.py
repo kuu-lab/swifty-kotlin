@@ -2284,6 +2284,16 @@ MULTI_QUERY_EXPORTS = {
         ],
         ["words", "arg0", "arg1", "arg2", "state", "query1", "query2"], "UnsafeMutableRawPointer", "void *",
     ),
+    "ParserProofs.Runtime.ConflictingClassUpperBounds.run": (
+        "ConflictingClassUpperBoundsBorrowedMultiQueryScan", "kswiftk_lean_parser_conflicting_class_upper_bounds_pair_v1",
+        "kswiftk_lean_conflicting_class_upper_bounds", ["USize"], "IO Unit",
+        [
+            ("ParserProofs.Runtime.ConflictingClassUpperBounds.boundKind", "kswiftk_lean_class_upper_bound_kind", ["USize"], "IO UInt8"),
+            ("ParserProofs.Runtime.ConflictingClassUpperBounds.isSubtype", "kswiftk_lean_class_upper_bound_is_subtype", ["USize", "USize"], "IO Bool"),
+            ("ParserProofs.Runtime.ConflictingClassUpperBounds.emitConflict", "kswiftk_lean_emit_conflicting_class_upper_bounds", ["USize", "USize"], "IO Unit"),
+        ],
+        ["state", "arg0", "query0", "query1", "out0", "out1"], "UnsafeMutableRawPointer", "void *",
+    ),
     "ParserProofs.Runtime.FunctionValueSAMFFI.plan": (
         "FunctionValueSAMBorrowedMultiQueryScan", "kswiftk_lean_parser_function_value_sam_plan_v1",
         "kswiftk_lean_function_value_sam_plan", ["UInt8", "UInt64"], "IO UInt64",
@@ -2637,6 +2647,7 @@ MULTI_QUERY_LAZY_PREPARATION = {
 }
 
 MULTI_QUERY_DIRECT_OUTPUTS = {
+    "ParserProofs.Runtime.ConflictingClassUpperBounds.run": (2, ("USize", "USize")),
     "ParserProofs.Runtime.FunctionValueSAMFFI.plan": (1, ("UInt64", "UInt64")),
 }
 

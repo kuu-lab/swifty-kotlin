@@ -207,6 +207,9 @@ private def describeBorrowedMultiQueries (fn : Syntax) (queries : Array Syntax)
     | none =>
       unless parameters == ["USize", "USize"] && result == "IO UInt64" &&
           shapes == #[(["USize"], "IO USize"), (["USize", "USize"], "IO UInt64")] ||
+          parameters == ["USize", "USize"] && result == "IO Unit" &&
+          shapes == #[(["USize", "USize"], "IO UInt8"), (["USize", "USize", "USize"], "IO Bool"),
+            (["USize", "USize", "USize"], "IO Unit")] ||
           parameters == ["USize", "UInt64", "UInt64"] && result == "UInt64" &&
           shapes == #[(["USize", "UInt64"], "UInt64"), (["USize", "UInt64", "UInt64"], "UInt8")] ||
           parameters == ["USize", "UInt32"] && result == "IO UInt64" &&
@@ -296,6 +299,7 @@ elab "#describe " "borrowedMultiQueryScan" fn:ident first:ident second:ident thi
   let (inputs, output) ← describeBorrowedMachineFunction (← getConstInfo thirdName).type
   if (inputs == ["USize", "USize"] && output == "IO UInt64") ||
       (inputs == ["USize", "UInt64", "Bool"] && output == "IO Bool") ||
+      (inputs == ["USize", "USize", "USize"] && output == "IO Unit") ||
       (inputs == ["USize", "UInt64"] && output == "IO Unit") then
     describeBorrowedMultiQueries fn #[first, second, third] none
   else

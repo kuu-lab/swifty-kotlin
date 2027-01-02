@@ -1004,6 +1004,44 @@ for invalid in (alias_ops[:1], [alias_ops[0],alias_ops[0]]):
     else:
         raise AssertionError("accepted incomplete shared lookup pair")
 
+bounds_op = {
+    "module": "ParserProofs.Runtime.BorrowedTokenTests",
+    "signature": {"abi": "borrowedMultiQueryScan",
+                  "function": "ParserProofs.Runtime.ConflictingClassUpperBounds.run",
+                  "parameters": ["USize", "USize"], "result": "IO Unit",
+                  "callbacks": [
+                      {"function": "ParserProofs.Runtime.ConflictingClassUpperBounds.boundKind",
+                       "parameters": ["USize", "USize"], "result": "IO UInt8"},
+                      {"function": "ParserProofs.Runtime.ConflictingClassUpperBounds.isSubtype",
+                       "parameters": ["USize", "USize", "USize"], "result": "IO Bool"},
+                      {"function": "ParserProofs.Runtime.ConflictingClassUpperBounds.emitConflict",
+                       "parameters": ["USize", "USize", "USize"], "result": "IO Unit"}]},
+}
+Generate.generate([bounds_op], out)
+dispatch = (out / "TypedDispatch.c").read_text()
+swift = (out / "Generated.swift").read_text()
+assert "int32_t kswiftk_lean_parser_conflicting_class_upper_bounds_pair_v1(void *state, size_t arg0, uint8_t (*query0)(void *, size_t), uint8_t (*query1)(void *, size_t, size_t), size_t *out0, size_t *out1)" in dispatch
+assert "*callbacks->out0 = value0;" in dispatch and "*callbacks->out1 = value1;" in dispatch
+assert "if (!callbacks->out0 || !callbacks->out1) return lean_io_result_mk_error" in dispatch
+assert "bool ok = lean_io_result_is_ok(result);" in dispatch and dispatch.count("lean_dec_ref(result);") == 1
+assert "struct ConflictingClassUpperBoundsBorrowedMultiQueryScan: Sendable" in swift
+assert "Query0, Query1, UnsafeMutablePointer<UInt>, UnsafeMutablePointer<UInt>) -> Int32" in swift
+assert "Query2" not in swift
+for index, field, value in (
+    (0, "result", "IO UInt32"),
+    (1, "result", "IO UInt8"),
+    (2, "parameters", ["USize", "UInt32", "UInt32"]),
+    (2, "result", "IO Bool"),
+):
+    bad = json.loads(json.dumps(bounds_op))
+    bad["signature"]["callbacks"][index][field] = value
+    try:
+        Generate.generate([bad], out)
+    except ValueError as error:
+        assert "unsupported borrowedMultiQueryScan shape" in str(error)
+    else:
+        raise AssertionError("accepted wrong conflicting class upper bounds ABI")
+
 component_op = {
     "module": "ParserProofs.Runtime.BorrowedTokenTests",
     "signature": {"abi": "borrowedMultiQueryScan",
