@@ -344,10 +344,13 @@ extension DataFlowSemaPhase {
                 typeParameterSymbol: parameter, parameterTypes: parameters, returnType: result,
                 symbols: symbols, interner: interner
             ) { member, signature in
+                // A member extension is not the inherited ordinary
+                // List member, even when its value parameters match.
+                guard !member.flags.contains(.memberExtension) else { return false }
                 guard let source else { return true }
                 guard member.visibility == .public, member.declSite?.start.file == source,
                       (symbols.sourceFileID(for: member.id) ?? source) == source,
-                      member.flags.intersection([.synthetic, .importedLibrary, .memberExtension, .localFunction, .expectDeclaration]).isEmpty,
+                      member.flags.intersection([.synthetic, .importedLibrary, .localFunction, .expectDeclaration]).isEmpty,
                       let receiver = signature.receiverType,
                       case let .classType(nominal) = types.kind(of: receiver),
                       nominal.classSymbol == owner, nominal.nullability == .nonNull,
