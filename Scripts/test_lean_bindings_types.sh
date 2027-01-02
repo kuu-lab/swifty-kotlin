@@ -550,6 +550,35 @@ except ValueError as error:
 else:
     raise AssertionError("accepted a tagged event as an untagged span")
 
+borrowed_query_op = {
+    "module": "ParserProofs.Runtime.BorrowedTokenTests",
+    "signature": {"abi": "borrowedQueryScan",
+                  "function": "ParserProofs.Runtime.NominalInvokeApplicabilityFFI.selectTier",
+                  "parameters": ["USize"], "result": "IO UInt64",
+                  "callback": {"function": "ParserProofs.Runtime.NominalInvokeApplicabilityFFI.readTier",
+                               "parameters": ["USize", "UInt8"], "result": "IO UInt8"}},
+}
+Generate.generate([borrowed_query_op], out)
+dispatch = (out / "TypedDispatch.c").read_text()
+swift = (out / "Generated.swift").read_text()
+assert "uint64_t kswiftk_lean_parser_nominal_invoke_select_tier(const void *state, uint8_t (*query)(const void *, uint8_t))" in dispatch
+assert "lean_io_result_mk_ok(lean_box(callbacks->query(callbacks->state, input0)))" in dispatch
+assert "kswiftk_lean_bridge_unpack_uint64(kswiftk_lean_nominal_invoke_select_tier" in dispatch
+assert "struct NominalInvokeBorrowedQueryScan: Sendable" in swift
+for field, value in (("result", "UInt64"), ("parameters", ["USize", "USize"]),
+                     ("callback", {"function": "ParserProofs.Runtime.NominalInvokeApplicabilityFFI.readTier",
+                                   "parameters": ["USize", "UInt64"], "result": "IO UInt8"}),
+                     ("callback", {"function": "ParserProofs.Runtime.Unrelated.read",
+                                   "parameters": ["USize", "UInt8"], "result": "IO UInt8"})):
+    bad = json.loads(json.dumps(borrowed_query_op))
+    bad["signature"][field] = value
+    try:
+        Generate.generate([bad], out)
+    except ValueError as error:
+        assert "unsupported borrowedQueryScan" in str(error)
+    else:
+        raise AssertionError("accepted invalid query schema")
+
 unsafe_variance_op = {
     "module": "ParserProofs.Runtime.TypeVarianceBoundsRuntime",
     "signature": {"abi": "borrowedQueryScan",
@@ -584,35 +613,6 @@ for callback, field, value in (
         assert "unsupported borrowedQueryScan" in str(error)
     else:
         raise AssertionError("accepted wrong unsafe variance exchange ABI")
-
-borrowed_query_op = {
-    "module": "ParserProofs.Runtime.BorrowedTokenTests",
-    "signature": {"abi": "borrowedQueryScan",
-                  "function": "ParserProofs.Runtime.NominalInvokeApplicabilityFFI.selectTier",
-                  "parameters": ["USize"], "result": "IO UInt64",
-                  "callback": {"function": "ParserProofs.Runtime.NominalInvokeApplicabilityFFI.readTier",
-                               "parameters": ["USize", "UInt8"], "result": "IO UInt8"}},
-}
-Generate.generate([borrowed_query_op], out)
-dispatch = (out / "TypedDispatch.c").read_text()
-swift = (out / "Generated.swift").read_text()
-assert "uint64_t kswiftk_lean_parser_nominal_invoke_select_tier(const void *state, uint8_t (*query)(const void *, uint8_t))" in dispatch
-assert "lean_io_result_mk_ok(lean_box(callbacks->query(callbacks->state, input0)))" in dispatch
-assert "kswiftk_lean_bridge_unpack_uint64(kswiftk_lean_nominal_invoke_select_tier" in dispatch
-assert "struct NominalInvokeBorrowedQueryScan: Sendable" in swift
-for field, value in (("result", "UInt64"), ("parameters", ["USize", "USize"]),
-                     ("callback", {"function": "ParserProofs.Runtime.NominalInvokeApplicabilityFFI.readTier",
-                                   "parameters": ["USize", "UInt64"], "result": "IO UInt8"}),
-                     ("callback", {"function": "ParserProofs.Runtime.Unrelated.read",
-                                   "parameters": ["USize", "UInt8"], "result": "IO UInt8"})):
-    bad = json.loads(json.dumps(borrowed_query_op))
-    bad["signature"][field] = value
-    try:
-        Generate.generate([bad], out)
-    except ValueError as error:
-        assert "unsupported borrowedQueryScan" in str(error)
-    else:
-        raise AssertionError("accepted invalid query schema")
 
 abstract_query_op = {
     "module": "ParserProofs.Runtime.BorrowedTokenTests",
