@@ -167,8 +167,13 @@ let package = Package(
             swiftSettings: noReflectionSwiftSettings
         ),
         .target(
+            name: "JVMFrontendSyntax",
+            dependencies: ["CompilerSyntaxModel"],
+            swiftSettings: compilerCoreSwiftSettings
+        ),
+        .target(
             name: "CompilerCore",
-            dependencies: ["CompilerProcessSupport", "CompilerSyntaxModel", "CompilerJVMABI", "RuntimeABI", "SHA256Support"],
+            dependencies: ["CompilerProcessSupport", "CompilerSyntaxModel", "CompilerJVMABI", "JVMFrontendSyntax", "RuntimeABI", "SHA256Support"],
             resources: [
                 .copy("Stdlib"),
                 .copy("LeanParserResources"),

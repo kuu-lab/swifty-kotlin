@@ -51,6 +51,24 @@ import Testing
     }
 
     @Test
+    func validationPreservesUserFileOrderAndSkipsBundledDeclarations() throws {
+        let context = makeCompilationContext(inputs: ["first.kt", "last.kt"], emit: .jvmJar, includeStdlib: false)
+        let source = Data("val x =".utf8)
+        let first = context.sourceManager.addFile(path: "first.kt", contents: source)
+        let bundled = context.sourceManager.addFile(path: "bundled.kt", contents: source, origin: .residualStdlib)
+        let last = context.sourceManager.addFile(path: "last.kt", contents: source)
+        let tokens = [last, bundled, first].map { file in
+            (file, KotlinLexer(file: file, source: source, interner: context.interner,
+                               diagnostics: context.diagnostics).lexAll())
+        }
+        context.storeLexResults(allTokens: tokens.flatMap { Array($0.1.dropLast()) }, tokensByFile: tokens)
+        try JVMSourceValidationPhase().run(context)
+        let diagnostics = context.diagnostics.diagnostics
+        #expect(diagnostics.map(\.code) == ["KSWIFTK-JVM-0001", "KSWIFTK-JVM-0001"])
+        #expect(diagnostics.compactMap { $0.primaryRange?.start.file } == [first, last])
+    }
+
+    @Test
     func acceptsGenericAnnotationApplications() throws {
         let context = makeContextFromSource("""
         annotation class TA<T>
