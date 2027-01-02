@@ -249,6 +249,11 @@ extension DataFlowSemaPhase {
         let symbols = context.symbols
         let interner = context.interner
         let flowPkg = context.flowPkg
+        // An ordinary source or imported builder owns the callback and result
+        // signature. The raw compatibility builder is only for its absence.
+        guard !context.bundledIndex.contains(
+            ownerFQName: flowPkg, name: interner.intern("flow"), arity: 1
+        ) else { return }
         let flowBuilderLambdaType = context.flowBuilderLambdaType!
         let flowRawType = context.flowRawType!
 
