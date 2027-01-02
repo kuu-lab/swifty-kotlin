@@ -412,6 +412,32 @@ for key, value in [("parameters", ["USize"] * 4), ("result", "UInt64"),
     else:
         raise AssertionError(f"accepted malformed character literal {key}")
 
+quoted_ns = "ParserProofs.Runtime.TemplateQuotedLiteral"
+quoted_op = {
+    "module": "ParserProofs.Runtime.TemplateIdentifierToQuoted",
+    "signature": {
+        "abi": "borrowedByteScan", "function": quoted_ns + ".scan",
+        "parameters": ["USize"] * 3, "result": "USize",
+        "callbacks": [{"function": quoted_ns + ".byteAt", "parameters": ["USize", "USize"], "result": "UInt8"}],
+    },
+}
+Generate.generate([quoted_op, literal_op], out)
+dispatch = (out / "TypedDispatch.c").read_text()
+swift = (out / "Generated.swift").read_text()
+assert "kswiftk_lean_parser_skip_template_quoted_literal(" in dispatch
+assert "return SIZE_MAX;" in dispatch and "memcpy(" not in dispatch
+assert "struct TemplateQuotedLiteralScan: Sendable" in swift
+assert "end > UInt(start), end <= UInt(bytes.count)" in swift
+for key, value in [("result", "UInt64"), ("callbacks", backtick_op["signature"]["callbacks"])]:
+    bad = json.loads(json.dumps(quoted_op))
+    bad["signature"][key] = value
+    try:
+        Generate.generate([bad], out)
+    except ValueError as error:
+        assert "unsupported borrowedByteScan" in str(error)
+    else:
+        raise AssertionError(f"accepted malformed template scan {key}")
+
 window_op = {
     "module": "ParserProofs.Runtime.FrontendLexerRuntime",
     "signature": {

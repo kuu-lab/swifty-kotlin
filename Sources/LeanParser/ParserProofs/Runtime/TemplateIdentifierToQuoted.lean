@@ -40,6 +40,7 @@ namespace ParserProofs.Runtime.TemplateQuotedLiteral
 @[extern "kswiftk_lean_template_quoted_literal_byte_at"]
 opaque byteAt (buffer index : USize) : UInt8
 
+-- @describe borrowedByteScan ParserProofs.Runtime.TemplateQuotedLiteral.scan ParserProofs.Runtime.TemplateQuotedLiteral.byteAt
 @[export kswiftk_lean_skip_template_quoted_literal]
 def scan (buffer count start : USize) : USize :=
   (ParserProofs.TemplateQuotedLiteral.scan

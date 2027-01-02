@@ -3131,8 +3131,48 @@ uint64_t kswiftk_lean_parser_char_literal_scan(const uint8_t *bytes, size_t coun
     return c, swift
 
 
+def template_quoted_literal_scan(op):
+    reader = "ParserProofs.Runtime.TemplateQuotedLiteral.byteAt"
+    if (set(op) != {"abi", "function", "parameters", "result", "callbacks"}
+            or op["parameters"] != ["USize"] * 3 or op["result"] != "USize"
+            or op["callbacks"] != [{"function": reader, "parameters": ["USize", "USize"], "result": "UInt8"}]):
+        raise ValueError("unsupported borrowedByteScan quoted template signature")
+    c = """
+typedef struct { const uint8_t *bytes; size_t count; } kswiftk_template_quoted_input;
+
+uint8_t kswiftk_lean_template_quoted_literal_byte_at(size_t context, size_t index) {
+    const kswiftk_template_quoted_input *input = (const kswiftk_template_quoted_input *)context;
+    return kswiftk_borrowed_byte_at(input->bytes, input->count, index, NULL);
+}
+
+size_t kswiftk_lean_parser_skip_template_quoted_literal(const uint8_t *bytes, size_t count, size_t start) {
+    if ((!bytes && count) || !kswiftk_lean_bridge_prepare_thread()) return SIZE_MAX;
+    kswiftk_template_quoted_input input = { bytes, count };
+    return kswiftk_lean_skip_template_quoted_literal((size_t)&input, count, start);
+}
+""".splitlines()
+    swift = """struct TemplateQuotedLiteralScan: Sendable {
+    private typealias Entry = @convention(c) (UnsafeRawPointer, Int, Int) -> UInt
+    private let entry: Entry
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_lean_parser_skip_template_quoted_literal") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+    func call(_ bytes: UnsafeRawBufferPointer, at start: Int) -> Int? {
+        guard start >= 0, start < bytes.count, let base = bytes.baseAddress else { return nil }
+        let end = entry(base, bytes.count, start)
+        guard end > UInt(start), end <= UInt(bytes.count) else { return nil }
+        return Int(end)
+    }
+}
+""".splitlines()
+    return c, swift
+
+
 def borrowed_byte_scan(op):
     function = op["function"]
+    if function == "ParserProofs.Runtime.TemplateQuotedLiteral.scan":
+        return template_quoted_literal_scan(op)
     if function == "ParserProofs.Runtime.CharacterLiteralScan.scanBuffer":
         return character_literal_scan(op)
     if function not in PACKED_BYTE_SCANS:
