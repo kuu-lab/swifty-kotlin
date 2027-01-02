@@ -1,16 +1,26 @@
 import Foundation
 
+private let runtimeStringTypeID = runtimeStableNominalTypeID(fqName: "kotlin.String")
+private let runtimeStringParentTypeIDs: Set<Int64> = [
+    runtimeStableNominalTypeID(fqName: "kotlin.CharSequence"),
+    runtimeStableNominalTypeID(fqName: "kotlin.Comparable"),
+    runtimeStableNominalTypeID(fqName: "java.io.Serializable"),
+]
+
+/// Re-register the nominal ancestry at the metadata reset boundary, not on
+/// every String type check or nominal array component store.
+func runtimeRegisterStringTypeEdges() {
+    runtimeStorage.withMetadataLock { state in
+        let existing = state.typeParents[runtimeStringTypeID] ?? []
+        if !runtimeStringParentTypeIDs.isSubset(of: existing) {
+            state.typeParents[runtimeStringTypeID] = existing.union(runtimeStringParentTypeIDs)
+        }
+    }
+}
+
 let runtimeStringNominalTypeID: Int64 = {
-    let stringTypeID = runtimeStableNominalTypeID(fqName: "kotlin.String")
-    runtimeRegisterTypeEdge(
-        childTypeID: stringTypeID,
-        parentTypeID: runtimeStableNominalTypeID(fqName: "kotlin.CharSequence")
-    )
-    runtimeRegisterTypeEdge(
-        childTypeID: stringTypeID,
-        parentTypeID: runtimeStableNominalTypeID(fqName: "kotlin.Comparable")
-    )
-    return stringTypeID
+    runtimeRegisterStringTypeEdges()
+    return runtimeStringTypeID
 }()
 
 private struct RuntimePrimitiveNominalTypeIDs {
