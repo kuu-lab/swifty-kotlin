@@ -1242,12 +1242,10 @@ extension WasmRuntimeHelpers {
         code.i64Const(1)
         code.op(WasmOpcode.i64Eq)
         code.returnIf(1)
-        for base: Int64 in [5, 15] {
-            code.localGet(2)
-            code.i64Const(base)
-            code.op(WasmOpcode.i64Eq)
-            code.returnIf(0)
-        }
+        code.localGet(2)
+        code.i64Const(5)
+        code.op(WasmOpcode.i64Eq)
+        code.returnIf(0)
         // FunctionN casts check the closure carrier and its arity. The
         // argument's own type is checked later by the erased adapter.
         code.localGet(2)
@@ -1267,13 +1265,11 @@ extension WasmRuntimeHelpers {
         code.i64ExtendFromComparison()
         code.op(WasmOpcode.return)
         code.end()
-        // An erased narrow integer must match its exact runtime type.
-        // Raw Ints (including words equal to heap addresses) have no kind.
         code.localGet(0)
-        emitHelperCall(&code, ctx: ctx, "__kk_wasm_narrow_kind", 1)
+        emitHelperCall(&code, ctx: ctx, "__kk_wasm_scalar_kind", 1)
         code.localTee(4)
         code.i64Truthy()
-        code.equalsAny(2, narrowBoxes.map(\.base))
+        code.equalsAny(2, [15] + narrowBoxes.map(\.base))
         code.op(WasmOpcode.i32Or)
         code.openIf()
         code.localGet(4)
@@ -1380,40 +1376,26 @@ extension WasmRuntimeHelpers {
         // returned; swallow it so the enclosing void `if` balances.
         code.op(WasmOpcode.drop)
         code.end()
-        // KUU-4385: ulong(8)/long(11)/char(14) stay raw i64 on wasm
-        // (`kk_box_*` is identity) and double(12)/float(13) travel as raw
-        // bits unless boxed — mirror the native kk_op_is fallback where an
-        // unboxed value can't be distinguished and matches. Heap objects only
-        // match double/float through their nominal numeric boxes.
         code.equalsAny(2, [8, 11, 12, 13, 14])
         code.openIf()
         code.localGet(4)
-        code.i64Truthy()
-        code.openIf(result: .i64)
-        code.localGet(2)
-        code.i64Const(12) // doubleBase
-        code.op(WasmOpcode.i64Eq)
-        code.openIf(result: .i64)
-        emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
-        code.i64Const(Self.stableNominalTypeID("kotlin.Double"))
-        code.op(WasmOpcode.i64Eq)
-        code.i64ExtendFromComparison()
-        code.elseBranch()
-        code.localGet(2)
-        code.i64Const(13) // floatBase
-        code.op(WasmOpcode.i64Eq)
-        code.openIf(result: .i64)
-        emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
-        code.i64Const(Self.stableNominalTypeID("kotlin.Float"))
-        code.op(WasmOpcode.i64Eq)
-        code.i64ExtendFromComparison()
-        code.elseBranch()
+        code.op(WasmOpcode.i64Eqz)
+        code.returnIf(1)
+        for (nominal, base): (String, Int64) in [
+            ("kotlin.ULong", 8), ("kotlin.Long", 11), ("kotlin.Double", 12), ("kotlin.Float", 13),
+        ] {
+            code.localGet(2)
+            code.i64Const(base)
+            code.op(WasmOpcode.i64Eq)
+            code.openIf()
+            emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
+            code.i64Const(Self.stableNominalTypeID(nominal))
+            code.op(WasmOpcode.i64Eq)
+            code.i64ExtendFromComparison()
+            code.op(WasmOpcode.return)
+            code.end()
+        }
         code.i64Const(0)
-        code.end()
-        code.end()
-        code.elseBranch()
-        code.i64Const(1)
-        code.end()
         code.op(WasmOpcode.return)
         code.end()
         code.localGet(0)
