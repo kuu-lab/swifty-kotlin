@@ -337,6 +337,9 @@ namespace ParserProofs.Tests.DeclarationIdentifierSpans
 #guard ParserProofs.DeclarationIdentifiers.scan "`two words` x".toUTF8 == #[(1, 10), (12, 13)]
 #guard ParserProofs.DeclarationIdentifiers.scan "`x`y".toUTF8 == #[(1, 2), (3, 4)]
 #guard ParserProofs.DeclarationIdentifiers.scan "é_9 名".toUTF8 == #[(0, 4), (5, 8)]
+#guard ParserProofs.DeclarationIdentifiers.scan "`` `bad\nnext".toUTF8 == #[(1, 1), (4, 7), (8, 12)]
+#guard ParserProofs.DeclarationIdentifiers.scanInput 4 (fun i =>
+  if i == 1 then 0x2E else 0xFF) == #[(0, 1), (2, 4)]
 
 end ParserProofs.Tests.DeclarationIdentifierSpans
 end

@@ -96,10 +96,13 @@ def discover(runtime_dir: Path):
                 numeric_byte_events = (abi == "borrowedByteEventScan" and
                                        fn == "ParserProofs.Runtime.NumericLiteralScanFFI.scan" and
                                        callbacks == ["ParserProofs.Runtime.NumericLiteralScanFFI.byteAt", "ParserProofs.Runtime.NumericLiteralScanFFI.emit"])
+                declaration_byte_events = (abi == "borrowedByteEventScan" and
+                                           fn == "ParserProofs.Runtime.DeclarationIdentifiersFFI.identifierSpans" and
+                                           callbacks == ["ParserProofs.Runtime.DeclarationIdentifiersFFI.byteAt", "ParserProofs.Runtime.DeclarationIdentifiersFFI.emit"])
                 shared_tokens = (abi == "borrowedMultiQueryScan" and
                                  fn == "ParserProofs.Runtime.LambdaArrowSelectionFFI.lambdaArrowSelectionFrom" and
                                  callbacks == ["TypeArguments.FFI.readToken", "ParserProofs.Runtime.LambdaArrowSelectionFFI.prefixValid"])
-                if not numeric_byte_events and (len(callbacks) not in counts or not (shared_tokens or all(pattern.fullmatch(name) for name in (fn, *callbacks)))):
+                if not (numeric_byte_events or declaration_byte_events) and (len(callbacks) not in counts or not (shared_tokens or all(pattern.fullmatch(name) for name in (fn, *callbacks)))):
                     raise ValueError(f"Invalid -- @describe directive in {file}: {line}")
             elif abi not in ("word", "scalar", "borrowedTokenScan", "borrowedScalarScan", "borrowedScalarEventScan") or len(fields) > 2:
                 raise ValueError(f"Invalid -- @describe directive in {file}: {line}")

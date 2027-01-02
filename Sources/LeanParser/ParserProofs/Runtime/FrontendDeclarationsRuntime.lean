@@ -162,9 +162,20 @@ end ParserProofs.Runtime.ContextParamsScan
 
 namespace ParserProofs.Runtime.DeclarationIdentifiersFFI
 
-@[export kswiftk_lean_declaration_identifier_spans]
-def identifierSpans (bytes : ByteArray) : Array (Nat × Nat) :=
-  ParserProofs.DeclarationIdentifiers.scan bytes
+@[extern "kswiftk_lean_declaration_identifier_byte_at"]
+opaque byteAt (context index : USize) : UInt8
+
+@[extern "kswiftk_lean_declaration_identifier_emit"]
+opaque emit (context start stop : USize) : BaseIO UInt8
+
+-- @describe borrowedByteEventScan ParserProofs.Runtime.DeclarationIdentifiersFFI.identifierSpans ParserProofs.Runtime.DeclarationIdentifiersFFI.byteAt ParserProofs.Runtime.DeclarationIdentifiersFFI.emit
+@[export kswiftk_lean_declaration_scan_identifiers]
+def identifierSpans (context count : USize) : BaseIO UInt8 := do
+  let spans := ParserProofs.DeclarationIdentifiers.scanInput
+    count.toNat (fun index => byteAt context index.toUSize)
+  for (start, stop) in spans do
+    if (← emit context start.toUSize stop.toUSize) == 0 then return 0
+  return 1
 
 end ParserProofs.Runtime.DeclarationIdentifiersFFI
 

@@ -456,16 +456,21 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
   let schema := Json.mkObj [("module", toJson moduleName.toString), ("signature", signature)]
   IO.println schema.compress
 
-private def describeBorrowedNumericByteEvents (fn : Syntax) (callbacks : Array Syntax) : TermElabM Unit := do
+private def describeBorrowedTwoByteEvents (fn : Syntax) (callbacks : Array Syntax) : TermElabM Unit := do
   let name ← realizeGlobalConstNoOverloadWithInfo fn
   let env ← getEnv
   let some moduleIdx := env.getModuleIdxFor? name
     | throwError "expected an imported declaration: {name}"
   let moduleName := env.allImportedModuleNames[moduleIdx.toNat]!
   let (parameters, result) ← describeBorrowedMachineFunction (← getConstInfo name).type
-  unless callbacks.size == 2 && parameters == ["USize", "USize", "USize", "USize"] && result == "BaseIO UInt64" do
+  let spanScan := callbacks.size == 2 && parameters == ["USize", "USize"]
+  let numericScan := callbacks.size == 2 && parameters == ["USize", "USize", "USize", "USize"]
+  unless (spanScan && result == "BaseIO UInt8") || (numericScan && result == "BaseIO UInt64") do
     throwError "borrowedByteEventScan requires an audited operation shape"
-  let shapes := #[ (["USize", "USize"], "UInt8"), (["USize", "UInt64"], "BaseIO UInt8") ]
+  let shapes := if spanScan then
+    #[ (["USize", "USize"], "UInt8"), (["USize", "USize", "USize"], "BaseIO UInt8") ]
+  else
+    #[ (["USize", "USize"], "UInt8"), (["USize", "UInt64"], "BaseIO UInt8") ]
   let names ← callbacks.mapM fun callback => realizeGlobalConstNoOverloadWithInfo callback
   let schema ← names.zipIdx |>.mapM fun (callback, i) => do
     unless env.getModuleIdxFor? callback == some moduleIdx do
@@ -480,4 +485,4 @@ private def describeBorrowedNumericByteEvents (fn : Syntax) (callbacks : Array S
   IO.println (Json.mkObj [("module", toJson moduleName.toString), ("signature", signature)]).compress
 
 elab "#describe " "borrowedByteEventScan" fn:ident read:ident emit:ident : command =>
-  liftTermElabM (describeBorrowedNumericByteEvents fn #[read, emit])
+  liftTermElabM (describeBorrowedTwoByteEvents fn #[read, emit])
