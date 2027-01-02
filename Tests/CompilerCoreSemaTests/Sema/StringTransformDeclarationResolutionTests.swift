@@ -170,13 +170,13 @@ struct StringZipWithNextResolutionTests {
             ? """
             package user
             fun String.zipWithNext(transform: (Char, Char) -> Int): String = "local"
-            fun lexical(input: String): String = input.zipWithNext { a, b -> b.code - a.code }
-            fun nullable(input: String?): String? = input?.zipWithNext { a, b -> b.code - a.code }
+            fun lexical(input: String): String = input.zipWithNext { a, b -> b - a }
+            fun nullable(input: String?): String? = input?.zipWithNext { a, b -> b - a }
             """
             : """
-            fun ordinary(input: CharSequence): List<Int> = input.zipWithNext { a, b -> b.code - a.code }
+            fun ordinary(input: CharSequence): List<Int> = input.zipWithNext { a, b -> b - a }
             fun explicit(input: String): List<String> = input.zipWithNext<String> { a, b -> a.toString() + b.toString() }
-            fun nullable(input: String?): List<Int>? = input?.zipWithNext { a, b -> b.code - a.code }
+            fun nullable(input: String?): List<Int>? = input?.zipWithNext { a, b -> b - a }
             """
         let context = try analyze(source)
         try #require(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")

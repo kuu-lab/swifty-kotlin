@@ -131,6 +131,20 @@ private enum ScopedBundledStdlib {
     }
 }
 
+private let foundationBundledStdlibFiles = ["kotlin/Annotation.kt", "kotlin/internal/Annotations.kt"]
+
+func withFoundationBundledStdlibFiles(_ files: [String]) -> [String] {
+    files + foundationBundledStdlibFiles.filter { !files.contains($0) }
+}
+
+func addBundledStdlibSources(
+    _ files: [String], to manager: SourceManager, target: TargetTriple = defaultTargetTriple()
+) throws {
+    for source in try ScopedBundledStdlib.select(withFoundationBundledStdlibFiles(files), target: target) {
+        _ = manager.addFile(path: source.path, contents: source.contents, origin: .bundledStdlib)
+    }
+}
+
 func makeCompilationContext(
     inputs: [String],
     bundledStdlibFiles: [String],
