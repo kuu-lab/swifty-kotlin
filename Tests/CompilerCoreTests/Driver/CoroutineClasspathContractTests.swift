@@ -30,11 +30,14 @@ struct CoroutineClasspathProjectionTests {
         let receiver = "kotlin.coroutines.CoroutineContext"
         func addProvider(owner: String, name: String = "isActive",
                          receiverType: String = "kotlin.coroutines.CoroutineContext",
-                         abi: String = "(Lkotlin/coroutines/CoroutineContext;)Z") {
+                         abi: String = "(Lkotlin/coroutines/CoroutineContext;)Z",
+                         resultType: String = "kotlin.Boolean",
+                         typeParameters: [JVMKotlinCallableTypeParameter] = []) {
             let getter = JVMForeignMethod(owner: owner, name: name, descriptor: abi,
                 parameters: [.reference("kotlin/coroutines/CoroutineContext", nullable: false)],
                 result: .boolean, isStatic: true, isInterface: false, isAbstract: false)
-            let property = JVMKotlinTopLevelProperty(name: name, receiver: receiverType, result: "Boolean",
+            let property = JVMKotlinTopLevelProperty(name: name, typeParameters: typeParameters,
+                receiver: receiverType, result: resultType,
                 getterName: getter.name, getterDescriptor: getter.descriptor)
             var info = JVMClassInfo(name: owner, flags: 1, superclass: nil, interfaces: [], methods: [getter])
             info.kotlinTopLevelProperties = [(property, getter)]
@@ -44,6 +47,12 @@ struct CoroutineClasspathProjectionTests {
         addProvider(owner: "kotlinx/coroutines/BadName", name: "other")
         addProvider(owner: "kotlinx/coroutines/BadReceiver", receiverType: "fixture.Context")
         addProvider(owner: "kotlinx/coroutines/BadDescriptor", abi: "()Z")
+        // A value class wrapping Boolean can have the exact same JVM getter ABI,
+        // yet must retain its ordinary metadata-owned logical property.
+        addProvider(owner: "kotlinx/coroutines/BadValueClass", resultType: "kotlinx.coroutines.Flag")
+        addProvider(owner: "kotlinx/coroutines/BadNullable", resultType: "kotlin.Boolean?")
+        addProvider(owner: "kotlinx/coroutines/BadGeneric",
+            typeParameters: [.init(name: "T", bounds: [])])
         #expect(rule.select(in: classpath) == nil)
         for info in classpath.classes.values {
             for entry in info.kotlinTopLevelProperties {
