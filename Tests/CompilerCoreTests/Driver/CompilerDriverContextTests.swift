@@ -1,5 +1,6 @@
 #if canImport(Testing)
 @testable import CompilerCore
+import JVMFrontend
 import Foundation
 import Testing
 @testable import CompilerTestSupport
@@ -170,6 +171,7 @@ struct DriverTests {
     @Test(arguments: [EmitMode.jvmClass, .jvmJar, .dex, .apk], [false, true])
     func bundledJVMProviderPreservesFrontendPhaseOrder(emit: EmitMode, includeNativeLowering: Bool) {
         let driver = CompilerDriver()
+        let frontendDriver = JVMFrontendDriver.makeDriver()
         let jvm = driver.makeFrontendPhases(emit: emit, includeNativeLowering: includeNativeLowering)
         #expect(jvm.map { type(of: $0).name } == [
             LoadSourcesPhase.name, JVMPreparationPhase.name, LexPhase.name, ParsePhase.name,
@@ -179,6 +181,23 @@ struct DriverTests {
         let common = [LoadSourcesPhase.name, LexPhase.name, ParsePhase.name, BuildASTPhase.name, SemaPhase.name]
         let expected = common + (includeNativeLowering ? [BuildKIRPhase.name, LoweringPhase.name] : [])
         #expect(native.map { type(of: $0).name } == expected)
+        #expect(frontendDriver.makeFrontendPhases(emit: emit, includeNativeLowering: includeNativeLowering)
+            .map { type(of: $0).name } == jvm.map { type(of: $0).name })
+        #expect(frontendDriver.makeFrontendPhases(emit: .kirDump, includeNativeLowering: includeNativeLowering)
+            .map { type(of: $0).name } == expected)
+    }
+
+    @Test(arguments: [JVMTarget.java8, .java21], ["KSwiftKStdlib", "KSwiftKStdlibRuntime"])
+    func runtimeFrontendRequestPreservesSourceCompilationOptions(target: JVMTarget, moduleName: String) {
+        let application = CompilerOptions(
+            moduleName: "application", inputs: ["/app.kt"], outputPath: "/output",
+            emit: .jvmClass, target: .hostDefault(), jvmTarget: target
+        )
+        let expected = CompilerOptions(
+            moduleName: moduleName, inputs: [], outputPath: application.outputPath,
+            emit: .jvmJar, target: application.target, stdlibOnly: true, jvmTarget: target
+        )
+        #expect(JVMFrontendDriver.runtimeOptions(for: application, moduleName: moduleName) == expected)
     }
 
     @Test
@@ -191,7 +210,7 @@ struct DriverTests {
         }
 
         let first = CompilerDriver()
-        let second = CompilerDriver()
+        let second = JVMFrontendDriver.makeDriver()
         #expect(try preparation(first, allowsCache: true).archiveCache == nil)
         first.enableJVMClasspathCache()
         second.enableJVMClasspathCache()

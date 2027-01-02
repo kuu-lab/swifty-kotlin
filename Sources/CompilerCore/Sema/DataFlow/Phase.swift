@@ -398,6 +398,12 @@ final class DataFlowSemaPhase: CompilerPhase {
                 bundledIndex: bundledIndex, sourceManager: ctx.sourceManager
             )
         }
+        if !ctx.options.emit.isJVM && !ctx.options.target.isWasm {
+            registerMissingReaderCopyToFallbacks(
+                symbols: symbols, types: types, interner: ctx.interner,
+                bundledIndex: bundledIndex, sourceManager: ctx.sourceManager
+            )
+        }
         patchSourceBackedNativeUnhandledExceptionHookContract(
             symbols: symbols,
             interner: ctx.interner,

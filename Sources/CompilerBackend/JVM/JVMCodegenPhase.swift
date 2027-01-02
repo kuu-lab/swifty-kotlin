@@ -1,5 +1,6 @@
 import Foundation
 import CompilerCore
+import JVMFrontend
 
 final class JVMCodegenPhase: CompilerPhase {
     static let name = "JVMCodegen"
@@ -147,15 +148,11 @@ final class JVMCodegenPhase: CompilerPhase {
     }
 
     private func buildRuntimeEntries(for application: CompilerOptions, moduleName: String) throws -> [(String, Data)] {
-        let options = CompilerOptions(
-            moduleName: moduleName, inputs: [], outputPath: application.outputPath, emit: .jvmJar,
-            target: application.target, stdlibOnly: true, jvmTarget: application.jvmTarget
-        )
-        let result = CompilerDriver().runFrontend(options: options)
-        guard !result.context.diagnostics.hasError, let program = result.context.jvmProgram else {
-            let errors = result.diagnostics.filter { $0.severity == .error }
-            let message = errors.map { "\($0.code): \($0.message)" }.joined(separator: "\n")
-            throw JVMEmissionError.runtimeBuildFailed(message.isEmpty ? "No JVM program was generated." : message)
+        let options = JVMFrontendDriver.runtimeOptions(for: application, moduleName: moduleName)
+        let program: JVMProgram
+        switch JVMFrontendDriver.compileRuntime(options: options) {
+        case let .program(checked): program = checked
+        case let .failure(message): throw JVMEmissionError.runtimeBuildFailed(message)
         }
         let classIndex = JVMClassFile.ClassIndex(program)
         let classFile = try JVMClassFile.emit(program, target: options.jvmTarget, classIndex: classIndex)

@@ -95,11 +95,18 @@ extension DataFlowSemaPhase {
         let returnTypeParameterName = interner.intern("R")
         let returnTypeParameterFQ = (symbols.symbol(kCallableSymbol)?.fqName
             ?? kotlinReflectPkg + [interner.intern("KCallable")]) + [returnTypeParameterName]
-        let returnTypeParameterSymbol = ensureReflectTypeParameter(
+        // An imported callable already owns its decoded return binder.
+        // Only absent metadata needs the early bootstrap shell.
+        let importedParameters = symbols.symbol(kCallableSymbol)?.flags.contains(.importedLibrary) == true
+            ? types.nominalTypeParameterSymbols(for: kCallableSymbol) : []
+        let importedParameter = importedParameters.count == 1 ? importedParameters.first : nil
+        let returnTypeParameterSymbol = importedParameter ?? ensureReflectTypeParameter(
             name: returnTypeParameterName, fqName: returnTypeParameterFQ, owner: kCallableSymbol, symbols: symbols
         )
-        types.setNominalTypeParameterSymbols([returnTypeParameterSymbol], for: kCallableSymbol)
-        types.setNominalTypeParameterVariances([.out], for: kCallableSymbol)
+        if importedParameter == nil {
+            types.setNominalTypeParameterSymbols([returnTypeParameterSymbol], for: kCallableSymbol)
+            types.setNominalTypeParameterVariances([.out], for: kCallableSymbol)
+        }
         addSyntheticDirectSupertypes(
             [kCallableSymbol], to: kPropertySymbol,
             symbols: symbols, types: types
@@ -137,11 +144,18 @@ extension DataFlowSemaPhase {
         let kMutablePropertySymbol = ensureInterfaceSymbol(
             named: "KMutableProperty", in: kotlinReflectPkg, symbols: symbols, interner: interner
         )
-        if !bundledIndex.contains(
-            ownerFQName: kotlinReflectPkg + [interner.intern("KMutableProperty"), interner.intern("Setter")],
-            name: interner.intern("property"),
-            arity: 0
-        ) {
+        let mutablePropertyFQName = kotlinReflectPkg + [interner.intern("KMutableProperty")]
+        let setterFQName = mutablePropertyFQName + [interner.intern("Setter")]
+        let hasDeclaredMutableProperty = bundledIndex.containsNominal(fqName: mutablePropertyFQName)
+            || symbols.isSourceBackedSymbol(kMutablePropertySymbol)
+        let hasDeclaredSetter = bundledIndex.containsNominal(fqName: setterFQName)
+            || symbols.lookupAll(fqName: setterFQName).contains {
+                symbols.symbol($0)?.kind == .interface && symbols.isSourceBackedSymbol($0)
+            }
+        // Setter.property is inherited from KProperty.Accessor; it need not
+        // be present in the direct member index of an authored Setter.
+        if !(hasDeclaredMutableProperty && hasDeclaredSetter),
+           !bundledIndex.contains(ownerFQName: setterFQName, name: interner.intern("property"), arity: 0) {
             registerSyntheticKMutablePropertyStub(
                 kMutablePropertySymbol: kMutablePropertySymbol,
                 kPropertySymbol: kPropertySymbol,
@@ -203,7 +217,15 @@ extension DataFlowSemaPhase {
             named: "KFunction", in: kotlinReflectPkg, symbols: symbols, interner: interner
         )
         types.kFunctionInterfaceSymbol = kFunctionSymbol
-        if !hasSourceBackedKCallable, let kFunctionInfo = symbols.symbol(kFunctionSymbol) {
+        let kFunctionFQName = kotlinReflectPkg + [interner.intern("KFunction")]
+        let hasSourceBackedKFunction = bundledIndex.containsNominal(fqName: kFunctionFQName)
+            || symbols.symbol(kFunctionSymbol)?.declSite != nil
+        let hasImportedKFunctionBinder = symbols.symbol(kFunctionSymbol)?.flags.contains(.importedLibrary) == true
+            && types.nominalTypeParameterSymbols(for: kFunctionSymbol).count == 1
+        // The sibling's presence cannot establish this nominal's ownership:
+        // retain complete imported metadata, while missing metadata still
+        // needs the historical generic shell.
+        if !hasSourceBackedKFunction, !hasImportedKFunctionBinder, let kFunctionInfo = symbols.symbol(kFunctionSymbol) {
             let parameter = symbols.define(
                 kind: .typeParameter, name: returnTypeParameterName,
                 fqName: kFunctionInfo.fqName + [returnTypeParameterName],
@@ -691,6 +713,17 @@ extension DataFlowSemaPhase {
         let patch = { [self] in
             let typeParams = types.nominalTypeParameterSymbols(for: property)
             guard typeParams.count == receiverCount + 1 else { return }
+            // A complete declared FunctionN edge already supplies its
+            // own type arguments. Do not overwrite it with bootstrap projections.
+            if symbols.isSourceBackedSymbol(property),
+               symbols.directSupertypes(for: property).contains(function),
+               types.directNominalSupertypes(for: property).contains(function) {
+                let declared = symbols.supertypeTypeArgs(for: property, supertype: function)
+                if declared.count == receiverCount + 1,
+                   declared == types.nominalSupertypeTypeArgs(for: property, supertype: function) {
+                    return
+                }
+            }
             let parameterTypes = typeParams.map {
                 types.make(.typeParam(TypeParamType(symbol: $0, nullability: .nonNull)))
             }

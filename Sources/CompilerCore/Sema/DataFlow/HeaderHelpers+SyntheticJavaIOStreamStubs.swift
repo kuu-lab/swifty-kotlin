@@ -454,7 +454,9 @@ extension DataFlowSemaPhase {
             symbols: symbols,
             interner: interner
         )
-        symbols.insertFlags([.abstractType], for: writerSymbol)
+        // Keep the runtime bootstrap only when a real JVM declaration is absent.
+        let importedWriterOwner = isJVMTarget
+            && symbols.sourceFileID(for: writerSymbol).map { jvmImports?.declarationFiles.contains($0) == true } == true
         let bufferedWriterSymbol = ensureClassSymbol(
             named: "BufferedWriter",
             in: javaIOPkg,
@@ -475,11 +477,13 @@ extension DataFlowSemaPhase {
         symbols.setPropertyType(bufferedWriterType, for: bufferedWriterSymbol)
 
         let writerCloseableSymbol = types.ioCloseableInterfaceSymbol ?? javaIOCloseableSymbol
-        symbols.setDirectSupertypes([writerCloseableSymbol], for: writerSymbol)
-        types.setNominalDirectSupertypes([writerCloseableSymbol], for: writerSymbol)
+        if !importedWriterOwner {
+            symbols.setDirectSupertypes([writerCloseableSymbol], for: writerSymbol)
+            types.setNominalDirectSupertypes([writerCloseableSymbol], for: writerSymbol)
+            symbols.insertFlags([.abstractType, .openType], for: writerSymbol)
+        }
         symbols.setDirectSupertypes([writerSymbol, writerCloseableSymbol], for: bufferedWriterSymbol)
         types.setNominalDirectSupertypes([writerSymbol, writerCloseableSymbol], for: bufferedWriterSymbol)
-        symbols.insertFlags([.abstractType, .openType], for: writerSymbol)
 
         let writerMembers = fileMemberRows(of: writerSymbol, type: writerType, symbols: symbols, interner: interner)
         let bufferedWriterMembers = fileMemberRows(of: bufferedWriterSymbol, type: bufferedWriterType, symbols: symbols, interner: interner)
@@ -503,14 +507,18 @@ extension DataFlowSemaPhase {
                 name = "write"
                 parameters = [("buffer", buffer), ("offset", intType), ("length", intType)]
             }
-            writerMembers.fn(name, slot.bridgeLinkName, parameters, ret: types.unitType)
-            if slot == .writeRange {
-                symbols.insertFlags(.runtimeVTableContract, for: writerSymbol)
-                symbols.insertFlags(.runtimeVTableContract, for: bufferedWriterSymbol)
-                for member in symbols.children(of: writerSymbol)
-                where symbols.externalLinkName(for: member) == slot.bridgeLinkName {
-                    symbols.insertFlags(.abstractType, for: member)
+            if !importedWriterOwner {
+                writerMembers.fn(name, slot.bridgeLinkName, parameters, ret: types.unitType)
+                if slot == .writeRange {
+                    symbols.insertFlags(.runtimeVTableContract, for: writerSymbol)
+                    for member in symbols.children(of: writerSymbol)
+                    where symbols.externalLinkName(for: member) == slot.bridgeLinkName {
+                        symbols.insertFlags(.abstractType, for: member)
+                    }
                 }
+            }
+            if slot == .writeRange {
+                symbols.insertFlags(.runtimeVTableContract, for: bufferedWriterSymbol)
             }
             if !bundledIndex.contains(owner: bufferedWriterFQName, name: interner.intern(name), arity: parameters.count) {
                 bufferedWriterMembers.fn(name, slot.bridgeLinkName, parameters, ret: types.unitType)
@@ -840,9 +848,12 @@ extension DataFlowSemaPhase {
             let byteArrayType = types.make(.classType(ClassType(
                 classSymbol: byteArraySymbol, args: [], nullability: .nonNull)))
             registerInputFallback(arrayRows, byteArrayParameterType: byteArrayType)
-            // Native owns this constructor in its library. Wasm still needs its
-            // implemented ABI until source callable metadata is supported.
-            if isWasmTarget {
+            // Native and Wasm share the real constructor declaration. Keep
+            // the implemented Wasm bootstrap for source-free/legacy libraries.
+            let byteArrayStreamName = javaIOPkg + [interner.intern("ByteArrayInputStream")]
+            if isWasmTarget, !bundledIndex.contains(
+                ownerFQName: byteArrayStreamName, name: interner.intern("<init>"), arity: 1
+            ) {
                 registerSyntheticConstructor(
                     ownerSymbol: byteArrayInputStreamSymbol, ownerType: byteArrayInputStreamType,
                     parameters: [("buffer", byteArrayType)], externalLinkName: "__kk_bytearrayinputstream_new",
@@ -965,31 +976,35 @@ extension DataFlowSemaPhase {
             )
         }
 
-        registerKotlinIOExtensionFunction(
-            named: "copyTo",
-            packageFQName: kotlinIOPkg,
-            receiverType: readerType,
-            parameters: [
-                ("out", writerType),
-                ("bufferSize", intType),
-            ],
-            returnType: types.longType,
-            externalLinkName: "__kk_reader_copyTo",
-            valueParameterHasDefaultValues: [false, false],
-            symbols: symbols,
-            interner: interner
-        )
+        // JVM and Wasm retain their existing early bootstrap. Native checks
+        // the authored or imported overloads after the ordinary headers.
+        if isJVMTarget || isWasmTarget {
+            registerKotlinIOExtensionFunction(
+                named: "copyTo",
+                packageFQName: kotlinIOPkg,
+                receiverType: readerType,
+                parameters: [
+                    ("out", writerType),
+                    ("bufferSize", intType),
+                ],
+                returnType: types.longType,
+                externalLinkName: "__kk_reader_copyTo",
+                valueParameterHasDefaultValues: [false, false],
+                symbols: symbols,
+                interner: interner
+            )
 
-        registerKotlinIOExtensionFunction(
-            named: "copyTo",
-            packageFQName: kotlinIOPkg,
-            receiverType: readerType,
-            parameters: [("out", writerType)],
-            returnType: types.longType,
-            externalLinkName: "__kk_reader_copyTo_default",
-            symbols: symbols,
-            interner: interner
-        )
+            registerKotlinIOExtensionFunction(
+                named: "copyTo",
+                packageFQName: kotlinIOPkg,
+                receiverType: readerType,
+                parameters: [("out", writerType)],
+                returnType: types.longType,
+                externalLinkName: "__kk_reader_copyTo_default",
+                symbols: symbols,
+                interner: interner
+            )
+        }
 
         if isJVMTarget, let byteArraySymbol = symbols.lookup(fqName: byteArrayFQName) {
             let byteArrayType = types.make(.classType(ClassType(
@@ -1019,6 +1034,7 @@ extension DataFlowSemaPhase {
             (inputStreamSymbol, Set(virtualInputRows.map { $0.name })),
             (outputStreamSymbol, Set(["write", "flush", "close"])),
         ] {
+            if owner == writerSymbol, importedWriterOwner { continue }
             if owner == inputStreamSymbol, importedInputStreamOwner { continue }
             if owner == outputStreamSymbol, importedOutputStreamOwner { continue }
             for member in symbols.children(of: owner) {
@@ -1114,6 +1130,37 @@ extension DataFlowSemaPhase {
                 receiverType: receiver, parameterTypes: parameterTypes, resultType: result,
                 bundledIndex: bundledIndex, symbols: symbols, interner: interner,
                 sourceManager: sourceManager
+            )
+        }
+    }
+
+    func registerMissingReaderCopyToFallbacks(
+        symbols: SymbolTable, types: TypeSystem, interner: StringInterner,
+        bundledIndex: BundledDeclarationIndex, sourceManager: SourceManager
+    ) {
+        let javaIO = ["java", "io"].map(interner.intern)
+        let readerName = javaIO + [interner.intern("Reader")]
+        let writerName = javaIO + [interner.intern("Writer")]
+        guard let reader = symbols.lookupNominal(fqName: readerName),
+              let writer = symbols.lookupNominal(fqName: writerName) else { return }
+        let receiver = types.make(.classType(ClassType(classSymbol: reader, args: [], nullability: .nonNull)))
+        let writerType = types.make(.classType(ClassType(classSymbol: writer, args: [], nullability: .nonNull)))
+        let package = ["kotlin", "io"].map(interner.intern)
+        let name = interner.intern("copyTo")
+        let out = BundledLinkedExtensionParameter(name: interner.intern("out"),
+            type: BundledLinkedNominalType(writerName))
+        let size = BundledLinkedExtensionParameter(name: interner.intern("bufferSize"),
+            type: BundledLinkedNominalType(["kotlin", "Int"].map(interner.intern)))
+        for (parameters, parameterTypes, link): ([BundledLinkedExtensionParameter], [TypeID], String) in [
+            ([out, size], [writerType, types.intType], "__kk_reader_copyTo"),
+            ([out], [writerType], "__kk_reader_copyTo_default"),
+        ] {
+            registerLinkedConcreteExtensionFallback(
+                BundledLinkedConcreteExtensionSignature(packageFQName: package, name: name,
+                    receiver: BundledLinkedNominalType(readerName), parameters: parameters,
+                    result: BundledLinkedNominalType(["kotlin", "Long"].map(interner.intern)), link: link),
+                receiverType: receiver, parameterTypes: parameterTypes, resultType: types.longType,
+                bundledIndex: bundledIndex, symbols: symbols, interner: interner, sourceManager: sourceManager
             )
         }
     }

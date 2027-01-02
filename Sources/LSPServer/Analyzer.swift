@@ -1,4 +1,5 @@
 import CompilerCore
+import JVMFrontend
 import Foundation
 
 public final class Analyzer: @unchecked Sendable {
@@ -18,7 +19,7 @@ public final class Analyzer: @unchecked Sendable {
         public var diagnostics: [Diagnostic] { result.diagnostics }
     }
 
-    private let driver = CompilerDriver()
+    private let driver = JVMFrontendDriver.makeDriver()
     private let moduleName: String
     private let stdlibLibraryPath: String?
     private let analysisLock = NSLock()

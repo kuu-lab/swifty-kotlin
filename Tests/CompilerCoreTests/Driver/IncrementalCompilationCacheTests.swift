@@ -336,6 +336,32 @@ struct IncrementalCompilationCacheTests {
     }
 
     @Test
+    func testRestoreCachedWasmExecutableRestoresTheModuleNotAStaleFileAtTheOutputName() throws {
+        try FileManager.default.createDirectory(atPath: tempDir, withIntermediateDirectories: true)
+        let output = tempDir + "/out"
+        let module = output + ".wasm"
+        try "stale".write(toFile: output, atomically: true, encoding: .utf8)
+        try "module".write(toFile: module, atomically: true, encoding: .utf8)
+        let options = CompilerOptions(
+            moduleName: "M",
+            inputs: [],
+            outputPath: output,
+            emit: .executable,
+            target: TargetTriple(arch: "wasm32", vendor: "unknown", os: "wasi", osVersion: nil)
+        )
+        IncrementalCompilationCache(cachePath: tempDir + "/cache")
+            .saveState(dependencyGraph: DependencyGraph(), options: options)
+        try FileManager.default.removeItem(atPath: module)
+
+        let cache = IncrementalCompilationCache(cachePath: tempDir + "/cache")
+        cache.loadPreviousState()
+
+        #expect(cache.restoreCachedOutput(for: options))
+        #expect(try String(contentsOfFile: module, encoding: .utf8) == "module")
+        #expect(try String(contentsOfFile: output, encoding: .utf8) == "stale")
+    }
+
+    @Test
     func testRestoreCachedOutputRejectsPathTraversal() throws {
         let cacheRoot = tempDir + "/cache"
         let outsideFile = tempDir + "/secret.txt"

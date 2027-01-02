@@ -1,3 +1,5 @@
+import CompilerJVMABI
+
 extension JVMClasspathIndex {
     func declaringClass(for method: JVMForeignMethod) -> JVMClassInfo? {
         classes[method.owner]

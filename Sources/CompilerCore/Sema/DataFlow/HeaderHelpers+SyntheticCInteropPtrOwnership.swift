@@ -29,6 +29,10 @@ extension DataFlowSemaPhase {
                   parameter.nullability == .nonNull, parameter.capture == nil,
                   let getter = symbols.extensionPropertyGetterAccessor(for: property),
                   let signature = symbols.functionSignature(for: getter),
+                  // A source external property can carry only its property
+                  // link. An explicit accessor link, however, is independent
+                  // metadata and must identify the same physical getter.
+                  symbols.externalLinkName(for: getter).map({ $0.isEmpty || $0 == link }) ?? true,
                   signature.receiverType == receiver, signature.typeParameterSymbols == [parameter.symbol],
                   signature.typeParameterUpperBoundsList == [[variableType]], signature.parameterTypes.isEmpty,
                   signature.contextReceiverTypes.isEmpty, signature.contextParameterTypes.isEmpty,

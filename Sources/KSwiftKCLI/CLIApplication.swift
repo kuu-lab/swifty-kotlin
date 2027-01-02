@@ -1,5 +1,6 @@
 import CompilerBackend
 import CompilerCore
+import JVMFrontend
 import Foundation
 #if canImport(Darwin)
 import Darwin
@@ -217,7 +218,7 @@ enum CLIApplication {
     }
 
     static func runCompilation(args: [String], socketPath: String? = nil) -> Int32 {
-        if CLIParser.requestsAndroidSigningPassword(args) {
+        if CLIParser.requestsAndroidSigningPassword(args) || CLIParser.requestsRun(args) {
             return CLICompilerService.shared.run(args: args)
         }
         let response = CompileDaemonClient.request(arguments: args, socketPath: socketPath)
@@ -247,7 +248,7 @@ final class CLICompilerService: @unchecked Sendable {
     private init() {
         KklibBatchSession.isEnabled = true
         let phaseBox = CLIBackendPhaseBox(makeBackendPhases(keepLLVMContextAlive: true))
-        driver = CompilerDriver(
+        driver = JVMFrontendDriver.makeDriver(
             backendPhases: { phaseBox.phases },
             backendPrefetch: { prefetchBackendLinkInputs(for: $0) }
         )

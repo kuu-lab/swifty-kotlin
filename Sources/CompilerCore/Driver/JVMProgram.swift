@@ -138,24 +138,6 @@ public struct JVMProgram {
     public var typeAliases: [JVMTypeAlias] = []
 }
 
-extension JVMAnnotation {
-    var hasHiddenDeprecationLevel: Bool {
-        values.contains { name, value in
-            if name == "level", case .enumEntry("Lkotlin/DeprecationLevel;", "HIDDEN") = value { return true }
-            return false
-        }
-    }
-}
-
-extension JVMForeignMethod {
-    var isHiddenByDeprecation: Bool {
-        annotations.contains { annotation in
-            guard annotation.descriptor == "Lkotlin/Deprecated;" else { return false }
-            return annotation.hasHiddenDeprecationLevel
-        }
-    }
-}
-
 public struct JVMProperty {
     public let name: String
     public let type: JVMValueType

@@ -31,7 +31,7 @@ let allTestTargets: [Target] = [
     ),
     .testTarget(
         name: "CompilerCoreTests",
-        dependencies: ["CompilerCore", "CompilerJVMABI", "CompilerTestSupport", "GoldenHarnessSupport", "TestStdlibCache"],
+        dependencies: ["CompilerCore", "JVMFrontend", "CompilerJVMABI", "CompilerTestSupport", "GoldenHarnessSupport", "TestStdlibCache"],
         exclude: [
             "GoldenCases",
             "Klib/Fixtures",
@@ -128,7 +128,7 @@ let package = Package(
         .library(
             name: "CompilerCore",
             type: dynamicBuild ? .dynamic : nil,
-            targets: dynamicBuild ? ["CompilerCore", "CompilerBackend"] : ["CompilerCore"]
+            targets: dynamicBuild ? ["CompilerCore", "JVMFrontend", "CompilerBackend"] : ["CompilerCore"]
         ),
         .executable(
             name: "kswiftc",
@@ -182,13 +182,18 @@ let package = Package(
             swiftSettings: compilerCoreSwiftSettings
         ),
         .target(
+            name: "JVMFrontend",
+            dependencies: ["CompilerCore", "CompilerProcessSupport", "CompilerSyntaxModel", "RuntimeABI", "SHA256Support"],
+            swiftSettings: compilerCoreSwiftSettings
+        ),
+        .target(
             name: "CompilerBackend",
-            dependencies: ["CompilerCore", "RuntimeABI"],
+            dependencies: ["CompilerCore", "JVMFrontend", "RuntimeABI"],
             swiftSettings: noReflectionSwiftSettings
         ),
         .target(
             name: "TestStdlibCache",
-            dependencies: ["CompilerCore", "CompilerBackend"]
+            dependencies: ["CompilerCore", "CompilerBackend", "JVMFrontend"]
         ),
         .target(
             name: "CompilerTestSupport",
@@ -200,17 +205,17 @@ let package = Package(
         ),
         .executableTarget(
             name: "KSwiftKCLI",
-            dependencies: ["CompilerCore", "CompilerBackend"],
+            dependencies: ["CompilerCore", "CompilerBackend", "JVMFrontend"],
             swiftSettings: noReflectionSwiftSettings
         ),
         .target(
             name: "LSPServer",
-            dependencies: ["CompilerCore"],
+            dependencies: ["CompilerCore", "JVMFrontend"],
             swiftSettings: noReflectionSwiftSettings
         ),
         .executableTarget(
             name: "KSwiftLSPCLI",
-            dependencies: ["LSPServer", "CompilerCore", "CompilerBackend"],
+            dependencies: ["LSPServer", "CompilerCore", "CompilerBackend", "JVMFrontend"],
             swiftSettings: noReflectionSwiftSettings
         ),
         .target(name: "RuntimeCAtomics"),

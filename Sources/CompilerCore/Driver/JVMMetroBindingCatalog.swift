@@ -1,3 +1,5 @@
+import CompilerJVMABI
+
 extension JVMProgramBuilder {
     func metroBindings(
         scope: String?, additionalScopes: [String], excluded: Set<String>
