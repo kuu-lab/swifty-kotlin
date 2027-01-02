@@ -248,7 +248,7 @@ struct StdlibSpecialCallRegistryTests {
         #expect(repeatFlags.contains(.inlineFunction))
 
         let repeatCall = try #require(
-            firstExprID(in: ast) { _, expr in
+            firstUserExprID(in: ctx) { _, expr in
                 guard case let .call(calleeExpr, _, _, _) = expr,
                       case let .nameRef(calleeName, _) = ast.arena.expr(calleeExpr)
                 else {
