@@ -651,7 +651,7 @@ struct BuildKIRCodegenRegressionTests {
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-        let functions = try abiFunctions(["box_int_static", "box_bool_static"], in: RuntimeABISpec.staticPrimitiveBoxingFunctions)
+        let functions = try abiFunctions(["box_int_static", "box_bool_static"], in: RuntimeABISpec.staticPrimitiveBoxingFunctions, privateBridge: true)
         try expectRuntimeCalls(functions, in: body, interner: ctx.interner)
     }
 
@@ -673,7 +673,8 @@ struct BuildKIRCodegenRegressionTests {
         let throwFlags = extractThrowFlags(from: body, interner: ctx.interner)
         let functions = try abiFunctions(
             ["box_int_static", "box_bool_static", "unbox_int_static", "unbox_bool_static"],
-            in: RuntimeABISpec.staticPrimitiveBoxingFunctions
+            in: RuntimeABISpec.staticPrimitiveBoxingFunctions,
+            privateBridge: true
         )
         #expect(functions.allSatisfy { !$0.isThrowing })
         let boxingThrowFlags = functions.flatMap { throwFlags[$0.name] ?? [] }

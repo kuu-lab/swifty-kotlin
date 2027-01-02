@@ -73,7 +73,7 @@ private def describeBorrowedMachineFunction (type : Expr) : MetaM (List String �
   for _ in [:10] do
     match result with
     | .forallE _ (.const field []) tail .default =>
-      unless [``USize, ``UInt8, ``UInt16, ``UInt32, ``UInt64, ``Bool].contains field do
+      unless [``USize, ``UInt8, ``UInt16, ``UInt32, ``UInt64, ``Bool, ``Int].contains field do
         throwError "borrowed scan requires explicit bounded machine-width inputs"
       parameters := parameters ++ [field.toString]
       result := tail
@@ -83,9 +83,22 @@ private def describeBorrowedMachineFunction (type : Expr) : MetaM (List String �
       parameters := parameters ++ ["Array UInt32"]
       result := tail
     | _ => break
+  if let .const value [] := result then
+    if value == ``USize then return (parameters, value.toString)
   match result with
   | .const value [] =>
-    unless [``Bool, ``UInt8, ``UInt32, ``UInt64].contains value do
+    if value == ``ByteArray then return (parameters, "ByteArray")
+    if value == `ParserProofs.SourcePositions.Window then
+      let some info := getStructureInfo? (← getEnv) value
+        | throwError "expected a source window record"
+      unless info.fieldNames == #[`line, `start, `stop] do
+        throwError "expected line, start and stop projections in source window"
+      for field in info.fieldNames do
+        let .forallE _ _ (.const type []) _ := (← getConstInfo (value ++ field)).type
+          | throwError "expected a scalar source window field"
+        unless type == ``Nat do throwError "source window fields must be Nat"
+      return (parameters, value.toString)
+    unless [``Bool, ``UInt8, ``UInt32, ``UInt64, ``USize].contains value do
       throwError "borrowed scan requires a bounded scalar result"
     return (parameters, value.toString)
   | .app (.const io _) (.const value []) =>
@@ -145,7 +158,10 @@ elab "#describe " "borrowedQueryScan" fn:ident callback:ident : command => liftT
     throwError "borrowedQueryScan callback must belong to the operation's imported module"
   let (parameters, result) ← describeBorrowedMachineFunction (← getConstInfo name).type
   let (queryParameters, queryResult) ← describeBorrowedMachineFunction (← getConstInfo callbackName).type
-  unless (parameters == ["USize", "USize", "Bool"] &&
+  unless (parameters == ["USize", "USize", "USize", "Int", "Int", "Bool"] &&
+      result == "ParserProofs.SourcePositions.Window" &&
+      queryParameters == ["USize", "USize"] && queryResult == "USize") ||
+      (parameters == ["USize", "USize", "Bool"] &&
       (result == "Option (Nat × Array UInt64)" || result == "UInt64") &&
       queryParameters == ["USize", "USize"] && queryResult == "UInt8") ||
       (parameters == ["USize", "Array UInt32"] && result == "IO (Array UInt32)" &&
@@ -156,6 +172,12 @@ elab "#describe " "borrowedQueryScan" fn:ident callback:ident : command => liftT
       queryParameters == ["USize", "UInt8"] && queryResult == "IO UInt8") ||
       (parameters == ["USize", "UInt8", "UInt8", "UInt8", "UInt8"] && result == "IO Unit" &&
       queryParameters == ["USize", "UInt8", "USize", "USize"] && queryResult == "IO USize") ||
+      (parameters == ["USize", "UInt8"] && result == "UInt8" &&
+      queryParameters == ["USize", "UInt8", "USize"] && queryResult == "USize") ||
+      (parameters == ["USize"] && result == "IO UInt64" &&
+      queryParameters == ["USize", "UInt8"] && queryResult == "IO Bool") ||
+      (parameters == ["USize", "UInt64"] && result == "UInt64" &&
+      queryParameters == ["USize", "UInt8", "UInt64"] && queryResult == "UInt64") ||
       (parameters == ["USize", "UInt8", "UInt64", "UInt64", "USize"] && result == "IO UInt8" &&
       queryParameters == ["USize", "UInt8", "UInt64"] && queryResult == "IO UInt64") ||
       (parameters == ["USize", "USize", "USize", "UInt8"] && result == "IO UInt8" &&
@@ -316,14 +338,19 @@ elab "#describe " "borrowedMultiQueryScan" fn:ident first:ident second:ident thi
 elab "#describe " "borrowedMultiQueryScan" fn:ident first:ident second:ident third:ident fourth:ident fifth:ident : command => liftTermElabM do
   describeBorrowedMultiQueries fn #[first, second, third, fourth, fifth] none
 
-private def describeBorrowedByteEvents (fn : Syntax) (callbacks : Array Syntax) : TermElabM Unit := do
+private def describeBorrowedByteOperation (abi : String) (fn : Syntax) (callbacks : Array Syntax) : TermElabM Unit := do
   let name ← realizeGlobalConstNoOverloadWithInfo fn
   let env ← getEnv
   let some moduleIdx := env.getModuleIdxFor? name
     | throwError "expected an imported declaration: {name}"
   let moduleName := env.allImportedModuleNames[moduleIdx.toNat]!
   let (parameters, result) ← describeBorrowedMachineFunction (← getConstInfo name).type
-  let shapes := if callbacks.size == 3 && parameters == ["USize", "UInt64", "UInt64", "UInt64"] then
+  let shapes := if abi == "borrowedByteScan" then
+    if callbacks.size == 2 && parameters == ["USize", "USize"] && result == "ByteArray" then
+      #[ (["USize", "USize"], "UInt8"), (["USize", "USize"], "UInt32") ]
+    else #[]
+  else if result != "IO UInt64" then #[]
+  else if callbacks.size == 3 && parameters == ["USize", "UInt64", "UInt64", "UInt64"] then
     #[ (["USize", "UInt64"], "UInt8"),
        (["USize", "UInt64", "UInt64", "UInt64", "UInt64", "UInt16", "UInt32", "UInt32"], "IO Unit"),
        (["USize", "UInt64", "UInt64"], "IO Unit") ]
@@ -333,26 +360,29 @@ private def describeBorrowedByteEvents (fn : Syntax) (callbacks : Array Syntax) 
        (["USize", "USize", "USize"], "IO Unit"),
        (["USize", "USize", "USize", "USize", "USize"], "IO Unit") ]
   else #[]
-  unless !shapes.isEmpty && result == "IO UInt64" do
-    throwError "borrowedByteEventScan requires an audited operation shape"
+  if shapes.isEmpty then
+    throwError "{abi} requires an audited operation shape"
   let names ← callbacks.mapM fun callback => realizeGlobalConstNoOverloadWithInfo callback
   let schema ← names.zipIdx |>.mapM fun (callback, i) => do
     unless env.getModuleIdxFor? callback == some moduleIdx do
-      throwError "borrowedByteEventScan callbacks must belong to the operation's imported module"
+      throwError "{abi} callbacks must belong to the operation's imported module"
     let (inputs, output) ← describeBorrowedMachineFunction (← getConstInfo callback).type
     unless (inputs, output) == shapes[i]! do
-      throwError "borrowedByteEventScan requires an audited callback shape"
+      throwError "{abi} requires an audited callback shape"
     return Json.mkObj [("function", toJson callback.toString),
       ("parameters", toJson inputs), ("result", toJson output)]
-  let signature := Json.mkObj [("abi", toJson "borrowedByteEventScan"), ("function", toJson name.toString),
+  let signature := Json.mkObj [("abi", toJson abi), ("function", toJson name.toString),
     ("parameters", toJson parameters), ("result", toJson result), ("callbacks", Json.arr schema)]
   IO.println (Json.mkObj [("module", toJson moduleName.toString), ("signature", signature)]).compress
 
+elab "#describe " "borrowedByteScan" fn:ident read:ident word:ident : command =>
+  liftTermElabM (describeBorrowedByteOperation "borrowedByteScan" fn #[read, word])
+
 elab "#describe " "borrowedByteEventScan" fn:ident read:ident emit:ident write:ident : command =>
-  liftTermElabM (describeBorrowedByteEvents fn #[read, emit, write])
+  liftTermElabM (describeBorrowedByteOperation "borrowedByteEventScan" fn #[read, emit, write])
 
 elab "#describe " "borrowedByteEventScan" fn:ident read:ident matchesName:ident write:ident emit:ident : command =>
-  liftTermElabM (describeBorrowedByteEvents fn #[read, matchesName, write, emit])
+  liftTermElabM (describeBorrowedByteOperation "borrowedByteEventScan" fn #[read, matchesName, write, emit])
 
 elab "#describe " abi:ident fn:ident : command => liftTermElabM do
   let name ← realizeGlobalConstNoOverloadWithInfo fn

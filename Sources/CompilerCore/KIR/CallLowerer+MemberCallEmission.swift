@@ -838,7 +838,7 @@ extension CallLowerer {
                 arguments: &finalArguments
             )
         }
-        if normalized.defaultMask != 0,
+        if normalized.hasOmittedDefaultArguments,
            let chosenCallee
         {
             let stubOwner = driver.callSupportLowerer.defaultStubOwnerSymbol(for: chosenCallee, sema: sema, callBinding: callBinding)
@@ -1681,10 +1681,10 @@ extension CallLowerer {
                 sema: sema, interner: interner, arena: arena, into: &instructions
             )
             let tag = makeTag(receiverType, into: &instructions)
-            instructions.append(.call(
-                callee: interner.intern("kk_any_hashCode"),
-                arguments: [value, tag], result: result, canThrow: false
-            ))
+            emitAnyHashCodeCall(
+                receiverType: receiverType, arguments: [value, tag], result: result,
+                sema: sema, arena: arena, interner: interner, instructions: &instructions
+            )
         case ("kk_any_member_equals", 2, 1):
             let argType = sema.bindings.exprTypes[sourceArgExprs[0]] ?? sema.types.anyType
             // Box sentinel-colliding non-null values on both sides, even
@@ -1706,7 +1706,7 @@ extension CallLowerer {
                 sema: sema, arena: arena, interner: interner, instructions: &instructions
             )
             instructions.append(.call(
-                callee: interner.intern("kk_unbox_bool_static"),
+                callee: interner.intern("__kk_unbox_bool_static"),
                 arguments: [boxedResult], result: result, canThrow: false
             ))
         default:

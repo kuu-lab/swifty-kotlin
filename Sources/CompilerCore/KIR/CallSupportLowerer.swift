@@ -1211,6 +1211,7 @@ final class CallSupportLowerer {
         if case .any = elementKind { return true }
         if case .classType = elementKind { return true }
         if case .typeParam = elementKind { return true }
+        if case let .primitive(_, nullability) = elementKind, nullability != .nonNull { return true }
         return false
     }
 

@@ -104,7 +104,7 @@ extension LoweringPassRegressionTests {
         }
         """
         let callees = try loweredCallees(for: source, function: "main")
-        let boxCallees = callees.filter { $0.hasPrefix("kk_box_") }
+        let boxCallees = callees.filter { $0.hasPrefix("kk_box_") || $0.hasPrefix("__kk_box_") }
         #expect(!boxCallees.contains(RuntimeCall.boxIntStatic.name), "No set element should be boxed as Int: \(boxCallees)")
     }
 
@@ -117,9 +117,9 @@ extension LoweringPassRegressionTests {
         }
         """
         let callees = try loweredCallees(for: source, function: "main")
-        let boxCallees = callees.filter { $0.hasPrefix("kk_box_") }
+        let boxCallees = callees.filter { $0.hasPrefix("kk_box_") || $0.hasPrefix("__kk_box_") }
         #expect(
-            !boxCallees.contains { $0.hasPrefix("kk_box_int") },
+            !boxCallees.contains { $0.hasPrefix("kk_box_int") || $0.hasPrefix("__kk_box_int") },
             "\(factory)<Long>(1) must not box its element as Int: \(boxCallees)"
         )
     }
@@ -133,9 +133,9 @@ extension LoweringPassRegressionTests {
         }
         """
         let callees = try loweredCallees(for: source, function: "main")
-        let boxCallees = callees.filter { $0.hasPrefix("kk_box_") }
+        let boxCallees = callees.filter { $0.hasPrefix("kk_box_") || $0.hasPrefix("__kk_box_") }
         #expect(
-            !boxCallees.contains { $0.hasPrefix("kk_box_int") },
+            !boxCallees.contains { $0.hasPrefix("kk_box_int") || $0.hasPrefix("__kk_box_int") },
             "\(factory)(1, 1L) must not box an element as Int: \(boxCallees)"
         )
     }

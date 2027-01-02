@@ -410,7 +410,7 @@ struct InlineErasedLambdaABIUnboxTraceTests {
             returnType: types.unitType, body: [], isSuspend: false, isInline: true
         )
         let unboxChar = interner.intern("kk_unbox_char")
-        let staticUnboxChar = interner.intern("kk_unbox_char_static")
+        let staticUnboxChar = interner.intern("__kk_unbox_char_static")
         let wrongUnbox = interner.intern("kk_unbox_int")
         var body: KIRLoweringEmitContext = [
             .call(callee: unboxChar, arguments: [boxed], result: producer, canThrow: false),

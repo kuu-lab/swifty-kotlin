@@ -1,6 +1,7 @@
 package java.util
 
 import kotlin.comparisons.compareValuesUnchecked
+import kotlin.internal.KsPlatformType
 
 public object Collections {
     @Suppress("UNCHECKED_CAST")
@@ -242,17 +243,21 @@ public object Collections {
     public fun <T> synchronizedList(list: MutableList<T>?): MutableList<T> =
         collectionsSynchronizedList(list!!)
 
-    public fun <T> unmodifiableList(list: List<T>?): MutableList<T> =
+    public fun <T> unmodifiableList(list: List<@KsPlatformType T>?): MutableList<@KsPlatformType T> =
         collectionsUnmodifiableList(list!!)
 
-    public fun <T> unmodifiableSet(set: Set<T>?): MutableSet<T> =
+    public fun <T> unmodifiableSet(set: Set<@KsPlatformType T>?): MutableSet<@KsPlatformType T> =
         CollectionsUnmodifiableSet(set!!)
 
-    public fun <K, V> unmodifiableMap(map: Map<out K, V>?): MutableMap<K, V> =
+    public fun <K, V> unmodifiableMap(
+        map: Map<out @KsPlatformType K, @KsPlatformType V>?
+    ): MutableMap<@KsPlatformType K, @KsPlatformType V> =
         CollectionsUnmodifiableMap(map!!)
 
     @Suppress("UNCHECKED_CAST")
-    public fun <E> newSetFromMap(map: MutableMap<E, out Boolean?>?): MutableSet<E> {
+    public fun <E> newSetFromMap(
+        map: MutableMap<@KsPlatformType E, out @KsPlatformType Boolean>?
+    ): MutableSet<@KsPlatformType E> {
         val backing = map!!
         if (!backing.isEmpty()) throw IllegalArgumentException("Map is non-empty")
         return CollectionsMapBackedSet(backing as MutableMap<E, Boolean>)

@@ -62,17 +62,102 @@ extension OverloadResolver {
     }
 }
 
+extension FunctionSignature {
+    func javaCollectionViewTypes(
+        types: TypeSystem, argumentNullability: Nullability
+    ) -> (input: ClassType, output: ClassType)? {
+        guard parameterTypes.count == 1, !typeParameterSymbols.isEmpty,
+              case let .classType(input) = types.kind(of: parameterTypes[0]),
+              case let .classType(output) = types.kind(of: returnType),
+              output.args.count == typeParameterSymbols.count, input.args.count >= output.args.count
+        else { return nil }
+        for (index, argument) in output.args.enumerated() {
+            guard case let .invariant(type) = argument,
+                  case let .typeParam(parameter) = types.kind(of: type),
+                  parameter.nullability == argumentNullability, parameter.capture == nil,
+                  parameter.symbol == typeParameterSymbols[index],
+                  input.args[index] == .invariant(type) || input.args[index] == .out(type)
+            else { return nil }
+        }
+        if input.args.count != output.args.count {
+            guard input.args.count == 2, output.args.count == 1,
+                  case .invariant = input.args[0], case let .out(value) = input.args[1],
+                  case let .primitive(.boolean, nullability) = types.kind(of: value),
+                  nullability == argumentNullability else { return nil }
+        }
+        return (input, output)
+    }
+}
+
 extension OverloadResolver {
+    private func isJavaCollectionsDeclaration(_ symbol: SemanticSymbol, ctx: SemaModule) -> Bool {
+        guard symbol.fqName.count >= 4, let interner = ctx.interner,
+              symbol.fqName.starts(with: KnownCompilerNames(interner: interner).javaUtilCollectionsPackageFQName)
+        else { return false }
+        if ctx.symbols.isJVMJavaMethod(symbol.id) { return true }
+        guard symbol.fqName.count == 4 else { return false }
+        return ctx.symbols.isImportedStdlibSymbol(symbol.id)
+            || ctx.overloadBundledMemberExists(BundledMemberKey(
+                ownerFQName: Array(symbol.fqName.dropLast()), name: symbol.name, arity: 1
+            ))
+    }
+
+    func javaCollectionViewParameter(
+        symbol: SemanticSymbol, signature: FunctionSignature, call: CallExpr, expectedType: TypeID?,
+        typeVarBySymbol: [SymbolID: TypeVarID], ctx: SemaModule
+    ) -> TypeID? {
+        guard !call.explicitTypeArgs.isEmpty || expectedType != nil,
+              let (input, output) = signature.javaCollectionViewTypes(types: ctx.types, argumentNullability: .platformType),
+              isJavaCollectionsDeclaration(symbol, ctx: ctx)
+        else { return nil }
+        let variances = ctx.types.nominalTypeParameterVariances(for: input.classSymbol)
+        var contextual: [TypeID: TypeID] = [:]
+        if call.explicitTypeArgs.isEmpty, let expectedType,
+           case let .classType(expected) = ctx.types.kind(of: expectedType),
+           let lifted = ctx.types.liftedNominalSupertypeArgs(from: output, to: expected.classSymbol) {
+            let expectedVariances = ctx.types.nominalTypeParameterVariances(for: expected.classSymbol)
+            for (index, argument) in expected.args.enumerated() {
+                guard lifted.indices.contains(index), case let .invariant(type) = lifted[index],
+                      expectedVariances.indices.contains(index), expectedVariances[index] == .invariant,
+                      case let .invariant(fixed) = argument else { continue }
+                contextual[type] = fixed
+            }
+        }
+        var bindings: [TypeVarID: TypeID] = [:]
+        for (index, argument) in output.args.enumerated() {
+            guard case let .invariant(type) = argument,
+                  let variable = typeVarBySymbol[signature.typeParameterSymbols[index]] else { continue }
+            let fixed: TypeID
+            if call.explicitTypeArgs.indices.contains(index) {
+                fixed = call.explicitTypeArgs[index]
+            } else {
+                guard let target = contextual[type],
+                      variances.indices.contains(index),
+                      case .out = applyDeclarationVariance(input.args[index], declarationVariance: variances[index])
+                else { continue }
+                fixed = target
+            }
+            guard fixed != .invalid, fixed != ctx.types.errorType,
+                  ctx.types.nullability(of: fixed) == .nonNull, !ctx.types.containsCapturedTypes(fixed)
+            else { continue }
+            bindings[variable] = fixed
+        }
+        guard !bindings.isEmpty else { return nil }
+        return ctx.types.substituteTypeParameters(
+            in: signature.parameterTypes[0], substitution: bindings, typeVarBySymbol: typeVarBySymbol
+        )
+    }
+
     func javaCollectionsMapArgument(
-        fqName: [InternedString], signature: FunctionSignature, call: CallExpr, ctx: SemaModule
+        symbol: SemanticSymbol, signature: FunctionSignature, call: CallExpr, ctx: SemaModule
     ) -> (compatible: Bool, replacement: TypeID?) {
-        guard signature.parameterTypes.count == 1,
-              case let .classType(parameter) = ctx.types.kind(of: signature.parameterTypes[0]),
+        guard signature.typeParameterSymbols.count == 1,
+              let (parameter, result) = signature.javaCollectionViewTypes(types: ctx.types, argumentNullability: .platformType),
               parameter.args.count == 2,
-              case let .out(value) = parameter.args[1],
-              case .primitive(.boolean, .platformType) = ctx.types.kind(of: value),
               let interner = ctx.interner,
-              fqName == KnownCompilerNames(interner: interner).javaUtilCollectionsNewSetFromMapFQName
+              parameter.classSymbol == ctx.symbols.lookup(fqName: ["kotlin", "collections", "MutableMap"].map(interner.intern)),
+              result.classSymbol == ctx.symbols.lookup(fqName: ["kotlin", "collections", "MutableSet"].map(interner.intern)),
+              isJavaCollectionsDeclaration(symbol, ctx: ctx)
         else { return (true, nil) }
         guard call.args.count == 1 else { return (false, nil) }
         let argumentType = call.args[0].type
@@ -91,9 +176,17 @@ extension OverloadResolver {
             case let .intersection(parts):
                 pending.append(contentsOf: parts)
             case let .classType(argument):
-                guard let mapArgs = ctx.types.liftedNominalSupertypeArgs(
-                    from: argument.classSymbol, childArgs: argument.args, to: parameter.classSymbol
-                ), mapArgs.count == 2 else { continue }
+                let mutableArgs = ctx.types.liftedNominalSupertypeArgs(from: argument, to: parameter.classSymbol)
+                let mapArgs: [TypeArg]
+                if let mutableArgs {
+                    mapArgs = mutableArgs
+                } else if let map = ctx.symbols.lookup(fqName: ["kotlin", "collections", "Map"].map(interner.intern)),
+                          let args = ctx.types.liftedNominalSupertypeArgs(from: argument, to: map) {
+                    mapArgs = args
+                } else {
+                    continue
+                }
+                guard mapArgs.count == 2 else { continue }
                 let mapValue: TypeID
                 switch mapArgs[1] {
                 case let .invariant(type), let .out(type): mapValue = type
@@ -107,7 +200,11 @@ extension OverloadResolver {
                        case let .typeParam(typeParameter) = ctx.types.kind(of: key), typeParameter.capture != nil {
                         return (false, nil)
                     }
-                    return (true, nil)
+                    guard mutableArgs == nil else { return (true, nil) }
+                    return (true, ctx.types.make(.classType(ClassType(
+                        classSymbol: parameter.classSymbol, args: mapArgs,
+                        nullability: ctx.types.nullability(of: argumentType)
+                    ))))
                 }
                 guard call.explicitTypeArgs.isEmpty,
                       let keyParameter = ctx.types.nominalTypeParameterSymbols(for: parameter.classSymbol).first
@@ -141,114 +238,5 @@ extension OverloadResolver {
             }
         }
         return (false, nil)
-    }
-}
-
-extension OverloadResolver {
-    func warnJavaCollectionsNullableArguments(
-        _ call: CallExpr, expectedType: TypeID?, chosen: SymbolID, ctx: SemaModule
-    ) {
-        guard let expectedType, case let .classType(expected) = ctx.types.kind(of: expectedType),
-              let symbol = ctx.symbols.symbol(chosen),
-              let signature = ctx.symbols.functionSignature(for: chosen),
-              isJavaCollectionsPlatformSignature(symbol.fqName, signature: signature, ctx: ctx)
-        else { return }
-        var arguments: [UInt8] = []
-        for (explicit, expected) in zip(call.explicitTypeArgs, expected.args) {
-            let (projection, expectedType) = expected.projectionComponents
-            arguments.append(javaCollectionsNullabilityTag(ctx.types.nullability(of: explicit)))
-            arguments.append(projection.rawValue)
-            arguments.append(javaCollectionsNullabilityTag(expectedType.map(ctx.types.nullability(of:))))
-        }
-        guard let result = LeanParser.runScan(JavaCollectionsWarningInput(
-            arguments: arguments,
-            explicitCount: UInt64(call.explicitTypeArgs.count),
-            expectedCount: UInt64(expected.args.count)
-        )) else {
-            preconditionFailure("Lean Java Collections warning policy is unavailable")
-        }
-        guard result.shouldWarn else { return }
-        ctx.diagnostics.warning(
-            "KSWIFTK-SEMA-0431",
-            "Java type mismatch: a nullable type argument is used where a non-null collection element is expected.",
-            range: call.range
-        )
-    }
-
-    /// Kotlin/JVM 2.3.10 keeps these Java mapped arguments flexible even
-    /// when a caller explicitly supplies a nullable type argument.
-    func javaCollectionsCall(
-        _ call: CallExpr, fqName: [InternedString], signature: FunctionSignature, ctx: SemaModule
-    ) -> CallExpr {
-        guard isJavaCollectionsPlatformSignature(fqName, signature: signature, ctx: ctx) else { return call }
-        return CallExpr(
-            range: call.range, calleeName: call.calleeName, args: call.args,
-            explicitTypeArgs: call.explicitTypeArgs.map { javaCollectionsFlexibleArgument($0, types: ctx.types) },
-            dispatchReceiverTypes: call.dispatchReceiverTypes,
-            elvisLhsExpectedTypeHint: call.elvisLhsExpectedTypeHint,
-            elvisRhsCallResultTypeHint: call.elvisRhsCallResultTypeHint,
-            isOperatorCall: call.isOperatorCall,
-            primitiveDispatchReceiverAnchor: call.primitiveDispatchReceiverAnchor
-        )
-    }
-
-    func javaCollectionsSubstitution(
-        _ substitution: [TypeVarID: TypeID], fqName: [InternedString], signature: FunctionSignature, ctx: SemaModule
-    ) -> [TypeVarID: TypeID] {
-        guard isJavaCollectionsPlatformSignature(fqName, signature: signature, ctx: ctx) else { return substitution }
-        return substitution.mapValues { javaCollectionsFlexibleArgument($0, types: ctx.types) }
-    }
-
-    private static let javaCollectionsFlex = JavaCollectionsFlexScalar(resolve: LeanParser.resolveFeatureSymbol)
-
-    private func javaCollectionsFlexibleArgument(_ type: TypeID, types: TypeSystem) -> TypeID {
-        let captured = if case let .typeParam(parameter) = types.kind(of: type) {
-            parameter.capture != nil
-        } else {
-            false
-        }
-        guard let result = Self.javaCollectionsFlex?.call(JavaCollectionsFlexInput(
-            nullability: javaCollectionsNullabilityTag(types.nullability(of: type)),
-            captured: captured
-        )) else {
-            preconditionFailure("Lean Java Collections argument policy is unavailable")
-        }
-        return result.shouldFlex ? types.withNullability(.platformType, for: type) : type
-    }
-
-    private func isJavaCollectionsPlatformSignature(
-        _ fqName: [InternedString], signature: FunctionSignature, ctx: SemaModule
-    ) -> Bool {
-        guard fqName.count == 4, let interner = ctx.interner,
-              fqName.starts(with: KnownCompilerNames(interner: interner).javaUtilCollectionsPackageFQName),
-              case let .classType(result) = ctx.types.kind(of: signature.returnType)
-        else { return false }
-        var methodAndArguments = Array(interner.resolve(fqName[3]).utf8)
-        let methodLength = methodAndArguments.count
-        for argument in result.args {
-            let (projection, type) = argument.projectionComponents
-            let parameterNullability: Nullability? = if let type, case let .typeParam(parameter) = ctx.types.kind(of: type) {
-                parameter.nullability
-            } else {
-                nil
-            }
-            methodAndArguments.append(projection.rawValue)
-            methodAndArguments.append(javaCollectionsNullabilityTag(parameterNullability))
-        }
-        guard let decision = LeanParser.runScan(JavaCollectionsSignatureInput(
-            methodAndArguments: methodAndArguments, methodLength: UInt64(methodLength)
-        )) else {
-            preconditionFailure("Lean Java Collections signature policy is unavailable")
-        }
-        return decision.isPlatform
-    }
-
-    private func javaCollectionsNullabilityTag(_ nullability: Nullability?) -> UInt8 {
-        switch nullability {
-        case .some(.nonNull): 0
-        case .some(.nullable): 1
-        case .some(.platformType): 2
-        case .none: 3
-        }
     }
 }

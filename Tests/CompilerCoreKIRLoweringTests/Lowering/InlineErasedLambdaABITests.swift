@@ -35,7 +35,7 @@ struct InlineErasedLambdaABITests {
         )
         var body = KIRLoweringEmitContext()
         body.append(.call(
-            callee: interner.intern("kk_unbox_char_static"), arguments: [input],
+            callee: interner.intern("__kk_unbox_char_static"), arguments: [input],
             result: untyped, canThrow: false
         ))
         let normalized = InlineErasedLambdaABI.unboxErasedLambdaArguments(

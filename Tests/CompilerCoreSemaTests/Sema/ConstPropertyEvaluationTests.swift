@@ -393,10 +393,17 @@ struct ConstPropertyEvaluationTests {
         package kotlin
         fun Int.mod(other: Int): Int = 91
         fun Double.mod(marker: Float): Double = 91.0
+        fun Int.toLong(): Long = 91L
         const val USER_VALUE = 7.mod(3)
+        const val USER_CONVERTED = 7.toLong()
         const val USER_FLOATING_VALUE = 7.0.mod(marker = 3.0f)
         """, expecting: [.error("KSWIFTK-SEMA-0083", count: 2)], includeStdlib: false)
         #expect(context.errorDiagnostics.filter { $0.code == "KSWIFTK-SEMA-0083" }.count == 2)
+        let sema = try #require(context.sema)
+        let converted = try #require(sema.symbols.lookup(
+            fqName: ["kotlin", "USER_CONVERTED"].map { context.interner.intern($0) }
+        ))
+        #expect(sema.symbols.constValueExprKind(for: converted) == .longLiteral(7))
     }
 
     @Test

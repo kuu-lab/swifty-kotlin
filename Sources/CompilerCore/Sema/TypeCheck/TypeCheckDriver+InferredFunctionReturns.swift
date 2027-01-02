@@ -1,4 +1,36 @@
 extension TypeCheckDriver {
+    func resolveCallInferringSelectedReturn(
+        candidates: [SymbolID],
+        call: CallExpr,
+        expectedType: TypeID?,
+        implicitReceiverType: TypeID?,
+        preserveMemberExtensionAmbiguity: Bool = false,
+        ctx: TypeInferenceContext
+    ) -> ResolvedCall {
+        func resolve(expecting type: TypeID?) -> ResolvedCall {
+            ctx.resolver.resolveCall(
+                candidates: candidates,
+                call: call,
+                expectedType: type,
+                implicitReceiverType: implicitReceiverType,
+                preserveMemberExtensionAmbiguity: preserveMemberExtensionAmbiguity,
+                ctx: ctx.sema
+            )
+        }
+        let hasUninferredReturn = candidates.contains { candidate in
+            inferredReturnFunctions[candidate] != nil
+                && !checkedInferredReturnFunctions.contains(candidate)
+                && !checkingInferredReturnFunctions.contains(candidate)
+        }
+        if hasUninferredReturn {
+            let inputSelection = resolve(expecting: nil)
+            if inputSelection.diagnostic == nil, let chosen = inputSelection.chosenCallee {
+                inferFunctionReturnTypesIfNeeded(for: [chosen])
+            }
+        }
+        return resolve(expecting: expectedType)
+    }
+
     func inferDelegatedForwardingMethodReturnTypesIfNeeded(for candidates: [SymbolID]) {
         let forwardingMethods = candidates.compactMap { candidate -> (forwarding: SymbolID, source: SymbolID)? in
             guard let info = sema.symbols.classDelegationForwardingMethodInfo(for: candidate) else {

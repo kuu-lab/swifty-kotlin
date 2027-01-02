@@ -459,6 +459,25 @@ final class WasmFunctionEmission {
         code.op(WasmOpcode.i32And)
     }
 
+    // Only the KIR types distinguish the raw peer in T? == T from an
+    // unrelated Int in an erased structural comparison.
+    private func emitTypedNarrowEquality(_ arguments: [KIRExprID], negate: Bool) -> Bool {
+        guard arguments.count == 2, let types = ctx.types,
+              let left = arena.exprType(arguments[0]), let right = arena.exprType(arguments[1]),
+              case let .primitive(lhs, lhsNullability) = types.kind(of: left),
+              case let .primitive(rhs, rhsNullability) = types.kind(of: right),
+              lhs == rhs, lhsNullability != rhsNullability,
+              [.byte, .short, .uint, .ubyte, .ushort].contains(lhs)
+        else { return false }
+        for arg in arguments {
+            resolveValue(arg)
+            code.call(ctx.emittedHelperIndex(for: "__kk_wasm_unbox_int", argumentCount: 1))
+        }
+        code.op(negate ? WasmOpcode.i64Ne : WasmOpcode.i64Eq)
+        code.i64ExtendFromComparison()
+        return true
+    }
+
     private func rawNullableScalarComparedWithLiteralNull(
         _ lhs: KIRExprID, _ rhs: KIRExprID
     ) -> KIRExprID? {
@@ -1063,7 +1082,15 @@ final class WasmFunctionEmission {
             return
         }
 
-        if symbol == nil, (name == "kk_unbox_int" || name == "kk_unbox_int_static"),
+        if symbol == nil, !canThrow, thrownResult == nil,
+           (name == "kk_structural_eq" || name == "kk_structural_ne"),
+           emitTypedNarrowEquality(arguments, negate: name == "kk_structural_ne")
+        {
+            emitCallResult(result: result, canThrow: false, thrownResult: nil)
+            return
+        }
+
+        if symbol == nil, (name == "kk_unbox_int" || name == "__kk_unbox_int_static"),
            arguments.count == 1, boxedEnumResults.contains(arguments[0]) {
             emitBoxedEnumOrdinal(arguments[0])
             emitCallResult(result: result, canThrow: canThrow, thrownResult: thrownResult)

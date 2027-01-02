@@ -759,12 +759,10 @@ extension CallLowerer {
                     )
                     let tag = anyFallbackTag(for: receiverType, sema: sema)
                     let tagID = emitConstant(.intLiteral(tag), type: intType, arena: arena, into: &instructions)
-                    instructions.append(.call(
-                        callee: interner.intern("kk_any_hashCode"),
-                        arguments: [hashReceiverID, tagID],
-                        result: result,
-                        canThrow: false
-                    ))
+                    emitAnyHashCodeCall(
+                        receiverType: receiverType, arguments: [hashReceiverID, tagID], result: result,
+                        sema: sema, arena: arena, interner: interner, instructions: &instructions
+                    )
                     return result
                 }
                 if linkName == "kk_any_member_equals", args.count == 1 {
@@ -801,7 +799,7 @@ extension CallLowerer {
                         canThrow: false
                     ))
                     instructions.append(.call(
-                        callee: interner.intern("kk_unbox_bool_static"),
+                        callee: interner.intern("__kk_unbox_bool_static"),
                         arguments: [boxedResult],
                         result: result,
                         canThrow: false

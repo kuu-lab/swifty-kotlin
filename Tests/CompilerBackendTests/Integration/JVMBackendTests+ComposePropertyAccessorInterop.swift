@@ -248,15 +248,17 @@ extension JVMBackendTests {
             @Composable @ReadOnlyComposable
             fun readValue(local: CompositionLocal<String>): String = local.current
             """
-            for readOnly in [true, false] {
-                let annotation = readOnly ? "@ReadOnlyComposable" : ""
+            for directory in ["readonly", "ordinary", "unannotated"] {
+                let readOnly = directory == "readonly"
+                let composable = directory != "unannotated"
+                let annotation = !composable ? "" : readOnly ? "@Composable @ReadOnlyComposable" : "@Composable"
                 let provider = """
                 package androidx.compose.runtime;
 
                 public class CompositionLocal<T> {
                     private final T value;
                     public CompositionLocal(T value) { this.value = value; }
-                    @Composable \(annotation)
+                    \(annotation)
                     public T getCurrent(Composer composer, int changes) {
                         if (composer != fixture.Bridge.COMPOSER || changes != 0) throw new AssertionError();
                         return value;
@@ -264,12 +266,21 @@ extension JVMBackendTests {
                 }
                 """
                 try provider.write(to: root.appendingPathComponent("CompositionLocal.java"), atomically: true, encoding: .utf8)
-                let directory = readOnly ? "readonly" : "ordinary"
                 _ = try jvmTool("javac", ["-cp", runtime.path, "-d", directory, "CompositionLocal.java"], root: root)
                 let classpath = [root.appendingPathComponent(directory).path, runtime.path, stdlib.path]
                 let index = try JVMClasspathIndex.load(classpath)
                 let owner = "androidx/compose/runtime/CompositionLocal"
                 let info = try #require(index.classes[owner])
+                if !composable {
+                    // A real unannotated method with the exact physical ABI is
+                    // not evidence for a synthetic @Composable property.
+                    let getter = try #require(index.composeMethod(owner: owner, name: "getCurrent",
+                        descriptor: "(Landroidx/compose/runtime/Composer;I)Ljava/lang/Object;", isStatic: false))
+                    #expect(!ComposePlugin.hasJVMComposableAnnotation(getter.annotations))
+                    #expect(JVMFrameworkClasspathExposureRules.supplementalPropertyProjection(info, in: index) == nil)
+                    #expect(index.compositionLocalGetter == nil)
+                    continue
+                }
                 let projection = try #require(JVMFrameworkClasspathExposureRules.supplementalPropertyProjection(info, in: index))
                 let expectedAnnotation = readOnly ? " @androidx.compose.runtime.Composable @androidx.compose.runtime.ReadOnlyComposable" : " @androidx.compose.runtime.Composable"
                 #expect(projection.source == "val current: `T`\(expectedAnnotation) get() = null!!\n")

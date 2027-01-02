@@ -630,7 +630,6 @@ package struct KnownCompilerNames {
     let kotlinSuppressFQName: [InternedString]
     let kotlinOptInFQName: [InternedString]
     let javaUtilCollectionsPackageFQName: [InternedString]
-    let javaUtilCollectionsNewSetFromMapFQName: [InternedString]
     let javaUtilCollectionsCheckedListFQName: [InternedString]
     let javaLangSystemCompanionArraycopyFQName: [InternedString]
     let kotlinReflectKClassFQName: [InternedString]
@@ -1288,7 +1287,6 @@ package struct KnownCompilerNames {
         kotlinSuppressFQName = ["kotlin", "Suppress"].map(interner.intern)
         kotlinOptInFQName = ["kotlin", "OptIn"].map(interner.intern)
         javaUtilCollectionsPackageFQName = ["java", "util", "Collections"].map(interner.intern)
-        javaUtilCollectionsNewSetFromMapFQName = ["java", "util", "Collections", "newSetFromMap"].map(interner.intern)
         javaUtilCollectionsCheckedListFQName = ["java", "util", "Collections", "checkedList"].map(interner.intern)
         javaLangSystemCompanionArraycopyFQName = ["java", "lang", "System", "Companion", "arraycopy"].map(interner.intern)
         kotlinReflectKClassFQName = [kotlin, interner.intern("reflect"), interner.intern("KClass")]

@@ -69,10 +69,10 @@ def consoleCallee (name : String) (namePartCount : UInt64) (signature : Option S
 -- One authoritative link-name classification for both analysis and execution.
 -- The generated word binding carries the selected operation to Swift.
 private def builtinCallee : String → Option Callee
-  | "kk_unbox_int_static" | "kk_unbox_bool_static" | "kk_unbox_long_static" | "kk_box_int"
-  | "kk_box_bool" | "kk_box_long" | "kk_box_long_nonnull" | "kk_box_int_static"
-  | "kk_box_bool_static" | "kk_box_long_static" | "kk_box_long_nonnull_static" | "kk_box_byte_static"
-  | "kk_box_short_static" | "kk_unbox_int" | "kk_unbox_bool" | "kk_unbox_long" => some .builtinIdentity
+  | "__kk_unbox_int_static" | "__kk_unbox_bool_static" | "__kk_unbox_long_static" | "kk_box_int"
+  | "kk_box_bool" | "kk_box_long" | "kk_box_long_nonnull" | "__kk_box_int_static"
+  | "__kk_box_bool_static" | "__kk_box_long_static" | "__kk_box_long_nonnull_static" | "__kk_box_byte_static"
+  | "__kk_box_short_static" | "kk_unbox_int" | "kk_unbox_bool" | "kk_unbox_long" => some .builtinIdentity
   | "kk_int_narrow" => some .builtinSignedNarrow
   | "kk_uint_narrow" => some .builtinUnsignedNarrow
   | "kk_op_add" | "__kk_int_range_induction_add" => some .builtinAdd

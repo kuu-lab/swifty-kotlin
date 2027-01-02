@@ -533,16 +533,9 @@ extension DataFlowSemaPhase {
             contextReceiverTypes: functionType.contextReceivers,
             contextParameterTypes: functionType.contextReceivers,
             parameterTypes: isStdlibArtifact ? javaComparatorParameterTypes(
-                javaCollectionsParameterTypes(
-                    parameterTypes, fqName: record.fqName, types: types, interner: interner
-                ),
-                fqName: record.fqName,
-                types: types,
-                interner: interner
+                parameterTypes, fqName: record.fqName, types: types, interner: interner
             ) : parameterTypes,
-            returnType: isStdlibArtifact ? javaCollectionsReturnType(
-                functionType.returnType, fqName: record.fqName, types: types, interner: interner
-            ) : functionType.returnType,
+            returnType: functionType.returnType,
             isSuspend: functionType.isSuspend,
             canThrow: record.canThrow,
             valueParameterSymbols: valueParameterSymbols,

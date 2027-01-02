@@ -69,6 +69,26 @@ extension WasmRuntimeHelpers {
         code.openIf(result: .i64)
         code.i64Const(1)
         code.elseBranch()
+        for (operand, kind) in [(0, paL), (1, pbL)] {
+            code.localGet(operand)
+            emitHelperCall(&code, ctx: ctx, "__kk_wasm_narrow_kind", 1)
+            code.localSet(kind)
+        }
+        code.localGet(paL)
+        code.localGet(pbL)
+        code.op(WasmOpcode.i64Or)
+        code.i64Truthy()
+        code.openIf()
+        code.localGet(paL)
+        code.localGet(pbL)
+        code.op(WasmOpcode.i64Ne)
+        code.returnIf(0)
+        emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
+        emitLoadAt(&code, baseLocal: 1, byteOffset: 16)
+        code.op(WasmOpcode.i64Eq)
+        code.i64ExtendFromComparison()
+        code.op(WasmOpcode.return)
+        code.end()
         // strings (literals) and heap objects alike; raw i64 values are
         // always < dataStart so they can never reach the byte compare.
         // Flags are stored extended to i64 because all locals are i64.
@@ -653,6 +673,21 @@ extension WasmRuntimeHelpers {
     ) {
         let tidL = argumentCount, hL = argumentCount + 1, iL = argumentCount + 2
         let dL = argumentCount + 3, lenL = argumentCount + 4
+        // Unsigned wrappers hash their signed underlying storage too.
+        code.localGet(0)
+        emitHelperCall(&code, ctx: ctx, "__kk_wasm_narrow_kind", 1)
+        code.localSet(tidL)
+        for width: Int64 in [8, 16, 32] {
+            code.equalsAny(tidL, narrowBoxes.filter { $0.width == width }.map(\.base))
+            code.openIf()
+            emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
+            code.i64Const(64 - width)
+            code.op(WasmOpcode.i64Shl)
+            code.i64Const(64 - width)
+            code.op(WasmOpcode.i64ShrS)
+            code.op(WasmOpcode.return)
+            code.end()
+        }
         code.localGet(0)
         code.i64Const(0)
         code.op(WasmOpcode.i64Eq)

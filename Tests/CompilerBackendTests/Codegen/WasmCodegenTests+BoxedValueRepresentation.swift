@@ -2,6 +2,7 @@
 @testable import CompilerCore
 @testable import CompilerTestSupport
 import Foundation
+import RuntimeABI
 import Testing
 
 extension WasmCodegenTests {
@@ -194,6 +195,31 @@ extension WasmCodegenTests {
 }
 
 extension WasmCodegenTests {
+    @Test
+    func staticCarrierInlineEmissionUsesTheDeclaredWasmHelpers() throws {
+        let helpers = [
+            "__kk_box_long_nonnull_static": "__kk_wasm_box_long_sentinel",
+            "__kk_box_ulong_nonnull_static": "__kk_wasm_box_ulong_sentinel",
+            "__kk_box_double_static": "__kk_wasm_box_double_nullable",
+            "__kk_box_double_nonnull_static": "__kk_wasm_box_double",
+            "__kk_box_float_static": "__kk_wasm_box_float",
+            "__kk_unbox_long_static": "__kk_wasm_unbox_long",
+            "__kk_unbox_ulong_static": "__kk_wasm_unbox_ulong",
+            "__kk_unbox_double_static": "__kk_wasm_unbox_double",
+            "__kk_unbox_double_nonnull_static": "__kk_wasm_unbox_double",
+            "__kk_unbox_float_static": "__kk_wasm_unbox_float",
+        ]
+        for spec in RuntimeABISpec.staticPrimitiveBoxingFunctions {
+            let plan = try #require(WasmRuntimeHelpers.boxUnboxClassificationIfCandidate(for: spec.name))
+            #expect(plan.family == (spec.name.hasPrefix("__kk_box_") ? .box : .unbox))
+            #expect(plan.helper == helpers[spec.name])
+            #expect(WasmRuntimeHelpers.isInlineCallee(spec.name))
+        }
+        #expect(!WasmRuntimeHelpers.isInlineCallee("__kk_box_unknown_static"))
+        #expect(!WasmRuntimeHelpers.isInlineCallee("__kk_unbox_int"))
+        #expect(WasmRuntimeHelpers.isInlineCallee("kk_unbox_int"))
+    }
+
     @Test
     func boxUnboxInlineEmissionPreservesKnownAndUnknownHelperShapes() {
         var knownBox = makeBoxUnboxEmission()

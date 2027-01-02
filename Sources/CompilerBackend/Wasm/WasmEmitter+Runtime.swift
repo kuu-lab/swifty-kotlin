@@ -332,6 +332,7 @@ enum WasmRuntimeHelpers {
         "kk_array_set_typed",
         "kk_bitwise_and", "kk_bitwise_or", "kk_bitwise_xor",
         "kk_any_hashCode",
+        "__kk_any_hashCode_throwing",
         "__kk_string_builder_new_from_string_flat",
         "__kk_string_builder_append_obj",
         "__kk_string_builder_toString",
@@ -422,8 +423,10 @@ enum WasmRuntimeHelpers {
         "kk_iterable_iterator", "__kk_collection_size", "__kk_collection_size_checked",
         "kk_string_from_flat", "kk_string_to_flat",
         "kk_op_notnull", "kk_op_notnull_msg", "kk_op_elvis",
-        // Floating-point boxes and sentinel-colliding Long/ULong boxes carry
-        // nominal type IDs; other primitive boxes keep the raw i64 ABI.
+        // Numeric carriers and their shared erased operations.
+        "__kk_wasm_box_byte", "__kk_wasm_box_short", "__kk_wasm_box_uint",
+        "__kk_wasm_box_ubyte", "__kk_wasm_box_ushort",
+        "__kk_wasm_unbox_int", "__kk_wasm_narrow_kind",
         "__kk_wasm_box_double", "__kk_wasm_box_double_nullable",
         "__kk_wasm_box_long_sentinel", "__kk_wasm_box_ulong_sentinel",
         "__kk_wasm_box_float",
@@ -2030,8 +2033,16 @@ enum WasmRuntimeHelpers {
         case "__kk_wasm_elem_eq":
             extraLocals = 12
             emitElemEqBody(&code, ctx: ctx)
-        case "kk_any_member_hashCode", "kk_any_hashCode":
+        case "kk_any_member_hashCode", "kk_any_hashCode", "__kk_any_hashCode_throwing":
             extraLocals = 0
+            if name.hasSuffix("_throwing") {
+                guard argumentCount == 2 else {
+                    failureReason = .invalidArity
+                    return nil
+                }
+                code.i64Const(0)
+                code.globalSet(ctx.thrownGlobal)
+            }
             code.localGet(0)
             emitHelperCall(&code, ctx: ctx, "__kk_wasm_elem_hash", 1)
         case "kk_any_member_equals":
@@ -3343,6 +3354,16 @@ enum WasmRuntimeHelpers {
     ) -> WasmFunctionBody? {
         let extraLocals: Int
         switch name {
+        case "__kk_wasm_box_uint", "__kk_wasm_box_ubyte", "__kk_wasm_box_ushort",
+             "__kk_wasm_box_byte", "__kk_wasm_box_short":
+            extraLocals = 2
+            emitNarrowBoxBody(&code, ctx: ctx, helper: name)
+        case "__kk_wasm_unbox_int":
+            extraLocals = 0
+            emitNarrowUnboxBody(&code, ctx: ctx)
+        case "__kk_wasm_narrow_kind":
+            extraLocals = 0
+            emitNarrowKindBody(&code, ctx: ctx)
         case "__kk_wasm_box_double", "__kk_wasm_box_double_nullable",
              "__kk_wasm_box_float":
             extraLocals = 1
