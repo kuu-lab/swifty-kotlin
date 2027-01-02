@@ -298,8 +298,11 @@ public fun CharSequence.indexOfAny(chars: CharArray, startIndex: Int = 0, ignore
     return -1
 }
 
+private fun __kkCharsOf(source: CharSequence): List<Char> =
+    if (source is String) source.toList() else List(source.length) { source[it] }
+
 public fun CharSequence.indexOfAny(strings: Collection<String>, startIndex: Int = 0, ignoreCase: Boolean = false): Int {
-    val selfChars = this.toString().toList()
+    val selfChars = __kkCharsOf(this)
     val needlesList = strings.toList()
     var pos = forwardSearchStart(startIndex, ignoreCase, selfChars.size)
     while (pos <= selfChars.size) {
@@ -389,17 +392,17 @@ private fun lastIndexOfAnyStringsImpl(
 }
 
 public fun CharSequence.lastIndexOfAny(strings: Collection<String>, ignoreCase: Boolean = false): Int =
-    lastIndexOfAnyStringsImpl(this.toString().toList(), strings, null, ignoreCase)
+    lastIndexOfAnyStringsImpl(__kkCharsOf(this), strings, null, ignoreCase)
 
 public fun CharSequence.lastIndexOfAny(strings: Collection<String>, startIndex: Int, ignoreCase: Boolean = false): Int =
-    lastIndexOfAnyStringsImpl(this.toString().toList(), strings, startIndex, ignoreCase)
+    lastIndexOfAnyStringsImpl(__kkCharsOf(this), strings, startIndex, ignoreCase)
 
 public fun CharSequence.findAnyOf(
     strings: Collection<String>,
     startIndex: Int = 0,
     ignoreCase: Boolean = false
 ): Pair<Int, String>? {
-    val selfChars = this.toString().toList()
+    val selfChars = __kkCharsOf(this)
     val needlesList = strings.toList()
     var pos = forwardSearchStart(startIndex, ignoreCase, selfChars.size)
     while (pos <= selfChars.size) {
@@ -427,10 +430,10 @@ private fun findLastAnyOfImpl(
 }
 
 public fun CharSequence.findLastAnyOf(strings: Collection<String>, ignoreCase: Boolean = false): Pair<Int, String>? =
-    findLastAnyOfImpl(this.toString().toList(), strings, null, ignoreCase)
+    findLastAnyOfImpl(__kkCharsOf(this), strings, null, ignoreCase)
 
 public fun CharSequence.findLastAnyOf(strings: Collection<String>, startIndex: Int, ignoreCase: Boolean = false): Pair<Int, String>? =
-    findLastAnyOfImpl(this.toString().toList(), strings, startIndex, ignoreCase)
+    findLastAnyOfImpl(__kkCharsOf(this), strings, startIndex, ignoreCase)
 
 public inline fun CharSequence.indexOfFirst(predicate: (Char) -> Boolean): Int {
     val size = this.length
