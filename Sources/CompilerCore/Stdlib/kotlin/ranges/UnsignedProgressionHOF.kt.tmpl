@@ -218,9 +218,6 @@ public fun {{T}}Progression.count(): Int {
     return lastIndex.toInt() + 1
 }
 
-//@ only UInt
-@KsSymbolName("__kk_range_sum")
-//@ end
 public fun {{T}}Progression.sum(): {{T}} {
 //@ only UInt
     var sum = 0u

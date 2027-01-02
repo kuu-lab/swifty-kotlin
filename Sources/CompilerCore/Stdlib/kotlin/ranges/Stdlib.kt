@@ -126,7 +126,9 @@ public fun <T : Comparable<T>> T.coerceAtMost(maximumValue: T): T {
 
 public fun <T : Comparable<T>> T.coerceIn(range: ClosedRange<T>): T {
     if (range is ClosedFloatingPointRange) {
-        return this.coerceIn<T>(range)
+        @Suppress("UNCHECKED_CAST")
+        val floating = range as ClosedFloatingPointRange<T>
+        return coerceInFloatingPointRange(this, floating)
     }
     if (range.isEmpty()) {
         throw IllegalArgumentException("Cannot coerce value to an empty range: $range.")
