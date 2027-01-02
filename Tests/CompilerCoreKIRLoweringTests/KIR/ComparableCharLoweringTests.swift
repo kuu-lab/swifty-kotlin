@@ -403,3 +403,23 @@ extension ComparableCharLoweringTests {
         ]))
     }
 }
+
+extension ComparableCharLoweringTests {
+    @Test(arguments: [
+        ("a: Char, b: Char", "a.compareTo(b)", "kk_char_compareTo"),
+        ("a: Char?, b: Char", "a?.compareTo(b)", "kk_char_compareTo"),
+        ("a: Comparable<Char>, b: Char", "a.compareTo(b)", "__kk_comparable_compareTo"),
+    ])
+    func onlyStaticCharOperandsUseTheNormalizedCompare(
+        parameters: String, expression: String, callee: String
+    ) throws {
+        let context = try loweringContext(
+            from: "fun probe(\(parameters)) { \(expression) }", includeStdlib: true
+        )
+        let module = try #require(context.kir)
+        let body = try findKIRFunctionBody(named: "probe", in: module, interner: context.interner)
+        let comparisons = extractCallees(from: body, interner: context.interner)
+            .filter { $0.contains("compareTo") }
+        #expect(comparisons == [callee])
+    }
+}
