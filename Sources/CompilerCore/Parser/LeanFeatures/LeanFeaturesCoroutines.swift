@@ -250,19 +250,9 @@ extension LeanParser {
         let channel: SymbolID
     }
 
-    private typealias EmitChannelBoundWord = @convention(c) (UnsafeMutableRawPointer, UInt32) -> Void
-    private typealias QueryChannelBound = @convention(c) (
-        UnsafeMutableRawPointer, UInt8, UInt32, UnsafeMutableRawPointer?, EmitChannelBoundWord?
-    ) -> UInt32
-    private typealias FindChannelUpperBound = @convention(c) (
-        UnsafeMutableRawPointer, QueryChannelBound, UInt32
-    ) -> UInt64
+    private static let findChannelUpperBound = ChannelUpperBoundBorrowedMultiQueryScan(resolve: resolveFeatureSymbol)
 
-    private static let findChannelUpperBound = featureSymbol(
-        "kswiftk_lean_parser_channel_upper_bound", as: FindChannelUpperBound.self
-    )
-
-    private static let queryChannelBound: QueryChannelBound = { state, operation, id, output, emit in
+    private static let queryChannelBound: ChannelUpperBoundBorrowedMultiQueryScan.Query0 = { state, operation, id, output, emit in
         let context = state.assumingMemoryBound(to: ChannelBoundContext.self).pointee
         let types = context.types
         let rawID = Int32(bitPattern: id)
@@ -308,7 +298,7 @@ extension LeanParser {
         let find = requireLeanResult(findChannelUpperBound)
         var context = ChannelBoundContext(types: types, channel: channel)
         let result = withUnsafeMutablePointer(to: &context) { state in
-            find(state, queryChannelBound, UInt32(bitPattern: root.rawValue))
+            find.call(state, queryChannelBound, UInt32(bitPattern: root.rawValue))
         }
         if result == UInt64(UInt32.max) + 1 { return nil }
         let rawValue = requireLeanResult(UInt32(exactly: result))

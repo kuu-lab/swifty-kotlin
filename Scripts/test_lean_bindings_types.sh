@@ -1145,6 +1145,46 @@ for index, field, value in (
     else:
         raise AssertionError("accepted wrong object literal operator query ABI")
 
+channel_prefix = "ParserProofs.Runtime.ChannelUpperBound."
+channel_op = {
+    "module": "ParserProofs.Runtime.ChannelUpperBound",
+    "signature": {"abi": "borrowedMultiQueryScan", "function": channel_prefix + "find",
+                  "parameters": ["USize", "UInt32"], "result": "IO UInt64",
+                  "callbacks": [
+                      {"function": channel_prefix + "readWord",
+                       "parameters": ["USize", "UInt8", "UInt32"], "result": "IO UInt32"},
+                      {"function": channel_prefix + "readWords",
+                       "parameters": ["USize", "UInt8", "UInt32"], "result": "IO (Array UInt32)"},
+                  ]},
+}
+Generate.generate([channel_op], out)
+dispatch = (out / "TypedDispatch.c").read_text()
+swift = (out / "Generated.swift").read_text()
+assert "if (!query0 || !kswiftk_lean_bridge_prepare_thread()) return UINT64_MAX;" in dispatch
+assert "kswiftk_lean_bridge_unpack_uint64(kswiftk_lean_find_channel_upper_bound((size_t)&callbacks, arg0))" in dispatch
+assert "callbacks->query0(callbacks->state, operation, id, NULL, NULL)" in dispatch
+assert "callbacks->query0(callbacks->state, operation, id, &array," in dispatch
+assert "lean_array_push(*array, lean_box_uint32(word))" in dispatch
+assert "struct ChannelUpperBoundBorrowedMultiQueryScan: Sendable" in swift
+assert "(UnsafeMutableRawPointer, Query0, UInt32) -> UInt64" in swift
+assert "typealias Emit = @convention(c) (UnsafeMutableRawPointer, UInt32) -> Void" in swift
+assert "typealias Query0 = @convention(c) (UnsafeMutableRawPointer, UInt8, UInt32, UnsafeMutableRawPointer?, Emit?) -> UInt32" in swift
+for index, field, value in (
+    (0, "function", channel_prefix + "readWords"),
+    (0, "parameters", ["USize", "UInt32", "UInt8"]),
+    (0, "result", "IO UInt64"),
+    (1, "parameters", ["USize", "UInt8", "UInt64"]),
+    (1, "result", "IO (Array UInt64)"),
+):
+    bad = json.loads(json.dumps(channel_op))
+    bad["signature"]["callbacks"][index][field] = value
+    try:
+        Generate.generate([bad], out)
+    except ValueError as error:
+        assert "unsupported borrowedMultiQueryScan shape" in str(error)
+    else:
+        raise AssertionError("accepted wrong channel upper bound query ABI")
+
 property_prefix = "ParserProofs.Runtime.InheritedPropertyVisibilityFFI."
 property_op = {
     "module": "ParserProofs.Runtime.SemaPropertiesDelegatesRuntime",
