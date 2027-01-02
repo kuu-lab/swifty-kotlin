@@ -256,7 +256,19 @@ extension DataFlowSemaPhase {
             _ = intern(row.names)
             let skipFileFQName = intern(row.skipFileIfDefined)
             let skipSweepFQName = row.skipSweepIfDefined.isEmpty ? [] : intern(row.skipSweepIfDefined)
-            let ownedBeforeSweep = rowPlan.hasSkipSweepQuery && symbols.lookup(fqName: skipSweepFQName) != nil
+            // The class-only rows must be skipped only for actual classes.
+            // An imported callable with the same FQName does not own a
+            // ClassLoader/stream/File declaration or its early signatures.
+            let ownedBeforeSweep: Bool
+            if !rowPlan.hasSkipSweepQuery {
+                ownedBeforeSweep = false
+            } else if row.kind == .classOnly {
+                ownedBeforeSweep = symbols.lookupAll(fqName: skipSweepFQName).contains {
+                    symbols.symbol($0)?.kind == .class
+                }
+            } else {
+                ownedBeforeSweep = symbols.lookup(fqName: skipSweepFQName) != nil
+            }
             let fileActions = Dictionary(uniqueKeysWithValues: rowPlan.fileActions.map { ($0.fileIndex, $0) })
             if !ownedBeforeSweep {
                 for fileIndex in ast.sortedFiles.indices {
