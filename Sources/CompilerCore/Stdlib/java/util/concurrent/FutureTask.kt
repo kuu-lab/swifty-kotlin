@@ -74,7 +74,7 @@ public open class FutureTask<V> : RunnableFuture<V> {
     override fun get(): V = getNanos(-1L)
 
     override operator fun get(timeout: Long, unit: TimeUnit): V =
-        getNanos(unit.toNanos(timeout))
+        getNanos(unit.toNanos(timeout).coerceAtLeast(0L))
 
     private fun getNanos(nanos: Long): V {
         if (!waitDone(nanos)) throw TimeoutException()

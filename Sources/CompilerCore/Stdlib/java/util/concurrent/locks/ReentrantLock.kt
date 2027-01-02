@@ -55,7 +55,7 @@ public class ReentrantLock(private val fairParam: Boolean = false) : Lock {
     }
 
     override fun tryLock(time: Long, unit: TimeUnit): Boolean {
-        if (!tryLockKernel(kernel, unit.toNanos(time))) return false
+        if (!tryLockKernel(kernel, unit.toNanos(time).coerceAtLeast(0L))) return false
         recordAcquire()
         return true
     }
@@ -90,10 +90,10 @@ public class ReentrantLock(private val fairParam: Boolean = false) : Lock {
         }
 
         override fun await(time: Long, unit: TimeUnit): Boolean =
-            awaitNanosInternal(unit.toNanos(time)) >= 0L
+            awaitNanosInternal(unit.toNanos(time).coerceAtLeast(0L)) >= 0L
 
         override fun awaitNanos(nanosTimeout: Long): Long =
-            awaitNanosInternal(nanosTimeout)
+            awaitNanosInternal(nanosTimeout.coerceAtLeast(0L))
 
         private fun awaitNanosInternal(nanos: Long): Long {
             if (!isHeldByCurrentThread) {

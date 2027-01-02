@@ -94,7 +94,7 @@ public class ReentrantReadWriteLock(private val fairParam: Boolean = false) : Re
         override fun tryLock(): Boolean = tryLockNanos(0L)
 
         override fun tryLock(time: Long, unit: TimeUnit): Boolean =
-            tryLockNanos(unit.toNanos(time))
+            tryLockNanos(unit.toNanos(time).coerceAtLeast(0L))
 
         private fun tryLockNanos(nanos: Long): Boolean {
             val handle = selfHandle()
@@ -167,7 +167,7 @@ public class ReentrantReadWriteLock(private val fairParam: Boolean = false) : Re
         override fun tryLock(): Boolean = tryLockNanos(0L)
 
         override fun tryLock(time: Long, unit: TimeUnit): Boolean =
-            tryLockNanos(unit.toNanos(time))
+            tryLockNanos(unit.toNanos(time).coerceAtLeast(0L))
 
         private fun tryLockNanos(nanos: Long): Boolean {
             val handle = selfHandle()
@@ -240,10 +240,10 @@ public class ReentrantReadWriteLock(private val fairParam: Boolean = false) : Re
             }
 
             override fun await(time: Long, unit: TimeUnit): Boolean =
-                awaitNanosInternal(unit.toNanos(time)) >= 0L
+                awaitNanosInternal(unit.toNanos(time).coerceAtLeast(0L)) >= 0L
 
             override fun awaitNanos(nanosTimeout: Long): Long =
-                awaitNanosInternal(nanosTimeout)
+                awaitNanosInternal(nanosTimeout.coerceAtLeast(0L))
 
             private fun awaitNanosInternal(nanos: Long): Long {
                 requireHeld()

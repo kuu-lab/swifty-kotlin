@@ -37,7 +37,7 @@ public class CyclicBarrier(
     public fun await(): Int = awaitNanos(-1L)
 
     public fun await(timeout: Long, unit: TimeUnit): Int =
-        awaitNanos(unit.toNanos(timeout))
+        awaitNanos(unit.toNanos(timeout).coerceAtLeast(0L))
 
     public fun reset() {
         synchronized(guard) {
