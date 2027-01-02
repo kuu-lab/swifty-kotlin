@@ -109,7 +109,7 @@ struct UserRangeIteratorDispatchTests {
             fun signedChar(): Int {
                 val r = 'a'..'c'
                 var total = 0
-                for (c in r) total += c.code
+                for (c in r) total += c - 'a'
                 return total
             }
             """, includeStdlib: false, allowDefaultStdlibLibrary: false)

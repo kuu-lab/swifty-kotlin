@@ -20,10 +20,10 @@ struct IteratorCharSequenceClassificationTests {
             operator fun hasNext(): Boolean = current < end
             operator fun next(): Int { val old = current; current += 1; return old }
         }
-        fun stringLoop(s: String): Int { var count = 0; for (c in s) { count += c.code }; return count }
-        fun charSequenceLoop(s: CharSequence): Int { var count = 0; for (c in s) { count += c.code }; return count }
-        fun customTextLoop(s: Text): Int { var count = 0; for (c in s) { count += c.code }; return count }
-        fun nullableLoop(s: CharSequence?): Int { if (s == null) return 0; var count = 0; for (c in s) { count += c.code }; return count }
+        fun stringLoop(s: String): Int { var count = 0; for (c in s) { count += c - '\\u0000' }; return count }
+        fun charSequenceLoop(s: CharSequence): Int { var count = 0; for (c in s) { count += c - '\\u0000' }; return count }
+        fun customTextLoop(s: Text): Int { var count = 0; for (c in s) { count += c - '\\u0000' }; return count }
+        fun nullableLoop(s: CharSequence?): Int { if (s == null) return 0; var count = 0; for (c in s) { count += c - '\\u0000' }; return count }
         fun nominalLoop(counter: Counter): Int { var count = 0; for (x in counter) { count += x }; return count }
         fun rangeLoop(n: Int): Int { var count = 0; for (x in 0..n) { count += x }; return count }
         """, includeStdlib: false)
