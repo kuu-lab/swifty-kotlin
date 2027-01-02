@@ -15,8 +15,8 @@ public extension CompilerDriver {
     }
 }
 
-private extension JVMPhaseProvider {
-    static var bundled: Self {
+extension JVMPhaseProvider {
+    package static var bundled: Self {
         // One lifecycle per installed provider/driver, with the existing
         // process-shared cache selected only by test runs.
         let archiveCacheSession = JVMClasspathArchiveCacheSession()

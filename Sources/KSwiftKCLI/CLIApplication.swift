@@ -1,5 +1,6 @@
 import CompilerBackend
 import CompilerCore
+import JVMFrontend
 import Foundation
 #if canImport(Darwin)
 import Darwin
@@ -247,7 +248,7 @@ final class CLICompilerService: @unchecked Sendable {
     private init() {
         KklibBatchSession.isEnabled = true
         let phaseBox = CLIBackendPhaseBox(makeBackendPhases(keepLLVMContextAlive: true))
-        driver = CompilerDriver(
+        driver = JVMFrontendDriver.makeDriver(
             backendPhases: { phaseBox.phases },
             backendPrefetch: { prefetchBackendLinkInputs(for: $0) }
         )
