@@ -66,6 +66,18 @@ private let randomAccessRuntimeTypeID = runtimeStableNominalTypeID(
     fqName: "kotlin.collections.RandomAccess"
 )
 
+/// EmptyList shares the generic List tag, but only the canonical singleton
+/// implements this marker. Keep the check local to its existing identity.
+func runtimeCanonicalEmptyListHasRandomAccess(
+    rawValue: Int,
+    sourceTypeID: Int64,
+    targetTypeID: Int64
+) -> Bool {
+    sourceTypeID == listRuntimeTypeID
+        && targetTypeID == randomAccessRuntimeTypeID
+        && rawValue == emptyListSingletonRaw
+}
+
 private func registerListViewTypeEdges(id: Int64, flags: Int) {
     let mutable = flags & 1 != 0
     let randomAccess = flags & 2 != 0
@@ -95,11 +107,19 @@ func runtimeListViewTypeIDFlags(_ typeID: Int64) -> (mutable: Bool, randomAccess
 
 private func runtimeListHasConformance(_ raw: Int, to typeID: Int64) -> Bool {
     guard let sourceTypeID = runtimeObjectTypeID(rawValue: raw) else { return false }
+    // Give views the same JVM-erased mutability as their backing list's
+    // public type checks, while retaining the shared helper's exclusions.
     return runtimeIsAssignable(sourceTypeID: sourceTypeID, targetTypeID: typeID)
+        || runtimeIsJvmErasedListAssignable(rawValue: raw, sourceTypeID: sourceTypeID, targetTypeID: typeID)
 }
 
-func runtimeSubListTypeID(_ raw: Int) -> Int64 {
-    runtimeListViewTypeID(
+func runtimeSubListTypeID(_ raw: Int, list: RuntimeListBox) -> Int64 {
+    // Kotlin's read-only AbstractList.SubList implements RandomAccess even
+    // when the actual reversed parent does not.
+    if list.isReadOnlyReversedListFamily {
+        return runtimeListViewTypeID(mutable: false, randomAccess: true)
+    }
+    return runtimeListViewTypeID(
         mutable: runtimeListHasConformance(raw, to: mutableListRuntimeTypeID),
         randomAccess: runtimeListHasConformance(raw, to: randomAccessRuntimeTypeID)
     )

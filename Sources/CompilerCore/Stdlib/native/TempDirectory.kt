@@ -35,5 +35,8 @@ public external fun createTempDir(prefix: String, suffix: String?): File
     replaceWith = ReplaceWith("kotlin.io.path.createTempDirectory(prefix)"),
     level = DeprecationLevel.ERROR
 )
-@KsSymbolName("__kk_io_createTempDir")
-public external fun createTempDir(prefix: String, suffix: String?, directory: File?): File
+public fun createTempDir(prefix: String = "tmp", suffix: String? = null, directory: File? = null): File {
+    @KsSymbolName("__kk_io_createTempDir")
+    external fun createTempDirRuntime(prefix: String, suffix: String?, directory: File?): File
+    return createTempDirRuntime(prefix, suffix, directory)
+}

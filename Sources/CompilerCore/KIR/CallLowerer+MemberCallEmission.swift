@@ -838,7 +838,7 @@ extension CallLowerer {
                 arguments: &finalArguments
             )
         }
-        if normalized.defaultMask != 0,
+        if normalized.hasOmittedDefaultArguments,
            let chosenCallee
         {
             let stubOwner = driver.callSupportLowerer.defaultStubOwnerSymbol(for: chosenCallee, sema: sema, callBinding: callBinding)
@@ -1706,7 +1706,7 @@ extension CallLowerer {
                 sema: sema, arena: arena, interner: interner, instructions: &instructions
             )
             instructions.append(.call(
-                callee: interner.intern("kk_unbox_bool_static"),
+                callee: interner.intern("__kk_unbox_bool_static"),
                 arguments: [boxedResult], result: result, canThrow: false
             ))
         default:

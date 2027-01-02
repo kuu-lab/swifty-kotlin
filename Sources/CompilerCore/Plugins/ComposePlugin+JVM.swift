@@ -58,9 +58,13 @@ extension JVMClasspathIndex {
     }
 
     var composeContentMethod: JVMForeignMethod? {
-        guard hasComposableLambdaFactory else { return nil }
-        return composeMethod(owner: Self.composeView, name: "setContent",
-                             descriptor: "(Lkotlin/jvm/functions/Function2;)V", isStatic: false)
+        guard hasComposableLambdaFactory,
+              let method = composeMethod(owner: Self.composeView, name: "setContent",
+                  descriptor: "(Lkotlin/jvm/functions/Function2;)V", isStatic: false) else { return nil }
+        // A Kotlin declaration of an ordinary Function2 is not a Compose
+        // callback. Keep the existing physical contract for Java/no metadata.
+        if let function = method.kotlinFunction, function.composableParameters != [0] { return nil }
+        return method
     }
 
     var composeIntStateFactory: JVMForeignMethod? {

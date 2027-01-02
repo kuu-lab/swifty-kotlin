@@ -246,6 +246,10 @@ final class LLVMCAPIBindings {
     private let handle: UnsafeMutableRawPointer
     let libraryPath: String
 
+    var nativeSymbolResolver: SymbolResolver {
+        SymbolResolver { [self] name in dlsym(handle, name) }
+    }
+
     var llvmVersion: String? {
         typealias GetVersion = @convention(c) (
             UnsafeMutablePointer<UInt32>, UnsafeMutablePointer<UInt32>, UnsafeMutablePointer<UInt32>

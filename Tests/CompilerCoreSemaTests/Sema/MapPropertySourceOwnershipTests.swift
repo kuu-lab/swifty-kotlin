@@ -364,8 +364,9 @@ struct MapSizeSourceOwnershipTests {
 }
 
 extension MapEntriesSourceOwnershipTests {
-    @Test
-    func syntheticMapPropertiesKeepDistinctOwnersAndCollectionShapes() throws {
+    @Test(arguments: [0, 1, 2])
+    func syntheticMapPropertiesKeepDistinctOwnersAndCollectionShapes(importMode: Int) throws {
+        let importedChecked = importMode == 2
         let phase = DataFlowSemaPhase()
         let symbols = SymbolTable()
         let types = TypeSystem()
@@ -383,10 +384,28 @@ extension MapEntriesSourceOwnershipTests {
         let keysName = interner.intern("keys")
         let existingKeys = symbols.define(
             kind: .property, name: keysName, fqName: mapPath + [keysName],
-            declSite: nil, visibility: .public, flags: []
+            declSite: nil, visibility: .public, flags: importMode == 0 ? [] : [.importedLibrary]
         )
         symbols.setParentSymbol(map, for: existingKeys)
-        symbols.setPropertyType(types.intType, for: existingKeys)
+        let declaredKeysType: TypeID
+        if importedChecked {
+            let set = try #require(symbols.lookupNominal(fqName: packagePath + [interner.intern("Set")]))
+            let key = phase.ensureSyntheticTypeParameterSymbol(
+                named: "K", in: mapPath, symbols: symbols, interner: interner
+            )
+            let keyType = types.make(.typeParam(TypeParamType(symbol: key, nullability: .nonNull)))
+            declaredKeysType = types.make(.classType(ClassType(
+                classSymbol: set, args: [.invariant(keyType)], nullability: .nonNull
+            )))
+            symbols.setExternalLinkName("__kk_map_keys_checked", for: existingKeys)
+        } else {
+            // Bare or unchecked import still uses the existing fallback.
+            declaredKeysType = types.intType
+            if importMode == 1 {
+                symbols.setExternalLinkName("__kk_map_keys", for: existingKeys)
+            }
+        }
+        symbols.setPropertyType(declaredKeysType, for: existingKeys)
 
         let rows = [
             (mapPath, [("entries", "Set"), ("keys", "Set"), ("values", "Collection"), ("size", "Int")]),
@@ -410,6 +429,14 @@ extension MapEntriesSourceOwnershipTests {
                     #expect(symbols.parentSymbol(for: id) == owner)
                     if owner == map, propertyName == "keys" {
                         #expect(id == existingKeys)
+                        if importedChecked {
+                            #expect(symbols.propertyType(for: id) == declaredKeysType)
+                            #expect(symbols.externalLinkName(for: id) == "__kk_map_keys_checked")
+                        } else {
+                            #expect(symbols.externalLinkName(for: id) == "__kk_map_keys")
+                        }
+                    } else {
+                        #expect(symbols.externalLinkName(for: id) == "__kk_map_\(propertyName)")
                     }
                     let type = try #require(symbols.propertyType(for: id))
                     if typeName == "Int" {

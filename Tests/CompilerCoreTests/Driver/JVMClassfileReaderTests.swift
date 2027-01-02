@@ -474,6 +474,39 @@ struct JVMClassReaderNestingTests {
 
 @Suite struct JVMSharedMetadataCarrierTests {
     @Test
+    func regexExtensionPhysicalMemberShapeLivesInIndependentABI() {
+        let sequence = JVMValueType.reference("java/lang/CharSequence", nullable: false)
+        let regex = JVMValueType.reference("kotlin/text/Regex", nullable: false)
+        let transform = JVMValueType.reference("kotlin/jvm/functions/Function1", nullable: false)
+        let list = JVMValueType.reference("java/util/List", nullable: false)
+        let series = JVMValueType.reference("kotlin/sequences/Sequence", nullable: false)
+        let rows: [(String, String, [JVMValueType], JVMValueType, String)] = [
+            ("contains", "containsMatchIn", [], .boolean, "(Ljava/lang/CharSequence;)Z"),
+            ("matches", "matches", [], .boolean, "(Ljava/lang/CharSequence;)Z"),
+            ("replace", "replace", [.string], .string, "(Ljava/lang/CharSequence;Ljava/lang/String;)Ljava/lang/String;"),
+            ("replace", "replace", [transform], .string, "(Ljava/lang/CharSequence;Lkotlin/jvm/functions/Function1;)Ljava/lang/String;"),
+            ("replaceFirst", "replaceFirst", [.string], .string, "(Ljava/lang/CharSequence;Ljava/lang/String;)Ljava/lang/String;"),
+            ("split", "split", [.int], list, "(Ljava/lang/CharSequence;I)Ljava/util/List;"),
+            ("splitToSequence", "splitToSequence", [.int], series, "(Ljava/lang/CharSequence;I)Lkotlin/sequences/Sequence;"),
+        ]
+        for receiver: JVMValueType in [.string, sequence] {
+            for (name, expectedName, tail, result, descriptor) in rows {
+                let parameters = [receiver, regex] + tail
+                let facade = CompilerJVMABI.JVMForeignMethod(owner: "kotlin/text/StringsKt", name: name,
+                    descriptor: "(" + parameters.map(\.descriptor).joined() + ")" + result.descriptor,
+                    parameters: parameters, result: result, isStatic: true, isInterface: false, isAbstract: false)
+                let member = facade.regexExtensionMember
+                #expect(member.owner == "kotlin/text/Regex")
+                #expect(member.name == expectedName)
+                #expect(member.descriptor == descriptor)
+                #expect(member.parameters == [sequence] + tail)
+                #expect(member.result == result)
+                #expect(!member.isStatic && !member.isInterface && !member.isAbstract)
+            }
+        }
+    }
+
+    @Test
     func rawClassfileInventoryUsesIndependentPackageCarriers() throws {
         #expect(ObjectIdentifier(CompilerCore.JVMClassInfo.self) == ObjectIdentifier(CompilerJVMABI.JVMClassInfo.self))
         #expect(ObjectIdentifier(CompilerCore.JVMInnerClassInfo.self) == ObjectIdentifier(CompilerJVMABI.JVMInnerClassInfo.self))

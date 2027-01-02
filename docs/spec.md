@@ -84,7 +84,6 @@ public struct CompilerOptions: Equatable {
     public var irFlags: [String]
     public var runtimeFlags: [String]
     public var diagnosticsFormat: DiagnosticsFormat
-    public var stdlibSearchPaths: [String]
     public var includeStdlib: Bool
     public var incrementalCachePath: String?
     public var entryPointFQName: String?     // exact file-level executable entry
@@ -95,8 +94,6 @@ public struct CompilerOptions: Equatable {
     public var stdlibLibraryPath: String?
     /// Search paths ordered with stdlibLibraryPath first and duplicates removed.
     public var effectiveLibrarySearchPaths: [String]
-
-    public static func defaultStdlibSearchPaths() -> [String]
 }
 ```
 

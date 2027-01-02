@@ -11,9 +11,9 @@ extension BuildKIRRegressionTests {
         case arrayNew = "kk_array_new"
         case arraySet = "kk_array_set"
         case boxInt = "kk_box_int"
-        case boxIntStatic = "kk_box_int_static"
+        case boxIntStatic = "__kk_box_int_static"
         case boxLong = "kk_box_long"
-        case boxLongNonnullStatic = "kk_box_long_nonnull_static"
+        case boxLongNonnullStatic = "__kk_box_long_nonnull_static"
         case functionInvoke = "kk_function_invoke"
         case objectNew = "kk_object_new"
         case inv = "kk_op_inv"
@@ -47,12 +47,12 @@ extension BuildKIRRegressionTests {
 
         var boxingNames: Set<String> {
             Set((RuntimeABISpec.boxingFunctions + RuntimeABISpec.staticPrimitiveBoxingFunctions)
-                .filter { $0.name.hasPrefix("kk_box_") }.map(\.name))
+                .filter { $0.name.hasPrefix("kk_box_") || $0.name.hasPrefix("__kk_box_") }.map(\.name))
         }
 
         var doubleBoxingNames: Set<String> {
             Set((RuntimeABISpec.boxingFunctions + RuntimeABISpec.staticPrimitiveBoxingFunctions)
-                .filter { $0.name.hasPrefix("kk_box_double") }.map(\.name))
+                .filter { $0.name.hasPrefix("kk_box_double") || $0.name.hasPrefix("__kk_box_double") }.map(\.name))
         }
 
         var operatorNames: Set<String> {

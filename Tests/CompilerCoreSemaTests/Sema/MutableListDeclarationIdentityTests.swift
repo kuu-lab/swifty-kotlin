@@ -4,6 +4,96 @@ import Testing
 
 @Suite
 struct MutableListDeclarationIdentityTests {
+    @Test(arguments: [false, true], [false, true])
+    func mutableListFactoryDoesNotOwnNominalOrBinder(imported: Bool, hasNominal: Bool) throws {
+        let phase = DataFlowSemaPhase()
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        let interner = StringInterner()
+        types.symbolTable = symbols
+        let pkg = phase.ensurePackage(path: ["kotlin", "collections"], symbols: symbols, interner: interner)
+        let name = interner.intern("MutableList")
+        let path = pkg + [name]
+        let binderName = interner.intern("E")
+        let binderPath = path + [binderName]
+        let location = SourceLocation(file: FileID(rawValue: 0), offset: 0)
+        let range = SourceRange(start: location, end: location)
+        let flags: SymbolFlags = imported ? [.importedLibrary] : []
+        let factory = symbols.define(
+            kind: .function, name: name, fqName: path,
+            declSite: imported ? nil : range, visibility: .public, flags: flags
+        )
+        let factoryBinder = symbols.define(
+            kind: .typeParameter, name: binderName, fqName: binderPath,
+            declSite: imported ? nil : range, visibility: .private, flags: flags
+        )
+        symbols.setParentSymbol(factory, for: factoryBinder)
+        let factoryType = types.make(.typeParam(TypeParamType(symbol: factoryBinder, nullability: .nonNull)))
+        let factorySignature = FunctionSignature(
+            parameterTypes: [factoryType], returnType: factoryType, typeParameterSymbols: [factoryBinder]
+        )
+        symbols.setFunctionSignature(factorySignature, for: factory)
+        let list = phase.ensureInterfaceSymbol(named: "List", in: pkg, symbols: symbols, interner: interner)
+        let mutableCollection = phase.ensureInterfaceSymbol(named: "MutableCollection", in: pkg, symbols: symbols, interner: interner)
+        let mutableIterable = phase.ensureInterfaceSymbol(named: "MutableIterable", in: pkg, symbols: symbols, interner: interner)
+        let declaredNominal: SymbolID?
+        let declaredBinder: SymbolID?
+        if hasNominal {
+            let owner = symbols.define(
+                kind: .interface, name: name, fqName: path,
+                declSite: imported ? nil : range, visibility: .public, flags: flags
+            )
+            let parameter = symbols.define(
+                kind: .typeParameter, name: binderName,
+                fqName: path + [interner.intern("$iface\(owner.rawValue)"), binderName],
+                declSite: imported ? nil : range, visibility: .private, flags: flags
+            )
+            types.setNominalTypeParameterSymbols([parameter], for: owner)
+            types.setNominalTypeParameterVariances([.invariant], for: owner)
+            declaredNominal = owner
+            declaredBinder = parameter
+        } else {
+            declaredNominal = nil
+            declaredBinder = nil
+            // The imported supertype patch also must not treat a factory as a nominal.
+            phase.patchImportedMutableListSupertypes(symbols: symbols, types: types, interner: interner)
+        }
+        var previousBinder: SymbolID?
+        for _ in 0 ..< 2 {
+            let nominal = phase.registerSyntheticMutableListStub(
+                symbols: symbols, types: types, interner: interner, kotlinCollectionsPkg: pkg,
+                listInterfaceSymbol: list, mutableCollectionInterfaceSymbol: mutableCollection,
+                mutableIterableInterfaceSymbol: mutableIterable
+            )
+            let binder = try #require(types.nominalTypeParameterSymbols(for: nominal).first)
+            #expect(nominal != factory && binder != factoryBinder)
+            #expect(symbols.symbol(nominal)?.kind == .interface)
+            #expect(symbols.lookupNominal(fqName: path) == nominal)
+            #expect(symbols.lookupAll(fqName: path).count == 2)
+            #expect(symbols.lookupAll(fqName: binderPath) == [factoryBinder])
+            #expect(types.nominalOwner(ofTypeParameter: binder) == nominal)
+            #expect(types.nominalTypeParameterSymbols(for: factory).isEmpty)
+            #expect(symbols.directSupertypes(for: factory).isEmpty)
+            #expect(symbols.parentSymbol(for: factoryBinder) == factory)
+            #expect(symbols.functionSignature(for: factory) == factorySignature)
+            #expect(types.nominalTypeParameterVariances(for: nominal) == [.invariant])
+            if let declaredNominal, let declaredBinder {
+                #expect(nominal == declaredNominal && binder == declaredBinder)
+                #expect(symbols.directSupertypes(for: nominal).isEmpty)
+            } else {
+                let binderType = types.make(.typeParam(TypeParamType(symbol: binder, nullability: .nonNull)))
+                #expect(symbols.directSupertypes(for: nominal) == [list, mutableCollection, mutableIterable])
+                #expect(types.nominalSupertypeTypeArgs(for: nominal, supertype: list) == [.out(binderType)])
+                #expect(types.nominalSupertypeTypeArgs(for: nominal, supertype: mutableCollection) == [.invariant(binderType)])
+                #expect(types.nominalSupertypeTypeArgs(for: nominal, supertype: mutableIterable) == [.invariant(binderType)])
+            }
+            if let previousBinder {
+                #expect(binder == previousBinder)
+            }
+            previousBinder = binder
+        }
+    }
+
     @Test func userExtensionsRetainTheirPredicateTypeDespiteReceiverSpelling() throws {
         let ctx = try semaContext(from: """
         package shadows

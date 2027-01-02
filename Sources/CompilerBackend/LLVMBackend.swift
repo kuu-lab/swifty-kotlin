@@ -233,7 +233,8 @@ final class LLVMBackend {
         linkOnceODRSymbols: Set<SymbolID> = [],
         serialPartitions: Bool = false,
         reportPartitionPlan: Bool = false,
-        bitcodeOutputPath: String? = nil
+        bitcodeOutputPath: String? = nil,
+        providerABI: NativeProviderABIRecorder? = nil
     ) throws -> (paths: [String], runtimeCallbackRawSymbols: Set<SymbolID>?) {
         guard CompilerOptions.isValidModuleName(moduleName) else {
             throw LLVMBackendError.nativeEmissionFailed(CompilerOptions.invalidModuleNameMessage)
@@ -271,7 +272,8 @@ final class LLVMBackend {
                         moduleName: moduleName,
                         serial: serialPartitions,
                         reportPlan: reportPartitionPlan,
-                        reportLibraryRawSymbols: reportLibraryRawSymbols
+                        reportLibraryRawSymbols: reportLibraryRawSymbols,
+                        providerABI: providerABI
                     )
                 } else {
                     if reportPartitionPlan {
@@ -283,7 +285,10 @@ final class LLVMBackend {
                     let objectPath = try NativeArtifactOutputPath.checked(
                         moduleName: moduleName, relativePath: "\(moduleName)_0.o", under: outputObjectsDir
                     )
-                    try emitter.emitObject(outputPath: objectPath, bitcodeOutputPath: bitcodeOutputPath, reportLibraryRawSymbols: reportLibraryRawSymbols)
+                    try emitter.emitObject(
+                        outputPath: objectPath, bitcodeOutputPath: bitcodeOutputPath,
+                        reportLibraryRawSymbols: reportLibraryRawSymbols, providerABI: providerABI
+                    )
                     paths = ["objects/\(moduleName)_0.o"]
                 }
                 return (paths, runtimeCallbackRawSymbols)

@@ -7,8 +7,8 @@ import Testing
 struct TailResultConversionTests {
 
     @Test(arguments: [
-        "kk_op_cast", "kk_op_cast_static", "kk_unbox", "kk_unbox_int_static",
-        "kk_box", "kk_box_long_nonnull", "kk_int_narrow", "kk_int_narrow_tagged",
+        "kk_op_cast", "kk_op_cast_static", "kk_unbox", "__kk_unbox_int_static",
+        "kk_box", "kk_box_long_nonnull", "__kk_box_long_nonnull_static", "kk_int_narrow", "kk_int_narrow_tagged",
         "kk_long_narrow", "kk_long_narrow_tagged",
     ])
     func conversionCallPreservesTailSuspendClassification(conversionName: String) {
@@ -17,7 +17,7 @@ struct TailResultConversionTests {
 
     @Test(arguments: [
         "kk_op_cas", "kk_unbo", "kk_bo", "kk_int_narro", "kk_long_narro",
-        "kk_uint_narrow", "kk_int_to_string",
+        "kk_uint_narrow", "kk_int_to_string", "__kk_box_unknown_static", "__kk_unbox_int",
     ])
     func nearMissCallDoesNotPreserveTailSuspendClassification(conversionName: String) {
         #expect(!transparentBody(afterSuspendCallNamed: conversionName))

@@ -830,6 +830,9 @@ public enum StdlibArtifactBuilder {
         let destination = artifactRoot.appendingPathComponent(relativePath)
         try fileManager.copyItem(atPath: prelinked, toPath: destination.path)
         try fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: destination.path)
+        if manifest["nativeStdlibABI"] != nil {
+            manifest["nativePrelinkedObjectDigest"] = try NativeStdlibABI.hash(destination.path)
+        }
         manifest["prelinkedObject"] = relativePath
         manifest["prelinkedObjectIncludesRuntime"] = true
         manifest["prelinkedCompilerVersion"] = CompilerBuildInfo.version

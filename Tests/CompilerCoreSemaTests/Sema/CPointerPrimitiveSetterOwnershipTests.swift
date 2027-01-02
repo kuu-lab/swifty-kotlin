@@ -74,6 +74,54 @@ struct CPointerPrimitiveSetterOwnershipTests {
         }
     }
 
+    @Test(arguments: NativeStdlibOwnershipMode.allCases)
+    func indexedNarrowLiteralsKeepTypedSetterABI(mode: NativeStdlibOwnershipMode) throws {
+        let ctx = try mode.context(for: """
+            @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+            import kotlinx.cinterop.*
+            fun put(b: CPointer<ByteVar>, s: CPointer<ShortVar>) {
+                b[0] = 65
+                b[1] = -1
+                b[0L] = -128
+                b[1L] = 127
+                s[0] = -30000
+                s[1] = 123
+                s[0L] = -32768
+                s[1L] = 32767
+            }
+            """)
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let types = sema.types
+        let expected: [(TypeID, TypeID, String)] = [
+            (types.intType, types.byteType, "kk_cpointer_set_byte"),
+            (types.intType, types.byteType, "kk_cpointer_set_byte"),
+            (types.longType, types.byteType, "kk_cpointer_set_byte"),
+            (types.longType, types.byteType, "kk_cpointer_set_byte"),
+            (types.intType, types.shortType, "kk_cpointer_set_short"),
+            (types.intType, types.shortType, "kk_cpointer_set_short"),
+            (types.longType, types.shortType, "kk_cpointer_set_short"),
+            (types.longType, types.shortType, "kk_cpointer_set_short"),
+        ]
+        let assignments = ast.arena.exprs.indices.compactMap { index -> (ExprID, ExprID, Int)? in
+            let id = ExprID(rawValue: Int32(index))
+            guard isUserSourceExpr(id, in: ctx),
+                  case let .indexedAssign(_, _, value, range)? = ast.arena.expr(id)
+            else { return nil }
+            return (id, value, range.start.offset)
+        }.sorted { $0.2 < $1.2 }
+        try #require(assignments.count == expected.count)
+        for ((id, value, _), (indexType, valueType, link)) in zip(assignments, expected) {
+            let chosen = try #require(sema.bindings.callBinding(for: id)?.chosenCallee)
+            let signature = try #require(sema.symbols.functionSignature(for: chosen))
+            #expect(signature.parameterTypes == [indexType, valueType])
+            #expect(signature.returnType == types.unitType)
+            #expect(sema.symbols.externalLinkName(for: chosen) == link)
+            #expect(!signature.canThrow)
+            #expect(sema.bindings.exprType(for: value) == valueType)
+        }
+    }
+
     @Test(arguments: [false, true])
     func wrongTypedValueOrIndexIsRejected(includeStdlib: Bool) throws {
         for signature in [

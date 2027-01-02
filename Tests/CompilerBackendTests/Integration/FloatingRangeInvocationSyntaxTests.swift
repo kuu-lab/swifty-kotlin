@@ -465,7 +465,7 @@ extension UserRangeInterfaceDispatchTests {
         let erased = try #require(functions.first { ctx.interner.resolve($0.name) == "genericControl" })
         #expect(!erased.body.contains {
             guard case let .call(_, callee, _, _, _, _, _, _) = $0 else { return false }
-            return ["kk_box_int_static", "kk_unbox_int_static"].contains(ctx.interner.resolve(callee))
+            return ["__kk_box_int_static", "__kk_unbox_int_static"].contains(ctx.interner.resolve(callee))
         })
         let ast = try #require(ctx.ast)
         let scalarChoices = ast.arena.exprs.enumerated().compactMap { index, expression -> SymbolID? in

@@ -331,6 +331,73 @@ assert "maxHeader := (readWord ctx (2 + packedWords + 1).toUInt64)" in typed
 assert "arr.push" not in typed
 
 # Borrowed-token scanners do not go through the word/scalar materializing transports.
+window_op = {
+    "module": "ParserProofs.Runtime.FrontendLexerRuntime",
+    "signature": {
+        "abi": "borrowedQueryScan", "function": "ParserProofs.Runtime.SourcePositionsFFI.computeWindow",
+        "parameters": ["USize", "USize", "USize", "Int", "Int", "Bool"],
+        "result": "ParserProofs.SourcePositions.Window",
+        "callback": {"function": "ParserProofs.Runtime.SourcePositionsFFI.readLineStart",
+                     "parameters": ["USize", "USize"], "result": "USize"},
+    },
+}
+Generate.generate([window_op], out)
+dispatch = (out / "TypedDispatch.c").read_text()
+swift = (out / "Generated.swift").read_text()
+assert "input->starts[index]" in dispatch and "lean_int64_to_int(coordinate)" in dispatch
+assert "lean_int64_to_int(character)" in dispatch and "lean_dec(window)" in dispatch
+assert "malloc(" not in dispatch and "memcpy(" not in dispatch and "lean_alloc" not in dispatch
+assert "struct SourceWindowQuery: Sendable" in swift and "UnsafeBufferPointer<Int>" in swift
+assert "Array(" not in swift and "Range<Int>" in swift
+callback = window_op["signature"]["callback"]
+for key, value in (("result", "USize"), ("parameters", ["USize"] * 6),
+                   ("callback", dict(callback, result="UInt64")),
+                   ("callback", dict(callback, parameters=["USize"])),
+                   ("callback", dict(callback, function="Other.readLineStart"))):
+    bad = json.loads(json.dumps(window_op))
+    bad["signature"][key] = value
+    try:
+        Generate.generate([bad], out)
+    except ValueError as error:
+        assert "unsupported borrowedQueryScan source window" in str(error)
+    else:
+        raise AssertionError(f"accepted invalid line index query: {key}={value}")
+
+fingerprint_op = {
+    "module": "ParserProofs.Runtime.HashingRuntime",
+    "signature": {
+        "abi": "borrowedByteScan", "function": "ParserProofs.Runtime.FileFingerprintSHA256.digest",
+        "parameters": ["USize", "USize"], "result": "ByteArray",
+        "callbacks": [
+            {"function": "ParserProofs.Runtime.FileFingerprintSHA256." + name,
+             "parameters": ["USize", "USize"], "result": result}
+            for name, result in (("readByte", "UInt8"), ("readWord", "UInt32"))
+        ],
+    },
+}
+Generate.generate([fingerprint_op], out)
+dispatch = (out / "TypedDispatch.c").read_text()
+swift = (out / "Generated.swift").read_text()
+assert "kswiftk_lean_file_sha256_digest((size_t)&input, count)" in dispatch
+assert "lean_sarray_size(digest) == 32" in dispatch and "lean_dec(digest)" in dispatch
+assert "malloc(" not in dispatch and "lean_alloc_sarray" not in dispatch
+assert dispatch.count("memcpy(") == 1 and "memcpy(output, lean_sarray_cptr(digest), 32)" in dispatch
+assert "struct FileFingerprintDigest: Sendable" in swift and "UnsafeRawBufferPointer" in swift
+callbacks = fingerprint_op["signature"]["callbacks"]
+for key, value in (("function", "Unknown.digest"), ("result", "UInt64"),
+                   ("parameters", ["USize"]), ("callbacks", callbacks[:1]),
+                   ("callbacks", callbacks[::-1]), ("callbacks", callbacks + callbacks[:1]),
+                   ("callbacks", [callbacks[0], dict(callbacks[1], result="UInt8")]),
+                   ("callbacks", [dict(callbacks[0], parameters=["USize"]), callbacks[1]])):
+    bad = json.loads(json.dumps(fingerprint_op))
+    bad["signature"][key] = value
+    try:
+        Generate.generate([bad], out)
+    except ValueError as error:
+        assert "unsupported borrowedByteScan" in str(error)
+    else:
+        raise AssertionError(f"accepted invalid fingerprint signature: {key}={value}")
+
 borrowed_ops = [{
     "module": "ParserProofs.Runtime.BorrowedTokenTests",
     "signature": {"abi": "borrowedTokenScan", "function": function,
@@ -997,6 +1064,44 @@ for invalid in (alias_ops[:1], [alias_ops[0],alias_ops[0]]):
         assert "actual typealias borrowed query" in str(error)
     else:
         raise AssertionError("accepted incomplete shared lookup pair")
+
+bounds_op = {
+    "module": "ParserProofs.Runtime.BorrowedTokenTests",
+    "signature": {"abi": "borrowedMultiQueryScan",
+                  "function": "ParserProofs.Runtime.ConflictingClassUpperBounds.run",
+                  "parameters": ["USize", "USize"], "result": "IO Unit",
+                  "callbacks": [
+                      {"function": "ParserProofs.Runtime.ConflictingClassUpperBounds.boundKind",
+                       "parameters": ["USize", "USize"], "result": "IO UInt8"},
+                      {"function": "ParserProofs.Runtime.ConflictingClassUpperBounds.isSubtype",
+                       "parameters": ["USize", "USize", "USize"], "result": "IO Bool"},
+                      {"function": "ParserProofs.Runtime.ConflictingClassUpperBounds.emitConflict",
+                       "parameters": ["USize", "USize", "USize"], "result": "IO Unit"}]},
+}
+Generate.generate([bounds_op], out)
+dispatch = (out / "TypedDispatch.c").read_text()
+swift = (out / "Generated.swift").read_text()
+assert "int32_t kswiftk_lean_parser_conflicting_class_upper_bounds_pair_v1(void *state, size_t arg0, uint8_t (*query0)(void *, size_t), uint8_t (*query1)(void *, size_t, size_t), size_t *out0, size_t *out1)" in dispatch
+assert "*callbacks->out0 = value0;" in dispatch and "*callbacks->out1 = value1;" in dispatch
+assert "if (!callbacks->out0 || !callbacks->out1) return lean_io_result_mk_error" in dispatch
+assert "bool ok = lean_io_result_is_ok(result);" in dispatch and dispatch.count("lean_dec_ref(result);") == 1
+assert "struct ConflictingClassUpperBoundsBorrowedMultiQueryScan: Sendable" in swift
+assert "Query0, Query1, UnsafeMutablePointer<UInt>, UnsafeMutablePointer<UInt>) -> Int32" in swift
+assert "Query2" not in swift
+for index, field, value in (
+    (0, "result", "IO UInt32"),
+    (1, "result", "IO UInt8"),
+    (2, "parameters", ["USize", "UInt32", "UInt32"]),
+    (2, "result", "IO Bool"),
+):
+    bad = json.loads(json.dumps(bounds_op))
+    bad["signature"]["callbacks"][index][field] = value
+    try:
+        Generate.generate([bad], out)
+    except ValueError as error:
+        assert "unsupported borrowedMultiQueryScan shape" in str(error)
+    else:
+        raise AssertionError("accepted wrong conflicting class upper bounds ABI")
 
 component_op = {
     "module": "ParserProofs.Runtime.BorrowedTokenTests",
