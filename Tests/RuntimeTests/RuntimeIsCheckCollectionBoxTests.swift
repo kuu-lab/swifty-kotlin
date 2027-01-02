@@ -44,6 +44,71 @@ struct RuntimeIsCheckCollectionBoxTests {
         #expect(snapshot() == expected)
     }
 
+    @Test(arguments: [false, true])
+    func concreteListFactoriesAreSerializableWithoutMarkingListInterfaces(resetMetadata: Bool) {
+        if resetMetadata { kk_runtime_reset_metadata() }
+        let serializable = token("java.io.Serializable")
+        let list = token("kotlin.collections.List")
+        let mutableList = token("kotlin.collections.MutableList")
+
+        var thrown = 0
+        let array = kk_array_new(2)
+        let nonSerializable = kk_object_new(0, Int(runtimeStableNominalTypeID(fqName: "test.ListElement")))
+        kk_array_set(array, 0, nonSerializable, &thrown)
+        kk_array_set(array, 1, kk_box_int(7), &thrown)
+        #expect(thrown == 0)
+
+        let empty = kk_emptyList()
+        let singleton = kk_singleton_list_of(nonSerializable)
+        let multiple = kk_list_of(array, 2)
+        let mutableEmpty = kk_array_list_of(0, 0)
+        let mutableSingleton = kk_array_list_of(array, 1)
+        let mutableMultiple = kk_array_list_of(array, 2)
+        #expect(kk_list_of(0, 0) == empty)
+        let factoryValues = [
+            (empty, listRuntimeTypeID), (singleton, singletonListRuntimeTypeID),
+            (multiple, arraysBackedListRuntimeTypeID),
+            (mutableEmpty, arrayListRuntimeTypeID), (mutableSingleton, arrayListRuntimeTypeID),
+            (mutableMultiple, arrayListRuntimeTypeID),
+        ]
+        for (raw, typeID) in factoryValues {
+            #expect(runtimeObjectTypeID(rawValue: raw) == typeID)
+            #expect(kk_op_is(raw, list) == 1)
+            #expect(kk_op_is(raw, serializable) == 1)
+            #expect(kk_op_safe_cast(raw, serializable) == raw)
+            thrown = 0
+            #expect(kk_op_cast(raw, serializable, &thrown) == raw)
+            #expect(thrown == 0)
+        }
+        #expect(kk_op_is(empty, mutableList) == 0)
+        #expect(kk_op_is(mutableEmpty, mutableList) == 1)
+
+        // A plain List-tagged box, even when empty or read-only, is not the
+        // canonical EmptyList. A subList is a view, not its Serializable base.
+        let plain = registerRuntimeObject(RuntimeListBox(elements: []), typeID: listRuntimeTypeID)
+        runtimeListBox(from: plain)?.freeze()
+        let sublist = kk_list_subList(mutableMultiple, 0, 1, &thrown)
+        #expect(thrown == 0)
+        let customID = runtimeStableNominalTypeID(fqName: "test.NonSerializableList")
+        runtimeRegisterTypeEdge(childTypeID: customID, parentTypeID: listRuntimeTypeID)
+        let custom = kk_object_new(0, Int(customID))
+        let wrapped = kk_value_class_box(multiple, Int(runtimeStableNominalTypeID(fqName: "test.WrappedList")))
+        for raw in [plain, sublist, custom, wrapped, nonSerializable] {
+            #expect(kk_op_is(raw, serializable) == 0)
+            #expect(kk_op_safe_cast(raw, serializable) == runtimeNullSentinelInt)
+            thrown = 0
+            _ = kk_op_cast(raw, serializable, &thrown)
+            #expect(thrown != 0)
+            #expect(kk_op_is(thrown, token("kotlin.ClassCastException")) == 1)
+        }
+        #expect(kk_op_is(custom, list) == 1)
+        #expect(kk_op_is(sublist, list) == 1)
+        #expect(kk_op_is(wrapped, list) == 0)
+        #expect(kk_op_is(runtimeNullSentinelInt, serializable) == 0)
+        #expect(!runtimeIsAssignable(sourceTypeID: listRuntimeTypeID, targetTypeID: runtimeListSerializableTypeID))
+        #expect(!runtimeIsAssignable(sourceTypeID: mutableListRuntimeTypeID, targetTypeID: runtimeListSerializableTypeID))
+    }
+
     @Test
     func hashSetSubclassesAttachBackingStorage() throws {
         let subclassID = runtimeStableNominalTypeID(fqName: "test.HashSetSubclass")

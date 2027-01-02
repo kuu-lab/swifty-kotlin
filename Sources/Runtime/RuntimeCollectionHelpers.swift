@@ -25,6 +25,10 @@ let listRuntimeTypeID = registerCollectionTypeID(
     fqName: "kotlin.collections.List", parentTypeID: collectionRuntimeTypeID
 )
 
+// Serializable is a property of the concrete JVM list implementations,
+// not the List/MutableList interfaces or every RuntimeListBox storage shape.
+let runtimeListSerializableTypeID = runtimeStableNominalTypeID(fqName: "java.io.Serializable")
+
 let mutableListRuntimeTypeID: Int64 = {
     let id = runtimeStableNominalTypeID(fqName: "kotlin.collections.MutableList")
     runtimeRegisterTypeEdge(childTypeID: id, parentTypeID: listRuntimeTypeID)
@@ -106,6 +110,7 @@ let arrayListRuntimeTypeID: Int64 = {
     runtimeRegisterTypeEdge(childTypeID: id, parentTypeID: mutableListRuntimeTypeID)
     runtimeRegisterTypeEdge(childTypeID: id, parentTypeID: abstractMutableListRuntimeTypeID)
     runtimeRegisterTypeEdge(childTypeID: id, parentTypeID: randomAccessRuntimeTypeID)
+    runtimeRegisterTypeEdge(childTypeID: id, parentTypeID: runtimeListSerializableTypeID)
     return id
 }()
 
@@ -128,6 +133,7 @@ let singletonListRuntimeTypeID: Int64 = {
     let id = runtimeStableNominalTypeID(fqName: "java.util.Collections.SingletonList")
     runtimeRegisterTypeEdge(childTypeID: id, parentTypeID: listRuntimeTypeID)
     runtimeRegisterTypeEdge(childTypeID: id, parentTypeID: randomAccessRuntimeTypeID)
+    runtimeRegisterTypeEdge(childTypeID: id, parentTypeID: runtimeListSerializableTypeID)
     return id
 }()
 
@@ -138,6 +144,7 @@ let arraysBackedListRuntimeTypeID: Int64 = {
     let id = runtimeStableNominalTypeID(fqName: "java.util.Arrays.ArrayList")
     runtimeRegisterTypeEdge(childTypeID: id, parentTypeID: listRuntimeTypeID)
     runtimeRegisterTypeEdge(childTypeID: id, parentTypeID: randomAccessRuntimeTypeID)
+    runtimeRegisterTypeEdge(childTypeID: id, parentTypeID: runtimeListSerializableTypeID)
     return id
 }()
 
@@ -333,6 +340,9 @@ func runtimeRegisterCollectionTypeEdges() {
     runtimeRegisterTypeEdge(childTypeID: singletonListRuntimeTypeID, parentTypeID: randomAccessRuntimeTypeID)
     runtimeRegisterTypeEdge(childTypeID: arraysBackedListRuntimeTypeID, parentTypeID: listRuntimeTypeID)
     runtimeRegisterTypeEdge(childTypeID: arraysBackedListRuntimeTypeID, parentTypeID: randomAccessRuntimeTypeID)
+    for concreteListTypeID in [arrayListRuntimeTypeID, singletonListRuntimeTypeID, arraysBackedListRuntimeTypeID] {
+        runtimeRegisterTypeEdge(childTypeID: concreteListTypeID, parentTypeID: runtimeListSerializableTypeID)
+    }
 
     runtimeRegisterTypeEdge(childTypeID: mutableSetRuntimeTypeID, parentTypeID: mutableCollectionRuntimeTypeID)
     runtimeRegisterTypeEdge(childTypeID: setRuntimeTypeID, parentTypeID: collectionRuntimeTypeID)

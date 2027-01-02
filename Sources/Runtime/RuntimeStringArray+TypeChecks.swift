@@ -355,7 +355,12 @@ public func kk_op_is(_ value: Int, _ typeToken: Int) -> Int {
         }
         if let sourceTypeID = runtimeObjectTypeID(rawValue: value) {
             registerSortedCollectionTypeEdgesOnce()
+            // The canonical EmptyList reuses the general List tag; only this
+            // exact singleton is Serializable, not other List-tagged boxes.
             if runtimeIsAssignable(sourceTypeID: sourceTypeID, targetTypeID: payload)
+                || (sourceTypeID == listRuntimeTypeID
+                    && payload == runtimeListSerializableTypeID
+                    && value == emptyListSingletonRaw)
                 || runtimeIsJvmErasedListAssignable(
                     rawValue: value,
                     sourceTypeID: sourceTypeID,
