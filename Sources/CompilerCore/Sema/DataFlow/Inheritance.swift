@@ -1522,13 +1522,16 @@ extension DataFlowSemaPhase {
                     }
                     parent = symbols.parentSymbol(for: owner)
                 }
+                // Parent traversal is innermost first, while the inheritance
+                // resolver expects the same outermost-first order as bindInheritanceEdges.
+                let lexicalClassScopes = Array(enclosingClassScopes.reversed())
                 for entry in entries where entry.delegateExpression != nil {
                     guard let resolved = resolveNominalSymbolAndTypeArgs(
                         entry.typeRef,
                         currentPackage: file.packageFQName,
                         imports: file.imports,
                         enclosingTypeParameters: enclosingTypeParameters,
-                        enclosingClassScopes: enclosingClassScopes,
+                        enclosingClassScopes: lexicalClassScopes,
                         ast: ast,
                         sourceManager: sourceManager,
                         symbols: symbols,
