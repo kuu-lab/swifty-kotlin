@@ -220,6 +220,104 @@ struct ChannelUpperBoundMemberTests {
 
 @Suite
 struct ChannelIteratorElementTypeTests {
+    @Test(arguments: ["bare", "interface", "class"])
+    func importedIteratorNominalWinsOverLegacyClassShell(kind: String) throws {
+        let imported = kind != "bare"
+        let ownerKind: SymbolKind = kind == "interface" ? .interface : .class
+        let phase = DataFlowSemaPhase()
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        let interner = StringInterner()
+        types.symbolTable = symbols
+        let previousIndex = BundledSyntheticStubRegistration.bundledIndex
+        let previousTypes = BundledSyntheticStubRegistration.types
+        let previousSkippedCount = BundledSyntheticStubRegistration.skippedCount
+        defer {
+            BundledSyntheticStubRegistration.bundledIndex = previousIndex
+            BundledSyntheticStubRegistration.types = previousTypes
+            BundledSyntheticStubRegistration.skippedCount = previousSkippedCount
+        }
+        BundledSyntheticStubRegistration.bundledIndex = .empty
+        BundledSyntheticStubRegistration.types = types
+        BundledSyntheticStubRegistration.skippedCount = 0
+        let fqName = ["kotlinx", "coroutines", "channels", "ChannelIterator"].map(interner.intern)
+        let function = symbols.define(
+            kind: .function, name: fqName.last!, fqName: fqName, declSite: nil,
+            visibility: .public, flags: []
+        )
+        var expected: SymbolID?
+        var expectedType: TypeID?
+        var parameter: SymbolID?
+        if imported {
+            let owner = symbols.define(
+                kind: ownerKind, name: fqName.last!, fqName: fqName, declSite: nil,
+                visibility: .public, flags: [.importedLibrary]
+            )
+            let name = interner.intern("E")
+            let binder = symbols.define(
+                kind: .typeParameter, name: name, fqName: fqName + [name], declSite: nil,
+                visibility: .private, flags: [.importedLibrary]
+            )
+            symbols.setParentSymbol(owner, for: binder)
+            types.setNominalTypeParameterSymbols([binder], for: owner)
+            types.setNominalTypeParameterVariances([.out], for: owner)
+            let type = types.make(.classType(ClassType(
+                classSymbol: owner, args: [.invariant(types.make(.typeParam(TypeParamType(symbol: binder))))]
+            )))
+            symbols.setPropertyType(type, for: owner)
+            expected = owner
+            expectedType = type
+            parameter = binder
+        }
+        var context = SyntheticCoroutineRegistryContext(
+            symbols: symbols, types: types, interner: interner,
+            bundledIndex: .empty, projectsCoroutineContextIsActive: false
+        )
+        phase.registerCoroutinePackageTree(context: &context)
+        phase.registerChannelAndFlowPackages(context: &context)
+        for _ in 0 ..< 2 {
+            phase.registerCoreCoroutineTypes(context: &context)
+            phase.registerCoroutineNominalTypes(context: &context)
+            phase.registerContinuationStubs(context: &context)
+            let owner = try #require(context.channelIteratorSymbol)
+            if let expected {
+                #expect(owner == expected)
+            } else {
+                expected = owner
+                expectedType = nominalType(owner, types: types)
+            }
+            #expect(Set(symbols.lookupAll(fqName: fqName)) == [function, owner])
+            #expect(symbols.symbol(owner)?.kind == ownerKind)
+            #expect(symbols.symbol(owner)?.flags.contains(.synthetic) == !imported)
+            #expect(context.channelIteratorType == expectedType)
+            #expect(symbols.propertyType(for: owner) == expectedType)
+            if let parameter {
+                #expect(types.nominalTypeParameterSymbols(for: owner) == [parameter])
+                #expect(types.nominalTypeParameterVariances(for: owner) == [.out])
+                #expect(symbols.parentSymbol(for: parameter) == owner)
+            }
+        }
+    }
+
+    @Test
+    func sourceIteratorInterfaceHasNoCompetingBootstrapClass() throws {
+        let ctx = try semaContext(from: """
+        package kotlinx.coroutines.channels
+        interface ChannelIterator<out E> {
+            fun next(): E
+        }
+        """)
+        let sema = try #require(ctx.sema)
+        let fqName = ["kotlinx", "coroutines", "channels", "ChannelIterator"].map(ctx.interner.intern)
+        let candidates = sema.symbols.lookupAll(fqName: fqName)
+        try #require(candidates.count == 1)
+        let owner = try #require(candidates.first)
+        #expect(sema.symbols.symbol(owner)?.kind == .interface)
+        #expect(sema.symbols.isSourceBackedSymbol(owner))
+        #expect(sema.types.nominalTypeParameterSymbols(for: owner).count == 1)
+        #expect(sema.types.nominalTypeParameterVariances(for: owner) == [.out])
+    }
+
     @Test
     func iterationPreservesElementTypes() throws {
         let library = try stdlibLibraryPath(useLibrary: true)
