@@ -12,8 +12,8 @@ struct JVMAbstractListRegistrationTests {
         try SemaPhase().run(ctx)
     }
 
-    @Test(arguments: [false, true])
-    func importedAbstractListPreservesBinderMembersAndParents(hasCompleteEdges: Bool) throws {
+    @Test(arguments: [false, true], ["ordinary", "extension", "both"])
+    func importedAbstractListPreservesBinderMembersAndParents(hasCompleteEdges: Bool, memberShape: String) throws {
         let phase = DataFlowSemaPhase()
         let interner = StringInterner()
         let symbols = SymbolTable()
@@ -55,16 +55,24 @@ struct JVMAbstractListRegistrationTests {
         }
         let memberName = interner.intern("indexOf")
         let memberPath = path + [memberName]
-        let member = symbols.define(
-            kind: .function, name: memberName, fqName: memberPath,
-            declSite: nil, visibility: .public, flags: [.importedLibrary]
-        )
-        symbols.setParentSymbol(owner, for: member)
-        let signature = FunctionSignature(
-            receiverType: declaredType, parameterTypes: [element], returnType: types.intType,
-            typeParameterSymbols: [binder], classTypeParameterCount: 1
-        )
-        symbols.setFunctionSignature(signature, for: member)
+        func importedMember(isExtension: Bool) -> (SymbolID, FunctionSignature) {
+            let member = symbols.define(
+                kind: .function, name: memberName, fqName: memberPath,
+                declSite: nil, visibility: .public,
+                flags: isExtension ? [.importedLibrary, .memberExtension] : [.importedLibrary]
+            )
+            symbols.setParentSymbol(owner, for: member)
+            let signature = FunctionSignature(
+                receiverType: isExtension ? types.stringType : declaredType,
+                parameterTypes: [element], returnType: types.intType,
+                typeParameterSymbols: [binder], classTypeParameterCount: 1
+            )
+            symbols.setFunctionSignature(signature, for: member)
+            return (member, signature)
+        }
+        let ordinary = memberShape != "extension" ? importedMember(isExtension: false) : nil
+        let extensionMember = memberShape != "ordinary" ? importedMember(isExtension: true) : nil
+        var previousOrdinary: SymbolID?
         for _ in 0 ..< 2 {
             #expect(phase.registerSyntheticAbstractListStub(
                 symbols: symbols, types: types, interner: interner, kotlinCollectionsPkg: pkg,
@@ -80,8 +88,27 @@ struct JVMAbstractListRegistrationTests {
                 #expect(symbols.supertypeTypeArgs(for: owner, supertype: parent) == [.invariant(element)])
                 #expect(types.nominalSupertypeTypeArgs(for: owner, supertype: parent) == [.invariant(element)])
             }
-            #expect(symbols.lookupAll(fqName: memberPath) == [member])
-            #expect(symbols.functionSignature(for: member) == signature)
+            let members = symbols.lookupAll(fqName: memberPath)
+            #expect(members.count == (extensionMember == nil ? 1 : 2))
+            for (member, signature) in [ordinary, extensionMember].compactMap({ $0 }) {
+                #expect(members.contains(member))
+                #expect(symbols.functionSignature(for: member) == signature)
+            }
+            let ordinaryMembers = members.filter {
+                symbols.symbol($0)?.flags.contains(.memberExtension) == false
+            }
+            try #require(ordinaryMembers.count == 1)
+            let ordinaryID = try #require(ordinaryMembers.first)
+            if let (declared, _) = ordinary {
+                #expect(ordinaryID == declared)
+            } else {
+                #expect(symbols.isSyntheticStubSymbol(ordinaryID))
+                #expect(symbols.functionSignature(for: ordinaryID)?.receiverType == declaredType)
+                #expect(symbols.functionSignature(for: ordinaryID)?.parameterTypes == [element])
+                #expect(symbols.functionSignature(for: ordinaryID)?.typeParameterSymbols == [binder])
+            }
+            if let previousOrdinary { #expect(previousOrdinary == ordinaryID) }
+            previousOrdinary = ordinaryID
             let fallback = try #require(symbols.lookup(fqName: path + [interner.intern("lastIndexOf")]))
             #expect(symbols.functionSignature(for: fallback)?.typeParameterSymbols == [binder])
             #expect(symbols.functionSignature(for: fallback)?.parameterTypes == [element])
