@@ -176,7 +176,8 @@ struct CollectionEndpointResolutionTests {
             let path = ctx.sourceManager.path(of: file)
             declarations[path.hasPrefix("__bundled_kotlin/") ? path : "user", default: 0] += 1
         }
-        #expect(declarations["__bundled_kotlin/collections/Iterables.kt"] == 4)
+        #expect(declarations["__bundled_kotlin/collections/Iterables.kt"] == 2)
+        #expect(declarations["__bundled_kotlin/collections/CollectionRequiredEnds.kt"] == 2)
         #expect(declarations["__bundled_kotlin/collections/ListSearchHOF.kt"] == 4)
         #expect(declarations["user"] == 2)
     }
