@@ -3721,8 +3721,12 @@ def generate(operations, out):
 def verify_described_operations(operations, directives_path):
     expected = Counter()
     for line in directives_path.read_text(encoding="utf-8").splitlines():
+        fields = line.split()
+        if len(fields) == 5 and fields[:2] == ["#describe", "borrowedByteEventScan"]:
+            expected[tuple(fields[1:])] += 1
+            continue
         command, abi, function, *callback = line.split()
-        if command != "#describe" or len(callback) not in {"borrowedQueryScan": (1,), "borrowedMultiQueryScan": (2, 3, 4, 5), "borrowedByteEventScan": (2, 3, 4)}.get(abi, (0,)):
+        if command != "#describe" or len(callback) not in {"borrowedQueryScan": (1,), "borrowedMultiQueryScan": (2, 3, 4, 5), "borrowedByteEventScan": (3, 4)}.get(abi, (0,)):
             raise ValueError(f"invalid describe directive: {line}")
         expected[(abi, function, *callback)] += 1
     if not expected:
