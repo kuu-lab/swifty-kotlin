@@ -1,9 +1,11 @@
 import Foundation
 
-final class JVMFrontendPhase: CompilerPhase {
-    static let name = "JVMFrontend"
+package final class JVMFrontendPhase: CompilerPhase {
+    package static let name = "JVMFrontend"
 
-    func run(_ ctx: CompilationContext) throws {
+    package init() {}
+
+    package func run(_ ctx: CompilationContext) throws {
         do {
             // Recursive AST emission needs the same stack headroom as Native KIR
             // lowering, including when invoked from a cooperative-pool thread.

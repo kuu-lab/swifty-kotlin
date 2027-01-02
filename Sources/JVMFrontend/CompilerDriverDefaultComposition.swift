@@ -1,7 +1,7 @@
-/// The aggregate CompilerCore API is currently the composition root. Keep
-/// concrete JVM construction here, separate from the generic driver and its
-/// injectable phase-provider contract, so an eventual facade can own this
-/// initializer without reversing the JVMFrontend -> Core dependency.
+import CompilerCore
+
+/// The JVM frontend owns the concrete driver composition. CompilerCore
+/// provides only the explicit, injectable provider initializer.
 public extension CompilerDriver {
     convenience init(
         backendPhases: @escaping @Sendable () -> [CompilerPhase] = { [] },

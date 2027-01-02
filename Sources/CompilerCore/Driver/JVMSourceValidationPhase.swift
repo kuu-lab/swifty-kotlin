@@ -1,10 +1,12 @@
 import Foundation
 import JVMFrontendSyntax
 
-final class JVMSourceValidationPhase: CompilerPhase {
-    static let name = JVMSourceValidation.phaseName
+package final class JVMSourceValidationPhase: CompilerPhase {
+    package static let name = JVMSourceValidation.phaseName
 
-    func run(_ ctx: CompilationContext) throws {
+    package init() {}
+
+    package func run(_ ctx: CompilationContext) throws {
         let services = JVMSourceGrammar.Services(
             contents: { ctx.sourceManager.contents(of: $0) },
             resolve: { ctx.interner.resolve($0) },

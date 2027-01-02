@@ -2,19 +2,19 @@ import Foundation
 
 /// Only JVM-specific support declarations are injected. Native stdlib bodies
 /// and Native KIR/ABI lowerings never participate in this route.
-final class JVMPreparationPhase: CompilerPhase {
-    static let name = "JVMPreparation"
+package final class JVMPreparationPhase: CompilerPhase {
+    package static let name = "JVMPreparation"
     static let consolePath = "<kswiftk-jvm>/console.kt"
 
     let archiveCache: JVMClasspathArchiveCache?
     private let runtimeJarProvider: (any JVMRuntimeJarProviding)?
 
-    init(archiveCache: JVMClasspathArchiveCache? = nil, runtimeJarProvider: (any JVMRuntimeJarProviding)? = nil) {
+    package init(archiveCache: JVMClasspathArchiveCache? = nil, runtimeJarProvider: (any JVMRuntimeJarProviding)? = nil) {
         self.archiveCache = archiveCache
         self.runtimeJarProvider = runtimeJarProvider
     }
 
-    func run(_ ctx: CompilationContext) throws {
+    package func run(_ ctx: CompilationContext) throws {
         let o = ctx.options
         let hasUnsupportedRuntimeFlags = o.runtimeFlags.contains { flag in
             guard flag.hasPrefix("assertions=") else { return true }

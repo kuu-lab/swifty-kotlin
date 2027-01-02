@@ -1,7 +1,7 @@
 import CompilerCore
 
-/// Composition surface for package clients. The public CompilerCore initializer
-/// remains source-compatible; both routes use the same per-driver provider.
+/// Composition surface for package clients. This and JVMFrontend's public
+/// convenience initializer use the same per-driver provider.
 package enum JVMFrontendDriver {
     package static func makeDriver(
         backendPhases: @escaping @Sendable () -> [CompilerPhase] = { [] },
