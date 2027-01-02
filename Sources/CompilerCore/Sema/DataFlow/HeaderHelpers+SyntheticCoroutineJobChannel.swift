@@ -99,12 +99,18 @@ extension DataFlowSemaPhase {
             )
         }
 
-        let completableJobType = (bundledIndex.containsNominal(fqName: coroutinesPkg + [interner.intern("CompletableJob")])
-            || symbols.lookup(fqName: coroutinesPkg + [interner.intern("CompletableJob")]) != nil)
-            ? types.make(.classType(ClassType(
-                classSymbol: ensureInterfaceSymbol(named: "CompletableJob", in: coroutinesPkg, symbols: symbols, interner: interner),
-                args: [], nullability: .nonNull
-            ))) : jobType
+        let completableJobFQName = coroutinesPkg + [interner.intern("CompletableJob")]
+        // A same-named callable is not evidence of the optional nominal
+        // contract. Keep the bare Job result unless an interface is declared.
+        let declaredCompletableJob = symbols.lookupAll(fqName: completableJobFQName).first {
+            symbols.symbol($0)?.kind == .interface
+        }
+        let completableJobSymbol = declaredCompletableJob ?? (bundledIndex.containsNominal(fqName: completableJobFQName)
+            ? ensureInterfaceSymbol(named: "CompletableJob", in: coroutinesPkg, symbols: symbols, interner: interner)
+            : nil)
+        let completableJobType = completableJobSymbol.map { symbol in
+            types.make(.classType(ClassType(classSymbol: symbol, args: [], nullability: .nonNull)))
+        } ?? jobType
         if !bundledIndex.contains(ownerFQName: coroutinesPkg, name: interner.intern("Job"), arity: 1) {
             registerSyntheticCoroutineTopLevelFunction(
                 named: "Job",
