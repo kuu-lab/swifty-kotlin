@@ -10,6 +10,38 @@ import Glibc
 enum MacOSPrelinkedObjects {
     private static let cacheVersion = "macos-prelink-v1"
     private static let lock = NSLock()
+    private static let defaultByteLimit: UInt64 = 4 * 1024 * 1024 * 1024
+    private static let newestEntriesAlwaysKept = 2
+    private static let recentUseInterval: TimeInterval = 10 * 60
+    private static let abandonedTemporaryInterval: TimeInterval = 60 * 60
+
+    final class Leases {
+        private var descriptors: [Int32] = []
+
+        func hold(_ path: String) -> Bool {
+            let descriptor = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW)
+            guard descriptor >= 0 else { return false }
+            _ = futimens(descriptor, nil)
+            guard flock(descriptor, LOCK_SH) == 0 else {
+                close(descriptor)
+                return true
+            }
+            var status = stat()
+            guard fstat(descriptor, &status) == 0, status.st_nlink > 0 else {
+                close(descriptor)
+                return false
+            }
+            descriptors.append(descriptor)
+            return true
+        }
+
+        func release() {
+            descriptors.forEach { _ = close($0) }
+            descriptors = []
+        }
+
+        deinit { release() }
+    }
 
     static func resolve(
         inputs: [String],
@@ -19,6 +51,7 @@ enum MacOSPrelinkedObjects {
         target: String,
         phaseTimer: PhaseTimer? = nil,
         environment: [String: String] = ProcessInfo.processInfo.environment,
+        leases: Leases? = nil,
         build: (([String], [String], URL) throws -> Void)? = nil
     ) -> String? {
         guard inputs.count > 2,
@@ -28,6 +61,7 @@ enum MacOSPrelinkedObjects {
         lock.lock()
         defer { lock.unlock() }
 
+        let leases = leases ?? Leases()
         var keyParts = [cacheVersion, driver, fileSignature(driver) ?? "missing", target]
         for input in inputs {
             guard let signature = fileSignature(input) else { return nil }
@@ -47,7 +81,8 @@ enum MacOSPrelinkedObjects {
         let cached = cacheDirectory.appendingPathComponent("prelinked-\(key).o")
 
         if TrustedFileSystem.isTrustedDirectory(cacheDirectory.path),
-           MacOSLinkerPlan.trustedCacheFile(cached) {
+           MacOSLinkerPlan.trustedCacheFile(cached),
+           leases.hold(cached.path) {
             return cached.path
         }
 
@@ -78,11 +113,18 @@ enum MacOSPrelinkedObjects {
         guard FileManager.default.fileExists(atPath: temporary.path) else { return nil }
         try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: temporary.path)
 
+        guard publish(temporary, to: cached) else { return nil }
+        _ = leases.hold(cached.path)
+        prune(cacheDirectory, environment: environment)
+        return cached.path
+    }
+
+    private static func publish(_ temporary: URL, to cached: URL) -> Bool {
         if (try? FileManager.default.moveItem(at: temporary, to: cached)) != nil {
-            return cached.path
+            return true
         }
         if MacOSLinkerPlan.trustedCacheFile(cached) {
-            return cached.path
+            return true
         }
         var isDirectory: ObjCBool = false
         if FileManager.default.fileExists(atPath: cached.path, isDirectory: &isDirectory),
@@ -90,15 +132,62 @@ enum MacOSPrelinkedObjects {
             try? FileManager.default.removeItem(at: cached)
         }
         return (try? FileManager.default.moveItem(at: temporary, to: cached)) != nil
-            ? cached.path
-            : nil
+    }
+
+    private static func prune(_ directory: URL, environment: [String: String]) {
+        let limit = environment["KSWIFTK_PRELINK_CACHE_LIMIT_BYTES"].flatMap { UInt64($0) } ?? defaultByteLimit
+        guard limit > 0,
+              let names = try? FileManager.default.contentsOfDirectory(atPath: directory.path)
+        else { return }
+
+        let now = Date().timeIntervalSince1970
+        var entries: [(path: String, lastUse: TimeInterval, bytes: UInt64)] = []
+        for name in names {
+            let isEntry = name.range(of: #"^prelinked-[0-9a-f]{1,16}\.o$"#, options: .regularExpression) != nil
+            let isTemporary = name.range(
+                of: #"^prelinked-[0-9a-f]{1,16}-[0-9A-F-]{36}\.tmp\.o$"#, options: .regularExpression
+            ) != nil
+            guard isEntry || isTemporary else { continue }
+            let path = directory.appendingPathComponent(name).path
+            var status = stat()
+            guard lstat(path, &status) == 0,
+                  status.st_mode & mode_t(S_IFMT) == mode_t(S_IFREG),
+                  status.st_uid == geteuid()
+            else { continue }
+            #if os(Linux)
+            let lastUse = TimeInterval(status.st_mtim.tv_sec)
+            #else
+            let lastUse = TimeInterval(status.st_mtimespec.tv_sec)
+            #endif
+            if isEntry {
+                entries.append((path, lastUse, UInt64(status.st_blocks) * 512))
+            } else if now - lastUse > abandonedTemporaryInterval {
+                _ = unlink(path)
+            }
+        }
+
+        var total: UInt64 = 0
+        for (index, entry) in entries.sorted(by: { $0.lastUse > $1.lastUse }).enumerated() {
+            total += entry.bytes
+            guard index >= newestEntriesAlwaysKept, total > limit,
+                  now - entry.lastUse > recentUseInterval
+            else { continue }
+            removeUnlessInUse(entry.path)
+        }
+    }
+
+    private static func removeUnlessInUse(_ path: String) {
+        let descriptor = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW)
+        guard descriptor >= 0 else { return }
+        defer { close(descriptor) }
+        guard flock(descriptor, LOCK_EX | LOCK_NB) == 0 else { return }
+        _ = unlink(path)
     }
 
     /// The artifact-suite runner explicitly owns this temporary root until
     /// its test process exits. Keep prelinks of its fresh inputs in that
     /// lifetime, including repeated consumers, instead of accumulating
     /// entries in the shared runtime cache for paths that will disappear.
-    /// No compiler-side eviction: a concurrent linker may still use a path.
     private static func artifactFixtureCacheDirectory(
         inputs: [String], forceLoadPaths: [String], environment: [String: String]
     ) -> URL? {
