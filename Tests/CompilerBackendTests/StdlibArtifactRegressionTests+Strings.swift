@@ -40,7 +40,7 @@ extension StdlibArtifactRegressionTests {
 
     @Test
     func testBuildStringReceiverGetSharedPath() throws {
-        let artifactPath = try Self.buildStdlibArtifact()
+        let artifactPath = try Self.ordinaryStdlibArtifact()
 
         let source = """
         fun main() {
@@ -59,7 +59,7 @@ extension StdlibArtifactRegressionTests {
 
     @Test
     func testStringContainsSharedPath() throws {
-        let artifactPath = try Self.buildStdlibArtifact()
+        let artifactPath = try Self.ordinaryStdlibArtifact()
 
         let source = """
         fun main() {
@@ -79,7 +79,7 @@ extension StdlibArtifactRegressionTests {
 
     @Test
     func testCharSequenceSubSequenceThroughSharedStdlibArtifact() throws {
-        let artifactPath = try Self.buildStdlibArtifact()
+        let artifactPath = try Self.ordinaryStdlibArtifact()
 
         let source = try diffCaseSource("char_sequence_member_access.kt", file: #filePath)
 
@@ -94,7 +94,7 @@ extension StdlibArtifactRegressionTests {
 
     @Test
     func testStringIndentFormattingThroughSharedStdlibArtifact() throws {
-        let artifactPath = try Self.buildStdlibArtifact()
+        let artifactPath = try Self.ordinaryStdlibArtifact()
 
         let source = #"""
         fun marker(value: String) {

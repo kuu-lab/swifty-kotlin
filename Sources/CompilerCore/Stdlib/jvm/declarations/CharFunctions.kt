@@ -31,7 +31,16 @@ public inline fun Char.uppercase(): String = this.toString().uppercase()
 public inline fun Char.lowercase(): String = this.toString().lowercase()
 fun Char.titlecase(): String = null!!
 fun Char.isWhitespace(): Boolean = false
+val Char.category: CharCategory get() = null!!
 val Char.directionality: CharDirectionality get() = null!!
+@kotlin.internal.InlineOnly
+public inline fun Char.isTitleCase(): Boolean = java.lang.Character.isTitleCase(this)
+@kotlin.internal.InlineOnly
+public inline fun Char.toDouble(): Double = this.code.toDouble()
+@kotlin.internal.InlineOnly
+public inline fun Char.toIntOrNull(): Int? = digitToIntOrNull()
+@kotlin.internal.InlineOnly
+public inline fun Char.toDoubleOrNull(): Double? = digitToIntOrNull()?.toDouble()
 @kotlin.internal.InlineOnly
 public inline fun Char.toFloat(): Float = this.code.toFloat()
 fun Char.equals(other: Char, ignoreCase: Boolean = null!!): Boolean = null!!

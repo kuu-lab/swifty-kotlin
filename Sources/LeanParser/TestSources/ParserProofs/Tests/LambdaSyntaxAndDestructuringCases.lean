@@ -213,17 +213,17 @@ private def entries (tokens : List LDToken) (oracles : LDOracles := noOracles) :
 
 -- Range splitting behavior.
 
-example : ldEntryRanges [name, comma, name] = [(0, 1), (2, 3)] := by decide
+example : LambdaTokenScan.entryRanges [name, comma, name] = [(0, 1), (2, 3)] := by decide
 
 -- A trailing comma yields no final empty entry.
 
-example : ldEntryRanges [name, comma] = [(0, 1)] := by decide
+example : LambdaTokenScan.entryRanges [name, comma] = [(0, 1)] := by decide
 
-example : ldEntryRanges [name, comma, name, comma] = [(0, 1), (2, 3)] := by decide
+example : LambdaTokenScan.entryRanges [name, comma, name, comma] = [(0, 1), (2, 3)] := by decide
 
 -- A comma nested inside brackets is not a split point.
 
-example : ldEntryRanges [name, lparen, comma, rparen, comma, name] = [(0, 4), (5, 6)] := by decide
+example : LambdaTokenScan.entryRanges [name, lparen, comma, rparen, comma, name] = [(0, 4), (5, 6)] := by decide
 
 -- Entry validity: bare names are valid entries.
 
@@ -296,7 +296,7 @@ private def sequences : Nat → List (List LDToken)
   | n + 1 => (sequences n).flatMap fun rest => alphabet.map fun tok => tok :: rest
 
 private def rangesSane (tokens : List LDToken) : Bool :=
-  let ranges := ldEntryRanges tokens
+  let ranges := LambdaTokenScan.entryRanges tokens
   ranges.all (fun range => range.1 ≤ range.2 && range.2 ≤ tokens.length) &&
     (ranges.zip ranges.tail).all (fun pair => pair.1.2 ≤ pair.2.1)
 

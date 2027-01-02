@@ -190,6 +190,7 @@ final class MetadataDecoder {
             contractImplicationEffects: rec.contractImplicationEffects,
             canThrow: rec.canThrow,
             valueParameterNames: rec.valueParameterNames,
+            parameterReceiverDslMarkers: rec.parameterReceiverDslMarkers,
             hasStableParameterNames: rec.hasStableParameterNames,
             reifiedTypeParameterIndices: rec.reifiedTypeParameterIndices,
             defaultStubExternalLinkName: rec.defaultStubExternalLinkName,
@@ -257,6 +258,7 @@ final class MetadataDecoder {
         var contractImplicationEffects: [ContractImplicationEffect] = []
         var canThrow: Bool = false
         var valueParameterNames: [String] = []
+        var parameterReceiverDslMarkers: [[String]] = []
         var hasStableParameterNames: Bool = true
         var reifiedTypeParameterIndices: Set<Int> = []
         var defaultStubExternalLinkName: String?
@@ -424,6 +426,8 @@ final class MetadataDecoder {
             }
         case "paramNames":
             record.valueParameterNames = value.split(separator: ",").map(String.init)
+        case "receiverDslMarkers":
+            record.parameterReceiverDslMarkers = decodeMetadataStringGroups(value)
         case "unstableParams":
             record.hasStableParameterNames = !(value == "1" || value == "true")
         case "reified":
@@ -431,7 +435,7 @@ final class MetadataDecoder {
                 value.split(separator: ",").compactMap { Int($0.trimmingCharacters(in: .whitespaces)) }
             )
         case "typeBounds":
-            record.typeParameterUpperBoundsSignatures = decodeMetadataTypeParameterUpperBounds(value)
+            record.typeParameterUpperBoundsSignatures = decodeMetadataStringGroups(value)
         case "callTParams":
             record.callableTypeParameterSignatures = value.split(separator: ",").map(String.init)
         case "inputOnlyTParams":
@@ -530,7 +534,7 @@ final class MetadataDecoder {
     }
 }
 
-private func decodeMetadataTypeParameterUpperBounds(_ value: String) -> [[String]] {
+private func decodeMetadataStringGroups(_ value: String) -> [[String]] {
     value.split(separator: "|", omittingEmptySubsequences: false).map { group in
         guard !group.isEmpty else { return [] }
         return group.split(separator: ",", omittingEmptySubsequences: false).compactMap { encoded in

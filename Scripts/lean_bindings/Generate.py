@@ -5,6 +5,7 @@ import json
 import re
 import sys
 from pathlib import Path
+from typing import Callable, NamedTuple, Optional
 
 from FieldTypes import (
     collect_enums,
@@ -32,6 +33,7 @@ BULK_WORD_SCAN_OUTPUTS = {
     "ParserProofs.Runtime.CompactMetadataStrings.run",
     "ParserProofs.Runtime.DeflateHuffman.run",
     "ParserProofs.Runtime.SourceLineStarts.run",
+    "ParserProofs.Runtime.TypeDisplayPlan.run",
 }
 
 # A migrated typed operation may still have an already-shipped raw word-plan
@@ -602,6 +604,7 @@ BULK_BYTE_SCAN_INPUTS = {
     "ParserProofs.Runtime.JSONRPCFrame.run",
     "ParserProofs.Runtime.KotlinMetadataD1Decode.run",
     "ParserProofs.Runtime.SourceLineStarts.run",
+    "ParserProofs.Runtime.TypeDisplayPlan.run",
 }
 
 
@@ -668,14 +671,21 @@ def lean_single_row_result(function, outputs, field_assigns, encode_enums, has_a
     return lean
 
 
+def has_trailing_word_array(inputs):
+    """A packed byte span followed by words that occupy the rest of the request."""
+    return len(inputs) == 2 and inputs[0][1] == "ByteArray" and inputs[1][1] == "Array UInt64"
+
+
 def lean_scan_operation(function, inputs, outputs, key, decode_enums, encode_enums):
     """Single-row word operation whose first input field is a variable-length
     sequence (ByteArray, Array UInt64 or List Nat).
 
     Layout: word 1 is the element count, then the data words (packed
     little-endian for bytes, verbatim for UInt64), then each remaining fixed
-    field (1 word for scalars/enums, 2 words for Option)."""
-    fixed = inputs[1:]
+    field (1 word for scalars/enums, 2 words for Option). A single trailing
+    word array after a byte span consumes the remainder without a count."""
+    trailing_words = has_trailing_word_array(inputs)
+    fixed = [] if trailing_words else inputs[1:]
     fixed_in_words = sum(field_word_width(typ) for _, typ in fixed)
     byte_field, byte_type = inputs[0]
     wordlist = byte_type != "ByteArray"
@@ -698,13 +708,22 @@ def lean_scan_operation(function, inputs, outputs, key, decode_enums, encode_enu
                   "      arr := arr.push (((readWord ctx (2 + j / 8).toUInt64) >>> (8 * (j % 8)).toUInt64) &&& 255).toUInt8",
                   "    let byteArray := ByteArray.mk arr"]
     packed = "byteCount" if wordlist else "(byteCount + 7) / 8"
+    size_check = "<" if trailing_words else "!="
     lean = [f"@[export kswiftk_typed_op_{key}]",
             f"def op_{key} (ctx : USize) (size : UInt64) : IO UInt64 := do",
             "  let byteCount := (readWord ctx 1).toNat",
             f"  let packedWords := {packed}",
-            f"  if size.toNat != 2 + packedWords + {fixed_in_words} then return 0xffffffffffffffff"] + [line[2:] for line in decode]
+            f"  if size.toNat {size_check} 2 + packedWords + {fixed_in_words} then return 0xffffffffffffffff"] + [line[2:] for line in decode]
 
     field_assigns = [f"{lean_ident(byte_field)} := " + ("values" if byte_type == "List Nat" else "byteArray")]
+    if trailing_words:
+        lean.extend([
+            "  let start := 2 + packedWords",
+            "  let mut tail : Array UInt64 := Array.mkEmpty (size.toNat - start)",
+            "  for j in [start:size.toNat] do",
+            "    tail := tail.push (readWord ctx j.toUInt64)",
+        ])
+        field_assigns.append(f"{lean_ident(inputs[1][0])} := tail")
     prelude, fixed_assigns = lean_decode_inputs(
         fixed, lambda offset: f"(readWord ctx (2 + packedWords + {offset}).toUInt64)", decode_enums, "  "
     )
@@ -751,7 +770,9 @@ def lean_operation(function, inputs, outputs, key, decode_enums, encode_enums):
         raise ValueError(f"List Nat is only supported as an input field in {function}")
     if any(isinstance(typ, str) and typ in SCAN_INPUT_TYPES for _, typ in inputs):
         variable = [typ for _, typ in inputs if isinstance(typ, str) and typ in SCAN_INPUT_TYPES]
-        if not (isinstance(inputs[0][1], str) and inputs[0][1] in SCAN_INPUT_TYPES) or len(variable) != 1:
+        if not has_trailing_word_array(inputs) and (
+            not (isinstance(inputs[0][1], str) and inputs[0][1] in SCAN_INPUT_TYPES) or len(variable) != 1
+        ):
             raise ValueError(f"variable-length input must be the only such field and come first in {function}")
         return lean_scan_operation(function, inputs, outputs, key, decode_enums, encode_enums)
     if any(typ == "Array UInt64" for _, typ in outputs):
@@ -963,6 +984,11 @@ def swift_scan_operation(name, inputs, outputs, key):
     has_array = any(typ == "Array UInt64" for _, typ in outputs)
     wordlist = inputs[0][1] != "ByteArray"
     first_field = swift_ident(inputs[0][0])
+    if has_trailing_word_array(inputs):
+        tail = swift_ident(inputs[1][0])
+        encode = [f"        var words = Self.encodeByteInvocationWords(self.{first_field}, fixedWordCount: self.{tail}.count)",
+                  f"        words.append(contentsOf: self.{tail})"]
+        return swift_single_row_operation(name, inputs, outputs, key, [], encode, has_array)
     if wordlist:
         encode = ["        var words: [UInt64] = []",
                   f"        words.reserveCapacity(self.{first_field}.count + {2 + fixed_in_words})",
@@ -1460,6 +1486,17 @@ BORROWED_QUERY_SCAN_EXPORTS = {
         "kswiftk_lean_indexed_operator_extension_compute", "ParserProofs.Runtime.IndexedOperatorExtensionFFI.query",
         "kswiftk_lean_indexed_operator_extension_query", "indexed",
     ),
+    "ParserProofs.Runtime.CatchTypeResolutionFFI.compute": (
+        "CatchTypeBorrowedQueryScan", "kswiftk_lean_parser_catch_type_resolution",
+        "kswiftk_lean_catch_type_resolution_compute",
+        "ParserProofs.Runtime.CatchTypeResolutionFFI.query",
+        "kswiftk_lean_catch_type_lookup", "catchType",
+    ),
+    "ParserProofs.Runtime.AnnotationSymbolResolutionFFI.resolveAt": (
+        "AnnotationSymbolBorrowedQueryScan", "kswiftk_lean_parser_resolve_annotation_symbol",
+        "kswiftk_lean_annotation_symbol_resolve", "ParserProofs.Runtime.AnnotationSymbolResolutionFFI.query",
+        "kswiftk_lean_annotation_symbol_query", "annotationSymbol",
+    ),
     "ParserProofs.Runtime.MethodIdentity.compute": (
         "MethodIdentityBorrowedQueryScan", "kswiftk_lean_method_identity",
         "kswiftk_lean_method_identity_compute", "ParserProofs.Runtime.MethodIdentity.readField",
@@ -1630,6 +1667,9 @@ def borrowed_query_scan(op, shared_context=None, emit_adapter=True):
         "match": (["USize", "USize", "USize", "UInt8"], "IO UInt8", ["USize", "UInt8", "USize"], "IO UInt8"),
         "context": (["USize", "UInt8", "USize", "USize"], "IO UInt64", ["USize", "UInt8", "USize"], "IO UInt8"),
         "indexed": (["UInt8", "USize", "USize"], "UInt8", ["USize", "USize"], "UInt8"),
+        "catchType": (["USize", "USize", "UInt8", "UInt8"], "IO UInt64", ["USize", "UInt8", "USize"], "IO UInt8"),
+        "annotationSymbol": (["USize", "USize", "USize", "USize", "Bool", "Bool"], "IO UInt64",
+                             ["USize", "UInt8", "USize", "USize"], "IO UInt64"),
         "identity": (["USize", "Bool", "UInt32", "UInt32"], "Bool", ["USize", "UInt8", "UInt32", "UInt32", "USize"], "UInt64"),
         "classifier": (["USize"], "IO UInt64", ["USize", "UInt8"], "BaseIO UInt8"),
         "aliasTarget": (["USize", "UInt32", "UInt8"], "IO UInt64", ["USize", "UInt8", "UInt32"], "IO UInt64"),
@@ -1640,7 +1680,7 @@ def borrowed_query_scan(op, shared_context=None, emit_adapter=True):
     if op["callback"] != {"function": callback, "parameters": query_parameters, "result": query_result}:
         raise ValueError(f"unsupported borrowedQueryScan callback signature: {function}")
     context = shared_context or f"kswiftk_{name}_context"
-    mutable = shape in ("status", "match", "context", "identity", "aliasTarget", "aliasMember", "unsafeVariance")
+    mutable = shape in ("status", "match", "context", "annotationSymbol", "identity", "aliasTarget", "aliasMember", "unsafeVariance")
     context_slot = len(entry_parameters) - 1 if shape == "indexed" else 0
     state_type = "void *" if mutable else "const void *"
     swift_state = "UnsafeMutableRawPointer" if mutable else "UnsafeRawPointer"
@@ -1655,6 +1695,8 @@ def borrowed_query_scan(op, shared_context=None, emit_adapter=True):
         "match": ("uint8_t", "UInt8", "UINT8_MAX"),
         "context": ("uint64_t", "UInt64", "UINT64_MAX"),
         "indexed": ("uint8_t", "UInt8", "UINT8_MAX"),
+        "catchType": ("uint64_t", "UInt64", "UINT64_MAX"),
+        "annotationSymbol": ("uint64_t", "UInt64", "UINT64_MAX"),
         "identity": ("uint8_t", "UInt8", "UINT8_MAX"),
         "classifier": ("uint64_t", "UInt64", "UINT64_MAX"),
         "aliasTarget": ("uint64_t", "UInt64", "UINT64_MAX"),
@@ -1931,6 +1973,203 @@ def borrowed_byte_query(op, emit_adapter):
                                    {key: f"_ {key}: {ty}" for key, ty in types.items()}, swift_result)
 
 
+class TokenCallback(NamedTuple):
+    name: str
+    entry: str
+    compute: str
+    extra: tuple
+    callback: str
+    symbol: str
+    fields: tuple
+    callback_result: str = "IO Unit"
+    decode: Optional[Callable] = None
+    check_start: bool = False
+
+
+def secondary_constructor_result():
+    return [
+        "    enum Kind: Sendable { case this, super_ }",
+        "    enum Result: Equatable, Sendable {",
+        "        case absent, unavailable",
+        "        case found(Kind, keywordIndex: Int, arguments: Range<Int>?)",
+        "    }",
+    ], "Result", [
+        "        if status == 0 { return .absent }",
+        "        guard status == 1 || status == 2, let span, span.keyword > start,",
+        "              span.keyword >= 0, span.keyword < count else { return .unavailable }",
+        "        let arguments: Range<Int>?",
+        "        if span.start == 0 && span.end == 0 {",
+        "            arguments = nil",
+        "        } else {",
+        "            guard span.keyword + 1 < count, span.start == span.keyword + 2,",
+        "                  span.start <= span.end, span.end <= count else { return .unavailable }",
+        "            arguments = span.start ..< span.end",
+        "        }",
+        "        return .found(status == 1 ? .this : .super_, keywordIndex: span.keyword, arguments: arguments)",
+    ]
+
+
+def local_function_header_result():
+    return [], "(returnTypeEnd: Int, bodyStart: Int)?", [
+        "        guard let span, let bodyStart = Int(exactly: status),",
+        "              start <= span.returnTypeEnd, span.returnTypeEnd <= bodyStart, bodyStart <= count",
+        "        else { return nil }",
+        "        return (span.returnTypeEnd, bodyStart)",
+    ]
+
+
+def local_declaration_result():
+    return [
+        "    struct Result: Sendable {",
+        "        let annotation: (tokens: Range<Int>, diagnosticIndex: Int)?",
+        "        let initializerMarker: Int?",
+        "        let isDelegated: Bool",
+        "    }",
+    ], "Result?", [
+        "        guard status <= 1, let span, span.marker >= 0, span.marker <= count,",
+        "              span.marker < count || status == 0 else { return nil }",
+        "        let annotation: (Range<Int>, Int)?",
+        "        if span.diagnostic == count {",
+        "            guard span.start == count, span.end == count else { return nil }",
+        "            annotation = nil",
+        "        } else {",
+        "            guard span.start >= 1, span.start <= span.end, span.end <= count,",
+        "                  span.diagnostic >= 0, span.diagnostic < count else { return nil }",
+        "            annotation = (span.start ..< span.end, span.diagnostic)",
+        "        }",
+        "        return Result(annotation: annotation, initializerMarker: span.marker == count ? nil : span.marker,",
+        "                      isDelegated: status == 1)",
+    ]
+
+
+BORROWED_TOKEN_CALLBACKS = {
+    "TypeArguments.FFI.scanLocalDeclarationTailFrom": TokenCallback(
+        "LocalDeclarationTailBorrowedScan", "kswiftk_lean_parser_scan_local_declaration_tail",
+        "kswiftk_lean_local_declaration_tail", (),
+        "TypeArguments.FFI.writeLocalDeclarationTail", "kswiftk_lean_write_local_declaration_tail",
+        (("USize", "start"), ("USize", "end"), ("USize", "diagnostic"), ("USize", "marker")),
+        decode=local_declaration_result,
+    ),
+    "TypeArguments.FFI.localFunctionHeaderTailFrom": TokenCallback(
+        "LocalFunctionHeaderTailBorrowedScan", "kswiftk_lean_parser_scan_local_function_header_tail",
+        "kswiftk_lean_local_function_header_tail", (("USize", "start"), ("UInt8", "allowsWhereClause")),
+        "TypeArguments.FFI.writeLocalFunctionReturnTypeEnd", "kswiftk_lean_write_local_function_return_type_end",
+        (("USize", "returnTypeEnd"),), decode=local_function_header_result, check_start=True,
+    ),
+    "TypeArguments.FFI.scanBracketLiteralFrom": TokenCallback(
+        "BracketLiteralBorrowedScan", "kswiftk_lean_parser_scan_bracket_literal", "kswiftk_lean_scan_bracket_literal",
+        (("USize", "start"),), "TypeArguments.FFI.parseBracketElement", "kswiftk_lean_parse_bracket_element",
+        (("USize", "index"),), callback_result="IO UInt64",
+    ),
+    "ParserProofs.Runtime.AnnotationHead.scanFrom": TokenCallback(
+        "AnnotationHeadBorrowedScan", "kswiftk_lean_parser_annotation_head", "kswiftk_lean_annotation_head",
+        (("USize", "start"), ("UInt8", "allowUseSiteTarget")),
+        "ParserProofs.Runtime.AnnotationHead.emitHead", "kswiftk_lean_emit_annotation_head",
+        (("USize", "name_start"), ("USize", "name_end"), ("USize", "target"), ("USize", "invalid_target")),
+    ),
+    "ParserProofs.Runtime.PrimaryConstructorHeaderFFI.scanFrom": TokenCallback(
+        "PrimaryConstructorHeaderBorrowedScan", "kswiftk_lean_parser_primary_constructor_header",
+        "kswiftk_lean_primary_constructor_header", (("USize", "start"),),
+        "ParserProofs.Runtime.PrimaryConstructorHeaderFFI.emitItem", "kswiftk_lean_emit_primary_constructor_header_item",
+        (("UInt8", "is_annotation"), ("USize", "start"), ("USize", "name_start"), ("USize", "name_end"),
+         ("USize", "arguments_start"), ("USize", "end")),
+    ),
+    "ParserProofs.Runtime.SecondaryConstructorDelegation.scanFrom": TokenCallback(
+        "SecondaryConstructorDelegationBorrowedScan", "kswiftk_lean_parser_secondary_constructor_delegation_scan",
+        "kswiftk_lean_secondary_constructor_delegation", (("USize", "start"),),
+        "ParserProofs.Runtime.SecondaryConstructorDelegation.emitScan", "kswiftk_lean_emit_secondary_constructor_delegation",
+        (("USize", "keyword"), ("USize", "start"), ("USize", "end")), decode=secondary_constructor_result,
+    ),
+}
+
+
+def borrowed_token_result_swift(spec, reader, callback):
+    declarations, result, decode = spec.decode()
+    fields = [field for _, field in spec.fields]
+    params = ["state", "reader", "count"] + [name for _, name in spec.extra]
+    types = ["UnsafeMutableRawPointer", "Reader", "Int"] + [QUERY_SWIFT_TYPES[ty] for ty, _ in spec.extra]
+    args = ", ".join(f"_ {field}: {ty}" for field, ty in zip(params, types))
+    values = [f"value{i}" for i in range(len(fields))]
+    init = ", ".join(f"{field}: {value}" for field, value in zip(fields, values))
+    return [
+        f"struct {spec.name}: Sendable {{",
+        *declarations,
+        f"    private struct Span {{ let {', '.join(fields)}: Int }}",
+        reader,
+        f"    private typealias Emit = {callback}",
+        f"    private typealias Entry = @convention(c) ({', '.join(types)}, UnsafeMutableRawPointer, Emit) -> UInt64",
+        "    private let entry: Entry",
+        "    init?(resolve: (String) -> UnsafeMutableRawPointer?) {",
+        f'        guard let address = resolve("{spec.entry}") else {{ return nil }}',
+        "        entry = unsafeBitCast(address, to: Entry.self)",
+        "    }",
+        f"    func call({args}) -> {result} {{",
+        "        var span: Span?",
+        "        let status = withUnsafeMutablePointer(to: &span) { output in",
+        f"            entry({', '.join(params)}, output) {{ raw, {', '.join(values)} in",
+        f"                raw.assumingMemoryBound(to: Span?.self).pointee = Span({init})",
+        "            }",
+        "        }",
+        *decode,
+        "    }",
+        "}",
+    ]
+
+
+def borrowed_token_callback_scan(op):
+    function = op["function"]
+    spec = BORROWED_TOKEN_CALLBACKS[function]
+    inputs = ["USize", "USize"] + [ty for ty, _ in spec.extra]
+    fields = [ty for ty, _ in spec.fields]
+    if (set(op) != {"abi", "function", "parameters", "result", "callback"}
+            or op["parameters"] != inputs or op["result"] != "IO UInt64"):
+        raise ValueError(f"unsupported borrowedQueryScan signature: {function}")
+    if op["callback"] != {
+        "function": spec.callback, "parameters": ["USize"] + fields, "result": spec.callback_result,
+    }:
+        raise ValueError(f"unsupported borrowedQueryScan callback signature: {function}")
+    if spec.decode and (spec.callback_result != "IO Unit" or any(ty != "USize" for ty in fields)):
+        raise ValueError(f"expected a fixed index result: {function}")
+    context = f"kswiftk_{spec.name}_context"
+    c_result, swift_result, _ = QUERY_RESULTS[spec.callback_result]
+    callback_types = "".join(f", {QUERY_C_TYPES[ty]}" for ty in fields)
+    callback = f"{c_result} (*callback)(void *{callback_types})"
+    inputs_c = ["size_t count"] + [f"{QUERY_C_TYPES[ty]} {name}" for ty, name in spec.extra]
+    args = ", ".join(["count"] + [name for _, name in spec.extra])
+    tail = inputs_c + ["void *output", callback] if spec.decode else [callback] + inputs_c
+    guard = "start > count || " if spec.check_start else ""
+    # The token reader receives the initial parser_callbacks member. Fixed
+    # results have a separate borrowed destination for this invocation only.
+    c = [
+        "",
+        "typedef struct {",
+        "    parser_callbacks tokens;",
+        "    void *state;",
+        f"    {callback};",
+        f"}} {context};",
+        *borrowed_query_callback(context, spec.symbol, "callback", spec.fields, spec.callback_result),
+        f"uint64_t {spec.entry}(void *state, read_token_fn read_token, {', '.join(tail)}) {{",
+        f"    if ({guard}!kswiftk_lean_bridge_prepare_thread()) {{ return UINT64_MAX; }}",
+        f"    {context} io = {{",
+        "        .tokens = {.state = state, .read_token = read_token},",
+        f"        .state = {'output' if spec.decode else 'state'}, .callback = callback,",
+        "    };",
+        "    return kswiftk_lean_bridge_unpack_uint64(",
+        f"        {spec.compute}((size_t)&io, {args}));",
+        "}",
+    ]
+    reader = "    typealias Reader = @convention(c) (UnsafeMutableRawPointer, Int) -> UInt32"
+    swift_fields = "".join(f", {QUERY_SWIFT_TYPES[ty]}" for ty in fields)
+    signature = f"@convention(c) (UnsafeMutableRawPointer{swift_fields}) -> {swift_result}"
+    if spec.decode:
+        return c, borrowed_token_result_swift(spec, reader, signature)
+    aliases = [reader, f"    typealias Callback = {signature}"]
+    types = {"state": "UnsafeMutableRawPointer", "reader": "Reader", "callback": "Callback", "count": "Int"}
+    types.update({name: QUERY_SWIFT_TYPES[ty] for ty, name in spec.extra})
+    return c, borrowed_entry_swift(spec.name, spec.entry, aliases, list(types), types,
+                                   {key: f"_ {key}: {ty}" for key, ty in types.items()}, "UInt64")
+
+
 def borrowed_query_scans(operations):
     alias_names = {"ParserProofs.Runtime.ActualTypeAlias.member", "ParserProofs.Runtime.ActualTypeAlias.target"}
     aliases = [op for op in operations if op["function"] in alias_names]
@@ -1948,6 +2187,8 @@ def borrowed_query_scans(operations):
                 emit_adapter=op["function"] == min(alias_names))
         elif op["function"] in BORROWED_BYTE_QUERY_EXPORTS:
             emitted[op["function"]] = borrowed_byte_query(op, emit_adapter=op["function"] == min(BORROWED_BYTE_QUERY_EXPORTS))
+        elif op["function"] in BORROWED_TOKEN_CALLBACKS:
+            emitted[op["function"]] = borrowed_token_callback_scan(op)
         elif op["function"] in BORROWED_ARRAY_QUERY_EXPORTS:
             emitted[op["function"]] = borrowed_array_query(op)
         else:
@@ -2034,6 +2275,17 @@ MULTI_QUERY_EXPORTS = {
             ("ParserProofs.Runtime.FunctionCallableArgumentShapeFFI.probeArgument", "kswiftk_lean_function_callable_shape_probe_argument", ["UInt64", "Bool"], "IO Bool"),
         ],
         ["state", "query0", "query1"] + [f"arg{i}" for i in range(9)], "UnsafeRawPointer", "const void *",
+    ),
+    "ParserProofs.Runtime.TypeAnnotationParameterScopeFFI.compute": (
+        "TypeAnnotationScopeBorrowedMultiQueryScan", "kswiftk_lean_parser_type_annotation_parameter_scope",
+        "kswiftk_lean_type_annotation_scope_compute", ["UInt32"], "IO UInt64",
+        [
+            ("ParserProofs.Runtime.TypeAnnotationParameterScopeFFI.query", "kswiftk_lean_type_annotation_scope_query",
+             ["UInt8", "UInt64"], "IO UInt64"),
+            ("ParserProofs.Runtime.TypeAnnotationParameterScopeFFI.emit", "kswiftk_lean_type_annotation_scope_emit",
+             ["UInt32", "UInt32"], "IO Unit"),
+        ],
+        ["state", "query0", "query1", "arg0"], "UnsafeMutableRawPointer", "void *",
     ),
     "ParserProofs.Runtime.RuntimeArrayComponentFFI.compute": (
         "RuntimeArrayComponentBorrowedMultiQueryScan", "kswiftk_lean_parser_array_component_plan",
@@ -3045,12 +3297,11 @@ def generate(operations, out):
 
     for shard in range(DISPATCH_SHARDS):
         lean = ["import " + mod for mod in shard_imports[shard]]
+        if shard_defs[shard]:
+            lean.append("import ParserProofs.Runtime.WordPlan")
         lean += [f"namespace ParserProofs.Runtime.TypedDispatch{shard}"]
         if shard_defs[shard]:
-            lean += ['@[extern "kswiftk_lean_word_plan_read_input"]',
-                     'opaque readWord (ctx : USize) (index : UInt64) : UInt64',
-                     '@[extern "kswiftk_lean_word_plan_write_output"]',
-                     'opaque writeWord (ctx : USize) (index value : UInt64) : IO Unit']
+            lean.append("open ParserProofs.Runtime.WordPlan (readWord writeWord)")
             if shard in shards_with_bulk_output:
                 lean += ['@[extern "kswiftk_lean_word_plan_write_output_array"]',
                          'opaque writeWords (ctx : USize) (index : UInt64) (values : @& Array UInt64) : IO Unit']

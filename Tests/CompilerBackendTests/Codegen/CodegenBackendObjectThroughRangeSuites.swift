@@ -25,7 +25,7 @@ struct CodegenBackendObjectEmissionTests {
                 inputs: [path],
                 outputPath: outputBase,
                 emit: .object,
-                target: defaultTargetTriple(),
+                target: TargetTriple.hostDefault(),
                 includeStdlib: false
             )
             let ctx = makeBackendTestContext(options: options)

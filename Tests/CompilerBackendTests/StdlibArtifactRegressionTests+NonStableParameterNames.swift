@@ -6,6 +6,64 @@ import Testing
 
 extension StdlibArtifactRegressionTests {
     @Test
+    func jdkEnhancedMembersAcrossBundledSourceAndFreshKklib() throws {
+        let declaration = """
+        package kotlin.internal
+
+        internal annotation class KsJdkEnhancedMember
+
+        interface Enhanced {
+            @KsJdkEnhancedMember
+            fun update(value: Int) {}
+
+            fun update(value: String) {}
+            fun remove(key: String): Int? = null
+
+            @KsJdkEnhancedMember
+            fun remove(key: String, value: Int): Boolean = false
+        }
+        """
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let artifact = try buildJavaMemberArtifact(declaration, in: directory)
+        let consumer = """
+        import kotlin.internal.Enhanced
+
+        interface Own : Enhanced {
+            fun update(value: Int)
+            fun update(value: String)
+            fun remove(key: String): Int?
+            fun remove(key: String, value: Int): Boolean
+        }
+        interface Explicit : Enhanced {
+            override fun update(value: Int)
+            override fun remove(key: String): Int?
+            override fun remove(key: String, value: Int): Boolean
+        }
+        """
+
+        _ = try semaContext(
+            from: [declaration, consumer],
+            expecting: [
+                .error("KSWIFTK-SEMA-OVERRIDE", containing: "update", count: 2),
+                .error("KSWIFTK-SEMA-OVERRIDE", containing: "remove", count: 2),
+            ]
+        )
+        for (surface, library) in [("source", nil), ("fresh .kklib", artifact)] {
+            try runJavaMemberSema(
+                source: consumer, surface: surface, libraryPath: library,
+                declaration: declaration, expectErrors: true
+            ) { diagnostics in
+                assertExpectedDiagnostics([
+                    .error("KSWIFTK-SEMA-OVERRIDE", containing: "update"),
+                    .error("KSWIFTK-SEMA-OVERRIDE", containing: "remove"),
+                ], in: diagnostics.diagnostics)
+            }
+        }
+    }
+
+    @Test
     func testNonStableParameterNamesAcrossBundledSourceAndFreshKklib() throws {
         let declaration = """
         package kotlin.internal
@@ -23,7 +81,7 @@ extension StdlibArtifactRegressionTests {
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: artifactDirectory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: artifactDirectory) }
-        let artifactPath = try buildNonStableParameterNamesArtifact(declaration, in: artifactDirectory)
+        let artifactPath = try buildJavaMemberArtifact(declaration, in: artifactDirectory)
 
         let acceptedCalls = """
         import kotlin.internal.JavaShape
@@ -45,7 +103,7 @@ extension StdlibArtifactRegressionTests {
         """
 
         for (surface, libraryPath) in [("bundled source", nil), ("fresh .kklib", artifactPath)] {
-            try runNonStableParameterNamesSema(
+            try runJavaMemberSema(
                 source: acceptedCalls,
                 surface: surface,
                 libraryPath: libraryPath,
@@ -57,7 +115,7 @@ extension StdlibArtifactRegressionTests {
                     "Positional Java-shaped calls and Kotlin named calls should compile with \(surface): \(diagnostics.diagnostics)"
                 )
             }
-            try runNonStableParameterNamesSema(
+            try runJavaMemberSema(
                 source: rejectedCall,
                 surface: surface,
                 libraryPath: libraryPath,
@@ -73,7 +131,7 @@ extension StdlibArtifactRegressionTests {
     }
 }
 
-private func buildNonStableParameterNamesArtifact(_ declaration: String, in directory: URL) throws -> String {
+private func buildJavaMemberArtifact(_ declaration: String, in directory: URL) throws -> String {
     var artifactPath: String?
     try withTemporaryFile(contents: declaration) { inputPath in
         let outputBase = directory.appendingPathComponent("KUU3634Stdlib").path
@@ -103,7 +161,7 @@ private func buildNonStableParameterNamesArtifact(_ declaration: String, in dire
     return try #require(artifactPath)
 }
 
-private func runNonStableParameterNamesSema(
+private func runJavaMemberSema(
     source: String,
     surface: String,
     libraryPath: String?,

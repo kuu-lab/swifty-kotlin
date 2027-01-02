@@ -110,7 +110,7 @@ struct JVMTextOperation {
         for name in ["replace", "replaceFirst"] {
             for char in [false, true] { add(name, [p(char ? "oldChar" : "oldValue", char ? .char : .string), p(char ? "newChar" : "newValue", char ? .char : .string), p("ignoreCase", .boolean, "false")]) }
         }
-        for char in [false, true] { add("split", [p("delimiters", char ? .char : .string, variadic: true), p("ignoreCase", .boolean, "false"), p("limit", .int, "0")], sourceResult: "List<String>", result: list, jvmReceiver: sequence) }
+        for char in [false, true] { add("split", [p("delimiters", char ? .char : .string, variadic: true), p("ignoreCase", .boolean, "false"), p("limit", .int, "0")], sourceResult: "List<String>", result: list, receiver: "CharSequence", jvmReceiver: sequence) }
         add("equals", [p("other", .reference("java/lang/Object", nullable: true))], sourceResult: "Boolean", result: .boolean, owner: "java/lang/String", instance: true)
         add("equals", [p("other", .reference("java/lang/String", nullable: true)), p("ignoreCase", .boolean, "false")], sourceResult: "Boolean", result: .boolean, receiver: "String?", jvmReceiver: .reference("java/lang/String", nullable: true))
         add("compareTo", [p("other", .string), p("ignoreCase", .boolean, "false")], sourceResult: "Int", result: .int)

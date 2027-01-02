@@ -1,3 +1,4 @@
+import CompilerJVMABI
 import Foundation
 
 extension LeanParser {
@@ -118,14 +119,7 @@ extension LeanParser {
         let invalidUseSiteTargetIndex: Int?
     }
 
-    private typealias EmitAnnotationHead = @convention(c) (UnsafeMutableRawPointer, Int, Int, Int, Int) -> Void
-    private typealias ScanAnnotationHead = @convention(c) (
-        UnsafeMutableRawPointer, ReadToken, EmitAnnotationHead, Int, Int, UInt8
-    ) -> UInt64
-
-    private static let scanAnnotationHeadEntry = featureSymbol(
-        "kswiftk_lean_parser_annotation_head", as: ScanAnnotationHead.self
-    )
+    private static let scanAnnotationHeadEntry = AnnotationHeadBorrowedScan(resolve: resolveFeatureSymbol)
 
     private struct AnnotationHeadInput {
         let tokens: [Token]
@@ -133,7 +127,7 @@ extension LeanParser {
         var head: AnnotationHead?
     }
 
-    private static let readAnnotationHeadToken: ReadToken = { state, index in
+    private static let readAnnotationHeadToken: AnnotationHeadBorrowedScan.Reader = { state, index in
         let input = state.assumingMemoryBound(to: AnnotationHeadInput.self).pointee
         guard input.tokens.indices.contains(index) else { return TokenCode.eof.rawValue }
 
@@ -145,7 +139,7 @@ extension LeanParser {
         return code | 512 | (SoftKeyword.useSiteTargetNames.contains(text) ? 1024 : 0)
     }
 
-    private static let emitAnnotationHead: EmitAnnotationHead = { state, nameStart, nameEnd, target, invalidTarget in
+    private static let emitAnnotationHead: AnnotationHeadBorrowedScan.Callback = { state, nameStart, nameEnd, target, invalidTarget in
         state.assumingMemoryBound(to: AnnotationHeadInput.self).pointee.head = AnnotationHead(
             name: nameStart ..< nameEnd,
             useSiteTargetIndex: target == 0 ? nil : target,
@@ -160,7 +154,7 @@ extension LeanParser {
         let scan = requireLeanResult(scanAnnotationHeadEntry)
         var input = AnnotationHeadInput(tokens: tokens, interner: interner, head: nil)
         let status = withUnsafeMutablePointer(to: &input) { state in
-            scan(
+            scan.call(
                 UnsafeMutableRawPointer(state), readAnnotationHeadToken, emitAnnotationHead,
                 tokens.count, start, allowUseSiteTarget ? 1 : 0
             )
@@ -272,14 +266,7 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private typealias AnnotationSymbolQuery = @convention(c) (UnsafeMutableRawPointer, UInt8, Int, Int) -> UInt64
-    private typealias ResolveAnnotationSymbol = @convention(c) (
-        UnsafeMutableRawPointer, AnnotationSymbolQuery, Int, Int, Int, UInt8, UInt8
-    ) -> UInt64
-
-    private static let resolveAnnotationSymbolEntry = featureSymbol(
-        "kswiftk_lean_parser_resolve_annotation_symbol", as: ResolveAnnotationSymbol.self
-    )
+    private static let resolveAnnotationSymbolEntry = AnnotationSymbolBorrowedQueryScan(resolve: resolveFeatureSymbol)
 
     private static let missingAnnotationSymbol = UInt64.max - 1
 
@@ -363,7 +350,7 @@ extension LeanParser {
     }
 
     // The synchronous bridge borrows the lookup state for the duration of the call.
-    private static let queryAnnotationSymbol: AnnotationSymbolQuery = { state, opcode, index, depth in
+    private static let queryAnnotationSymbol: AnnotationSymbolBorrowedQueryScan.Query = { state, opcode, index, depth in
         let lookup = Unmanaged<AnnotationSymbolLookup>.fromOpaque(state).takeUnretainedValue()
         guard let operation = AnnotationSymbolOperation(rawValue: opcode) else {
             preconditionFailure("Invalid Lean annotation symbol lookup operation")
@@ -389,7 +376,7 @@ extension LeanParser {
             annotationClass: annotationClass, globalShortName: globalShortName
         )
         let result = withExtendedLifetime(lookup) {
-            resolve(
+            resolve.call(
                 Unmanaged.passUnretained(lookup).toOpaque(), queryAnnotationSymbol,
                 file.packageFQName.count, owners.count, file.imports.count,
                 name.count > 1 ? 1 : 0, allowGlobalShortNameFallback ? 1 : 0
@@ -739,11 +726,11 @@ extension LeanParser {
     }
 }
 
-extension LeanParser {
+package enum LeanJVMRawAnnotation {
     private static let jvmAnnotationValueEntry =
-        JVMAnnotationValueBorrowedByteQuery(resolve: resolveFeatureSymbol)
+        JVMAnnotationValueBorrowedByteQuery(resolve: LeanParser.resolveFeatureSymbol)
     private static let jvmAnnotationConstantEntry =
-        JVMAnnotationConstantBorrowedByteQuery(resolve: resolveFeatureSymbol)
+        JVMAnnotationConstantBorrowedByteQuery(resolve: LeanParser.resolveFeatureSymbol)
 
     enum JVMAnnotationEntryKind: UInt8 {
         case constant = 1
@@ -788,7 +775,7 @@ extension LeanParser {
         return (Int(consumed), entries)
     }
 
-    static func readJVMAnnotationConstant(_ bytes: ArraySlice<UInt8>, wide: Bool) -> UInt64 {
+    package static func readJVMAnnotationConstant(_ bytes: ArraySlice<UInt8>, wide: Bool) -> UInt64 {
         let read = requireLeanResult(jvmAnnotationConstantEntry)
         var bits: UInt64 = 0
         let status = bytes.withUnsafeBufferPointer { buffer in
@@ -797,6 +784,68 @@ extension LeanParser {
         precondition(status == 1, "Invalid Lean JVM annotation constant result")
         return bits
     }
+    package static func skip(_ bytes: ArraySlice<UInt8>) -> Int? {
+        scanJVMAnnotationValue(bytes, skip: true)?.consumed
+    }
+
+    package static func decode(
+        _ bytes: ArraySlice<UInt8>, strings: [Int: String],
+        constants: [Int: CompilerJVMABI.JVMFieldConstant]
+    ) throws -> (consumed: Int, value: JVMAnnotationValue)? {
+        guard let scan = scanJVMAnnotationValue(bytes, skip: false) else { return nil }
+        var entries = scan.entries.makeIterator()
+        let value = try resolveAnnotationValue(
+            requireLeanResult(entries.next()), entries: &entries, strings: strings, constants: constants
+        )
+        return (scan.consumed, value)
+    }
+
+    private static func resolveAnnotationValue(
+        _ entry: JVMAnnotationEntry, entries: inout IndexingIterator<[JVMAnnotationEntry]>,
+        strings: [Int: String], constants: [Int: CompilerJVMABI.JVMFieldConstant]
+    ) throws -> JVMAnnotationValue {
+        func text(_ index: Int) throws -> String {
+            guard let string = strings[index] else { throw CompilerJVMABI.JVMClassfileFormatError() }
+            return string
+        }
+        switch entry.kind {
+        case .constant:
+            guard let value = constants[entry.first] else { throw CompilerJVMABI.JVMClassfileFormatError() }
+            switch value {
+            case let .int(number): return .constant(.int(number))
+            case let .long(number): return .constant(.long(number))
+            case let .float(number): return .constant(.float(number))
+            case let .double(number): return .constant(.double(number))
+            case let .string(string): return .constant(.string(string))
+            }
+        case .byte, .char, .short:
+            guard case let .int(value)? = constants[entry.first] else { throw CompilerJVMABI.JVMClassfileFormatError() }
+            return .integral(value, entry.kind.rawValue)
+        case .boolean:
+            guard case let .int(value)? = constants[entry.first] else { throw CompilerJVMABI.JVMClassfileFormatError() }
+            return .constant(.boolean(value != 0))
+        case .string:
+            if let string = strings[entry.first] { return .constant(.string(string)) }
+            guard case let .string(string)? = constants[entry.first] else { throw CompilerJVMABI.JVMClassfileFormatError() }
+            return .constant(.string(string))
+        case .enumEntry:
+            return .enumEntry(try text(entry.first), try text(entry.second))
+        case .classType:
+            return .classType(try text(entry.first))
+        case .annotation:
+            let descriptor = try text(entry.first)
+            let values = try (0..<entry.second).map { _ in
+                let member = requireLeanResult(entries.next())
+                return (try text(member.name), try resolveAnnotationValue(member, entries: &entries, strings: strings, constants: constants))
+            }
+            return .annotation(JVMAnnotation(descriptor: descriptor, values: values))
+        case .array:
+            return .array(try (0..<entry.first).map { _ in
+                try resolveAnnotationValue(requireLeanResult(entries.next()), entries: &entries, strings: strings, constants: constants)
+            })
+        }
+    }
+
 }
 
 

@@ -76,7 +76,10 @@ extension JVMBackendTests {
         import java.util.Optional
         fun main() { println(Optional.of(42).orElse("fallback")) }
         """,
-            expectedDiagnostics: [.error("KSWIFTK-TYPE-0001", containing: "String <: Int")],
+            expectedDiagnostics: [.error("KSWIFTK-SEMA-0473", containing: "Argument type mismatch.")],
+            expectedExitCode: 1,
+            forbidICE: true,
+            outputShouldBeAbsent: true,
             mode: .jvmClass
         )
     }

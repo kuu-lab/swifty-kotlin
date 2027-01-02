@@ -3,46 +3,6 @@ import Foundation
 // swiftlint:disable file_length function_body_length cyclomatic_complexity
 
 extension CallTypeChecker {
-    func collectWorkerMemberCandidates(
-        named name: InternedString,
-        receiverType: TypeID,
-        sema: SemaModule,
-        interner: StringInterner
-    ) -> [SymbolID] {
-        let names = KnownCompilerNames(interner: interner)
-        let instanceName = names.workerExtensionMemberNames.contains(name)
-        let companionName = name == names.start
-        guard instanceName || companionName else { return [] }
-
-        let workerFQName = names.kotlinNativeConcurrentWorkerFQName
-        guard let owner = driver.helpers.nominalSymbol(
-            of: sema.types.makeNonNullable(receiverType), types: sema.types
-        ), let ownerSymbol = sema.symbols.symbol(owner) else { return [] }
-
-        // The synthetic Worker companion exposes these bundled extensions as
-        // Kotlin/Native members, including through an explicit Companion value.
-        let isInstanceMember = instanceName && ownerSymbol.fqName == workerFQName
-        let isCompanionMember = companionName && ownerSymbol.fqName == workerFQName + [names.companion]
-        guard isInstanceMember || isCompanionMember else { return [] }
-        let package = Array(workerFQName.dropLast())
-        return sema.symbols.lookupAll(fqName: package + [name]).filter { candidate in
-            guard let symbol = sema.symbols.symbol(candidate),
-                  symbol.kind == .function,
-                  sema.symbols.isSourceBackedSymbol(candidate),
-                  let receiver = sema.symbols.functionSignature(for: candidate)?.receiverType,
-                  sema.symbols.parentSymbol(for: candidate) == owner
-            else { return false }
-            if let file = symbol.declSite?.start.file {
-                guard driver.sourceManager?.origin(of: file) == .bundledStdlib else { return false }
-            } else if isCompanionMember, !sema.symbols.isImportedStdlibSymbol(candidate) {
-                return false
-            }
-            return extensionSyntheticFallbackReceiverMatches(
-                callSiteReceiver: receiverType, declaredReceiver: receiver, sema: sema
-            )
-        }
-    }
-
     func isAtomicMigrationReceiver(
         _ receiverType: TypeID,
         sema: SemaModule,

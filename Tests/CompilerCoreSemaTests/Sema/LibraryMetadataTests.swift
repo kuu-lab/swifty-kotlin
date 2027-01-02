@@ -6,6 +6,23 @@ import Testing
 
 @Suite
 struct LibraryMetadataSignatureParsingTests {
+    private func importFixture(options: CompilerOptions) -> (SymbolTable, TypeSystem, DiagnosticEngine, StringInterner) {
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        let diagnostics = DiagnosticEngine()
+        let interner = StringInterner()
+        let inlineFns = ImportedInlineFunctionStore()
+
+        _ = DataFlowSemaPhase().loadImportedLibrarySymbols(
+            options: options,
+            symbols: symbols,
+            types: types,
+            diagnostics: diagnostics,
+            interner: interner,
+            importedInlineFunctions: inlineFns
+        )
+        return (symbols, types, diagnostics, interner)
+    }
 
     @Test func importedNestedCallableParametersAndCallsInPlaceMasks() throws {
         let cases: [([InvocationKind?], [(Int, InvocationKind)])] = [
@@ -260,20 +277,7 @@ struct LibraryMetadataSignatureParsingTests {
                 searchPaths: [libDir.path],
                 includeStdlib: true
             )
-            let symbols = SymbolTable()
-            let types = TypeSystem()
-            let diagnostics = DiagnosticEngine()
-            let interner = StringInterner()
-            let inlineFns = ImportedInlineFunctionStore()
-
-            _ = DataFlowSemaPhase().loadImportedLibrarySymbols(
-                options: ctx.options,
-                symbols: symbols,
-                types: types,
-                diagnostics: diagnostics,
-                interner: interner,
-                importedInlineFunctions: inlineFns
-            )
+            let (symbols, types, diagnostics, interner) = importFixture(options: ctx.options)
 
             let symbol = try #require(symbols.lookup(fqName: ["deepnest", "x"].map(interner.intern)))
             _ = symbols.propertyType(for: symbol)
@@ -321,20 +325,7 @@ struct LibraryMetadataSignatureParsingTests {
                 searchPaths: [libDir.path],
                 includeStdlib: true
             )
-            let symbols = SymbolTable()
-            let types = TypeSystem()
-            let diagnostics = DiagnosticEngine()
-            let interner = StringInterner()
-            let inlineFns = ImportedInlineFunctionStore()
-
-            _ = DataFlowSemaPhase().loadImportedLibrarySymbols(
-                options: ctx.options,
-                symbols: symbols,
-                types: types,
-                diagnostics: diagnostics,
-                interner: interner,
-                importedInlineFunctions: inlineFns
-            )
+            let (symbols, types, diagnostics, interner) = importFixture(options: ctx.options)
 
             let symbol = try #require(symbols.lookup(fqName: ["vc", "deep"].map(interner.intern)))
             symbols.ensureLazyImportedMetadataLoaded(for: symbol)
@@ -379,20 +370,7 @@ struct LibraryMetadataSignatureParsingTests {
                 searchPaths: [libDir.path],
                 includeStdlib: true
             )
-            let symbols = SymbolTable()
-            let types = TypeSystem()
-            let diagnostics = DiagnosticEngine()
-            let interner = StringInterner()
-            let inlineFns = ImportedInlineFunctionStore()
-
-            _ = DataFlowSemaPhase().loadImportedLibrarySymbols(
-                options: ctx.options,
-                symbols: symbols,
-                types: types,
-                diagnostics: diagnostics,
-                interner: interner,
-                importedInlineFunctions: inlineFns
-            )
+            let (symbols, types, diagnostics, interner) = importFixture(options: ctx.options)
 
             let symbol = try #require(symbols.lookup(fqName: ["atdepth", "x"].map(interner.intern)))
             _ = symbols.propertyType(for: symbol)
@@ -500,20 +478,7 @@ struct LibraryMetadataSignatureParsingTests {
                 searchPaths: [libDir.path],
                 includeStdlib: true
             )
-            let symbols = SymbolTable()
-            let types = TypeSystem()
-            let diagnostics = DiagnosticEngine()
-            let interner = StringInterner()
-            let inlineFns = ImportedInlineFunctionStore()
-
-            _ = DataFlowSemaPhase().loadImportedLibrarySymbols(
-                options: ctx.options,
-                symbols: symbols,
-                types: types,
-                diagnostics: diagnostics,
-                interner: interner,
-                importedInlineFunctions: inlineFns
-            )
+            let (symbols, types, diagnostics, interner) = importFixture(options: ctx.options)
 
             let byteX = symbols.lookupAll(fqName: ["byte", "x"].map(interner.intern))
                 .compactMap { symbols.symbol($0) }

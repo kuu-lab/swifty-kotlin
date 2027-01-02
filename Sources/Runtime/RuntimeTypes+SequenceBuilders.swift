@@ -8,7 +8,6 @@ enum SequenceStepKind {
     case filterStep(fnPtr: Int, closureRaw: Int)
     case filterNotStep(fnPtr: Int, closureRaw: Int)
     case takeStep(count: Int)
-    case builder(elements: [Int])
     case generator(seed: Int, fnPtr: Int, closureRaw: Int)
     case nullableGenerator(fnPtr: Int, closureRaw: Int)
     case dropStep(count: Int)
@@ -37,7 +36,7 @@ enum SequenceStepKind {
 
     var isPlainSource: Bool {
         switch self {
-        case .source, .valueSource, .stringSource, .builder, .generator, .nullableGenerator, .lazyBuilder, .pullSource:
+        case .source, .valueSource, .stringSource, .generator, .nullableGenerator, .lazyBuilder, .pullSource:
             true
         default:
             false
@@ -696,8 +695,12 @@ final class RuntimeIteratorBuilderBox: @unchecked Sendable {
             closureRaw: builderHandle,
             outThrown: &thrown
         )
+        markFinished(thrown: thrown)
+    }
+
+    private func markFinished(thrown: Int? = nil) {
         stateLock.lock()
-        failure = thrown
+        if let thrown { failure = thrown }
         state = .done
         stateLock.unlock()
         consumerGate.signal()
@@ -726,21 +729,14 @@ final class RuntimeIteratorBuilderBox: @unchecked Sendable {
                 entryPointRaw: fnPtr,
                 continuation: continuation,
                 onCompletion: { _, thrown, _ in
-                    box.stateLock.lock()
-                    box.failure = thrown
-                    box.state = .done
-                    box.stateLock.unlock()
-                    box.consumerGate.signal()
+                    box.markFinished(thrown: thrown)
                 }
             )
             return
         }
 
         guard let state = runtimeContinuationState(from: continuation) else {
-            stateLock.lock()
-            self.state = .done
-            stateLock.unlock()
-            consumerGate.signal()
+            markFinished()
             return
         }
         if let doubleResume = state.resume(with: 0) {

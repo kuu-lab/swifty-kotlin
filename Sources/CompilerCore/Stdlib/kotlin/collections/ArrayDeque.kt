@@ -155,7 +155,7 @@ public class ArrayDeque<E> : AbstractMutableList<E> {
         var index = 0
         val currentSize = __kkArrayDequeSize(this)
         while (index < currentSize) {
-            if (__valuesEqual(this[index], element)) return index
+            if (__valuesEqual(element, this[index])) return index
             index += 1
         }
         return -1
@@ -164,7 +164,7 @@ public class ArrayDeque<E> : AbstractMutableList<E> {
     public override fun lastIndexOf(element: E): Int {
         var index = __kkArrayDequeSize(this) - 1
         while (index >= 0) {
-            if (__valuesEqual(this[index], element)) return index
+            if (__valuesEqual(element, this[index])) return index
             index -= 1
         }
         return -1

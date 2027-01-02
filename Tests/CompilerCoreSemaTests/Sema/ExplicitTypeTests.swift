@@ -125,7 +125,7 @@ struct ExplicitAnnotationUseSiteTargetTests {
         @property:PropertyMark @field:FieldMark @get:GetterMark @set:SetterMark var stored: Int = 0
         @delegate:FieldMark val delegated: Int by Delegate()
         fun @receiver:ReceiverMark String.measured(): Int = 1
-        """, includeStdlib: false)
+        """, bundledStdlibFiles: ["kotlin/Annotation.kt", "kotlin/annotation/Annotations.kt"])
         let sema = try #require(ctx.sema)
         let stored = try #require(ctx.symbol("stored"))
         let delegated = try #require(ctx.symbol("delegated"))
@@ -160,7 +160,7 @@ struct ExplicitAnnotationUseSiteTargetTests {
             .error(code, containing: "Annotation 'SetterMark' is not applicable to a property getter."),
             .error(code, containing: "Annotation 'GetterMark' is not applicable to a property setter."),
             .error(code, containing: "Annotation 'PropertyMark' is not applicable to an extension receiver."),
-        ], includeStdlib: false)
+        ], bundledStdlibFiles: ["kotlin/Annotation.kt", "kotlin/annotation/Annotations.kt"])
     }
 }
 

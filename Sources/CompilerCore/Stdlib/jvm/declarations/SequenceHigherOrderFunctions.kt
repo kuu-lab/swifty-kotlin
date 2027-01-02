@@ -1,15 +1,4 @@
 package kotlin.sequences
-inline fun <T, K, V, M : MutableMap<in K, in V>> Sequence<T>.associateTo(
-    destination: M,
-    transform: (T) -> Pair<K, V>
-): M {
-    for (item in this) {
-        val pair = transform(item)
-        destination[pair.first] = pair.second
-    }
-    return destination
-}
-
 @OptIn(kotlin.experimental.ExperimentalTypeInference::class)
 @OverloadResolutionByLambdaReturnType
 public inline fun <T> Sequence<T>.maxOf(selector: (T) -> Double): Double {
@@ -153,23 +142,6 @@ public inline fun <T, R : Comparable<R>> Sequence<T>.minOfOrNull(selector: (T) -
         if (value < result) result = value
     }
     return result
-}
-
-inline fun <T, K, M : MutableMap<in K, in T>> Sequence<T>.associateByTo(
-    destination: M,
-    keySelector: (T) -> K
-): M {
-    for (element in this) destination.put(keySelector(element), element)
-    return destination
-}
-
-inline fun <T, K, V, M : MutableMap<in K, in V>> Sequence<T>.associateByTo(
-    destination: M,
-    keySelector: (T) -> K,
-    valueTransform: (T) -> V
-): M {
-    for (element in this) destination.put(keySelector(element), valueTransform(element))
-    return destination
 }
 
 inline fun <T, K, M : MutableMap<in K, MutableList<T>>> Sequence<T>.groupByTo(

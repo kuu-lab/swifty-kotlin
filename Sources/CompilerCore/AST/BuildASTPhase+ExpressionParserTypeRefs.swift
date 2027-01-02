@@ -11,16 +11,13 @@ extension BuildASTPhase.ExpressionParser {
         from startIndex: Int,
         functionTypeOnly: Bool = false
     ) -> (expr: ExprID?, typeRef: TypeRefID, range: SourceRange)? {
-        guard let parsed = TypeRefParserCore.parseTypeRefPrefix(
+        guard let parsed = TypeRefParserCore.parseCallableReceiverPrefix(
             tokens[startIndex...],
             interner: interner,
             astArena: astArena,
-            options: .declaration,
             recursionDepth: recursionDepth
         ),
             let typeRef = astArena.typeRef(parsed.ref),
-            startIndex + parsed.consumed < tokens.endIndex,
-            tokens[startIndex + parsed.consumed].kind == .symbol(.doubleColon),
             // The `::` must lie at or ahead of the parser's current position.
             // A `::` behind `index` was already folded into the expression
             // (e.g. the `::class` in `T::class.findAssociatedObject<A>()`), so
@@ -89,7 +86,6 @@ extension BuildASTPhase.ExpressionParser {
         options.allowFunctionType = true
         let startOfLessThan = index
         let window = tokens.endIndex - startOfLessThan
-        guard window > 0 else { return nil }
         var pairs: [UInt64] = []
         pairs.reserveCapacity(2 * window)
         for offset in 0 ..< window {
@@ -97,13 +93,11 @@ extension BuildASTPhase.ExpressionParser {
             pairs.append(classifyExplicitTypeArgToken(tokens[pos].kind))
             var width: UInt64 = 0
             if offset > 0 {
-                var measureOptions = options
-                measureOptions.allowFunctionType = true
                 if let measured = TypeRefParserCore.parseTypeRefPrefix(
                     tokens[pos...],
                     interner: interner,
                     astArena: astArena,
-                    options: measureOptions,
+                    options: options,
                     diagnostics: nil,
                     recursionDepth: recursionDepth
                 ) {

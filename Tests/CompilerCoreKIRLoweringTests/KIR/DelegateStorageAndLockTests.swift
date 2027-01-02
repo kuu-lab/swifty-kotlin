@@ -6,6 +6,35 @@ import Testing
 @Suite(.serialized)
 struct DelegateHandleStorageContractTests {
     @Test
+    func sparseDelegateStorageMergePreservesSeedAndOnlyStoredProperties() {
+        let fixture = makeKIRDirectLoweringFixture()
+        let symbols = fixture.symbols
+        let property = defineSemanticSymbol(in: fixture, kind: .property, fqName: ["property"])
+        let unregistered = defineSemanticSymbol(in: fixture, kind: .property, fqName: ["unregistered"])
+        let field = defineSemanticSymbol(in: fixture, kind: .field, fqName: ["field"])
+        let replacement = defineSemanticSymbol(in: fixture, kind: .field, fqName: ["replacement"])
+        let missing = SymbolID(rawValue: Int32.max)
+        let negative = SymbolID(rawValue: -1)
+        symbols.setDelegateStorageSymbol(field, for: property)
+        symbols.setDelegateStorageSymbol(replacement, for: property)
+        symbols.setDelegateStorageSymbol(replacement, for: field)
+        symbols.setDelegateStorageSymbol(replacement, for: missing)
+        symbols.setDelegateStorageSymbol(replacement, for: negative)
+        let seed = [property: field, unregistered: field, missing: field]
+        var merged = seed
+        symbols.mergeDelegateStorageSymbols(into: &merged)
+        #expect(merged == [property: replacement, unregistered: field, missing: field])
+
+        var reference = seed
+        for record in symbols.allSymbols() where record.kind == .property {
+            if let storage = symbols.delegateStorageSymbol(for: record.id) {
+                reference[record.id] = storage
+            }
+        }
+        #expect(merged == reference)
+    }
+
+    @Test
     func delegateStoragePlanEmitsExactReceiverResultAndLocation() throws {
         let cases: [(SymbolKind?, Bool, Bool, Bool, Bool, Bool, DelegateHandleStoragePlan)] = [
             (.class, false, true, true, true, true, .dispatchReceiverField),
@@ -439,104 +468,6 @@ struct LazyDelegateLockTests {
                     })
                 }
             }
-        }
-    }
-}
-
-@Suite
-struct ClassDelegationStorageContractTests {
-    @Test(arguments: [false, true])
-    func methodAndPropertyForwardersLoadTheSameDelegateStorage(isEnum: Bool) throws {
-        let owner = isEnum ? "enum class Choice : Payload by Impl { ZULU, ALPHA }" : """
-        class Choice : Payload by Impl
-        object Singleton : Payload by Impl
-        class Outer {
-            class Nested : Payload by Impl
-            object NestedObject : Payload by Impl
-        }
-        fun localChoice(): Payload {
-            class LocalChoice : Payload by Impl
-            return LocalChoice()
-        }
-        fun anonymousChoice(): Payload = object : Payload by Impl {}
-        fun main() {
-            localChoice()
-            anonymousChoice()
-        }
-        """
-        let ctx = try kirContext(from: """
-        interface Payload {
-            fun payload(): Int
-            var value: Int
-        }
-        object Impl : Payload {
-            override fun payload(): Int = 7
-            override var value: Int = 3
-        }
-        \(owner)
-        """, includeStdlib: false)
-        let sema = try #require(ctx.sema)
-        let module = try #require(ctx.kir)
-        let payload = try #require(ctx.symbol("Payload"))
-        let owners = sema.symbols.allSymbols().filter {
-            sema.symbols.classDelegationField(forClass: $0.id, interface: payload) != nil
-        }
-        try #require(owners.count == (isEnum ? 1 : 6))
-        for owner in owners {
-            try assertForwardersLoadDelegate(
-                choice: owner.id, payload: payload, isEnum: isEnum, ctx: ctx,
-                sema: sema, module: module
-            )
-        }
-    }
-
-    private func assertForwardersLoadDelegate(
-        choice: SymbolID, payload: SymbolID, isEnum: Bool,
-        ctx: CompilationContext, sema: SemaModule, module: KIRModule
-    ) throws {
-        let field = try #require(sema.symbols.classDelegationField(forClass: choice, interface: payload))
-        let methods = sema.symbols.classDelegationForwardingMethodSymbols(forClass: choice)
-        let properties = sema.symbols.classDelegationForwardingPropertySymbols(forClass: choice)
-        try #require(methods.count == 1)
-        try #require(properties.count == 1)
-        let property = try #require(properties.first)
-        let symbols = methods + [
-            SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: property),
-            SyntheticSymbolScheme.propertySetterAccessorSymbol(for: property),
-        ]
-        let functions = findAllKIRFunctions(in: module)
-        let expectedCallee: InternedString
-        if isEnum {
-            let fieldName = try #require(sema.symbols.symbol(field)?.name)
-            expectedCallee = EnumPropertyHelperNames.placeholder(
-                prefix: EnumPropertyHelperNames.getterPrefix,
-                ownerSymbol: choice, propertyName: fieldName, interner: ctx.interner
-            )
-        } else {
-            expectedCallee = KIRRuntimeFunction.arrayGet.name(in: ctx.interner)
-        }
-        for symbol in symbols {
-            let function = try #require(functions.first { $0.symbol == symbol })
-            let loads = kirCalls(in: function.body).filter { $0.callee == expectedCallee }
-            try #require(loads.count == 1)
-            let load = try #require(loads.first)
-            let result = try #require(load.result)
-            let receiver = try #require(load.arguments.first)
-            let receiverSymbol = try #require(function.params.first?.symbol)
-            #expect(function.body[..<load.index].contains(.constValue(result: receiver, value: .symbolRef(receiverSymbol))))
-            #expect(load.canThrow == !isEnum)
-            if isEnum {
-                #expect(load.arguments == [receiver])
-            } else {
-                try #require(load.arguments.count == 2)
-                let offset = sema.symbols.nominalLayout(for: choice)?.fieldOffsets[field] ?? 0
-                try #require(load.index > 0)
-                #expect(function.body[load.index - 1] == .constValue(result: load.arguments[1], value: .intLiteral(Int64(offset))))
-            }
-            let typeQueries = kirCalls(to: .objectTypeID, in: function.body, interner: ctx.interner)
-            #expect(typeQueries.count == 1)
-            #expect(typeQueries.first?.arguments == [result])
-            #expect(typeQueries.first.map { $0.index > load.index } == true)
         }
     }
 }

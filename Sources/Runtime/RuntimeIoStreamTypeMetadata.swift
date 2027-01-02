@@ -69,6 +69,11 @@ private let ioBufferedReaderCloseEntry: @convention(c) (Int, UnsafeMutablePointe
 private let ioWriterWriteEntry: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = { raw, text, thrown in
     __kk_buffered_writer_write(raw, text, thrown)
 }
+private let ioWriterRangeEntry: @convention(c) (
+    Int, Int, Int, Int, UnsafeMutablePointer<Int>?
+) -> Int = { raw, buffer, offset, length, thrown in
+    __kk_buffered_writer_write_range(raw, buffer, offset, length, thrown)
+}
 private let ioWriterFlushEntry: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { raw, thrown in
     __kk_buffered_writer_flush(raw, thrown)
 }
@@ -95,25 +100,6 @@ enum RuntimeIoStreamVTableSlot {
     // virtual member — slot 0 in every subclass vtable (BufferedReader /
     // InputStreamReader / StringReader / user subclasses).
     static let readerReadChars = 0
-
-    static let inputRead = 1
-    static let inputAvailable = 2
-    static let inputSkip = 3
-    static let inputReadList = 4
-    static let inputReadByteArray = 5
-    static let inputReadRange = 6
-    static let inputReadAllBytes = 7
-    static let inputMark = 8
-    static let inputReset = 9
-    static let inputMarkSupported = 10
-    static let inputClose = 11
-
-    // Writer declares only write/flush/close (in that order) — unlike the
-    // stream classes it has no synthetic toString member, so its slots start
-    // at 0. BufferedWriter inherits these same slots via the override mapping.
-    static let writerWrite = 0
-    static let writerFlush = 1
-    static let writerClose = 2
 }
 
 private let ioCloseableParentNames = [
@@ -169,13 +155,14 @@ func runtimeRegisterJavaWriter(
     // base-typed calls (w: Writer; w.flush()) dispatch through these so a
     // Kotlin subclass override wins while the box resolves to the same
     // __kk_buffered_writer_* bridge a direct call would have used (KUU-3860).
-    let writerVtableEntries: [(slot: Int, entry: Int)] = [
-        (RuntimeIoStreamVTableSlot.writerWrite, unsafeBitCast(ioWriterWriteEntry, to: Int.self)),
-        (RuntimeIoStreamVTableSlot.writerFlush, unsafeBitCast(ioWriterFlushEntry, to: Int.self)),
-        (RuntimeIoStreamVTableSlot.writerClose, unsafeBitCast(ioWriterCloseEntry, to: Int.self)),
-    ]
-    for registration in writerVtableEntries {
-        _ = kk_object_register_vtable_method(raw, registration.slot, registration.entry)
+    for slot in RuntimeWriterVTableSlot.allCases {
+        let entry: Int = switch slot {
+        case .writeText: unsafeBitCast(ioWriterWriteEntry, to: Int.self)
+        case .flush: unsafeBitCast(ioWriterFlushEntry, to: Int.self)
+        case .close: closeEntry
+        case .writeRange: unsafeBitCast(ioWriterRangeEntry, to: Int.self)
+        }
+        _ = kk_object_register_vtable_method(raw, slot.rawValue, entry)
     }
     if object is RuntimeStringWriterBox {
         _ = kk_object_register_any_to_string(
@@ -202,19 +189,21 @@ func runtimeRegisterIoStream(_ object: AnyObject, fqName: String, input: Bool) -
         byteOutputDescription ? ioByteOutputDescriptionEntry : ioDescriptionEntry, to: Int.self
     )
     let vtableEntries: [(slot: Int, entry: Int)] = if input {
-        [
-            (RuntimeIoStreamVTableSlot.inputRead, unsafeBitCast(ioInputReadEntry, to: Int.self)),
-            (RuntimeIoStreamVTableSlot.inputAvailable, unsafeBitCast(ioInputAvailableEntry, to: Int.self)),
-            (RuntimeIoStreamVTableSlot.inputSkip, unsafeBitCast(ioInputSkipEntry, to: Int.self)),
-            (RuntimeIoStreamVTableSlot.inputReadList, unsafeBitCast(ioInputReadBytesEntry, to: Int.self)),
-            (RuntimeIoStreamVTableSlot.inputReadByteArray, unsafeBitCast(ioInputReadBytesEntry, to: Int.self)),
-            (RuntimeIoStreamVTableSlot.inputReadRange, unsafeBitCast(ioInputReadRangeEntry, to: Int.self)),
-            (RuntimeIoStreamVTableSlot.inputReadAllBytes, unsafeBitCast(ioInputReadAllBytesEntry, to: Int.self)),
-            (RuntimeIoStreamVTableSlot.inputMark, unsafeBitCast(ioInputMarkEntry, to: Int.self)),
-            (RuntimeIoStreamVTableSlot.inputReset, unsafeBitCast(ioInputResetEntry, to: Int.self)),
-            (RuntimeIoStreamVTableSlot.inputMarkSupported, unsafeBitCast(ioInputMarkSupportedEntry, to: Int.self)),
-            (RuntimeIoStreamVTableSlot.inputClose, unsafeBitCast(ioInputCloseEntry, to: Int.self)),
-        ]
+        RuntimeInputStreamVTableSlot.allCases.map { slot in
+            let entry: Int = switch slot {
+            case .read: unsafeBitCast(ioInputReadEntry, to: Int.self)
+            case .available: unsafeBitCast(ioInputAvailableEntry, to: Int.self)
+            case .skip: unsafeBitCast(ioInputSkipEntry, to: Int.self)
+            case .readList, .readByteArray: unsafeBitCast(ioInputReadBytesEntry, to: Int.self)
+            case .readRange: unsafeBitCast(ioInputReadRangeEntry, to: Int.self)
+            case .readAllBytes: unsafeBitCast(ioInputReadAllBytesEntry, to: Int.self)
+            case .mark: unsafeBitCast(ioInputMarkEntry, to: Int.self)
+            case .reset: unsafeBitCast(ioInputResetEntry, to: Int.self)
+            case .markSupported: unsafeBitCast(ioInputMarkSupportedEntry, to: Int.self)
+            case .close: unsafeBitCast(ioInputCloseEntry, to: Int.self)
+            }
+            return (slot.rawValue, entry)
+        }
     } else {
         RuntimeOutputStreamVTableSlot.allCases.map { slot in
             let entry: Int = switch slot {

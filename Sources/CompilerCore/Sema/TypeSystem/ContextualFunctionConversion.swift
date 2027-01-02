@@ -55,6 +55,19 @@ extension TypeSystem {
         return find(source)
     }
 
+    // A non-contextual target always rejects this conversion (Lean
+    // ContextualFunctionConversion.accepted_iff). Validate the same immutable
+    // runtime operation once; an unavailable or unexpected witness must keep
+    // the original per-input path and its failure semantics.
+    private static let nonContextualTargetRejectionAvailable: Bool = {
+        let input = ContextualFunctionConversionInput(
+            sourceContexts: 0, sourceHasReceiver: false, sourceParams: 0,
+            targetContexts: 0, targetHasReceiver: false, targetParams: 0
+        )
+        guard let plan = LeanParser.runWordBatch([input])?.first else { return false }
+        return !plan.accepted && plan.contextEnd == 0 && plan.paramsStart == 0
+    }()
+
     func contextualFunctionConversionType(from source: TypeID, to target: TypeID) -> TypeID? {
         guard case let .functionType(sourceFunction) = kind(of: source),
               case let .functionType(targetFunction) = kind(of: target)
@@ -62,6 +75,9 @@ extension TypeSystem {
             return nil
         }
 
+        if targetFunction.contextReceivers.isEmpty, Self.nonContextualTargetRejectionAvailable {
+            return nil
+        }
         let input = ContextualFunctionConversionInput(
             sourceContexts: UInt64(sourceFunction.contextReceivers.count),
             sourceHasReceiver: sourceFunction.receiver != nil,

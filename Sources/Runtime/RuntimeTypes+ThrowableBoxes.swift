@@ -118,10 +118,6 @@ class RuntimeCancellationBox: RuntimeThrowableBox {
     override var renderedMessage: String {
         message ?? "CancellationException"
     }
-
-    override init(message: String?, cause: Int = 0, messageRaw: Int = 0) {
-        super.init(message: message, cause: cause, messageRaw: messageRaw)
-    }
 }
 
 /// A *subclass* of `RuntimeCancellationBox`, mirroring kotlinx.coroutines, so

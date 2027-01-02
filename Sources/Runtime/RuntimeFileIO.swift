@@ -204,38 +204,17 @@ private func runtimeCreateDeprecatedTempEntry(
 
 @_cdecl("__kk_io_createTempDir_default")
 public func __kk_io_createTempDir_default(_ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
-        try runtimeCreateDeprecatedTempEntry(
-            prefixRaw: runtimeNullSentinelInt,
-            suffixRaw: runtimeNullSentinelInt,
-            directoryRaw: runtimeNullSentinelInt,
-            isDirectory: true
-        )
-    }
+    __kk_io_createTempDir(runtimeNullSentinelInt, runtimeNullSentinelInt, runtimeNullSentinelInt, outThrown)
 }
 
 @_cdecl("__kk_io_createTempDir_prefix")
 public func __kk_io_createTempDir_prefix(_ prefixRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
-        try runtimeCreateDeprecatedTempEntry(
-            prefixRaw: prefixRaw,
-            suffixRaw: runtimeNullSentinelInt,
-            directoryRaw: runtimeNullSentinelInt,
-            isDirectory: true
-        )
-    }
+    __kk_io_createTempDir(prefixRaw, runtimeNullSentinelInt, runtimeNullSentinelInt, outThrown)
 }
 
 @_cdecl("__kk_io_createTempDir_prefix_suffix")
 public func __kk_io_createTempDir_prefix_suffix(_ prefixRaw: Int, _ suffixRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
-        try runtimeCreateDeprecatedTempEntry(
-            prefixRaw: prefixRaw,
-            suffixRaw: suffixRaw,
-            directoryRaw: runtimeNullSentinelInt,
-            isDirectory: true
-        )
-    }
+    __kk_io_createTempDir(prefixRaw, suffixRaw, runtimeNullSentinelInt, outThrown)
 }
 
 @_cdecl("__kk_io_createTempDir")
@@ -252,38 +231,17 @@ public func __kk_io_createTempDir(_ prefixRaw: Int, _ suffixRaw: Int, _ director
 
 @_cdecl("__kk_io_createTempFile_default")
 public func __kk_io_createTempFile_default(_ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
-        try runtimeCreateDeprecatedTempEntry(
-            prefixRaw: runtimeNullSentinelInt,
-            suffixRaw: runtimeNullSentinelInt,
-            directoryRaw: runtimeNullSentinelInt,
-            isDirectory: false
-        )
-    }
+    __kk_io_createTempFile(runtimeNullSentinelInt, runtimeNullSentinelInt, runtimeNullSentinelInt, outThrown)
 }
 
 @_cdecl("__kk_io_createTempFile_prefix")
 public func __kk_io_createTempFile_prefix(_ prefixRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
-        try runtimeCreateDeprecatedTempEntry(
-            prefixRaw: prefixRaw,
-            suffixRaw: runtimeNullSentinelInt,
-            directoryRaw: runtimeNullSentinelInt,
-            isDirectory: false
-        )
-    }
+    __kk_io_createTempFile(prefixRaw, runtimeNullSentinelInt, runtimeNullSentinelInt, outThrown)
 }
 
 @_cdecl("__kk_io_createTempFile_prefix_suffix")
 public func __kk_io_createTempFile_prefix_suffix(_ prefixRaw: Int, _ suffixRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
-    runtimeThrowingBridge(outThrown, defaultOnFailure: runtimeNullSentinelInt) {
-        try runtimeCreateDeprecatedTempEntry(
-            prefixRaw: prefixRaw,
-            suffixRaw: suffixRaw,
-            directoryRaw: runtimeNullSentinelInt,
-            isDirectory: false
-        )
-    }
+    __kk_io_createTempFile(prefixRaw, suffixRaw, runtimeNullSentinelInt, outThrown)
 }
 
 @_cdecl("__kk_io_createTempFile")
@@ -855,7 +813,7 @@ private func runtimeJavaWriterOperation(_ operation: () throws -> Void) throws {
 
 // Legacy write/flush exports preserve a Kotlin callback throwable, but
 // remap every other Swift error (including RuntimeThrownHandle) to IOException.
-private func runtimeLegacyIOOperation(_ operation: () throws -> Void) throws {
+func runtimeLegacyIOOperation(_ operation: () throws -> Void) throws {
     do {
         try operation()
     } catch let failure as RuntimeKotlinThrownError {
@@ -1047,6 +1005,24 @@ func runtimeInputStreamAvailable(_ streamRaw: Int) -> Int {
     return stream.available()
 }
 
+private func runtimeSkipSourceInput(_ source: RuntimeSourceInputStream, count: Int) throws -> Int {
+    guard count > 0 else { return 0 }
+    let capacity = min(count, 2048)
+    let buffer = RuntimeGCRootedValue(runtimeMakeIoReadByteArray(Array(repeating: 0, count: capacity)))
+    defer { withExtendedLifetime(buffer) {} }
+    var skipped = 0
+    while skipped < count {
+        var failure = 0
+        let progress = source.readRangeVirtually(
+            buffer.value, offset: 0, count: min(count - skipped, capacity), outThrown: &failure
+        )
+        if failure != 0 { throw RuntimeThrownHandle(failure) }
+        if progress <= 0 { break }
+        skipped += progress
+    }
+    return skipped
+}
+
 @_cdecl("__kk_input_stream_skip")
 public func __kk_input_stream_skip(_ streamRaw: Int, _ countRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     runtimeThrowingBridge(outThrown, defaultOnFailure: -1) {
@@ -1062,6 +1038,9 @@ public func __kk_input_stream_skip(_ streamRaw: Int, _ countRaw: Int, _ outThrow
             return skipped
         }
         guard let stream = runtimeInputStreamBox(from: streamRaw) else {
+            if let source = RuntimeSourceInputStream(raw: streamRaw) {
+                return try runtimeSkipSourceInput(source, count: countRaw)
+            }
             fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_input_stream_skip received invalid InputStream handle")
         }
         let result = stream.skip(countRaw)
@@ -1412,11 +1391,8 @@ public func __kk_kotlin_sink_output_stream(
 }
 
 
-private let kReaderCopyToDefaultBufferSize: Int = 16 * 1024
+private let kReaderCopyToDefaultBufferSize = 8192
 
-///   - Neither the receiver nor `out` is closed by this function.
-///   - A non-positive `bufferSize` raises `IllegalArgumentException` to match
-///     the behaviour of `kotlin.io.copyTo` on the JVM.
 @_cdecl("__kk_reader_copyTo")
 public func __kk_reader_copyTo(
     _ readerRaw: Int,
@@ -1424,93 +1400,38 @@ public func __kk_reader_copyTo(
     _ bufferSizeRaw: Int,
     _ outThrown: UnsafeMutablePointer<Int>?
 ) -> Int {
-    runtimeThrowingBridge(outThrown, defaultOnFailure: kk_box_long(0)) {
+    var copied = 0
+    runtimeThrowingBridge(outThrown) {
+        guard bufferSizeRaw > 0 else {
+            throw RuntimeThrownHandle(runtimeAllocateIllegalArgumentException(
+                message: "bufferSize must be positive (was \(bufferSizeRaw))"
+            ))
+        }
         guard let source = runtimeReaderCharSource(from: readerRaw) else {
             fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_reader_copyTo received invalid Reader handle")
         }
-        guard let writer = runtimeJavaWriterBox(from: writerRaw) else {
-            fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_reader_copyTo received invalid Writer handle")
-        }
-
-        if bufferSizeRaw <= 0 {
-            outThrown?.pointee = runtimeAllocateIllegalArgumentException(
-                message: "bufferSize must be positive (was \(bufferSizeRaw))"
-            )
-            return kk_box_long(0)
-        }
-
-        func writeChunk(_ text: String) -> Bool {
-            do {
-                try writer.write(text)
-                return true
-            } catch {
-                outThrown?.pointee = runtimeAllocateIOException(message: error.localizedDescription)
-                return false
-            }
-        }
-
-        if let kotlinSource = source as? RuntimeKotlinReaderCharSource {
-            // UTF-16-unit path — keeps surrogate pairs together and preserves
-            // the internal lone-surrogate marker encoding a scalar loop would
-            // reject (KUU-4031).
-            var copied: Int = 0
-            var pendingUnits: [UInt16] = []
-            pendingUnits.reserveCapacity(bufferSizeRaw)
-
-            while true {
-                let unit = kotlinSource.read()
-                if unit < 0 {
-                    break
-                }
-                pendingUnits.append(UInt16(truncatingIfNeeded: unit))
-                copied += 1
-
-                if pendingUnits.count >= bufferSizeRaw {
-                    guard writeChunk(runtimeKotlinStringFromUTF16CodeUnits(pendingUnits)) else { return kk_box_long(copied) }
-                    pendingUnits.removeAll(keepingCapacity: true)
-                }
-            }
-
-            if !pendingUnits.isEmpty {
-                guard writeChunk(runtimeKotlinStringFromUTF16CodeUnits(pendingUnits)) else { return kk_box_long(copied) }
-            }
-
-            if kotlinSource.thrown != 0 {
-                outThrown?.pointee = kotlinSource.thrown
-            }
-            return kk_box_long(copied)
-        }
-
-        var copied: Int = 0
-        var pending = String.UnicodeScalarView()
-        pending.reserveCapacity(bufferSizeRaw)
-
+        let entry = kk_vtable_lookup(writerRaw, RuntimeWriterVTableSlot.writeRange.rawValue)
+        let writeRange = unsafeBitCast(
+            entry, to: (@convention(c) (Int, Int, Int, Int, UnsafeMutablePointer<Int>?) -> Int).self
+        )
+        let buffer = RuntimeArrayBox(length: bufferSizeRaw)
+        let raw = registerRuntimeObject(buffer)
+        runtimeRegisterArrayType(rawValue: raw, typeID: runtimeStableNominalTypeID(fqName: "kotlin.CharArray"))
         while true {
-            let charCode = source.read()
-            if charCode < 0 {
-                break
+            let count = try source.readForCopy(into: buffer, raw: raw)
+            guard count >= 0 else { break }
+            guard count <= buffer.count else {
+                throw RuntimeThrownHandle(runtimeAllocateIndexOutOfBoundsException(
+                    message: "length=\(count) size=\(buffer.count)"
+                ))
             }
-            guard let scalar = Unicode.Scalar(UInt32(charCode)) else {
-                outThrown?.pointee = runtimeAllocateIOException(
-                    message: "invalid Unicode scalar in Reader stream (code point \(charCode))"
-                )
-                return kk_box_long(copied)
-            }
-            pending.append(scalar)
-            copied += 1
-
-            if pending.count >= bufferSizeRaw {
-                guard writeChunk(String(pending)) else { return kk_box_long(copied) }
-                pending.removeAll(keepingCapacity: true)
-            }
+            copied += count
+            var failure = 0
+            _ = writeRange(writerRaw, raw, 0, count, &failure)
+            if failure != 0 { throw RuntimeThrownHandle(failure) }
         }
-
-        if !pending.isEmpty {
-            guard writeChunk(String(pending)) else { return kk_box_long(copied) }
-        }
-
-        return kk_box_long(copied)
     }
+    return kk_box_long(copied)
 }
 
 @_cdecl("__kk_reader_copyTo_default")

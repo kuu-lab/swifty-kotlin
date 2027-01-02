@@ -265,7 +265,7 @@ struct SequenceConversionVirtualCallTests {
         }
     }
 
-    @Test(arguments: ["map", "mapNotNull", "onEach", "flatMap", "flatMapIndexed",
+    @Test(arguments: ["forEach", "map", "mapNotNull", "onEach", "flatMap", "flatMapIndexed",
                       "any", "none", "all", "takeWhile", "dropWhile", "takeLastWhile",
                       "dropLastWhile", "mapTo", "flatMapTo", "mapNotNullTo", "mapIndexedTo",
                       "mapIndexedNotNullTo", "flatMapIndexedTo", "associateTo"])
@@ -302,7 +302,7 @@ struct SequenceConversionVirtualCallTests {
     }
 
     @Test(arguments: ["forEach", "toCollection"])
-    func liveListVirtualRewritesRetainTheirABI(name: String) {
+    func listVirtualCallsDoNotRewriteOverlappingReceiverClassifications(name: String) {
         let interner = StringInterner()
         let arena = KIRArena()
         let module = KIRModule(files: [], arena: arena)
@@ -321,34 +321,18 @@ struct SequenceConversionVirtualCallTests {
         let thrown = arena.appendTemporary(type: nil)
         var state = CollectionLiteralLoweringSupport.CollectionRewriteState()
         state.listExprIDs.insert(receiver.rawValue)
-        if !isForEach {
+        if isForEach {
+            state.rangeExprIDs.insert(receiver.rawValue)
+        } else {
             state.listExprIDs.insert(arg.rawValue)
-            var emitted = KIRLoweringEmitContext()
-            #expect(!pass.rewriteVirtualCallInstruction(
-                symbol: nil, callee: callee, receiver: receiver, arguments: [arg], result: result,
-                origCanThrow: false, origThrownResult: nil,
-                context: context, state: &state, loweredBody: &emitted
-            ))
-            #expect(emitted.isEmpty)
-            #expect(!state.listExprIDs.contains(result.rawValue))
-            return
         }
-        let expected = lookup.collectionHOFRuntimeName(ownerKind: .list, callee: callee, arity: 1)
-        #expect(expected != nil)
         var emitted = KIRLoweringEmitContext()
-        #expect(pass.rewriteVirtualCallInstruction(
+        #expect(!pass.rewriteVirtualCallInstruction(
             symbol: nil, callee: callee, receiver: receiver, arguments: [arg], result: result,
             origCanThrow: isForEach, origThrownResult: isForEach ? thrown : nil,
             context: context, state: &state, loweredBody: &emitted
         ))
-        #expect(emitted.contains { instruction in
-            guard case let .call(_, target, args, _, canThrow, thrownResult, _, _) = instruction else {
-                return false
-            }
-            return target == expected && args.count == (isForEach ? 3 : 2)
-                && Array(args.prefix(2)) == [receiver, arg] && canThrow == isForEach
-                && thrownResult == (isForEach ? thrown : nil)
-        })
-        #expect(state.listExprIDs.contains(result.rawValue) == !isForEach)
+        #expect(emitted.isEmpty)
+        #expect(!state.listExprIDs.contains(result.rawValue))
     }
 }

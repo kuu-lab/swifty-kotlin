@@ -86,11 +86,7 @@ public open class CompletableFuture<T> : Future<T>, CompletionStage<T> {
             if (failure != null) {
                 dependent.propagateFailure(failure)
             } else {
-                try {
-                    dependent.complete(action(value as T))
-                } catch (thrown: Throwable) {
-                    dependent.completeExceptionally(thrown)
-                }
+                dependent.completeCatching { action(value as T) }
             }
         }
         return dependent
@@ -165,11 +161,7 @@ public open class CompletableFuture<T> : Future<T>, CompletionStage<T> {
     public override fun <U> handle(action: (T?, Throwable?) -> U): CompletableFuture<U> {
         val dependent = CompletableFuture<U>()
         addCompletionHandler { value, failure ->
-            try {
-                dependent.complete(action(value, failure))
-            } catch (thrown: Throwable) {
-                dependent.completeExceptionally(thrown)
-            }
+            dependent.completeCatching { action(value, failure) }
         }
         return dependent
     }
@@ -180,11 +172,7 @@ public open class CompletableFuture<T> : Future<T>, CompletionStage<T> {
         val dependent = CompletableFuture<U>()
         addCompletionHandler { value, failure ->
             dependent.dispatch(executor) {
-                try {
-                    dependent.complete(action(value, failure))
-                } catch (thrown: Throwable) {
-                    dependent.completeExceptionally(thrown)
-                }
+                dependent.completeCatching { action(value, failure) }
             }
         }
         return dependent
@@ -194,11 +182,7 @@ public open class CompletableFuture<T> : Future<T>, CompletionStage<T> {
         val dependent = CompletableFuture<T>()
         addCompletionHandler { value, failure ->
             if (failure == null) dependent.complete(value as T)
-            else try {
-                dependent.complete(action(failure))
-            } catch (thrown: Throwable) {
-                dependent.completeExceptionally(thrown)
-            }
+            else dependent.completeCatching { action(failure) }
         }
         return dependent
     }
@@ -210,11 +194,7 @@ public open class CompletableFuture<T> : Future<T>, CompletionStage<T> {
         addCompletionHandler { value, failure ->
             if (failure == null) dependent.complete(value as T)
             else dependent.dispatch(executor) {
-                try {
-                    dependent.complete(action(failure))
-                } catch (thrown: Throwable) {
-                    dependent.completeExceptionally(thrown)
-                }
+                dependent.completeCatching { action(failure) }
             }
         }
         return dependent
@@ -260,12 +240,7 @@ public open class CompletableFuture<T> : Future<T>, CompletionStage<T> {
             if (failure != null) {
                 dependent.propagateFailure(failure)
             } else {
-                try {
-                    action(value as T)
-                    dependent.complete(Unit)
-                } catch (thrown: Throwable) {
-                    dependent.completeExceptionally(thrown)
-                }
+                dependent.completeCatching { action(value as T) }
             }
         }
         return dependent
@@ -284,11 +259,7 @@ public open class CompletableFuture<T> : Future<T>, CompletionStage<T> {
         addCompletionHandler { value, failure ->
             if (failure != null) dependent.propagateFailure(failure)
             else dependent.dispatch(executor) {
-                try {
-                    dependent.complete(action(value as T))
-                } catch (thrown: Throwable) {
-                    dependent.completeExceptionally(thrown)
-                }
+                dependent.completeCatching { action(value as T) }
             }
         }
         return dependent
@@ -323,40 +294,22 @@ public open class CompletableFuture<T> : Future<T>, CompletionStage<T> {
 
     public fun completeAsync(supplier: Supplier<T>, executor: Executor?): CompletableFuture<T> {
         dispatch(executor) {
-            try {
-                complete(supplier.get())
-            } catch (thrown: Throwable) {
-                completeExceptionally(thrown)
-            }
+            this.completeCatching { supplier.get() }
         }
         return this
     }
 
-    public fun orTimeout(timeout: Long, unit: TimeUnit): CompletableFuture<T> {
-        val timer = Timer("CompletableFutureTimeout", true)
-        val task = object : TimerTask() {
-            override fun run() {
-                completeExceptionally(TimeoutException())
-                timer.cancel()
-            }
-        }
-        if (!isCompleted) {
-            timer.schedule(task, maxOf(0L, unit.toMillis(timeout)))
-            addCompletionHandler { _, _ ->
-                task.cancel()
-                timer.cancel()
-            }
-        } else {
-            timer.cancel()
-        }
-        return this
-    }
+    public fun orTimeout(timeout: Long, unit: TimeUnit): CompletableFuture<T> =
+        scheduleTimeout(timeout, unit) { completeExceptionally(TimeoutException()) }
 
-    public fun completeOnTimeout(value: T, timeout: Long, unit: TimeUnit): CompletableFuture<T> {
+    public fun completeOnTimeout(value: T, timeout: Long, unit: TimeUnit): CompletableFuture<T> =
+        scheduleTimeout(timeout, unit) { complete(value) }
+
+    private fun scheduleTimeout(timeout: Long, unit: TimeUnit, onTimeout: () -> Unit): CompletableFuture<T> {
         val timer = Timer("CompletableFutureTimeout", true)
         val task = object : TimerTask() {
             override fun run() {
-                complete(value)
+                onTimeout()
                 timer.cancel()
             }
         }
@@ -411,50 +364,18 @@ public open class CompletableFuture<T> : Future<T>, CompletionStage<T> {
     public companion object {
         public fun <U> supplyAsync(supplier: Supplier<U>): CompletableFuture<U> {
             val future = CompletableFuture<U>()
-            NSThread {
-                try {
-                    future.complete(supplier.get())
-                } catch (thrown: Throwable) {
-                    future.completeExceptionally(thrown)
-                }
-            }.start()
+            NSThread { future.completeCatching { supplier.get() } }.start()
             return future
         }
 
-        public fun <U> supplyAsync(supplier: Supplier<U>, executor: Executor): CompletableFuture<U> {
-            val future = CompletableFuture<U>()
-            try {
-                executor.execute(Runnable {
-                    try { future.complete(supplier.get()) }
-                    catch (thrown: Throwable) { future.completeExceptionally(thrown) }
-                })
-            } catch (thrown: Throwable) {
-                future.completeExceptionally(thrown)
-            }
-            return future
-        }
+        public fun <U> supplyAsync(supplier: Supplier<U>, executor: Executor): CompletableFuture<U> =
+            CompletableFuture<U>().completeAsync(supplier, executor)
 
-        public fun runAsync(action: Runnable): CompletableFuture<Unit> {
-            val future = CompletableFuture<Unit>()
-            NSThread {
-                try { action.run(); future.complete(Unit) }
-                catch (thrown: Throwable) { future.completeExceptionally(thrown) }
-            }.start()
-            return future
-        }
+        public fun runAsync(action: Runnable): CompletableFuture<Unit> =
+            supplyAsync(Supplier<Unit> { action.run() })
 
-        public fun runAsync(action: Runnable, executor: Executor): CompletableFuture<Unit> {
-            val future = CompletableFuture<Unit>()
-            try {
-                executor.execute(Runnable {
-                    try { action.run(); future.complete(Unit) }
-                    catch (thrown: Throwable) { future.completeExceptionally(thrown) }
-                })
-            } catch (thrown: Throwable) {
-                future.completeExceptionally(thrown)
-            }
-            return future
-        }
+        public fun runAsync(action: Runnable, executor: Executor): CompletableFuture<Unit> =
+            supplyAsync(Supplier<Unit> { action.run() }, executor)
 
         public fun <U> completedFuture(value: U): CompletableFuture<U> {
             val cf = CompletableFuture<U>()
@@ -519,5 +440,13 @@ public open class CompletableFuture<T> : Future<T>, CompletionStage<T> {
             }
             return result
         }
+    }
+}
+
+private inline fun <T> CompletableFuture<T>.completeCatching(block: () -> T) {
+    try {
+        complete(block())
+    } catch (thrown: Throwable) {
+        completeExceptionally(thrown)
     }
 }

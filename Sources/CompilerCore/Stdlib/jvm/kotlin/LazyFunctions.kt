@@ -2,7 +2,7 @@
 package kotlin
 import kotlin.jvm.internal.*
 private object Uninitialized
-private class LockedLazy<T>(private var initializer: (() -> T)?, private val lock: Any): Lazy<T> {
+private class LockedLazy<T>(private var initializer: (() -> T)?, private val lock: Any): Lazy<T>, java.io.Serializable {
     private val state: Any = __jvmAtomicReference(Uninitialized)
     override val value: T get() {
         val previous = __jvmAtomicGet(state)
@@ -17,10 +17,11 @@ private class LockedLazy<T>(private var initializer: (() -> T)?, private val loc
             return computed
         } finally { __jvmMonitorExit(lock) }
     }
+    private fun writeReplace(): Any = InitializedLazy(value)
     override fun isInitialized(): Boolean = __jvmAtomicGet(state) !== Uninitialized
     override fun toString(): String = if (isInitialized()) "${__jvmAtomicGet(state)}" else "Lazy value not initialized yet."
 }
-private class PublicationLazy<T>(private var initializer: (() -> T)?): Lazy<T> {
+private class PublicationLazy<T>(private var initializer: (() -> T)?): Lazy<T>, java.io.Serializable {
     private val state: Any = __jvmAtomicReference(Uninitialized)
     override val value: T get() {
         val current = __jvmAtomicGet(state)
@@ -32,19 +33,21 @@ private class PublicationLazy<T>(private var initializer: (() -> T)?): Lazy<T> {
         }
         return __jvmAtomicGet(state) as T
     }
+    private fun writeReplace(): Any = InitializedLazy(value)
     override fun isInitialized(): Boolean = __jvmAtomicGet(state) !== Uninitialized
     override fun toString(): String = if (isInitialized()) "${__jvmAtomicGet(state)}" else "Lazy value not initialized yet."
 }
-private class UnsafeLazy<T>(private var initializer: (() -> T)?): Lazy<T> {
+private class UnsafeLazy<T>(private var initializer: (() -> T)?): Lazy<T>, java.io.Serializable {
     private var stored: Any? = Uninitialized
     override val value: T get() {
         if (stored === Uninitialized) { stored = initializer!!(); initializer = null }
         return stored as T
     }
+    private fun writeReplace(): Any = InitializedLazy(value)
     override fun isInitialized(): Boolean = stored !== Uninitialized
     override fun toString(): String = if (isInitialized()) "$stored" else "Lazy value not initialized yet."
 }
-private class InitializedLazy<T>(override val value: T): Lazy<T> {
+private class InitializedLazy<T>(override val value: T): Lazy<T>, java.io.Serializable {
     override fun isInitialized(): Boolean = true
     override fun toString(): String = "$value"
 }

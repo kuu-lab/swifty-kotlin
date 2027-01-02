@@ -1017,6 +1017,30 @@ struct RuntimeAnyEqualityTests {
     }
 
     @Test
+    func hashSetProbesOncePerInsertionWithoutResizing() {
+        let set = RuntimeSetBox(capacity: 8)
+        // Seed the index so an empty dictionary cannot skip the lookup.
+        #expect(set.insert(rawValue: kk_box_int(1)))
+        let first = kk_object_new(2, 0x51_33)
+        let equal = kk_object_new(2, 0x51_33)
+        for object in [first, equal] {
+            _ = kk_array_set(object, 0, 7, nil)
+            _ = kk_array_set(object, 1, 0, nil)
+            _ = kk_object_register_equals_override(object, unsafeBitCast(runtimeAnyEqualityOverride, to: Int.self))
+            _ = kk_object_register_hashcode_override(object, unsafeBitCast(runtimeDeepHashCountingOverride, to: Int.self))
+        }
+
+        #expect(set.insert(rawValue: first))
+        #expect(kk_array_get(first, 1, nil) == 1)
+        #expect(!set.insert(rawValue: equal))
+        #expect(kk_array_get(equal, 1, nil) == 1)
+        #expect(set.modCount == 2)
+        #expect(set.rawValue(at: 1) == first)
+        #expect(set.remove(rawValue: equal))
+        #expect(set.count == 1)
+    }
+
+    @Test
     func testCollectionKeysHonorRegisteredEqualsAndHashCodeOverrides() {
         let classID = 0x51_16
         let first = kk_object_new(2, classID)

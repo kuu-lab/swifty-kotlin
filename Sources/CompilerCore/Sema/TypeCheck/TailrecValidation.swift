@@ -8,7 +8,8 @@ extension TypeCheckSemaPhase {
         for index in ast.arena.decls.indices {
             guard case let .funDecl(function) = ast.arena.decls[index],
                   function.isTailrec,
-                  let functionSymbol = sema.bindings.declSymbol(for: DeclID(rawValue: Int32(index)))
+                  let functionSymbol = sema.bindings.declSymbol(for: DeclID(rawValue: Int32(index))),
+                  sema.skippedBundledBodies[functionSymbol] == nil
             else { continue }
             reportTailrecDiagnostics(
                 body: function.body,

@@ -68,6 +68,7 @@ private def componentWire (count edges bad : UInt64) (bytes : ByteArray) : Array
 
 #guard componentWire 0 0 0 ByteArray.empty == #[0]
 #guard componentWire 1 0 0 ByteArray.empty == #[1, 0]
+#guard componentWire 2 1 1 (ByteArray.mk #[0, 0, 1, 0, 1, 0]) == #[0]
 #guard componentWire 4 0 0 ByteArray.empty == #[4, 0, 1, 2, 3]
 #guard componentWire 4 2 1 (ByteArray.mk #[0, 0, 1, 0, 1, 0, 2, 0, 2, 0]) == #[1, 3]
 #guard componentWire 4 3 1 (ByteArray.mk #[0, 0, 1, 0, 1, 0, 2, 0, 2, 0, 0, 0, 1, 0]) ==
@@ -353,6 +354,9 @@ example : tsScanBody (bytes "{}}") 0 1 =
 -- A `}` inside a line comment never closes the template; scanning stops at the
 -- real closing brace after the newline.
 example : tsScanBody (bytes "// }\n}") 0 1 = .terminal [(3, 5, 6)] := by decide +kernel
+example : tsScanBody (bytes "// }\r}") 0 1 = .terminal [(3, 5, 6)] := by decide +kernel
+example : tsScanBody (bytes "// }\r\n}") 0 1 = .terminal [(3, 6, 7)] := by decide +kernel
+example : tsScanBody (bytes "// }") 0 1 = .terminal [(4, 4, 4)] := by decide +kernel
 
 -- A `}` inside a block comment never closes the template.
 example : tsScanBody (bytes "/* } */ }") 0 1 = .terminal [(3, 8, 9)] := by decide +kernel

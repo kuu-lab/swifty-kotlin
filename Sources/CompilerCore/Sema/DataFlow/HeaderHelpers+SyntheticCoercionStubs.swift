@@ -4,7 +4,8 @@ extension DataFlowSemaPhase {
         symbols: SymbolTable,
         types: TypeSystem,
         interner: StringInterner,
-        nativeSourceIndex: BundledDeclarationIndex
+        nativeSourceIndex: BundledDeclarationIndex,
+        jvmSourceIndex: BundledDeclarationIndex
     ) {
         let kotlinPkg: [InternedString] = [interner.intern("kotlin")]
 
@@ -15,16 +16,8 @@ extension DataFlowSemaPhase {
             let signedConversionMembers: [(String, TypeID, String, TypeID, String)] = [
                 ("Int", types.intType, "toByte", types.byteType, "kk_int_to_byte"),
                 ("Int", types.intType, "toShort", types.shortType, "kk_int_to_short"),
-                ("Int", types.intType, "toUByte", types.ubyteType, "kk_int_to_ubyte"),
-                ("Int", types.intType, "toUShort", types.ushortType, "kk_int_to_ushort"),
-                ("Int", types.intType, "toUInt", types.uintType, "kk_int_to_uint"),
-                ("Int", types.intType, "toULong", types.ulongType, "kk_int_to_ulong"),
                 ("Long", types.longType, "toByte", types.byteType, "kk_long_to_byte"),
                 ("Long", types.longType, "toShort", types.shortType, "kk_long_to_short"),
-                ("Long", types.longType, "toUByte", types.ubyteType, "kk_long_to_ubyte"),
-                ("Long", types.longType, "toUShort", types.ushortType, "kk_long_to_ushort"),
-                ("Long", types.longType, "toUInt", types.uintType, "kk_long_to_uint"),
-                ("Long", types.longType, "toULong", types.ulongType, "kk_long_to_ulong"),
                 ("Int", types.intType, "toLong", types.longType, "kk_int_to_long"),
                 ("Int", types.intType, "toFloat", types.floatType, "kk_int_to_float"),
                 ("Long", types.longType, "toInt", types.intType, "kk_long_to_int"),
@@ -125,38 +118,16 @@ extension DataFlowSemaPhase {
                 }
             }
 
-            // Signed narrow conversion declarations are source-owned on
-            // Native. Source-absent mode uses the genuine primitive members
-            // with the same existing sign-extended Int runtime carriers.
-            // Byte/Short.toChar() is error-level deprecated in Kotlin 2.3;
-            // leave it on the existing explicit receiver deprecation path.
-            let smallIntegerConversions: [(
-                name: String, link: String, receiver: TypeID, result: TypeID
-            )] = [
-                ("toUInt", "kk_int_to_uint", types.byteType, types.uintType),
-                ("toULong", "kk_int_to_ulong", types.byteType, types.ulongType),
-                ("toFloat", "kk_int_to_float", types.byteType, types.floatType),
-                ("toDouble", "kk_int_to_double_bits", types.byteType, types.doubleType),
-                ("toUByte", "kk_int_to_ubyte", types.byteType, types.ubyteType),
-                ("toUShort", "kk_int_to_ushort", types.byteType, types.ushortType),
-                ("toByte", "kk_int_to_byte", types.shortType, types.byteType),
-                ("toUInt", "kk_int_to_uint", types.shortType, types.uintType),
-                ("toULong", "kk_int_to_ulong", types.shortType, types.ulongType),
-                ("toFloat", "kk_int_to_float", types.shortType, types.floatType),
-                ("toDouble", "kk_int_to_double_bits", types.shortType, types.doubleType),
-                ("toUByte", "kk_int_to_ubyte", types.shortType, types.ubyteType),
-                ("toUShort", "kk_int_to_ushort", types.shortType, types.ushortType),
-            ]
-            for stub in smallIntegerConversions {
-                let ownerName = stub.receiver == types.byteType ? "Byte" : "Short"
+            for stub in signedConversionDeclarations(types) {
+                let ownerName = stub.ownerName
                 let owner = kotlinPkg + [interner.intern(ownerName)]
                 guard !nativeSourceIndex.contains(owner: owner, name: interner.intern(stub.name), arity: 0) else {
                     continue
                 }
-                // Kotlin signed-to-unsigned conversions are extensions,
-                // not nominal primitive members. Preserve lexical precedence
-                // in source-absent mode using the existing package registrar.
-                if types.isUnsigned(stub.result) {
+                if stub.isExtension {
+                    guard !jvmSourceIndex.containsSourceTopLevelFunctionExtension(
+                        ownerFQName: owner, name: interner.intern(stub.name), arity: 0
+                    ) else { continue }
                     registerSyntheticPackageExtensionFunctionIfAbsent(
                         named: stub.name, packageFQName: kotlinPkg, receiverType: stub.receiver,
                         externalLinkName: stub.link, returnType: stub.result,
@@ -172,10 +143,66 @@ extension DataFlowSemaPhase {
                     matchReturnType: true, types: types, symbols: symbols, interner: interner
                 )
             }
-
-
         }
-
     }
 
+    private func signedConversionDeclarations(_ types: TypeSystem) -> [(
+        ownerName: String, name: String, link: String, receiver: TypeID, result: TypeID, isExtension: Bool
+    )] {
+        let signedIntegerConversions: [(
+            ownerName: String, name: String, link: String, receiver: TypeID, result: TypeID
+        )] = [
+            ("Int", "toUByte", "kk_int_to_ubyte", types.intType, types.ubyteType),
+            ("Int", "toUShort", "kk_int_to_ushort", types.intType, types.ushortType),
+            ("Int", "toUInt", "kk_int_to_uint", types.intType, types.uintType),
+            ("Int", "toULong", "kk_int_to_ulong", types.intType, types.ulongType),
+            ("Long", "toUByte", "kk_long_to_ubyte", types.longType, types.ubyteType),
+            ("Long", "toUShort", "kk_long_to_ushort", types.longType, types.ushortType),
+            ("Long", "toUInt", "kk_long_to_uint", types.longType, types.uintType),
+            ("Long", "toULong", "kk_long_to_ulong", types.longType, types.ulongType),
+            ("Byte", "toUInt", "kk_int_to_uint", types.byteType, types.uintType),
+            ("Byte", "toULong", "kk_int_to_ulong", types.byteType, types.ulongType),
+            ("Byte", "toFloat", "kk_int_to_float", types.byteType, types.floatType),
+            ("Byte", "toDouble", "kk_int_to_double_bits", types.byteType, types.doubleType),
+            ("Byte", "toUByte", "kk_int_to_ubyte", types.byteType, types.ubyteType),
+            ("Byte", "toUShort", "kk_int_to_ushort", types.byteType, types.ushortType),
+            ("Short", "toByte", "kk_int_to_byte", types.shortType, types.byteType),
+            ("Short", "toUInt", "kk_int_to_uint", types.shortType, types.uintType),
+            ("Short", "toULong", "kk_int_to_ulong", types.shortType, types.ulongType),
+            ("Short", "toFloat", "kk_int_to_float", types.shortType, types.floatType),
+            ("Short", "toDouble", "kk_int_to_double_bits", types.shortType, types.doubleType),
+            ("Short", "toUByte", "kk_int_to_ubyte", types.shortType, types.ubyteType),
+            ("Short", "toUShort", "kk_int_to_ushort", types.shortType, types.ushortType),
+        ]
+        return signedIntegerConversions.map { stub in
+            (stub.ownerName, stub.name, stub.link, stub.receiver, stub.result, types.isUnsigned(stub.result))
+        }
+    }
+
+    func obsoletePrecomputedConversion(
+        in metadata: IndexedMetadataFile, symbols: SymbolTable, types: TypeSystem
+    ) -> String? {
+        for stub in signedConversionDeclarations(types) where stub.isExtension {
+            let owner = "kotlin.\(stub.ownerName)"
+            let member = "\(owner).\(stub.name)"
+            for position in metadata.fQNameRange(matching: member) {
+                let entry = metadata.entries[metadata.entryIndex(sortedByFQNameAt: position)]
+                let header = entry.compactRecord
+                guard header.kind == .function, header.arity == 0,
+                      header.receiverOwnerFQName == owner, header.externalLinkName == stub.link,
+                      let record = metadata.record(for: entry),
+                      record.callableBodyOrigin == .noSourceBody, record.annotations.isEmpty else { continue }
+                let type = types.make(.functionType(FunctionType(
+                    receiver: stub.receiver, params: [], returnType: stub.result
+                )))
+                if record.typeSignature == NameMangler().encodeType(
+                    type, symbols: symbols, types: types, nameResolver: nil,
+                    unboxValueClasses: false, preservePlatformNullability: true
+                ) {
+                    return member
+                }
+            }
+        }
+        return nil
+    }
 }
