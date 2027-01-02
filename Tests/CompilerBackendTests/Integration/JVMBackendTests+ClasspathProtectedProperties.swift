@@ -1,6 +1,7 @@
 #if canImport(Testing)
 @testable import CompilerCore
 @testable import CompilerTestSupport
+import CompilerJVMABI
 import Foundation
 import Testing
 
