@@ -1,4 +1,4 @@
-import struct CompilerJVMABI.JVMImportedComposeCall
+import CompilerJVMABI
 import Foundation
 
 /// Classpath lookup follows the caller's entry order. ZIP decoding is shared
