@@ -915,6 +915,41 @@ except ValueError as error:
 else:
     raise AssertionError("accepted a narrowed annotation symbol result")
 
+indexed_query_op = {
+    "module": "ParserProofs.Runtime.BorrowedTokenTests",
+    "signature": {"abi": "borrowedQueryScan",
+                  "function": "ParserProofs.Runtime.IndexedOperatorExtensionFFI.compute",
+                  "parameters": ["UInt8", "USize", "USize"], "result": "UInt8",
+                  "callback": {"function": "ParserProofs.Runtime.IndexedOperatorExtensionFFI.query",
+                               "parameters": ["USize", "USize"], "result": "UInt8"}},
+}
+Generate.generate([indexed_query_op], out)
+dispatch = (out / "TypedDispatch.c").read_text()
+swift = (out / "Generated.swift").read_text()
+assert "uint8_t kswiftk_lean_parser_indexed_operator_extension(uint8_t flag0, size_t flag1, const void *state, uint8_t (*query)(const void *, size_t))" in dispatch
+assert "if (!query || !kswiftk_lean_bridge_prepare_thread()) return UINT8_MAX;" in dispatch
+assert "return kswiftk_lean_indexed_operator_extension_compute(flag0, flag1, (size_t)&callbacks);" in dispatch
+assert "lean_io_result" not in dispatch and "lean_dec" not in dispatch
+assert "struct IndexedOperatorExtensionBorrowedQueryScan: Sendable" in swift
+assert "typealias Query = @convention(c) (UnsafeRawPointer, Int) -> UInt8" in swift
+assert "typealias Entry = @convention(c) (UInt8, Int, UnsafeRawPointer, Query) -> UInt8" in swift
+assert "entry(flag0, flag1, state, query)" in swift
+for callback, field, value in (
+    (False, "parameters", ["USize", "UInt8", "USize"]),
+    (False, "result", "IO UInt8"),
+    (True, "parameters", ["USize", "UInt32"]),
+    (True, "result", "UInt64"),
+):
+    bad = json.loads(json.dumps(indexed_query_op))
+    signature = bad["signature"]
+    (signature["callback"] if callback else signature)[field] = value
+    try:
+        Generate.generate([bad], out)
+    except ValueError as error:
+        assert "unsupported borrowedQueryScan" in str(error)
+    else:
+        raise AssertionError("accepted wrong indexed operator extension ABI")
+
 identity_query_op = {
     "module": "ParserProofs.Runtime.BorrowedTokenTests",
     "signature": {"abi": "borrowedQueryScan",

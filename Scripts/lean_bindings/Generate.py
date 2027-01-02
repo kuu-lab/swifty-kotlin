@@ -1506,6 +1506,11 @@ BORROWED_QUERY_SCAN_EXPORTS = {
         "ParserProofs.Runtime.JVMContextResolutionFFI.probe",
         "kswiftk_lean_jvm_context_probe", "context",
     ),
+    "ParserProofs.Runtime.IndexedOperatorExtensionFFI.compute": (
+        "IndexedOperatorExtensionBorrowedQueryScan", "kswiftk_lean_parser_indexed_operator_extension",
+        "kswiftk_lean_indexed_operator_extension_compute", "ParserProofs.Runtime.IndexedOperatorExtensionFFI.query",
+        "kswiftk_lean_indexed_operator_extension_query", "indexed",
+    ),
     "ParserProofs.Runtime.CatchTypeResolutionFFI.compute": (
         "CatchTypeBorrowedQueryScan", "kswiftk_lean_parser_catch_type_resolution",
         "kswiftk_lean_catch_type_resolution_compute",
@@ -1719,6 +1724,7 @@ def borrowed_query_scan(op, shared_context=None, emit_adapter=True):
                      ["USize", "UInt8", "UInt64"], "IO UInt64"),
         "match": (["USize", "USize", "USize", "UInt8"], "IO UInt8", ["USize", "UInt8", "USize"], "IO UInt8"),
         "context": (["USize", "UInt8", "USize", "USize"], "IO UInt64", ["USize", "UInt8", "USize"], "IO UInt8"),
+        "indexed": (["UInt8", "USize", "USize"], "UInt8", ["USize", "USize"], "UInt8"),
         "catchType": (["USize", "USize", "UInt8", "UInt8"], "IO UInt64", ["USize", "UInt8", "USize"], "IO UInt8"),
         "annotationSymbol": (["USize", "USize", "USize", "USize", "Bool", "Bool"], "IO UInt64",
                              ["USize", "UInt8", "USize", "USize"], "IO UInt64"),
@@ -1733,7 +1739,7 @@ def borrowed_query_scan(op, shared_context=None, emit_adapter=True):
         raise ValueError(f"unsupported borrowedQueryScan callback signature: {function}")
     context = shared_context or f"kswiftk_{name}_context"
     mutable = shape in ("status", "match", "context", "annotationSymbol", "identity", "aliasTarget", "aliasMember")
-    query_last = shape == "decision"
+    context_slot = len(entry_parameters) - 1 if shape == "indexed" else 0
     # Normal completion keeps its shipped void * C ABI. Swift borrows the
     # callback through an immutable pointer even when a query re-enters Lean.
     state_type = "void *" if mutable or shape == "completion" else "const void *"
@@ -1753,6 +1759,7 @@ def borrowed_query_scan(op, shared_context=None, emit_adapter=True):
         "decision": ("int32_t", "Int32", "-1"),
         "match": ("uint8_t", "UInt8", "UINT8_MAX"),
         "context": ("uint64_t", "UInt64", "UINT64_MAX"),
+        "indexed": ("uint8_t", "UInt8", "UINT8_MAX"),
         "catchType": ("uint64_t", "UInt64", "UINT64_MAX"),
         "annotationSymbol": ("uint64_t", "UInt64", "UINT64_MAX"),
         "identity": ("uint8_t", "UInt8", "UINT8_MAX"),
@@ -1763,34 +1770,34 @@ def borrowed_query_scan(op, shared_context=None, emit_adapter=True):
     query_args = [(ty, f"input{i}") for i, ty in enumerate(query_parameters[1:])]
     # The shipped pure identity entry places wildcards after lhs/rhs; Lean
     # takes it first. This explicit permutation is part of the legacy ABI map.
-    compute_args = [(ty, f"flag{i}") for i, ty in enumerate(entry_parameters[1:])]
+    operand_types = entry_parameters[:context_slot] + entry_parameters[context_slot + 1:]
+    compute_args = [(ty, f"flag{i}") for i, ty in enumerate(operand_types)]
     entry_order = [1, 2, 0] if shape == "identity" else list(range(len(compute_args)))
     entry_args = [compute_args[i] for i in entry_order]
     query_arg_types = ", ".join(c_types[ty] for ty, _ in query_args)
     query_decl = f"{query_c_result} (*query)({state_type}, {query_arg_types})"
-    # The shipped entry ABI orders the state, query and flags independently
-    # of Lean's context-first call. Use the same ordering in C and Swift.
-    def entry_signature(state, callback, flags):
-        if shape in ("invocationScope", "constructorInference"):
-            return ", ".join([*flags, state, callback])
-        if query_last:
-            return ", ".join([state, *flags, callback])
-        return ", ".join([state, callback, *flags])
+    def host_parameters(state, callback, operands):
+        if shape in ("indexed", "invocationScope", "constructorInference"):
+            return ", ".join([*operands, state, callback])
+        if shape == "decision":
+            return ", ".join([state, *operands, callback])
+        return ", ".join([state, callback, *operands])
 
-    c_signature = entry_signature(f"{state_type}state", query_decl, [f"{c_types[ty]} {arg}" for ty, arg in entry_args])
+    c_parameters = host_parameters(f"{state_type}state", query_decl, [f"{c_types[ty]} {arg}" for ty, arg in entry_args])
     c = [
         "",
         f"typedef struct {{ {state_type}state; {query_decl}; }} {context};",
         *borrowed_query_callback(context, query, "query", query_args, query_result, internal=shape == "wasmName"),
     ] if emit_adapter else []
     c.extend([
-        f"{c_result} {entry}({c_signature}) {{",
+        f"{c_result} {entry}({c_parameters}) {{",
         *(["    if (flag0 == 0) return 0;"] if shape == "constructorInference" else []),
         f"    if (!query || !kswiftk_lean_bridge_prepare_thread()) return {failure};",
         f"    {context} callbacks = {{.state = state, .query = query}};",
     ])
-    compute_arg_names = "".join(f", {arg}" for _, arg in compute_args)
-    compute_call = f"{compute}((size_t)&callbacks{compute_arg_names})"
+    compute_arg_names = [arg for _, arg in compute_args]
+    compute_arg_names.insert(context_slot, "(size_t)&callbacks")
+    compute_call = f"{compute}({', '.join(compute_arg_names)})"
     if shape == "status":
         c.extend([f"    lean_object *result = {compute_call};", "    uint8_t succeeded = lean_io_result_is_ok(result);",
                   "    lean_dec(result);", "    return succeeded;"])
@@ -1802,16 +1809,17 @@ def borrowed_query_scan(op, shared_context=None, emit_adapter=True):
         c.extend([f"    lean_object *result = {compute_call};",
                   "    uint8_t matched = lean_io_result_is_ok(result) ? lean_unbox(lean_io_result_get_value(result)) : UINT8_MAX;",
                   "    lean_dec(result);", "    return matched;"])
-    elif shape in ("identity", "wasmName", "invocationScope", "listView", "constructorInference"):
+    elif shape in ("identity", "indexed", "wasmName", "invocationScope", "listView", "constructorInference"):
         c.append(f"    return {compute_call};")
     else:
         c.append(f"    return kswiftk_lean_bridge_unpack_uint64({compute_call});")
     c.append("}")
     swift_query_args = "".join(f", {swift_types[ty]}" for ty, _ in query_args)
-    swift_signature = entry_signature(swift_state, "Query", [swift_types[ty] for ty, _ in entry_args])
-    swift_call_decls = entry_signature(f"_ state: {swift_state}", "_ query: Query",
-                                       [f"_ {arg}: {swift_types[ty]}" for ty, arg in entry_args])
-    swift_call_args = entry_signature("state", "query", [arg for _, arg in entry_args])
+    swift_entry_types = host_parameters(swift_state, "Query", [swift_types[ty] for ty, _ in entry_args])
+    swift_call_decls = host_parameters(f"_ state: {swift_state}", "_ query: Query", [
+        f"_ {arg}: {swift_types[ty]}" for ty, arg in entry_args
+    ])
+    swift_call_args = host_parameters("state", "query", [arg for _, arg in entry_args])
     call = [
         f"    func call({swift_call_decls}) -> {swift_result} {{",
         f"        entry({swift_call_args})",
@@ -1819,7 +1827,7 @@ def borrowed_query_scan(op, shared_context=None, emit_adapter=True):
     ]
     if shape == "invocationScope":
         call = indexed_query_call(
-            entry_signature,
+            host_parameters,
             """    enum Kind: UInt8 {
         case hasNominalOwner = 0
         case isMemberExtension = 1
@@ -1833,7 +1841,7 @@ def borrowed_query_scan(op, shared_context=None, emit_adapter=True):
         )
     elif shape == "completion":
         call = indexed_query_call(
-            entry_signature,
+            host_parameters,
             """    enum Shape: UInt8 {
         case leaf = 0
         case returnExpr = 1
@@ -1868,7 +1876,7 @@ def borrowed_query_scan(op, shared_context=None, emit_adapter=True):
         )
     elif shape == "constructorInference":
         call = indexed_query_call(
-            entry_signature,
+            host_parameters,
             """    enum Kind: UInt8 {
         case facts = 0
         case evidence = 1
@@ -1895,7 +1903,7 @@ def borrowed_query_scan(op, shared_context=None, emit_adapter=True):
         )
     elif shape == "listView":
         call = indexed_query_call(
-            entry_signature,
+            host_parameters,
             """    enum Kind: UInt8 {
         case primary = 0
         case copyDestination = 1
@@ -1956,7 +1964,7 @@ def borrowed_query_scan(op, shared_context=None, emit_adapter=True):
     swift = [
         f"struct {name}: Sendable {{",
         f"    typealias Query = @convention(c) ({swift_state}{swift_query_args}) -> {query_swift_result}",
-        f"    private typealias Entry = @convention(c) ({swift_signature}) -> {swift_result}",
+        f"    private typealias Entry = @convention(c) ({swift_entry_types}) -> {swift_result}",
         "    private let entry: Entry",
         "    init?(resolve: (String) -> UnsafeMutableRawPointer?) {",
         f'        guard let address = resolve("{entry}") else {{ return nil }}',

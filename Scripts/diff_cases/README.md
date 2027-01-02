@@ -174,6 +174,28 @@ Keep Java deque and stack collection operations together in
 `java_deque_stack.kt`; sorting, copy-constructor delegation, checked sorted
 navigation and other Java interop remain in `java_interop.kt`.
 
+## JVM optimization parity
+
+The default JVM lane keeps its existing compiler arguments and runs all JVM
+profiles. Set `DIFF_BACKEND=jvm DIFF_JVM_OPTIMIZATION=O0` or
+`DIFF_BACKEND=jvm DIFF_JVM_OPTIMIZATION=O2` to select a four-way parity run.
+Each candidate compilation gets exactly one explicit optimization level. The
+stock Kotlin compiler and the repository stdlib producer keep their original
+arguments. Nightly reuses the same validated stdlib JAR for the extra O2 run.
+
+| Profile | Explicit optimization |
+| --- | --- |
+| `class`, `jar` | O0 and O2. Both producers run with the official and repository runtimes under `-Xverify:all`. |
+| `official-*`, `standalone-class` | Excluded. These profiles use an official or empty runtime classpath. |
+| `own-class-with-official-reference`, `m22-*` | Excluded. These use fixed producer or runtime combinations. |
+| Ordinary JVM cases without a parity marker | Excluded. These use the ordinary executable JAR contract. |
+
+An explicit run skips ineligible profiles and fails when nothing qualifies.
+Malformed strict markers still fail preflight. Leave `DIFF_KSWIFTC_FLAGS`,
+`KOTLINC_CLASSPATH` and Java option environment variables unset. JVM optimization
+flags in `DIFF_KSWIFTC_FLAGS` are rejected for all profiles. The runner checks
+that the official and repository runtime JARs are distinct.
+
 ## Standalone exceptions
 
 Nightly runs [the Native source domains](../diff_source_cases) at O0 and O2

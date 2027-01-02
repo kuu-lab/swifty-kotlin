@@ -28,6 +28,73 @@ struct RuntimeEnumTests {
     }
 
     @Test
+    func typedEnumEntriesAreSerializableThroughNominalIdentity() {
+        let enumID = runtimeStableNominalTypeID(fqName: "test.SerializableEnum")
+        let otherEnumID = runtimeStableNominalTypeID(fqName: "test.OtherSerializableEnum")
+        let serializableID = runtimeStableNominalTypeID(fqName: "java.io.Serializable")
+        let serializable = runtimeNominalTypeToken(serializableID)
+        let enumToken = runtimeNominalTypeToken(enumID)
+        let first = kk_enum_box_ordinal(0, runtimeMakeStringRaw("FIRST"), Int(enumID))
+        let last = kk_enum_box_ordinal(1, runtimeMakeStringRaw("LAST"), Int(enumID))
+        let other = kk_enum_box_ordinal(0, runtimeMakeStringRaw("OTHER"), Int(otherEnumID))
+
+        let values = kk_array_new(2)
+        _ = kk_array_set(values, 0, first, nil)
+        _ = kk_array_set(values, 1, last, nil)
+        _ = kk_enum_register_values(enumToken, values, 2)
+        let entries = kk_enum_make_entries_list_cached(values, 2, Int(enumID))
+
+        func checkSerializable(_ raw: Int, _ classID: Int64) {
+            #expect(runtimeObjectTypeID(rawValue: raw) == classID)
+            #expect(runtimeIsAssignable(sourceTypeID: classID, targetTypeID: serializableID))
+            #expect(kk_op_is(raw, serializable) == 1)
+            #expect(kk_op_safe_cast(raw, serializable) == raw)
+            var thrown = 0
+            #expect(kk_op_cast(raw, serializable, &thrown) == raw)
+            #expect(thrown == 0)
+            #expect(kk_op_is(raw, Int(RuntimeTypeTokenEncoding.intBase)) == 0)
+        }
+
+        for raw in [first, last, kk_array_get(kk_enum_values_for_token(enumToken), 0, nil), kk_list_get(entries, 1, nil)] {
+            checkSerializable(raw, enumID)
+        }
+        checkSerializable(other, otherEnumID)
+        #expect(kk_op_is(other, enumToken) == 0)
+        #expect(kk_enum_box_ordinal(0, 0, Int(enumID)) == first)
+
+        // Re-materializing both a direct cached entry and a registered values
+        // entry restores the concrete enum edge without changing identity.
+        kk_runtime_reset_metadata()
+        let restored = kk_array_get(kk_enum_values_for_token(enumToken), 1, nil)
+        #expect(restored == last)
+        checkSerializable(restored, enumID)
+        let reboxedOther = kk_enum_box_ordinal(0, 0, Int(otherEnumID))
+        #expect(reboxedOther == other)
+        checkSerializable(reboxedOther, otherEnumID)
+
+        let customID = runtimeStableNominalTypeID(fqName: "test.NonSerializableEnumControl")
+        let custom = kk_object_new(0, Int(customID))
+        let wrapped = kk_value_class_box(restored, Int(runtimeStableNominalTypeID(fqName: "test.WrappedEnum")))
+        let tagged = kk_tag_value_class_box(restored, Int(runtimeStableNominalTypeID(fqName: "test.TaggedEnum")))
+        let untyped = kk_enum_box_ordinal(0, 0, 0)
+        #expect(tagged != restored)
+        checkSerializable(restored, enumID)
+        for raw in [custom, wrapped, tagged, untyped, kk_box_uint(1)] {
+            #expect(kk_op_is(raw, serializable) == 0)
+            #expect(kk_op_safe_cast(raw, serializable) == runtimeNullSentinelInt)
+            var thrown = 0
+            _ = kk_op_cast(raw, serializable, &thrown)
+            #expect(thrown != 0)
+            #expect(kk_op_is(thrown, runtimeNominalTypeToken(runtimeStableNominalTypeID(fqName: "kotlin.ClassCastException"))) == 1)
+        }
+        let nullOnlyID = runtimeStableNominalTypeID(fqName: "test.NullOnlyEnum")
+        #expect(kk_enum_box_ordinal(runtimeNullSentinelInt, 0, Int(nullOnlyID)) == runtimeNullSentinelInt)
+        #expect(kk_op_is(runtimeNullSentinelInt, serializable) == 0)
+        #expect(!runtimeIsAssignable(sourceTypeID: nullOnlyID, targetTypeID: serializableID))
+        #expect(!runtimeIsAssignable(sourceTypeID: customID, targetTypeID: serializableID))
+    }
+
+    @Test
     func emptyEnumEntriesUseDistinctStableCacheKeys() {
         let firstEnumID = 91_001
         let secondEnumID = 91_002

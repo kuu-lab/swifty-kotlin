@@ -91,26 +91,22 @@ struct JVMJDKClasspath {
         return ExtractionPlan(patterns: patterns, requiredLazyClassNames: requiredLazyClassNames)
     }
 
-    private static func extractClasses(image: URL, jimage: URL, patterns: [String]) throws -> [ClassFile] {
+    static func extractClasses(image: URL, jimage: URL, patterns: [String]) throws -> [ClassFile] {
         let temporaryRoot = FileManager.default.temporaryDirectory
             .appendingPathComponent("kswiftk-jvm-jdk-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: temporaryRoot, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: temporaryRoot) }
 
-        let process = Process()
-        process.executableURL = jimage
-        process.arguments = ["extract", "--include", patterns.joined(separator: ","), "--dir", temporaryRoot.path, image.path]
-        let errorPipe = Pipe()
-        process.standardError = errorPipe
         do {
-            try process.run()
-            process.waitUntilExit()
+            _ = try CommandRunner.run(
+                executable: jimage.path,
+                arguments: ["extract", "--include", patterns.joined(separator: ","), "--dir", temporaryRoot.path, image.path],
+                timeout: 600
+            )
+        } catch CommandRunnerError.nonZeroExit(let result) {
+            throw JVMFrontendError(message: "Cannot extract JDK classes from \(image.path): \(result.stderr)")
         } catch {
             throw JVMFrontendError(message: "Cannot run JDK jimage: \(error)")
-        }
-        let errorText = String(decoding: errorPipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-        guard process.terminationStatus == 0 else {
-            throw JVMFrontendError(message: "Cannot extract JDK classes from \(image.path): \(errorText)")
         }
 
         let moduleDirectories = try FileManager.default.contentsOfDirectory(
