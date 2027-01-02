@@ -864,7 +864,11 @@ extension KIRLoweringDriver {
                 )
                 emitFieldStore(
                     propSymbol: propSymbol, targetSymbol: targetSymbol,
-                    value: initValue, valueType: backingFieldType,
+                    value: valueForPropertySlot(
+                        initValue, slotType: backingFieldType, sema: sema, interner: shared.interner,
+                        arena: arena, into: &body
+                    ),
+                    valueType: backingFieldType,
                     shared: shared, body: &body
                 )
             }
@@ -879,7 +883,11 @@ extension KIRLoweringDriver {
         )
         emitFieldStore(
             propSymbol: propSymbol, targetSymbol: targetSymbol,
-            value: initValue, valueType: propType,
+            value: valueForPropertySlot(
+                initValue, slotType: propType, sema: sema, interner: shared.interner,
+                arena: arena, into: &body
+            ),
+            valueType: propType,
             shared: shared, body: &body
         )
     }
