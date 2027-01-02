@@ -526,6 +526,108 @@ struct RuntimeIsCheckCollectionBoxTests {
         }
     }
 
+    @Test(arguments: [false, true])
+    func readOnlyReversedSubListsUseKotlinAbstractListIdentity(resetMetadata: Bool) throws {
+        let randomAccess = token("kotlin.collections.RandomAccess")
+        let mutableList = token("kotlin.collections.MutableList")
+        let list = token("kotlin.collections.List")
+        let serializable = token("java.io.Serializable")
+        let reflectedType = runtimeNominalTypeToken(
+            runtimeStableNominalTypeID(fqName: "kotlin.collections.AbstractList.SubList")
+        )
+        func check(_ value: Int) {
+            #expect(kk_op_is(value, randomAccess) == 1)
+            #expect(kk_op_safe_cast(value, randomAccess) == value)
+            #expect(kk_op_is(value, list) == 1)
+            #expect(kk_op_is(value, mutableList) == 0)
+            #expect(kk_op_safe_cast(value, mutableList) == runtimeNullSentinelInt)
+            #expect(kk_op_is(value, serializable) == 0)
+            #expect(runtimeJavaClassToStringText(__kk_any_javaClass(value))
+                == "class kotlin.collections.AbstractList$SubList")
+            #expect(runtimeKClassBox(from: __kk_kclass_of(value, 0, 0))?.typeToken == reflectedType)
+        }
+
+        if resetMetadata {
+            // The existing reset drops ordinary object tags. The retained
+            // parent's actual overload origin must still select its new child.
+            let retained = kk_list_as_reversed(kk_list_of(intArray([1, 2, 3]), 3))
+            kk_runtime_reset_metadata()
+            check(kk_list_subList(retained, 0, 1, nil))
+        }
+
+        let array = intArray([1, 2, 3])
+        let frozen = kk_list_of(array, 3)
+        let mutable = kk_array_list_of(array, 3)
+        var thrown = 0
+        for root in [frozen, mutable] {
+            let reversed = kk_list_as_reversed(root)
+            #expect(kk_op_is(reversed, randomAccess) == 0)
+            #expect(kk_op_is(reversed, mutableList) == 0)
+            #expect(runtimeJavaClassToStringText(__kk_any_javaClass(reversed))
+                == "class kotlin.collections.ReversedListReadOnly")
+            let view = kk_list_subList(reversed, 0, 1, &thrown)
+            #expect(thrown == 0)
+            let nested = kk_list_subList(view, 0, 1, &thrown)
+            #expect(thrown == 0)
+            let empty = kk_list_subList(reversed, 0, 0, &thrown)
+            #expect(thrown == 0)
+            #expect(view != reversed)
+            #expect(nested != view)
+            #expect(empty != kk_emptyList())
+            for value in [view, nested, empty] { check(value) }
+            #expect(kk_list_get(view, 0, &thrown) == 3)
+            #expect(thrown == 0)
+            _ = kk_list_subList(reversed, 0, 4, &thrown)
+            let bounds = try #require(runtimeThrowableBox(from: thrown))
+            #expect(runtimeThrowableBoxHasExactType(bounds, RuntimeIndexOutOfBoundsExceptionBox.self))
+            if root == frozen {
+                _ = kk_mutable_list_add(view, 9, &thrown)
+                let rejected = try #require(runtimeThrowableBox(from: thrown))
+                #expect(runtimeThrowableBoxHasExactType(rejected, RuntimeUnsupportedOperationExceptionBox.self))
+            } else {
+                _ = kk_mutable_list_set(root, 2, 9, &thrown)
+                #expect(thrown == 0)
+                #expect(kk_list_get(view, 0, &thrown) == 9)
+                #expect(thrown == 0)
+                _ = kk_mutable_list_add(root, 4, &thrown)
+                #expect(thrown == 0)
+                _ = kk_list_check_modification(view, &thrown)
+                let invalidated = try #require(runtimeThrowableBox(from: thrown))
+                #expect(runtimeThrowableBoxHasExactType(invalidated, RuntimeConcurrentModificationExceptionBox.self))
+            }
+        }
+
+        let mutableReversed = kk_mutable_list_as_reversed(kk_array_list_of(array, 3))
+        let mutableChild = kk_list_subList(mutableReversed, 0, 1, nil)
+        #expect(kk_op_is(mutableReversed, randomAccess) == 0)
+        #expect(kk_op_is(mutableChild, randomAccess) == 0)
+        #expect(kk_op_is(mutableChild, mutableList) == 1)
+        #expect(runtimeJavaClassToStringText(__kk_any_javaClass(mutableChild))
+            == "class java.util.AbstractList$SubList")
+        let ordinary = kk_list_subList(frozen, 0, 1, nil)
+        #expect(kk_op_is(ordinary, randomAccess) == 1)
+        #expect(runtimeJavaClassToStringText(__kk_any_javaClass(ordinary))
+            == "class java.util.AbstractList$RandomAccessSubList")
+        let deque = __kk_arraydeque_new()
+        _ = __kk_arraydeque_addLast(deque, 1)
+        let dequeChild = kk_list_subList(deque, 0, 1, nil)
+        #expect(kk_op_is(dequeChild, randomAccess) == 0)
+        #expect(kk_op_is(dequeChild, mutableList) == 1)
+
+        // Storage shape and view flags alone are not proof of the Kotlin
+        // overload. A low-level reversed box keeps its old semantics.
+        let plain = RuntimeListBox(elements: [1, 2])
+        _ = registerRuntimeObject(plain, typeID: listRuntimeTypeID)
+        let unproven = registerRuntimeObject(
+            RuntimeListBox(reversedViewOf: plain),
+            typeID: runtimeListViewTypeID(mutable: false, randomAccess: false)
+        )
+        let unprovenChild = kk_list_subList(unproven, 0, 1, nil)
+        #expect(kk_op_is(unprovenChild, randomAccess) == 0)
+        #expect(runtimeJavaClassToStringText(__kk_any_javaClass(unprovenChild))
+            == "class java.util.AbstractList$SubList")
+    }
+
     @Test
     func iteratorBuilderHasIdentityAndIteratorDispatch() throws {
         let thunk: @convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int = { builderRaw, _ in

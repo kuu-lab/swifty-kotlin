@@ -94,8 +94,13 @@ private func runtimeListHasConformance(_ raw: Int, to typeID: Int64) -> Bool {
     return runtimeIsAssignable(sourceTypeID: sourceTypeID, targetTypeID: typeID)
 }
 
-func runtimeSubListTypeID(_ raw: Int) -> Int64 {
-    runtimeListViewTypeID(
+func runtimeSubListTypeID(_ raw: Int, list: RuntimeListBox) -> Int64 {
+    // Kotlin's read-only AbstractList.SubList implements RandomAccess even
+    // when the actual reversed parent does not.
+    if list.isReadOnlyReversedListFamily {
+        return runtimeListViewTypeID(mutable: false, randomAccess: true)
+    }
+    return runtimeListViewTypeID(
         mutable: runtimeListHasConformance(raw, to: mutableListRuntimeTypeID),
         randomAccess: runtimeListHasConformance(raw, to: randomAccessRuntimeTypeID)
     )
