@@ -420,7 +420,7 @@ public fun <T> Sequence<T>.minus(predicate: (T) -> Boolean): Sequence<T> {
 // past the first decisive element, including for the zero-argument checks.
 public fun <T> Sequence<T>.any(): Boolean = this.iterator().hasNext()
 
-public fun <T> Sequence<T>.any(predicate: (T) -> Boolean): Boolean {
+public inline fun <T> Sequence<T>.any(predicate: (T) -> Boolean): Boolean {
     val iterator = this.iterator()
     while (iterator.hasNext()) {
         if (predicate(iterator.next())) return true
@@ -428,7 +428,7 @@ public fun <T> Sequence<T>.any(predicate: (T) -> Boolean): Boolean {
     return false
 }
 
-public fun <T> Sequence<T>.all(predicate: (T) -> Boolean): Boolean {
+public inline fun <T> Sequence<T>.all(predicate: (T) -> Boolean): Boolean {
     val iterator = this.iterator()
     while (iterator.hasNext()) {
         if (!predicate(iterator.next())) return false
@@ -438,7 +438,7 @@ public fun <T> Sequence<T>.all(predicate: (T) -> Boolean): Boolean {
 
 public fun <T> Sequence<T>.none(): Boolean = !this.iterator().hasNext()
 
-public fun <T> Sequence<T>.none(predicate: (T) -> Boolean): Boolean {
+public inline fun <T> Sequence<T>.none(predicate: (T) -> Boolean): Boolean {
     val iterator = this.iterator()
     while (iterator.hasNext()) {
         if (predicate(iterator.next())) return false
@@ -584,7 +584,7 @@ public fun <T> Sequence<T>.count(): Int {
     return count
 }
 
-public fun <T> Sequence<T>.count(predicate: (T) -> Boolean): Int {
+public inline fun <T> Sequence<T>.count(predicate: (T) -> Boolean): Int {
     var count = 0
     val iterator = this.iterator()
     while (iterator.hasNext()) {
