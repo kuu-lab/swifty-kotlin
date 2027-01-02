@@ -469,8 +469,8 @@ struct FunctionBodySemaSnapshotTests {
     }
 
     @Test
-    func everyBindingTablePropertyIsClassifiedAsCoveredOrPending() {
-        let all = Set(Mirror(reflecting: BindingTable()).children.compactMap(\.label))
+    func everyBindingTablePropertyIsClassifiedAsCoveredOrPending() throws {
+        let all = try Self.declaredBindingTableProperties()
         let covered = FunctionBodySemaSnapshot.coveredBindings
         #expect(covered.isSubset(of: all), "covered names must exist: \(covered.subtracting(all).sorted())")
         let unclassified = all.subtracting(covered).subtracting(Self.pendingBindings)
@@ -478,6 +478,23 @@ struct FunctionBodySemaSnapshotTests {
         let stale = Self.pendingBindings.subtracting(all)
         #expect(stale.isEmpty, "remove deleted properties from the pending list: \(stale.sorted())")
         #expect(covered.isDisjoint(with: Self.pendingBindings))
+    }
+
+    private static func declaredBindingTableProperties() throws -> Set<String> {
+        let repository = (0 ..< 4).reduce(URL(fileURLWithPath: #filePath)) { url, _ in url.deletingLastPathComponent() }
+        let source = try String(
+            contentsOf: repository.appendingPathComponent(
+                "Sources/CompilerCore/Sema/Models/SemanticsModels+BindingTable.swift"
+            ),
+            encoding: .utf8
+        )
+        let declaration = /^    (?:(?:public|private|internal|package)(?:\(set\))? )*(?:var|let) (\w+)\b(.*)$/
+        return Set(source.split(separator: "\n").compactMap { line in
+            guard let match = line.wholeMatch(of: declaration),
+                  match.2.contains("=") || !match.2.contains("{")
+            else { return nil }
+            return String(match.1)
+        })
     }
 }
 #endif

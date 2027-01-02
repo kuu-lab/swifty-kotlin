@@ -38,6 +38,10 @@ package struct LibraryManifest: Decodable {
     package let prelinkedRuntimeFingerprint: String?
     package let prelinkedLinkPlanKey: String?
     package let objects: [String]?
+    private let recordedNativeStdlibSymbols: [String]?
+    package var requiredNativeStdlibSymbols: [String]? {
+        isCurrentProjectArtifact ? recordedNativeStdlibSymbols : nil
+    }
 
     private enum CodingKeys: String, CodingKey {
         case formatVersion, moduleName, libraryKind, stdlibManifestHash, stdlibProfile
@@ -45,7 +49,7 @@ package struct LibraryManifest: Decodable {
         case sourceVarargStorageABI
         case compilerVersion, metadata, inlineKIRDir, bundledMemberIndex
         case precomputedSyntheticStubs, precomputedReflectionRecords
-        case topLevelInitializerLinkName, objects
+        case topLevelInitializerLinkName, objects, requiredNativeStdlibSymbols
         case runtimeReflectionMetadataScope, prelinkedObject, prelinkedObjectIncludesRuntime
         case prelinkedCompilerVersion, prelinkedFormatVersion, prelinkedRuntimeFingerprint, prelinkedLinkPlanKey
     }
@@ -76,6 +80,7 @@ package struct LibraryManifest: Decodable {
         prelinkedRuntimeFingerprint = try? container.decodeIfPresent(String.self, forKey: .prelinkedRuntimeFingerprint)
         prelinkedLinkPlanKey = try? container.decodeIfPresent(String.self, forKey: .prelinkedLinkPlanKey)
         objects = try? container.decodeIfPresent([String].self, forKey: .objects)
+        recordedNativeStdlibSymbols = try? container.decodeIfPresent([String].self, forKey: .requiredNativeStdlibSymbols)
     }
 }
 

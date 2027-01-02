@@ -83,9 +83,11 @@ private def describeBorrowedMachineFunction (type : Expr) : MetaM (List String Ã
       parameters := parameters ++ ["Array UInt32"]
       result := tail
     | _ => break
+  if let .const value [] := result then
+    if value == ``USize then return (parameters, value.toString)
   match result with
   | .const value [] =>
-    unless [``Bool, ``UInt8, ``UInt32, ``UInt64, ``USize].contains value do
+    unless [``Bool, ``UInt8, ``UInt32, ``UInt64].contains value do
       throwError "borrowed scan requires a bounded scalar result"
     return (parameters, value.toString)
   | .app (.const io _) (.const value []) =>
@@ -169,6 +171,8 @@ elab "#describe " "borrowedQueryScan" fn:ident callback:ident : command => liftT
       ((parameters == ["USize", "UInt8", "USize", "USize"] || parameters == ["USize", "USize", "UInt8", "UInt8"]) &&
       result == "IO UInt64" &&
       queryParameters == ["USize", "UInt8", "USize"] && queryResult == "IO UInt8") ||
+      (parameters == ["UInt8", "USize", "USize"] && result == "UInt8" &&
+      queryParameters == ["USize", "USize"] && queryResult == "UInt8") ||
       isBorrowedTokenCallback parameters result queryParameters queryResult ||
       (parameters == ["USize", "USize", "USize", "USize", "Bool", "Bool"] && result == "IO UInt64" &&
       queryParameters == ["USize", "UInt8", "USize", "USize"] && queryResult == "IO UInt64") ||
