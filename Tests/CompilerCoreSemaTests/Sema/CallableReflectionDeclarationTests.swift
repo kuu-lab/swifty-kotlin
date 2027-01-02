@@ -111,6 +111,61 @@ struct KParameterMetadataSourceOwnershipTests {
 }
 
 @Suite
+struct KMutablePropertySetterOwnershipTests {
+    @Test(arguments: ["indexed", "imported", "partial", "bootstrap"])
+    func inheritedPropertyDoesNotTriggerSyntheticSetter(shape: String) throws {
+        let interner = StringInterner()
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        types.symbolTable = symbols
+        let phase = DataFlowSemaPhase()
+        let base = ["kotlin", "reflect", "KMutableProperty"].map(interner.intern)
+        let setter = base + [interner.intern("Setter")]
+        let functionPath = ["kotlin", "Function", "Function1"].map(interner.intern)
+        func define(_ path: [InternedString], flags: SymbolFlags = []) -> SymbolID {
+            symbols.define(kind: .interface, name: path[path.count - 1],
+                fqName: path, declSite: nil, visibility: .public, flags: flags)
+        }
+        let function = define(functionPath)
+        var importedSetter: SymbolID?
+        var inheritedFunction: SymbolID?
+        if shape == "imported" {
+            let owner = define(base, flags: [.importedLibrary])
+            let nested = define(setter, flags: [.importedLibrary])
+            symbols.setParentSymbol(owner, for: nested)
+            importedSetter = nested
+            let inherited = define(["kotlin", "reflect", "KFunction"].map(interner.intern),
+                                   flags: [.importedLibrary])
+            inheritedFunction = inherited
+            symbols.setDirectSupertypes([inherited], for: nested)
+            types.setNominalDirectSupertypes([inherited], for: nested)
+        }
+        let nominals: Set<[InternedString]> = shape == "indexed" ? [base, setter] : shape == "partial" ? [base] : []
+        let index = BundledDeclarationIndex(nominalFQNames: nominals)
+        #expect(!index.contains(ownerFQName: setter, name: interner.intern("property"), arity: 0))
+
+        phase.registerSyntheticPropertyInterfaceStubs(
+            symbols: symbols, types: types, interner: interner, bundledIndex: index
+        )
+        if shape == "indexed" {
+            #expect(symbols.lookup(fqName: setter) == nil)
+            #expect(symbols.lookup(fqName: base + [interner.intern("setter")]) == nil)
+        } else if shape == "imported" {
+            let nested = try #require(importedSetter)
+            let inherited = try #require(inheritedFunction)
+            #expect(symbols.lookup(fqName: setter) == nested)
+            #expect(symbols.directSupertypes(for: nested) == [inherited])
+            #expect(types.directNominalSupertypes(for: nested) == [inherited])
+            #expect(symbols.lookup(fqName: base + [interner.intern("setter")]) == nil)
+        } else {
+            let nested = try #require(symbols.lookup(fqName: setter))
+            #expect(symbols.directSupertypes(for: nested).contains(function))
+            #expect(symbols.lookup(fqName: base + [interner.intern("setter")]) != nil)
+        }
+    }
+}
+
+@Suite
 struct KProperty2SourceOwnershipTests {
     @Test func twoReceiverInterfacesUseOrdinaryDeclarations() throws {
         let ctx = makeContextFromSource("""

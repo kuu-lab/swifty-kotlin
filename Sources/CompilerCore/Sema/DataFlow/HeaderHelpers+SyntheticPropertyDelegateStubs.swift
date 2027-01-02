@@ -137,11 +137,18 @@ extension DataFlowSemaPhase {
         let kMutablePropertySymbol = ensureInterfaceSymbol(
             named: "KMutableProperty", in: kotlinReflectPkg, symbols: symbols, interner: interner
         )
-        if !bundledIndex.contains(
-            ownerFQName: kotlinReflectPkg + [interner.intern("KMutableProperty"), interner.intern("Setter")],
-            name: interner.intern("property"),
-            arity: 0
-        ) {
+        let mutablePropertyFQName = kotlinReflectPkg + [interner.intern("KMutableProperty")]
+        let setterFQName = mutablePropertyFQName + [interner.intern("Setter")]
+        let hasDeclaredMutableProperty = bundledIndex.containsNominal(fqName: mutablePropertyFQName)
+            || symbols.isSourceBackedSymbol(kMutablePropertySymbol)
+        let hasDeclaredSetter = bundledIndex.containsNominal(fqName: setterFQName)
+            || symbols.lookupAll(fqName: setterFQName).contains {
+                symbols.symbol($0)?.kind == .interface && symbols.isSourceBackedSymbol($0)
+            }
+        // Setter.property is inherited from KProperty.Accessor; it need not
+        // be present in the direct member index of an authored Setter.
+        if !(hasDeclaredMutableProperty && hasDeclaredSetter),
+           !bundledIndex.contains(ownerFQName: setterFQName, name: interner.intern("property"), arity: 0) {
             registerSyntheticKMutablePropertyStub(
                 kMutablePropertySymbol: kMutablePropertySymbol,
                 kPropertySymbol: kPropertySymbol,
