@@ -9,7 +9,7 @@ struct KIRBuildClassLoweringTests {
         let ctx = try semaContext(from: """
         interface View { val size: Int get() = 0 }
         class Wrapped(delegate: View) : View by delegate
-        """, includeStdlib: true)
+        """, includeStdlib: true, checkBundledBodies: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let property = try #require(ctx.symbol("View.size"))

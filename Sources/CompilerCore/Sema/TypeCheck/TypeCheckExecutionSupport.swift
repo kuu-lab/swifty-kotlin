@@ -615,8 +615,26 @@ extension TypeCheckDriver {
             return sema.types.nominalFunctionType(for: type)
         }
 
+        // The empty-lambda scan has only two possible inputs. Retain the
+        // first authoritative Lean result for each within this validation;
+        // no_lambdas_preserve_function_state makes repeated scans redundant.
+        var emptyLambdaDecisions: (ordinary: Bool?, suspending: Bool?) = (nil, nil)
         func allowsSuspension(in context: SuspensionContext) -> Bool {
             let functionIsSuspend = context.function.flatMap { sema.symbols.functionSignature(for: $0) }?.isSuspend == true
+            if context.lambdas.isEmpty {
+                if let cached = functionIsSuspend ? emptyLambdaDecisions.suspending : emptyLambdaDecisions.ordinary {
+                    return cached
+                }
+                let result = requireLeanResult(LeanParser.suspensionContextAllowsSuspension(
+                    functionIsSuspend: functionIsSuspend, lambdaFlags: []
+                ))
+                if functionIsSuspend {
+                    emptyLambdaDecisions.suspending = result
+                } else {
+                    emptyLambdaDecisions.ordinary = result
+                }
+                return result
+            }
             let lambdaFlags = context.lambdas.map { lambda in
                 LeanParser.suspensionContextLambdaFlags(
                     suppliesSuspension: functionType(lambda)?.isSuspend == true || suspendLambdaArguments.contains(lambda),

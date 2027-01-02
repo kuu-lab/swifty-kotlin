@@ -73,7 +73,7 @@ expr e@19:52 call callee=e@19:52#1 args=[_:e@19:72] type=kotlin.collections.Muta
 expr e@19:5 localDecl textDestination mutable=0 type=MutableCollection<Char> init=e@19:52 type=Unit ref=__local_11.textDestination[kind=local;type=kotlin.collections.MutableCollection<Char>;origin=fixture]
 expr e@20:57 string(ab) type=String
 expr e@20:75 name(textDestination) type=kotlin.collections.MutableCollection<Char> ref=__local_11.textDestination[kind=local;type=kotlin.collections.MutableCollection<Char>;origin=fixture]
-expr e@20:57#1 memberCall recv=e@20:57 callee=toCollection args=[_:e@20:75] type=kotlin.collections.MutableCollection<Char> call=kotlin.text.toCollection[kind=fun;recv=kotlin.CharSequence;params=T0;ret=T0;gen=1;bounds=[kotlin.collections.MutableCollection<in Char>];names=[destination]]
+expr e@20:57#1 memberCall recv=e@20:57 callee=toCollection args=[_:e@20:75] type=kotlin.collections.MutableCollection<Char> call=kotlin.text.toCollection[kind=fun;recv=kotlin.CharSequence;params=T0;ret=T0;gen=1;bounds=[kotlin.collections.MutableCollection<in Char>];names=[destination]] targs=[kotlin.collections.MutableCollection<Char>]
 expr e@20:5 localDecl textCollectionResult mutable=0 type=MutableCollection<Char> init=e@20:57#1 type=Unit ref=__local_12.textCollectionResult[kind=local;type=kotlin.collections.MutableCollection<Char>;origin=fixture]
 expr e@22:13 name(collectionResult) type=kotlin.collections.MutableCollection<Any?> ref=__local_2.collectionResult[kind=local;type=kotlin.collections.MutableCollection<Any?>;origin=fixture]
 expr e@22:5 call callee=e@22:5#1 args=[_:e@22:13] type=Unit call=kotlin.io.println[kind=fun;params=Any?;ret=Unit;names=[message]]

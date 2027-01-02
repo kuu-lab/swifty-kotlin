@@ -967,7 +967,7 @@ extension DataFlowSemaPhase {
                 if let next = peek(), next.isNumber {
                     return parseFunctionType(isSuspend: false)
                 }
-                return types.make(.primitive(.float, .nonNull))
+                return types.floatType
             }
             if consume(character: "E") {
                 return types.errorType
@@ -985,10 +985,10 @@ extension DataFlowSemaPhase {
                 return types.ulongType
             }
             if consume(character: "B") {
-                return types.make(.primitive(.byte, .nonNull))
+                return types.byteType
             }
             if consume(character: "S") {
-                return types.make(.primitive(.short, .nonNull))
+                return types.shortType
             }
             if consume(character: "U") {
                 return types.unitType
@@ -1000,19 +1000,19 @@ extension DataFlowSemaPhase {
                 return types.anyType
             }
             if consume(character: "Z") {
-                return types.make(.primitive(.boolean, .nonNull))
+                return types.booleanType
             }
             if consume(character: "C") {
-                return types.make(.primitive(.char, .nonNull))
+                return types.charType
             }
             if consume(character: "I") {
-                return types.make(.primitive(.int, .nonNull))
+                return types.intType
             }
             if consume(character: "J") {
-                return types.make(.primitive(.long, .nonNull))
+                return types.longType
             }
             if consume(character: "D") {
-                return types.make(.primitive(.double, .nonNull))
+                return types.doubleType
             }
             if consume(character: "L") {
                 return parseClassType()

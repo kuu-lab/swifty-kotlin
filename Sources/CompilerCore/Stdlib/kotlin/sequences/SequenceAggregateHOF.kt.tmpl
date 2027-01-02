@@ -1,0 +1,584 @@
+//@ file SequenceAggregateHOF @bundled @jvm
+//@ header
+//@ body
+//@ only @jvm
+@file:kotlin.jvm.JvmName("SequencesKt")
+//@ end
+package kotlin.sequences
+
+//@ only @bundled
+import kotlin.sequences.indexOf as sequenceIndexOf
+import kotlin.comparisons.minOf as comparisonMinOf
+import kotlin.sequences.groupByTo as sequenceGroupByTo
+import kotlin.collections.kk_max_double
+import kotlin.collections.kk_max_float
+
+// Float/Double maxOf uses these existing shared numeric helpers directly, the
+// shared with Iterables.kt, so NaN and signed-zero behavior stays identical
+// to kotlin.comparisons.maxOf (calling that inline wrapper itself by
+// fully-qualified name from a non-inline caller left an unresolved "_maxOf"
+// symbol at link time in --stdlib-from-source mode). minOf uses the
+// comparisonMinOf import alias above instead of a local kk_min_float/double
+// redeclaration — a local redeclaration of kk_min_float produced wrong
+// results (returned the first operand unchanged) when called directly.
+
+// MIGRATION-SEQ-004
+//
+// Migration source:
+//   Sources/Runtime/RuntimeSequence.swift
+//
+// KUU-1413: Sequence reduceRight/reduceRightOrNull/reduceRightIndexed/
+// reduceRightIndexedOrNull were removed — kotlin.sequences has no such
+// overloads (a one-pass Sequence cannot fold from the right), and kotlinc
+// rejects them as unresolved references. The Iterable/List counterparts stay
+// in Iterables.kt / ListAggregateHOF.kt.
+//
+// reduce/reduceOrNull/reduceIndexed/reduceIndexedOrNull moved to
+// SequenceConversionsAndSetOps.kt (package kotlin.sequences) with the canonical
+// <S, T : S> signature in KSP-1355.
+//
+// Sorting variants are in SequenceSortingHOF.kt (package kotlin.sequences) to avoid
+// FQ-name collisions with List sorting extensions.
+//
+// Several implementations materialize through toList() before looping.
+// Short-circuiting predicates must instead use the iterator directly.
+
+// KSP-1348: Sequence group-family decls carry the Kotlin 2.3.10 signatures —
+// Map<K, List<…>> results and generic `M : MutableMap<in K, …>` destinations —
+// matching the Iterable counterparts in Iterables.kt.
+@Suppress("UNCHECKED_CAST")
+public inline fun <T, K> Sequence<T>.groupBy(keySelector: (T) -> K): Map<K, List<T>> =
+    this.sequenceGroupByTo(mutableMapOf<K, MutableList<T>>(), keySelector) as Map<K, List<T>>
+
+@Suppress("UNCHECKED_CAST")
+public inline fun <T, K, V> Sequence<T>.groupBy(
+    keySelector: (T) -> K,
+    valueTransform: (T) -> V
+): Map<K, List<V>> =
+    this.sequenceGroupByTo(mutableMapOf<K, MutableList<V>>(), keySelector, valueTransform) as Map<K, List<V>>
+
+public fun <T> Sequence<T>.sumOf(selector: (T) -> Int): Int {
+    var sum = 0
+    for (element in this) {
+        sum += selector(element)
+    }
+    return sum
+}
+
+public inline fun <T, R : Comparable<R>> Sequence<T>.maxByOrNull(selector: (T) -> R): T? {
+    val iterator = iterator()
+    if (!iterator.hasNext()) return null
+    var bestElem = iterator.next()
+    if (!iterator.hasNext()) return bestElem
+    var bestKey = selector(bestElem)
+    do {
+        val elem = iterator.next()
+        val key = selector(elem)
+        if (bestKey.compareTo(key) < 0) {
+            bestElem = elem
+            bestKey = key
+        }
+    } while (iterator.hasNext())
+    return bestElem
+}
+
+public inline fun <T, R : Comparable<R>> Sequence<T>.minByOrNull(selector: (T) -> R): T? {
+    val iterator = iterator()
+    if (!iterator.hasNext()) return null
+    var bestElem = iterator.next()
+    if (!iterator.hasNext()) return bestElem
+    var bestKey = selector(bestElem)
+    do {
+        val elem = iterator.next()
+        val key = selector(elem)
+        if (bestKey.compareTo(key) > 0) {
+            bestElem = elem
+            bestKey = key
+        }
+    } while (iterator.hasNext())
+    return bestElem
+}
+
+public inline fun <T, R : Comparable<R>> Sequence<T>.minBy(selector: (T) -> R): T {
+    val iterator = iterator()
+    if (!iterator.hasNext()) throw NoSuchElementException()
+    var bestElem = iterator.next()
+    if (!iterator.hasNext()) return bestElem
+    var bestKey = selector(bestElem)
+    do {
+        val elem = iterator.next()
+        val key = selector(elem)
+        if (bestKey.compareTo(key) > 0) {
+            bestElem = elem
+            bestKey = key
+        }
+    } while (iterator.hasNext())
+    return bestElem
+}
+
+public inline fun <T, R : Comparable<R>> Sequence<T>.maxBy(selector: (T) -> R): T {
+    val iterator = iterator()
+    if (!iterator.hasNext()) throw NoSuchElementException()
+    var bestElem = iterator.next()
+    if (!iterator.hasNext()) return bestElem
+    var bestKey = selector(bestElem)
+    do {
+        val elem = iterator.next()
+        val key = selector(elem)
+        if (bestKey.compareTo(key) < 0) {
+            bestElem = elem
+            bestKey = key
+        }
+    } while (iterator.hasNext())
+    return bestElem
+}
+
+// KSP-1353/KSP-1354: the generic Comparable overloads below now share their
+// name with the Double/Float-specialized overloads added further down, so
+// all of them opt into @OverloadResolutionByLambdaReturnType (matching
+// kotlin.collections.Iterable's maxOf/minOf family in Iterables.kt) —
+// otherwise the lambda's inferred return type can't disambiguate which
+// overload a call site means.
+@SinceKotlin("1.4")
+@OptIn(kotlin.experimental.ExperimentalTypeInference::class)
+@OverloadResolutionByLambdaReturnType
+@kotlin.internal.InlineOnly
+public inline fun <T, R : Comparable<R>> Sequence<T>.minOf(selector: (T) -> R): R {
+    val iterator = iterator()
+    if (!iterator.hasNext()) throw NoSuchElementException()
+    var bestKey = selector(iterator.next())
+    while (iterator.hasNext()) {
+        val key = selector(iterator.next())
+        if (bestKey.compareTo(key) > 0) bestKey = key
+    }
+    return bestKey
+}
+
+@SinceKotlin("1.4")
+@OptIn(kotlin.experimental.ExperimentalTypeInference::class)
+@OverloadResolutionByLambdaReturnType
+@kotlin.internal.InlineOnly
+public inline fun <T, R : Comparable<R>> Sequence<T>.maxOf(selector: (T) -> R): R {
+    val iterator = iterator()
+    if (!iterator.hasNext()) throw NoSuchElementException()
+    var bestKey = selector(iterator.next())
+    while (iterator.hasNext()) {
+        val key = selector(iterator.next())
+        if (bestKey.compareTo(key) < 0) bestKey = key
+    }
+    return bestKey
+}
+
+@SinceKotlin("1.4")
+@OptIn(kotlin.experimental.ExperimentalTypeInference::class)
+@OverloadResolutionByLambdaReturnType
+@kotlin.internal.InlineOnly
+public inline fun <T, R : Comparable<R>> Sequence<T>.minOfOrNull(selector: (T) -> R): R? {
+    val iterator = iterator()
+    if (!iterator.hasNext()) return null
+    var bestKey = selector(iterator.next())
+    while (iterator.hasNext()) {
+        val key = selector(iterator.next())
+        if (bestKey.compareTo(key) > 0) bestKey = key
+    }
+    return bestKey
+}
+
+@SinceKotlin("1.4")
+@OptIn(kotlin.experimental.ExperimentalTypeInference::class)
+@OverloadResolutionByLambdaReturnType
+@kotlin.internal.InlineOnly
+public inline fun <T, R : Comparable<R>> Sequence<T>.maxOfOrNull(selector: (T) -> R): R? {
+    val iterator = iterator()
+    if (!iterator.hasNext()) return null
+    var bestKey = selector(iterator.next())
+    while (iterator.hasNext()) {
+        val key = selector(iterator.next())
+        if (bestKey.compareTo(key) < 0) bestKey = key
+    }
+    return bestKey
+}
+
+// KSP-1353/KSP-1354: maxOf delegates pairwise comparisons to
+// kk_max_double/kk_max_float directly, the same way Iterables.kt's own
+// maxOf(Double|Float) does; minOf goes through the comparisonMinOf import
+// alias at the top of this file instead (see that alias's own comment for
+// why). Either way this keeps NaN propagation and signed-zero ordering
+// matching Kotlin's IEEE-754 pairwise semantics, instead of the
+// Comparable.compareTo total ordering used by the generic
+// <T : Comparable<T>> overloads above.
+
+@SinceKotlin("1.4")
+@OptIn(kotlin.experimental.ExperimentalTypeInference::class)
+@OverloadResolutionByLambdaReturnType
+@kotlin.internal.InlineOnly
+public inline fun <T> Sequence<T>.maxOf(selector: (T) -> Double): Double {
+    val iterator = iterator()
+    if (!iterator.hasNext()) throw NoSuchElementException()
+    var result = selector(iterator.next())
+    while (iterator.hasNext()) {
+        result = kk_max_double(result, selector(iterator.next()))
+    }
+    return result
+}
+
+@SinceKotlin("1.4")
+@OptIn(kotlin.experimental.ExperimentalTypeInference::class)
+@OverloadResolutionByLambdaReturnType
+@kotlin.internal.InlineOnly
+public inline fun <T> Sequence<T>.maxOf(selector: (T) -> Float): Float {
+    val iterator = iterator()
+    if (!iterator.hasNext()) throw NoSuchElementException()
+    var result = selector(iterator.next())
+    while (iterator.hasNext()) {
+        result = kk_max_float(result, selector(iterator.next()))
+    }
+    return result
+}
+
+@SinceKotlin("1.4")
+@OptIn(kotlin.experimental.ExperimentalTypeInference::class)
+@OverloadResolutionByLambdaReturnType
+@kotlin.internal.InlineOnly
+public inline fun <T> Sequence<T>.maxOfOrNull(selector: (T) -> Double): Double? {
+    val iterator = iterator()
+    if (!iterator.hasNext()) return null
+    var result = selector(iterator.next())
+    while (iterator.hasNext()) {
+        result = kk_max_double(result, selector(iterator.next()))
+    }
+    return result
+}
+
+@SinceKotlin("1.4")
+@OptIn(kotlin.experimental.ExperimentalTypeInference::class)
+@OverloadResolutionByLambdaReturnType
+@kotlin.internal.InlineOnly
+public inline fun <T> Sequence<T>.maxOfOrNull(selector: (T) -> Float): Float? {
+    val iterator = iterator()
+    if (!iterator.hasNext()) return null
+    var result = selector(iterator.next())
+    while (iterator.hasNext()) {
+        result = kk_max_float(result, selector(iterator.next()))
+    }
+    return result
+}
+
+public fun <T, R> Sequence<T>.maxOfWith(comparator: Comparator<in R>, selector: (T) -> R): R {
+    val iterator = iterator()
+    if (!iterator.hasNext()) throw NoSuchElementException()
+    var result = selector(iterator.next())
+    while (iterator.hasNext()) {
+        val value = selector(iterator.next())
+        if (comparator.compare(result, value) < 0) result = value
+    }
+    return result
+}
+
+public fun <T, R> Sequence<T>.maxOfWithOrNull(comparator: Comparator<in R>, selector: (T) -> R): R? {
+    val iterator = iterator()
+    if (!iterator.hasNext()) return null
+    var result = selector(iterator.next())
+    while (iterator.hasNext()) {
+        val value = selector(iterator.next())
+        if (comparator.compare(result, value) < 0) result = value
+    }
+    return result
+}
+
+@SinceKotlin("1.4")
+@OptIn(kotlin.experimental.ExperimentalTypeInference::class)
+@OverloadResolutionByLambdaReturnType
+@kotlin.internal.InlineOnly
+public inline fun <T> Sequence<T>.minOf(selector: (T) -> Double): Double {
+    val iterator = iterator()
+    if (!iterator.hasNext()) throw NoSuchElementException()
+    var result = selector(iterator.next())
+    while (iterator.hasNext()) {
+        result = comparisonMinOf(result, selector(iterator.next()))
+    }
+    return result
+}
+
+@SinceKotlin("1.4")
+@OptIn(kotlin.experimental.ExperimentalTypeInference::class)
+@OverloadResolutionByLambdaReturnType
+@kotlin.internal.InlineOnly
+public inline fun <T> Sequence<T>.minOf(selector: (T) -> Float): Float {
+    val iterator = iterator()
+    if (!iterator.hasNext()) throw NoSuchElementException()
+    var result = selector(iterator.next())
+    while (iterator.hasNext()) {
+        result = comparisonMinOf(result, selector(iterator.next()))
+    }
+    return result
+}
+
+@SinceKotlin("1.4")
+@OptIn(kotlin.experimental.ExperimentalTypeInference::class)
+@OverloadResolutionByLambdaReturnType
+@kotlin.internal.InlineOnly
+public inline fun <T> Sequence<T>.minOfOrNull(selector: (T) -> Double): Double? {
+    val iterator = iterator()
+    if (!iterator.hasNext()) return null
+    var result = selector(iterator.next())
+    while (iterator.hasNext()) {
+        result = comparisonMinOf(result, selector(iterator.next()))
+    }
+    return result
+}
+
+@SinceKotlin("1.4")
+@OptIn(kotlin.experimental.ExperimentalTypeInference::class)
+@OverloadResolutionByLambdaReturnType
+@kotlin.internal.InlineOnly
+public inline fun <T> Sequence<T>.minOfOrNull(selector: (T) -> Float): Float? {
+    val iterator = iterator()
+    if (!iterator.hasNext()) return null
+    var result = selector(iterator.next())
+    while (iterator.hasNext()) {
+        result = comparisonMinOf(result, selector(iterator.next()))
+    }
+    return result
+}
+
+public fun <T, R> Sequence<T>.minOfWith(comparator: Comparator<in R>, selector: (T) -> R): R {
+    val iterator = iterator()
+    if (!iterator.hasNext()) throw NoSuchElementException()
+    var result = selector(iterator.next())
+    while (iterator.hasNext()) {
+        val value = selector(iterator.next())
+        if (comparator.compare(result, value) > 0) result = value
+    }
+    return result
+}
+
+public fun <T, R> Sequence<T>.minOfWithOrNull(comparator: Comparator<in R>, selector: (T) -> R): R? {
+    val iterator = iterator()
+    if (!iterator.hasNext()) return null
+    var result = selector(iterator.next())
+    while (iterator.hasNext()) {
+        val value = selector(iterator.next())
+        if (comparator.compare(result, value) > 0) result = value
+    }
+    return result
+}
+
+@Deprecated("Use sumOf instead.", ReplaceWith("sumOf(selector)"))
+public fun <T> Sequence<T>.sumBy(selector: (T) -> Int): Int = sumOf(selector)
+
+@Deprecated("Use sumOf instead.", ReplaceWith("sumOf(selector)"))
+public fun <T> Sequence<T>.sumByDouble(selector: (T) -> Double): Double = sumOf(selector)
+
+public fun <T> Sequence<T>.sumOf(selector: (T) -> Double): Double {
+    var sum = 0.0
+    for (element in this) {
+        sum += selector(element)
+    }
+    return sum
+}
+
+public fun <T> Sequence<T>.partition(predicate: (T) -> Boolean): Pair<List<T>, List<T>> {
+    val matched = mutableListOf<T>()
+    val unmatched = mutableListOf<T>()
+    for (element in this) {
+        if (predicate(element)) matched.add(element) else unmatched.add(element)
+    }
+    return Pair(matched.toList(), unmatched.toList())
+}
+
+// Existing joinToString helpers retain their source-backed signatures.
+
+public fun <T> Sequence<T>.joinToString(
+    separator: CharSequence = ", ",
+    prefix: CharSequence = "",
+    postfix: CharSequence = "",
+    limit: Int = -1,
+    truncated: CharSequence = "..."
+): String {
+    val buffer = StringBuilder()
+    buffer.append(prefix)
+    return appendJoinToAppendablePlain(this.iterator(), buffer, separator, postfix, limit, truncated).toString()
+}
+
+public fun <T> Sequence<T>.joinToString(
+    separator: CharSequence = ", ",
+    prefix: CharSequence = "",
+    postfix: CharSequence = "",
+    limit: Int = -1,
+    truncated: CharSequence = "...",
+    transform: (T) -> CharSequence
+): String {
+    val buffer = StringBuilder()
+    buffer.append(prefix)
+    return appendJoinToAppendableTransform(this.iterator(), buffer, separator, postfix, limit, truncated, transform).toString()
+}
+// KSP-442: Sequence terminal operations migrated to Kotlin source.
+// Migration source: Sources/Runtime/RuntimeSequence.swift
+
+public fun <T> Sequence<T>.indexOfFirst(predicate: (T) -> Boolean): Int {
+    val iterator = this.iterator()
+    var index = 0
+    while (iterator.hasNext()) {
+        val item = iterator.next()
+        checkIndexOverflow(index)
+        if (predicate(item)) return index
+        index += 1
+    }
+    return -1
+}
+
+public fun <T> Sequence<T>.indexOfLast(predicate: (T) -> Boolean): Int {
+    val iterator = this.iterator()
+    var lastIndex = -1
+    var index = 0
+    while (iterator.hasNext()) {
+        val item = iterator.next()
+        checkIndexOverflow(index)
+        if (predicate(item)) lastIndex = index
+        index += 1
+    }
+    return lastIndex
+}
+
+
+public operator fun <@kotlin.internal.OnlyInputTypes T> Sequence<T>.contains(element: T): Boolean = sequenceIndexOf(element) >= 0
+
+// KSP-1353: Pairwise kk_max_double/kk_max_float keeps NaN propagation and
+// signed-zero ordering on Kotlin's IEEE-754 semantics instead of the
+// Comparable.compareTo total ordering used by the generic
+// <T : Comparable<T>> overloads below. These declarations sit ahead of the
+// generic ones so the Sequence aggregate fast path's first-match lookup
+// prefers them for concrete Double/Float receivers; other element types
+// still resolve to the generic overloads through the receiver element-type
+// filter.
+@SinceKotlin("1.4")
+//@ end
+public fun Sequence<Double>.maxOrNull(): Double? {
+    val iterator = iterator()
+    if (!iterator.hasNext()) return null
+    var max = iterator.next()
+    while (iterator.hasNext()) {
+//@ only @bundled
+        max = kk_max_double(max, iterator.next())
+//@ else
+        max = kotlin.math.max(max, iterator.next())
+//@ end
+    }
+    return max
+}
+
+//@ only @bundled
+@SinceKotlin("1.4")
+//@ end
+public fun Sequence<Float>.maxOrNull(): Float? {
+    val iterator = iterator()
+    if (!iterator.hasNext()) return null
+    var max = iterator.next()
+    while (iterator.hasNext()) {
+//@ only @bundled
+        max = kk_max_float(max, iterator.next())
+//@ else
+        max = kotlin.math.max(max, iterator.next())
+//@ end
+    }
+    return max
+}
+
+//@ only @bundled
+@SinceKotlin("1.7")
+@kotlin.jvm.JvmName("maxOrThrow")
+@Suppress("CONFLICTING_OVERLOADS")
+public fun Sequence<Double>.max(): Double = maxOrNull() ?: throw NoSuchElementException()
+
+@SinceKotlin("1.7")
+@kotlin.jvm.JvmName("maxOrThrow")
+@Suppress("CONFLICTING_OVERLOADS")
+public fun Sequence<Float>.max(): Float = maxOrNull() ?: throw NoSuchElementException()
+
+public fun <T : Comparable<T>> Sequence<T>.maxOrNull(): T? {
+    val iterator = iterator()
+    if (!iterator.hasNext()) return null
+    var best = iterator.next()
+    while (iterator.hasNext()) {
+        val element = iterator.next()
+        if (best.compareTo(element) < 0) best = element
+    }
+    return best
+}
+
+public fun <T : Comparable<T>> Sequence<T>.max(): T = maxOrNull() ?: throw NoSuchElementException()
+
+// KSP-1354: Pairwise comparisonMinOf keeps NaN propagation and signed-zero
+// ordering on Kotlin's IEEE-754 semantics instead of the Comparable.compareTo
+// total ordering used by the generic <T : Comparable<T>> overloads below.
+// These declarations sit ahead of the generic ones so the Sequence aggregate
+// fast path's first-match lookup prefers them for concrete Double/Float
+// receivers; other element types still resolve to the generic overloads
+// through the receiver element-type filter.
+@SinceKotlin("1.4")
+//@ end
+public fun Sequence<Double>.minOrNull(): Double? {
+    val iterator = iterator()
+    if (!iterator.hasNext()) return null
+    var min = iterator.next()
+    while (iterator.hasNext()) {
+//@ only @bundled
+        min = comparisonMinOf(min, iterator.next())
+//@ else
+        min = kotlin.math.min(min, iterator.next())
+//@ end
+    }
+    return min
+}
+
+//@ only @bundled
+@SinceKotlin("1.4")
+//@ end
+public fun Sequence<Float>.minOrNull(): Float? {
+    val iterator = iterator()
+    if (!iterator.hasNext()) return null
+    var min = iterator.next()
+    while (iterator.hasNext()) {
+//@ only @bundled
+        min = comparisonMinOf(min, iterator.next())
+//@ else
+        min = kotlin.math.min(min, iterator.next())
+//@ end
+    }
+    return min
+}
+
+//@ only @bundled
+@SinceKotlin("1.7")
+@kotlin.jvm.JvmName("minOrThrow")
+@Suppress("CONFLICTING_OVERLOADS")
+public fun Sequence<Double>.min(): Double = minOrNull() ?: throw NoSuchElementException()
+
+@SinceKotlin("1.7")
+@kotlin.jvm.JvmName("minOrThrow")
+@Suppress("CONFLICTING_OVERLOADS")
+public fun Sequence<Float>.min(): Float = minOrNull() ?: throw NoSuchElementException()
+
+public fun <T : Comparable<T>> Sequence<T>.minOrNull(): T? {
+    val iterator = iterator()
+    if (!iterator.hasNext()) return null
+    var best = iterator.next()
+    while (iterator.hasNext()) {
+        val element = iterator.next()
+        if (best.compareTo(element) > 0) best = element
+    }
+    return best
+}
+
+public fun <T : Comparable<T>> Sequence<T>.min(): T = minOrNull() ?: throw NoSuchElementException()
+
+//@ end
+//@ only @jvm
+@kotlin.jvm.JvmName("sumOfInt")
+//@ end
+public fun Sequence<Int>.sum(): Int {
+    var sum = 0
+    for (element in this) sum += element
+    return sum
+}

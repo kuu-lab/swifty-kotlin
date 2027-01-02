@@ -7,14 +7,8 @@ public abstract class FilterWriter(protected val out: Writer) : Writer() {
 
     public fun write(value: CharArray): Unit = write(value, 0, value.size)
 
-    public fun write(value: CharArray, offset: Int, length: Int): Unit {
-        checkReaderWriterRange(offset, length, value)
-        var index = 0
-        while (index < length) {
-            out.write(value[offset + index].toString())
-            index += 1
-        }
-    }
+    public override fun write(value: CharArray, offset: Int, length: Int): Unit =
+        out.write(value, offset, length)
 
     public fun write(value: String, offset: Int, length: Int): Unit {
         checkReaderWriterRange(offset, length, value)

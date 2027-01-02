@@ -30,8 +30,7 @@ extension ExprLowerer {
             } else {
                 boundType ?? sema.types.anyType
             }
-            let funRef = arena.appendExpr(.symbolRef(symbol), type: funType)
-            instructions.append(.constValue(result: funRef, value: .symbolRef(symbol)))
+            let funRef = emitConstant(.symbolRef(symbol), type: funType, arena: arena, into: &instructions)
             driver.ctx.setLocalValue(funRef, for: symbol)
 
             let localFunCalleeName = driver.lambdaLowerer.callableTargetName(for: symbol, sema: sema, interner: interner)
@@ -232,8 +231,7 @@ extension ExprLowerer {
             var localFunBodyInstructions: [KIRInstruction] = [.beginBlock]
 
             for capture in captureBindings {
-                let captureExpr = arena.appendExpr(.symbolRef(capture.param.symbol), type: capture.param.type)
-                localFunBodyInstructions.append(.constValue(result: captureExpr, value: .symbolRef(capture.param.symbol)))
+                let captureExpr = emitConstant(.symbolRef(capture.param.symbol), type: capture.param.type, arena: arena, into: &localFunBodyInstructions)
                 if sema.symbols.delegateGetValueSymbol(for: capture.capturedSymbol) != nil {
                     driver.ctx.setLocalDelegateStorage(captureExpr, for: capture.capturedSymbol)
                 } else if boxedCaptureSymbols.contains(capture.capturedSymbol) {
@@ -256,14 +254,12 @@ extension ExprLowerer {
             }
 
             for param in localFunValueParamList {
-                let paramExpr = arena.appendExpr(.symbolRef(param.symbol), type: param.type)
-                localFunBodyInstructions.append(.constValue(result: paramExpr, value: .symbolRef(param.symbol)))
+                let paramExpr = emitConstant(.symbolRef(param.symbol), type: param.type, arena: arena, into: &localFunBodyInstructions)
                 driver.ctx.setLocalValue(paramExpr, for: param.symbol)
             }
             var localContextReceiverValues: [KIRLoweringContext.ContextReceiverValue] = []
             for param in localFunContextParamList {
-                let contextExpr = arena.appendExpr(.symbolRef(param.symbol), type: param.type)
-                localFunBodyInstructions.append(.constValue(result: contextExpr, value: .symbolRef(param.symbol)))
+                let contextExpr = emitConstant(.symbolRef(param.symbol), type: param.type, arena: arena, into: &localFunBodyInstructions)
                 driver.ctx.setLocalDeclaredType(param.type, for: param.symbol)
                 driver.ctx.setLocalValue(contextExpr, for: param.symbol)
                 localContextReceiverValues.append(
@@ -271,8 +267,7 @@ extension ExprLowerer {
                 )
             }
             if let param = localFunReceiverParam {
-                let receiverExpr = arena.appendExpr(.symbolRef(param.symbol), type: param.type)
-                localFunBodyInstructions.append(.constValue(result: receiverExpr, value: .symbolRef(param.symbol)))
+                let receiverExpr = emitConstant(.symbolRef(param.symbol), type: param.type, arena: arena, into: &localFunBodyInstructions)
                 driver.ctx.setLocalValue(receiverExpr, for: param.symbol)
                 driver.ctx.setImplicitReceiver(symbol: param.symbol, exprID: receiverExpr)
             }
@@ -320,8 +315,7 @@ extension ExprLowerer {
                 }
             }
 
-            let bodyFunRef = arena.appendExpr(.symbolRef(symbol), type: funType)
-            localFunBodyInstructions.append(.constValue(result: bodyFunRef, value: .symbolRef(symbol)))
+            let bodyFunRef = emitConstant(.symbolRef(symbol), type: funType, arena: arena, into: &localFunBodyInstructions)
             driver.ctx.setLocalValue(bodyFunRef, for: symbol)
             let recursiveCaptureArguments: [KIRExprID] = captureBindings.map { binding in
                 guard let value = driver.ctx.localValue(for: binding.capturedSymbol)

@@ -1,6 +1,7 @@
 package java.util
 
 import kotlin.collections.MutableIterator
+import kotlin.internal.KsPlatformType
 import kotlin.internal.KsSymbolName
 
 // Members stay bodiless: interface default bodies dispatch through the
@@ -8,22 +9,22 @@ import kotlin.internal.KsSymbolName
 
 public interface NavigableSet<E> : SortedSet<E> {
     @KsSymbolName("__kk_sorted_set_lower")
-    public fun lower(e: E): E?
+    public fun lower(e: E): @KsPlatformType E
 
     @KsSymbolName("__kk_sorted_set_floor")
-    public fun floor(e: E): E?
+    public fun floor(e: E): @KsPlatformType E
 
     @KsSymbolName("__kk_sorted_set_ceiling")
-    public fun ceiling(e: E): E?
+    public fun ceiling(e: E): @KsPlatformType E
 
     @KsSymbolName("__kk_sorted_set_higher")
-    public fun higher(e: E): E?
+    public fun higher(e: E): @KsPlatformType E
 
     @KsSymbolName("__kk_sorted_set_poll_first")
-    public fun pollFirst(): E?
+    public fun pollFirst(): @KsPlatformType E
 
     @KsSymbolName("__kk_sorted_set_poll_last")
-    public fun pollLast(): E?
+    public fun pollLast(): @KsPlatformType E
 
     @KsSymbolName("__kk_sorted_set_descending")
     public fun descendingSet(): NavigableSet<E>

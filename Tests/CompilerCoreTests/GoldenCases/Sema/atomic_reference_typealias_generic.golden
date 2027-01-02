@@ -8,7 +8,7 @@ file fatomic_reference_typealias_generic package=golden.sema annotations=[@file:
 expr e@9:5 name(atomic) type=kotlin.concurrent.atomics.AtomicReference<String> ref=golden.sema.appendAtomically.$0.atomic[kind=vparam;origin=fixture]
 expr e@9:29 name(it) type=String ref=s-0
 expr e@9:34 string(x) type=String
-expr e@9:29#1 binary(add) lhs=e@9:29 rhs=e@9:34 type=String
+expr e@9:29#1 binary(add) lhs=e@9:29 rhs=e@9:34 type=String call=kotlin.String.plus[kind=fun;recv=String;params=Any?;ret=String;names=[other]]
 expr e@9:27 lambda params=[] body=e@9:29#1 label=fetchAndUpdate type=(String) -> String
 expr e@9:5#1 memberCall recv=e@9:5 callee=fetchAndUpdate args=[_:e@9:27] type=String call=kotlin.concurrent.atomics.fetchAndUpdate[kind=fun;recv=kotlin.concurrent.atomics.AtomicReference<T0>;params=fn{p=T0;ret=T0};ret=T0;gen=1;nonlocal=[0];names=[transform]] targs=[String]
 expr e@11:63 name(atomic) type=kotlin.concurrent.atomics.AtomicReference<String?> ref=golden.sema.readNullable.$1.atomic[kind=vparam;origin=fixture]

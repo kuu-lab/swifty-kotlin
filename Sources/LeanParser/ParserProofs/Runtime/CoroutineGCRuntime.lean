@@ -66,7 +66,8 @@ def outputWord (state : Array (Array Bool)) (instruction wordIndex variableCount
       bits := bits + 2 ^ offset
   return UInt64.ofNat bits
 
-def run (context instructionCount variableCount : USize) : IO UInt64 := do
+@[export kswiftk_lean_coroutine_liveness_compute]
+def compute (context instructionCount variableCount : USize) : IO UInt64 := do
   let program := readProgram context instructionCount variableCount
   let liveIn := ParserProofs.CoroutineLiveness.solve program
   let liveOut := ParserProofs.CoroutineLiveness.liveOutState program liveIn
@@ -79,10 +80,6 @@ def run (context instructionCount variableCount : USize) : IO UInt64 := do
       if liveOutWord != 0 then
         writeWord context instruction.toUSize wordIndex.toUSize liveOutWord 1
   return 1
-
-@[export kswiftk_lean_coroutine_liveness_compute]
-def compute (context instructionCount variableCount : USize) : IO UInt64 :=
-  run context instructionCount variableCount
 
 end ParserProofs.Runtime.CoroutineLivenessFFI
 
@@ -104,10 +101,13 @@ structure Result where
   valid : UInt8
   order : Array UInt64
 
-private def inputAt (values : Array UInt64) (index : Nat) : UInt64 :=
+def inputAt (values : Array UInt64) (index : Nat) : UInt64 :=
   values.getD index 0
 
-private def decodeRows (values : Array UInt64) (blockCount cursor : Nat) (graph : Array (List Nat)) : Option (Array (List Nat) × Nat) :=
+def natSlice (values : Array UInt64) (start count : Nat) : List Nat :=
+  (List.range count).map fun index => (inputAt values (start + index)).toNat
+
+def decodeRows (values : Array UInt64) (blockCount cursor : Nat) (graph : Array (List Nat)) : Option (Array (List Nat) × Nat) :=
   if _h : graph.size >= blockCount then some (graph, cursor) else
   if cursor >= values.size then none else
   let count := (inputAt values cursor).toNat
@@ -151,14 +151,6 @@ Record-shaped coroutine resume decision for the generated scalar binding.
 
 namespace ParserProofs.Runtime.CoroutineResumePlan
 
-structure ResumeScalarInput where
-  isFirstBlock : Bool
-  hasTransition : Bool
-  hasThrownResultSlot : Bool
-  isMutexAcquisition : Bool
-  hasOverrideSlot : Bool
-  hasPlanSlot : Bool
-
 structure ResumeScalarResult where
   needsDispatcherEntry : Bool
   exceptionRoute : ParserProofs.ExceptionRoute
@@ -166,20 +158,12 @@ structure ResumeScalarResult where
   slotSource : ParserProofs.SlotSource
 
 -- @describe scalar ParserProofs.Runtime.CoroutineResumePlan.run
-def run (input : ResumeScalarInput) : ResumeScalarResult :=
-  let semantic : ParserProofs.ResumeInput := {
-    isFirstBlock := input.isFirstBlock
-    hasTransition := input.hasTransition
-    hasThrownResultSlot := input.hasThrownResultSlot
-    isMutexAcquisition := input.isMutexAcquisition
-    hasOverrideSlot := input.hasOverrideSlot
-    hasPlanSlot := input.hasPlanSlot
-  }
+def run (input : ParserProofs.ResumeInput) : ResumeScalarResult :=
   {
-    needsDispatcherEntry := ParserProofs.needsDispatcherEntry semantic
-    exceptionRoute := ParserProofs.exceptionRoute semantic
-    skipCancellationCheck := ParserProofs.skipCancellationCheck semantic
-    slotSource := ParserProofs.slotSource semantic
+    needsDispatcherEntry := ParserProofs.needsDispatcherEntry input
+    exceptionRoute := ParserProofs.exceptionRoute input
+    skipCancellationCheck := ParserProofs.skipCancellationCheck input
+    slotSource := ParserProofs.slotSource input
   }
 
 end ParserProofs.Runtime.CoroutineResumePlan
@@ -228,6 +212,8 @@ array length already carries).
 -/
 
 namespace ParserProofs.Runtime.GCRootClearanceScan
+open CoroutineReachabilityScan (inputAt natSlice)
+
 
 structure Input where
   values : Array UInt64
@@ -235,12 +221,6 @@ structure Input where
 structure Result where
   valid : UInt8
   plan : Array UInt64
-
-private def inputAt (values : Array UInt64) (index : Nat) : UInt64 :=
-  values.getD index 0
-
-private def natSlice (values : Array UInt64) (start count : Nat) : List Nat :=
-  (List.range count).map fun index => (inputAt values (start + index)).toNat
 
 -- @describe word ParserProofs.Runtime.GCRootClearanceScan.run
 def run (input : Input) : Result :=
@@ -553,16 +533,9 @@ private def decodeLambda (word : UInt64) : Option ParserProofs.SuspensionContext
   else
     none
 
-private def decodeLambdas : List UInt64 → Option (List ParserProofs.SuspensionContexts.LambdaFacts)
-  | [] => some []
-  | word :: rest =>
-    match decodeLambda word, decodeLambdas rest with
-    | some lambda, some tail => some (lambda :: tail)
-    | _, _ => none
-
 -- @describe word ParserProofs.Runtime.SuspensionContexts.run
 def run (input : ScanInput) : ScanResult :=
-  match decodeLambdas input.values.toList with
+  match input.values.toList.mapM decodeLambda with
   | some lambdas =>
     {
       valid := true

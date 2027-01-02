@@ -20,6 +20,32 @@ final class InlineExpansionIndex {
 
     private var cachedInlineFunctionsByName: [InternedString: [SymbolID]]?
 
+    // The Lean scalar selects a binding route from facts only, never a symbol
+    // or a function body. Cache the exact input/decision within this index;
+    // every lookup still reads current bodies and materializes descriptors.
+    private struct TargetDecisionKey: Hashable {
+        let input: InlineExpansionTargetInput
+
+        func hash(into hasher: inout Hasher) {
+            hasher.combine(input.hasExplicitSymbol)
+            hasher.combine(input.hasExplicitBody)
+            hasher.combine(input.hasExplicitDescriptor)
+            hasher.combine(input.nameCandidateCount)
+            hasher.combine(input.hasNamedBody)
+            hasher.combine(input.hasNamedDescriptor)
+        }
+    }
+
+    private var targetDecisions: [TargetDecisionKey: LeanParser.InlineExpansionTarget] = [:]
+
+    private func inlineTargetDecision(_ input: InlineExpansionTargetInput) -> LeanParser.InlineExpansionTarget {
+        let key = TargetDecisionKey(input: input)
+        if let decision = targetDecisions[key] { return decision }
+        let decision = LeanParser.inlineExpansionTarget(input)
+        targetDecisions[key] = decision
+        return decision
+    }
+
     init(module: KIRModule, importedInlineFunctions: ImportedInlineFunctionStore, reifiedEnumValuesCallee: InternedString? = nil) {
         var inlineFunctionsBySymbol: [SymbolID: KIRFunction] = [:]
         var allFunctionsBySymbol: [SymbolID: KIRFunction] = [:]
@@ -117,8 +143,19 @@ final class InlineExpansionIndex {
 
     func retainRecursiveAutoInlineBodies(module: KIRModule, sema: SemaModule?) {
         guard let sema else { return }
+        // A retained body must be a module-owned inline-only declaration.
+        // Skip the wide graph when no such function can exist; preserve
+        // explicit symbol-read recording on the original route.
+        if !sema.symbols.isRecordingOverloadReads,
+           !inlineFunctionsBySymbol.keys.contains(where: {
+               origins[$0] == .module && allFunctionsBySymbol[$0]?.isInlineOnly == true
+           }) {
+            return
+        }
+        let recursive = recursiveBodylessCallees(includingEmittedInlineFunctions: true)
+        guard !recursive.isEmpty else { return }
         let declaredSymbols = Set(sema.bindings.declSymbols.values)
-        let retained = recursiveBodylessCallees(includingEmittedInlineFunctions: true).filter { symbol in
+        let retained = recursive.filter { symbol in
             guard origins[symbol] == .module,
                   declaredSymbols.contains(symbol),
                   let declaration = sema.symbols.symbol(symbol),
@@ -167,7 +204,7 @@ final class InlineExpansionIndex {
         let namedSymbol = candidates.first
         let explicitBody = callSymbol.flatMap { inlineFunctionsBySymbol[$0] }
         let namedBody = namedSymbol.flatMap { inlineFunctionsBySymbol[$0] }
-        let decision = LeanParser.inlineExpansionTarget(.init(
+        let decision = inlineTargetDecision(.init(
             hasExplicitSymbol: callSymbol != nil ? 1 : 0,
             hasExplicitBody: explicitBody != nil ? 1 : 0,
             hasExplicitDescriptor: callSymbol.flatMap { importedStore.descriptors[$0] } != nil ? 1 : 0,

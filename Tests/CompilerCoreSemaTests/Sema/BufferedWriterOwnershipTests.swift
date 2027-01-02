@@ -13,12 +13,12 @@ struct BufferedWriterDispatchSourceOwnershipTests {
         })
         let wasmSource = try BundledStdlib.collectBundledStdlibSources(profile: profile, forWasmTarget: true)
             .first { $0.path == sourcePath }
-        let linkage = [
-            "write": "__kk_buffered_writer_write",
-            "flush": "__kk_buffered_writer_flush",
-            "close": "__kk_buffered_writer_close_throwing",
+        let linkage: [String: (method: String, arity: Int, slot: Int)] = [
+            "__kk_buffered_writer_write": ("write", 1, 0),
+            "__kk_buffered_writer_flush": ("flush", 0, 1),
+            "__kk_buffered_writer_close_throwing": ("close", 0, 2),
+            "__kk_buffered_writer_write_range": ("write", 3, 3),
         ]
-        let slots = ["write": 0, "flush": 1, "close": 2]
         for (target, library) in [
             (TargetTriple.hostDefault(), nil), (.hostDefault(), source),
             (.wasmWASI, nil), (.wasmWASI, wasmSource),
@@ -29,14 +29,16 @@ struct BufferedWriterDispatchSourceOwnershipTests {
             import java.io.BufferedWriter
             import java.io.Writer
 
-            fun throughBase(writer: Writer) {
+            fun throughBase(writer: Writer, chars: CharArray) {
                 writer.write("a")
+                writer.write(chars, 0, 1)
                 writer.flush()
                 writer.close()
             }
 
-            fun throughConcrete(writer: BufferedWriter) {
+            fun throughConcrete(writer: BufferedWriter, chars: CharArray) {
                 writer.write(text = "a")
+                writer.write(buffer = chars, offset = 0, length = 1)
                 writer.flush()
                 writer.close()
             }
@@ -77,14 +79,17 @@ struct BufferedWriterDispatchSourceOwnershipTests {
                         continue
                     }
                     guard let member = symbol.flatMap(sema.symbols.symbol) else { continue }
-                    let method = ctx.interner.resolve(member.name)
-                    guard let expectedABI = linkage[method], let expectedSlot = slots[method] else { continue }
-                    let inserted = seen.insert(method).inserted
+                    guard let link = sema.symbols.externalLinkName(for: member.id),
+                          let expected = linkage[link] else { continue }
+                    let inserted = seen.insert(link).inserted
                     #expect(inserted)
-                    #expect(member.fqName.map(ctx.interner.resolve) == ["java", "io", owner, method])
-                    #expect(sema.symbols.externalLinkName(for: member.id) == expectedABI)
-                    #expect(dispatch == (owner == "Writer" ? .vtable(slot: expectedSlot) : nil))
-                    #expect(arguments.count == (method == "write" ? 1 : 0) + (owner == "Writer" ? 0 : 1))
+                    #expect(member.fqName.map(ctx.interner.resolve) == ["java", "io", owner, expected.method])
+                    #expect(dispatch == (owner == "Writer" ? .vtable(slot: expected.slot) : nil))
+                    #expect(arguments.count == expected.arity + (owner == "Writer" ? 0 : 1))
+                    if expected.slot == 3 {
+                        #expect(member.flags.contains(.abstractType) == (owner == "Writer"))
+                        #expect(member.flags.contains(.overrideMember) == (owner == "BufferedWriter"))
+                    }
                     #expect(canThrow)
                     let sourceOrigin = owner == "BufferedWriter" && library != nil ? sourcePath : nil
                     #expect(member.declSite.map { manager.path(of: $0.start.file) } == sourceOrigin)
@@ -100,7 +105,7 @@ struct BufferedWriterDispatchSourceOwnershipTests {
                 )
                 let decoded = MetadataDecoder().decode(encoder.serializeCompactIndexed(records))
                 let found = decoded.filter { $0.fqName.hasPrefix("java.io.BufferedWriter.") }.compactMap(\.externalLinkName)
-                #expect(Set(found).isSuperset(of: linkage.values))
+                #expect(Set(found).isSuperset(of: linkage.keys))
             }
         }
     }
