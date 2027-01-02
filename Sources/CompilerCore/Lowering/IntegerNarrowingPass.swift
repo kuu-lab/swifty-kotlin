@@ -125,10 +125,11 @@ final class IntegerNarrowingPass: LoweringPass {
                 }
 
                 let operationCallee = plan.shift.map { interner.intern(Self.shiftCallee($0)) } ?? callee
+                let operationSymbol = plan.shift == nil ? symbol : nil
                 let wrapper = plan.wrapper.map { interner.intern(Self.wrapperCallee($0)) }
                 let rawResult = wrapper.map { _ in arena.appendTemporary(type: resultType) } ?? result
                 newBody.append(.call(
-                    symbol: symbol, callee: operationCallee, arguments: arguments, result: rawResult,
+                    symbol: operationSymbol, callee: operationCallee, arguments: arguments, result: rawResult,
                     canThrow: canThrow, thrownResult: thrownResult,
                     isSuperCall: isSuperCall, qualifiedSuperType: qualifiedSuperType
                 ))

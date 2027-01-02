@@ -23,6 +23,44 @@ struct IntegerNarrowingPassTests {
         return (module, declID, makeKIRContext(interner: interner, sema: sema))
     }
 
+    @Test(arguments: [
+        ("kk_op_shl", PrimitiveType.int), ("kk_op_shr", .int), ("kk_op_ushr", .int),
+        ("kk_op_shl", .uint), ("kk_op_shr", .uint),
+        ("kk_op_shl", .long), ("kk_op_shr", .long), ("kk_op_ushr", .long),
+        ("kk_op_shl", .ulong), ("kk_op_shr", .ulong),
+    ])
+    func narrowedShiftKeepsNoSymbolForAnotherCallee(linkName: String, primitive: PrimitiveType) throws {
+        let interner = StringInterner()
+        let arena = KIRArena()
+        let sema = makeSemaModule().ctx
+        let type = sema.types.make(.primitive(primitive, .nonNull))
+        let name = interner.intern("shift")
+        let symbol = sema.symbols.define(
+            kind: .function, name: name, fqName: [name], declSite: nil, visibility: .public, flags: [.synthetic]
+        )
+        sema.symbols.setExternalLinkName(linkName, for: symbol)
+        let value = arena.appendExpr(.temporary(0), type: type)
+        let distance = arena.appendExpr(.temporary(1), type: sema.types.intType)
+        let result = arena.appendExpr(.temporary(2), type: type)
+        let (module, declID) = makeModule(
+            body: [
+                .call(symbol: symbol, callee: interner.intern(linkName), arguments: [value, distance], result: result, canThrow: false),
+                .returnUnit,
+            ],
+            interner: interner,
+            arena: arena
+        )
+
+        try IntegerNarrowingPass().run(module: module, ctx: makeKIRContext(interner: interner, sema: sema))
+
+        for instruction in bodyInDecl(declID, module: module) {
+            guard case let .call(selected, callee, _, _, _, _, _, _) = instruction,
+                  let selected, let link = sema.symbols.externalLinkName(for: selected)
+            else { continue }
+            #expect(link == interner.resolve(callee))
+        }
+    }
+
     // MARK: - Arithmetic narrowing
 
     @Test
