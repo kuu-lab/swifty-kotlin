@@ -691,6 +691,17 @@ extension DataFlowSemaPhase {
         let patch = { [self] in
             let typeParams = types.nominalTypeParameterSymbols(for: property)
             guard typeParams.count == receiverCount + 1 else { return }
+            // A complete declared FunctionN edge already supplies its
+            // own type arguments. Do not overwrite it with bootstrap projections.
+            if symbols.isSourceBackedSymbol(property),
+               symbols.directSupertypes(for: property).contains(function),
+               types.directNominalSupertypes(for: property).contains(function) {
+                let declared = symbols.supertypeTypeArgs(for: property, supertype: function)
+                if declared.count == receiverCount + 1,
+                   declared == types.nominalSupertypeTypeArgs(for: property, supertype: function) {
+                    return
+                }
+            }
             let parameterTypes = typeParams.map {
                 types.make(.typeParam(TypeParamType(symbol: $0, nullability: .nonNull)))
             }
