@@ -424,9 +424,12 @@ extension LocalDeclTypeChecker {
             }
         }
         guard !candidates.isEmpty else { return nil }
-        let resolved = resolveIndexedGet(
-            candidates: candidates, call: call, receiverType: elementType,
-            expectedType: nil, ctx: ctx
+        let resolved = driver.resolveCallInferringSelectedReturn(
+            candidates: candidates,
+            call: call,
+            expectedType: nil,
+            implicitReceiverType: elementType,
+            ctx: ctx
         )
         guard resolved.diagnostic == nil,
               let chosen = resolved.chosenCallee,
@@ -639,9 +642,12 @@ extension LocalDeclTypeChecker {
 
         guard !getCandidates.isEmpty else { return .noCandidate }
 
-        let resolved = resolveIndexedGet(
-            candidates: getCandidates, call: getCall, receiverType: receiverType,
-            expectedType: nil, ctx: ctx
+        let resolved = driver.resolveCallInferringSelectedReturn(
+            candidates: getCandidates,
+            call: getCall,
+            expectedType: nil,
+            implicitReceiverType: receiverType,
+            ctx: ctx
         )
         guard let chosen = resolved.chosenCallee,
               let signature = sema.symbols.functionSignature(for: chosen)

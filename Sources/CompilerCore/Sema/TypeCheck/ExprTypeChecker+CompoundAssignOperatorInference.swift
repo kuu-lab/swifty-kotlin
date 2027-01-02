@@ -234,12 +234,12 @@ extension ExprTypeChecker {
             return .missing
         }
 
-        let resolved = ctx.resolver.resolveCall(
+        let resolved = driver.resolveCallInferringSelectedReturn(
             candidates: operatorCandidates,
             call: call,
             expectedType: nil,
             implicitReceiverType: receiverType,
-            ctx: ctx.sema
+            ctx: ctx
         )
         if let diagnostic = resolved.diagnostic {
             return .diagnostic(diagnostic)
