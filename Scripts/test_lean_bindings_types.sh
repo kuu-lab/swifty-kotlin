@@ -1160,6 +1160,35 @@ except ValueError as error:
 else:
     raise AssertionError("accepted wrong ZIP entry width")
 
+numeric_prefix = "ParserProofs.Runtime.NumericLiteralScanFFI."
+numeric_op = {
+    "module": "ParserProofs.Runtime.NumericLiteralScanFFI",
+    "signature": {"abi": "borrowedByteEventScan", "function": numeric_prefix + "scan",
+                  "parameters": ["USize"] * 4, "result": "BaseIO UInt64",
+                  "callbacks": [
+                      {"function": numeric_prefix + "byteAt", "parameters": ["USize", "USize"], "result": "UInt8"},
+                      {"function": numeric_prefix + "emit", "parameters": ["USize", "UInt64"], "result": "BaseIO UInt8"},
+                  ]},
+}
+Generate.generate([numeric_op], out)
+dispatch = (out / "TypedDispatch.c").read_text()
+swift = (out / "Generated.swift").read_text()
+assert dispatch.count("kswiftk_lean_numeric_literal_scan(") == 1
+assert "kswiftk_lean_parser_numeric_literal_scan(" in dispatch
+assert "scan->written >= scan->capacity" in dispatch
+assert "kswiftk_borrowed_byte_at(" in dispatch
+assert "struct NumericLiteralByteScan: Sendable" in swift and "count <= words.count" in swift
+for index, field, value in [(0, "result", "UInt32"), (0, "parameters", ["USize", "UInt64"]),
+                            (1, "result", "IO UInt8"), (1, "parameters", ["USize", "UInt32"])]:
+    bad = json.loads(json.dumps(numeric_op))
+    bad["signature"]["callbacks"][index][field] = value
+    try:
+        Generate.generate([bad], out)
+    except ValueError as error:
+        assert "unsupported numeric literal callback signature" in str(error)
+    else:
+        raise AssertionError(f"accepted invalid numeric callback: {index} {field}={value}")
+
 raw_prefix = "ParserProofs.Runtime.JVMRawMethodCodeFFI."
 raw_callbacks = [
     {"function": raw_prefix + "readByte", "parameters": ["USize", "USize"], "result": "UInt8"},

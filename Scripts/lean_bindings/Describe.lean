@@ -103,6 +103,7 @@ private def describeBorrowedMachineFunction (type : Expr) : MetaM (List String �
     return (parameters, value.toString)
   | .app (.const io _) (.const value []) =>
     if io == ``BaseIO && value == ``UInt8 then return (parameters, "BaseIO UInt8")
+    if io == ``BaseIO && value == ``UInt64 then return (parameters, "BaseIO UInt64")
     if io == ``IO && value == ``ByteArray then return (parameters, "IO ByteArray")
     unless io == ``IO && [``UInt64, ``UInt32, ``UInt8, ``USize, ``Unit, ``Bool].contains value do
       throwError "borrowed scan requires a bounded IO result"
@@ -454,3 +455,29 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
     ("input", ← describeRecord arg), ("output", ← describeRecord result)]
   let schema := Json.mkObj [("module", toJson moduleName.toString), ("signature", signature)]
   IO.println schema.compress
+
+private def describeBorrowedNumericByteEvents (fn : Syntax) (callbacks : Array Syntax) : TermElabM Unit := do
+  let name ← realizeGlobalConstNoOverloadWithInfo fn
+  let env ← getEnv
+  let some moduleIdx := env.getModuleIdxFor? name
+    | throwError "expected an imported declaration: {name}"
+  let moduleName := env.allImportedModuleNames[moduleIdx.toNat]!
+  let (parameters, result) ← describeBorrowedMachineFunction (← getConstInfo name).type
+  unless callbacks.size == 2 && parameters == ["USize", "USize", "USize", "USize"] && result == "BaseIO UInt64" do
+    throwError "borrowedByteEventScan requires an audited operation shape"
+  let shapes := #[ (["USize", "USize"], "UInt8"), (["USize", "UInt64"], "BaseIO UInt8") ]
+  let names ← callbacks.mapM fun callback => realizeGlobalConstNoOverloadWithInfo callback
+  let schema ← names.zipIdx |>.mapM fun (callback, i) => do
+    unless env.getModuleIdxFor? callback == some moduleIdx do
+      throwError "borrowedByteEventScan callbacks must belong to the operation's imported module"
+    let (inputs, output) ← describeBorrowedMachineFunction (← getConstInfo callback).type
+    unless (inputs, output) == shapes[i]! do
+      throwError "borrowedByteEventScan requires an audited callback shape"
+    return Json.mkObj [("function", toJson callback.toString),
+      ("parameters", toJson inputs), ("result", toJson output)]
+  let signature := Json.mkObj [("abi", toJson "borrowedByteEventScan"), ("function", toJson name.toString),
+    ("parameters", toJson parameters), ("result", toJson result), ("callbacks", Json.arr schema)]
+  IO.println (Json.mkObj [("module", toJson moduleName.toString), ("signature", signature)]).compress
+
+elab "#describe " "borrowedByteEventScan" fn:ident read:ident emit:ident : command =>
+  liftTermElabM (describeBorrowedNumericByteEvents fn #[read, emit])

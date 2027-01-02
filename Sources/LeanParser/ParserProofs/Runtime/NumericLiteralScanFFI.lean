@@ -23,20 +23,26 @@ def kindCode : NumericKind → UInt64
 def runScan (buffer count start cursor0 : USize) : NumericKind × Nat × List NumDiag :=
   scanNumericLiteral (makeInput buffer count) start.toNat cursor0.toNat
 
-/-- Packed header: endPos in bits 12+, kind in bits 8-11, diag count in bits 0-7. -/
-@[export kswiftk_lean_numeric_literal_scan_header]
-def scanHeader (buffer count start cursor0 : USize) : UInt64 :=
-  let (kind, endPos, diags) := runScan buffer count start cursor0
-  (UInt64.ofNat endPos <<< 12) ||| (kindCode kind <<< 8) ||| UInt64.ofNat diags.length
+@[extern "kswiftk_lean_numeric_literal_emit"]
+opaque emit (context : USize) (word : UInt64) : BaseIO UInt8
 
-/-- Packed diagnostic: variant in bits 60+, code in bits 56-59, rangeStart in bits 28-55,
-    rangeEnd in bits 0-27. Returns UInt64 max when the index is out of range. -/
-@[export kswiftk_lean_numeric_literal_scan_diag]
-def scanDiag (buffer count start cursor0 index : USize) : UInt64 :=
-  let (_, _, diags) := runScan buffer count start cursor0
-  match diags[index.toNat]? with
-  | some diag =>
-    (UInt64.ofNat diag.variant <<< 60) ||| (UInt64.ofNat diag.code <<< 56) ||| (UInt64.ofNat diag.rangeStart <<< 28) ||| UInt64.ofNat diag.rangeEnd
-  | none => 18446744073709551615
+-- The scalar header keeps its 52-bit end, 4-bit kind and 8-bit count.
+-- Emit the original packed diagnostic words while the list is still live.
+-- @describe borrowedByteEventScan ParserProofs.Runtime.NumericLiteralScanFFI.scan ParserProofs.Runtime.NumericLiteralScanFFI.byteAt ParserProofs.Runtime.NumericLiteralScanFFI.emit
+@[export kswiftk_lean_numeric_literal_scan]
+def scan (context count start cursor0 : USize) : BaseIO UInt64 := do
+  let (kind, endPos, diags) := runScan context count start cursor0
+  let stop := UInt64.ofNat endPos
+  if stop >= 0x10000000000000 then return 0xFFFFFFFFFFFFFFFF
+  let header := (stop <<< 12) ||| (kindCode kind <<< 8)
+  if diags.isEmpty then return header
+  let size := diags.length
+  if size >= 64 then return 0xFFFFFFFFFFFFFFFF
+  for diag in diags do
+    if diag.rangeStart > 0x0FFFFFFF || diag.rangeEnd > 0x0FFFFFFF then return 0xFFFFFFFFFFFFFFFF
+    let word := (UInt64.ofNat diag.variant <<< 60) ||| (UInt64.ofNat diag.code <<< 56) |||
+      (UInt64.ofNat diag.rangeStart <<< 28) ||| UInt64.ofNat diag.rangeEnd
+    if (← emit context word) == 0 then return 0xFFFFFFFFFFFFFFFF
+  return header ||| UInt64.ofNat size
 
 end ParserProofs.Runtime.NumericLiteralScanFFI

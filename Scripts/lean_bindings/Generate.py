@@ -3358,8 +3358,95 @@ BORROWED_BYTE_EVENT_SCAN_EXPORTS = {
 }
 
 
+def numeric_literal_scan(op):
+    namespace = "ParserProofs.Runtime.NumericLiteralScanFFI."
+    callbacks = [
+        {"function": namespace + "byteAt", "parameters": ["USize", "USize"], "result": "UInt8"},
+        {"function": namespace + "emit", "parameters": ["USize", "UInt64"], "result": "BaseIO UInt8"},
+    ]
+    if op != {"abi": "borrowedByteEventScan", "function": namespace + "scan",
+              "parameters": ["USize"] * 4, "result": "BaseIO UInt64", "callbacks": callbacks}:
+        raise ValueError("unsupported numeric literal callback signature")
+    c = """
+typedef struct {
+    const uint8_t *bytes;
+    size_t count;
+    uint64_t *diags;
+    size_t capacity, written;
+    bool invalid;
+} kswiftk_numeric_literal_scan;
+
+uint8_t kswiftk_lean_numeric_literal_byte_at(size_t context, size_t index) {
+    kswiftk_numeric_literal_scan *scan = (kswiftk_numeric_literal_scan *)context;
+    return kswiftk_borrowed_byte_at(scan->bytes, scan->count, index, &scan->invalid);
+}
+
+uint8_t kswiftk_lean_numeric_literal_emit(size_t context, uint64_t word) {
+    kswiftk_numeric_literal_scan *scan = (kswiftk_numeric_literal_scan *)context;
+    if (scan->written >= scan->capacity || word == UINT64_MAX) return 0;
+    scan->diags[scan->written++] = word;
+    return 1;
+}
+
+uint64_t kswiftk_lean_parser_numeric_literal_scan(
+    const uint8_t *bytes, size_t count, size_t start, size_t cursor, uint64_t *diags, size_t capacity
+) {
+    if (!bytes || start > cursor || cursor >= count || (!diags && capacity) ||
+        !kswiftk_lean_bridge_prepare_thread()) return UINT64_MAX;
+    kswiftk_numeric_literal_scan scan = {bytes, count, diags, capacity, 0, false};
+    uint64_t header = kswiftk_lean_numeric_literal_scan((size_t)&scan, count, start, cursor);
+    return !scan.invalid && (header & 255) == scan.written ? header : UINT64_MAX;
+}
+""".splitlines()
+    swift = """
+struct NumericLiteralByteScan: Sendable {
+    struct Result {
+        var kind: Int
+        var endPos: Int
+        var diags: [(code: Int, variant: Int, start: Int, end: Int)]
+    }
+
+    private typealias Entry = @convention(c) (
+        UnsafeRawPointer, Int, Int, Int, UnsafeMutablePointer<UInt64>?, Int
+    ) -> UInt64
+    private let entry: Entry
+
+    init?(resolve: (String) -> UnsafeMutableRawPointer?) {
+        guard let address = resolve("kswiftk_lean_parser_numeric_literal_scan") else { return nil }
+        entry = unsafeBitCast(address, to: Entry.self)
+    }
+
+    func call(_ bytes: UnsafeRawBufferPointer, start: Int, cursor: Int) -> Result? {
+        guard start >= 0, cursor >= start, cursor < bytes.count, let base = bytes.baseAddress else { return nil }
+        // The lexer accepts fewer than 64 diagnostics. Borrow scratch space
+        // for that bound without allocating a second array of packed words.
+        return withUnsafeTemporaryAllocation(of: UInt64.self, capacity: 63) { words in
+            let header = entry(base, bytes.count, start, cursor, words.baseAddress, words.count)
+            let count = Int(header & 0xFF)
+            guard header != .max, count <= words.count,
+                  let end = Int(exactly: header >> 12), end >= start, end <= bytes.count else { return nil }
+            var result = Result(kind: Int((header >> 8) & 0xF), endPos: end, diags: [])
+            result.diags.reserveCapacity(count)
+            for index in 0 ..< count {
+                let word = words[index]
+                guard word != .max else { return nil }
+                result.diags.append((
+                    code: Int((word >> 56) & 0xF), variant: Int(word >> 60),
+                    start: Int((word >> 28) & 0x0FFFFFFF), end: Int(word & 0x0FFFFFFF)
+                ))
+            }
+            return result
+        }
+    }
+}
+""".splitlines()
+    return c, swift
+
+
 def borrowed_byte_event_scan(op):
     function = op["function"]
+    if function == "ParserProofs.Runtime.NumericLiteralScanFFI.scan":
+        return numeric_literal_scan(op)
     if (function not in BORROWED_BYTE_EVENT_SCAN_EXPORTS
             or set(op) != {"abi", "function", "parameters", "result", "callbacks"}
             or op["parameters"] != ["USize", "UInt64", "UInt64", "UInt64"] or op["result"] != "IO UInt64"):
@@ -3718,6 +3805,10 @@ def generate(operations, out):
 def verify_described_operations(operations, directives_path):
     expected = Counter()
     for line in directives_path.read_text(encoding="utf-8").splitlines():
+        fields = line.split()
+        if len(fields) == 5 and fields[:2] == ["#describe", "borrowedByteEventScan"]:
+            expected[tuple(fields[1:])] += 1
+            continue
         command, abi, function, *callback = line.split()
         counts = {"borrowedQueryScan": (1,), "borrowedMultiQueryScan": (2, 3, 4, 5),
                   "borrowedByteEventScan": (3, 4), "borrowedByteScan": (2,)}
