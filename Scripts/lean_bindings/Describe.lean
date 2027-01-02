@@ -332,7 +332,9 @@ private def describeBorrowedByteOperation (abi : String) (fn : Syntax) (callback
   let moduleName := env.allImportedModuleNames[moduleIdx.toNat]!
   let (parameters, result) ← describeBorrowedMachineFunction (← getConstInfo name).type
   let shapes := if abi == "borrowedByteScan" then
-    if callbacks.size == 2 && parameters == ["USize", "USize"] && result == "ByteArray" then
+    if callbacks.size == 1 && parameters == ["USize", "USize", "USize"] && result == "UInt64" then
+      #[ (["USize", "USize", "USize"], "UInt8") ]
+    else if callbacks.size == 2 && parameters == ["USize", "USize"] && result == "ByteArray" then
       #[ (["USize", "USize"], "UInt8"), (["USize", "USize"], "UInt32") ]
     else #[]
   else if result != "IO UInt64" then #[]
@@ -360,6 +362,9 @@ private def describeBorrowedByteOperation (abi : String) (fn : Syntax) (callback
   let signature := Json.mkObj [("abi", toJson abi), ("function", toJson name.toString),
     ("parameters", toJson parameters), ("result", toJson result), ("callbacks", Json.arr schema)]
   IO.println (Json.mkObj [("module", toJson moduleName.toString), ("signature", signature)]).compress
+
+elab "#describe " "borrowedByteScan" fn:ident read:ident : command =>
+  liftTermElabM (describeBorrowedByteOperation "borrowedByteScan" fn #[read])
 
 elab "#describe " "borrowedByteScan" fn:ident read:ident word:ident : command =>
   liftTermElabM (describeBorrowedByteOperation "borrowedByteScan" fn #[read, word])

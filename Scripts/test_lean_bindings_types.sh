@@ -331,6 +331,36 @@ assert "maxHeader := (readWord ctx (2 + packedWords + 1).toUInt64)" in typed
 assert "arr.push" not in typed
 
 # Borrowed-token scanners do not go through the word/scalar materializing transports.
+backtick_op = {
+    "module": "ParserProofs.Runtime.FrontendLexerRuntime",
+    "signature": {
+        "abi": "borrowedByteScan", "function": "ParserProofs.Runtime.BacktickedIdentifierFFI.scanBytes",
+        "parameters": ["USize"] * 3, "result": "UInt64",
+        "callbacks": [{"function": "ParserProofs.Runtime.BacktickedIdentifierFFI.byteAt",
+                       "parameters": ["USize"] * 3, "result": "UInt8"}],
+    },
+}
+Generate.generate([backtick_op], out)
+dispatch = (out / "TypedDispatch.c").read_text()
+swift = (out / "Generated.swift").read_text()
+assert "start > count || count >= (UINT64_MAX >> 1)" in dispatch
+assert "kswiftk_lean_backticked_identifier_scan((size_t)bytes, count, start)" in dispatch
+assert "malloc(" not in dispatch and "memcpy(" not in dispatch
+assert "encoded != UInt64.max" in swift and "needsDiagnostic: Bool" in swift
+reader = backtick_op["signature"]["callbacks"][0]
+for key, value in (("result", "UInt8"), ("parameters", ["USize"] * 2),
+                   ("callbacks", []), ("callbacks", [reader, reader]),
+                   ("callbacks", [dict(reader, result="UInt64")]),
+                   ("callbacks", [dict(reader, function="Other.byteAt")])):
+    bad = json.loads(json.dumps(backtick_op))
+    bad["signature"][key] = value
+    try:
+        Generate.generate([bad], out)
+    except ValueError as error:
+        assert "unsupported borrowedByteScan" in str(error)
+    else:
+        raise AssertionError(f"accepted invalid backtick scan: {key}={value}")
+
 window_op = {
     "module": "ParserProofs.Runtime.FrontendLexerRuntime",
     "signature": {

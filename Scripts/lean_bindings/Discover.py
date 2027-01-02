@@ -91,7 +91,7 @@ def discover(runtime_dir: Path):
             token_function = abi in ("borrowedTokenScan", "borrowedQueryScan") and BORROWED_TOKEN_FUNCTION.fullmatch(fn)
             if abi in ("borrowedQueryScan", "borrowedMultiQueryScan", "borrowedByteEventScan", "borrowedByteScan"):
                 counts = {"borrowedQueryScan": (1,), "borrowedMultiQueryScan": (2, 3, 4, 5), "borrowedByteEventScan": (3, 4),
-                          "borrowedByteScan": (2,)}[abi]
+                          "borrowedByteScan": (1, 2)}[abi]
                 pattern = BORROWED_TOKEN_FUNCTION if token_function else FUNCTION
                 if len(callbacks) not in counts or not all(pattern.fullmatch(name) for name in (fn, *callbacks)):
                     raise ValueError(f"Invalid -- @describe directive in {file}: {line}")

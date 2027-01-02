@@ -3022,6 +3022,57 @@ BORROWED_BYTE_DIGESTS = {
 }
 
 
+PACKED_BYTE_SCANS = {
+    "ParserProofs.Runtime.BacktickedIdentifierFFI.scanBytes": (
+        "BacktickedIdentifierScan", "kswiftk_lean_parser_backticked_identifier_scan",
+        "kswiftk_lean_backticked_identifier", 1, ">=",
+    ),
+}
+
+
+def borrowed_byte_scan(op):
+    function = op["function"]
+    if function not in PACKED_BYTE_SCANS:
+        return borrowed_byte_digest(op)
+    inputs = ["USize", "USize", "USize"]
+    reader = function.rsplit(".", 1)[0] + ".byteAt"
+    if (set(op) != {"abi", "function", "parameters", "result", "callbacks"}
+            or op["parameters"] != inputs or op["result"] != "UInt64"
+            or op["callbacks"] != [{"function": reader, "parameters": inputs, "result": "UInt8"}]):
+        raise ValueError(f"unsupported borrowedByteScan signature: {function}")
+    name, entry, prefix, bits, overflow = PACKED_BYTE_SCANS[function]
+    c = [
+        "",
+        f"uint8_t {prefix}_byte(size_t base, size_t count, size_t index) {{",
+        "    return kswiftk_borrowed_byte_at((const uint8_t *)base, count, index, NULL);",
+        "}",
+        f"uint64_t {entry}(const uint8_t *bytes, size_t count, size_t start) {{",
+        f"    if ((!bytes && count) || start > count || count {overflow} (UINT64_MAX >> {bits}) ||",
+        "        !kswiftk_lean_bridge_prepare_thread()) return UINT64_MAX;",
+        f"    return {prefix}_scan((size_t)bytes, count, start);",
+        "}",
+    ]
+    swift = [
+        f"struct {name}: Sendable {{",
+        "    private typealias Entry = @convention(c) (UnsafeRawPointer?, Int, Int) -> UInt64",
+        "    private let entry: Entry",
+        "    init?(resolve: (String) -> UnsafeMutableRawPointer?) {",
+        f'        guard let address = resolve("{entry}") else {{ return nil }}',
+        "        entry = unsafeBitCast(address, to: Entry.self)",
+        "    }",
+        "    func call(_ bytes: UnsafeRawBufferPointer, at start: Int) -> (end: Int, needsDiagnostic: Bool)? {",
+        "        guard start > 0, start <= bytes.count, bytes.count < Int.max else { return nil }",
+        "        let encoded = entry(bytes.baseAddress, bytes.count, start)",
+        f"        guard encoded != UInt64.max, let end = Int(exactly: encoded >> {bits}) else {{ return nil }}",
+        "        let needsDiagnostic = encoded & 1 != 0",
+        "        guard needsDiagnostic ? end == bytes.count : (start < end && end <= bytes.count) else { return nil }",
+        "        return (end, needsDiagnostic)",
+        "    }",
+        "}",
+    ]
+    return c, swift
+
+
 def borrowed_byte_digest(op):
     function = op["function"]
     namespace = function.rsplit(".", 1)[0]
@@ -3294,7 +3345,7 @@ def generate(operations, out):
                              for op in operations if op["signature"]["abi"] == "borrowedMultiQueryScan"}
     borrowed_byte_events = borrowed_byte_event_scans([op["signature"] for op in operations
                                                        if op["signature"]["abi"] == "borrowedByteEventScan"])
-    borrowed_bytes = {op["signature"]["function"]: borrowed_byte_digest(op["signature"])
+    borrowed_bytes = {op["signature"]["function"]: borrowed_byte_scan(op["signature"])
                       for op in operations if op["signature"]["abi"] == "borrowedByteScan"}
     enums = collect_enums([op for op in operations if op["signature"]["abi"] not in
                            ("borrowedTokenScan", "borrowedScalarScan", "borrowedScalarEventScan", "borrowedQueryScan", "borrowedMultiQueryScan", "borrowedByteEventScan", "borrowedByteScan")])
@@ -3451,7 +3502,7 @@ def verify_described_operations(operations, directives_path):
     for line in directives_path.read_text(encoding="utf-8").splitlines():
         command, abi, function, *callback = line.split()
         counts = {"borrowedQueryScan": (1,), "borrowedMultiQueryScan": (2, 3, 4, 5),
-                  "borrowedByteEventScan": (3, 4), "borrowedByteScan": (2,)}
+                  "borrowedByteEventScan": (3, 4), "borrowedByteScan": (1, 2)}
         if command != "#describe" or len(callback) not in counts.get(abi, (0,)):
             raise ValueError(f"invalid describe directive: {line}")
         expected[(abi, function, *callback)] += 1
