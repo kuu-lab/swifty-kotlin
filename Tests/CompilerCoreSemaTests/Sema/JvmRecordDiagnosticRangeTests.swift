@@ -35,7 +35,8 @@ struct JvmRecordDiagnosticRangeTests {
                 """,
             ],
             expecting: messages.map { .error(recordCode, containing: $0) }
-                + [.error(recordCode, containing: additionalFieldMessage, count: 2)],
+                + [.error(recordCode, containing: additionalFieldMessage, count: 2),
+                   .error("KSWIFTK-SEMA-DATA-CTOR-VARARG")],
             includeStdlib: false
         )
         let diagnostics = context.diagnosticsWithCode(recordCode, severity: .error)
@@ -256,10 +257,11 @@ struct JvmRecordValidationTests {
         }
 
         @JvmRecord
-        data class ValidVararg(val first: Int, vararg val rest: String)
+        data class LastVararg(val first: Int, vararg val rest: String)
         """)
         try runSema(ctx)
         let errors = ctx.diagnosticsWithCode("KSWIFTK-SEMA-JVM-RECORD")
+        #expect(ctx.diagnosticsWithCode("KSWIFTK-SEMA-DATA-CTOR-VARARG", severity: .error).count == 2)
         #expect(errors.map(\.message) == [
             "@JvmRecord constructor properties must be val.",
             "Only the last @JvmRecord constructor parameter may be vararg.",

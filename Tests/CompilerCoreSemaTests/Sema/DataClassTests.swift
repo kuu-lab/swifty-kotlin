@@ -5,6 +5,47 @@ import Testing
 @testable import CompilerTestSupport
 
 @Suite
+struct DataClassConstructorParameterTests {
+    @Test(arguments: [EmitMode.kirDump, .jvmClass])
+    func primaryVarargIsRejectedButOtherVarargsAreAllowed(emit: EmitMode) throws {
+        let invalid = """
+        data class Bad(vararg val values: Int)
+        data class BadVar(vararg var values: String)
+        data class BadMiddle(val first: String, vararg val rest: String, val last: String)
+        data class BadNoProperty(vararg values: String)
+        """
+        let context = makeContextFromSource(invalid, emit: emit)
+        try runSema(context)
+        let varargs = context.diagnosticsWithCode("KSWIFTK-SEMA-DATA-CTOR-VARARG", severity: .error)
+        #expect(varargs.count == 4)
+        #expect(varargs.allSatisfy { $0.message == "Primary constructor vararg parameters are prohibited for data classes." })
+        let ast = try #require(context.ast)
+        let expectedRanges = ast.arena.decls.compactMap { declaration -> ClassDecl? in
+            guard case let .classDecl(value) = declaration else { return nil }
+            return value
+        }.flatMap { declaration in
+            declaration.primaryConstructorParams.filter(\.isVararg).compactMap(\.varargRange)
+        }
+        #expect(expectedRanges.count == 4)
+        #expect(varargs.compactMap(\.primaryRange).map(\.start.offset).sorted() == expectedRanges.map(\.start.offset).sorted())
+        #expect(context.diagnosticsWithCode("KSWIFTK-SEMA-DATA-CTOR", severity: .error).count == 1)
+
+        let valid = """
+        data class Good(val values: Array<String>)
+        data class GoodSecondary(val text: String) {
+            constructor(vararg values: String) : this("")
+        }
+        class Ordinary(vararg val values: String)
+        class OrdinaryVar(vararg var values: String)
+        fun ordinary(vararg names: String) {}
+        """
+        let control = makeContextFromSource(valid, emit: emit)
+        try runSema(control)
+        #expect(!control.diagnostics.hasError, "\(control.diagnostics.diagnostics)")
+    }
+}
+
+@Suite
 struct DataClassComponentNTests {
 
     // Regression test for the bug reported in PR #1281 follow-up:
