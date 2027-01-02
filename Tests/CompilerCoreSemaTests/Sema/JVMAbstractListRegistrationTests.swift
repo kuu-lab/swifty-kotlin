@@ -12,6 +12,82 @@ struct JVMAbstractListRegistrationTests {
         try SemaPhase().run(ctx)
     }
 
+    @Test(arguments: [false, true])
+    func importedAbstractListPreservesBinderMembersAndParents(hasCompleteEdges: Bool) throws {
+        let phase = DataFlowSemaPhase()
+        let interner = StringInterner()
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        types.symbolTable = symbols
+        let pkg = phase.ensurePackage(path: ["kotlin", "collections"], symbols: symbols, interner: interner)
+        let collectionName = interner.intern("AbstractCollection")
+        let collection = phase.ensureSyntheticAbstractCollectionClass(
+            name: collectionName, fqName: pkg + [collectionName], symbols: symbols
+        )
+        let list = phase.ensureInterfaceSymbol(named: "List", in: pkg, symbols: symbols, interner: interner)
+        let other = phase.ensureInterfaceSymbol(named: "OtherParent", in: pkg, symbols: symbols, interner: interner)
+        let name = interner.intern("AbstractList")
+        let path = pkg + [name]
+        let owner = symbols.define(
+            kind: .class, name: name, fqName: path, declSite: nil,
+            visibility: .public, flags: [.importedLibrary, .abstractType]
+        )
+        let binderName = interner.intern("Element")
+        let binder = symbols.define(
+            kind: .typeParameter, name: binderName, fqName: path + [binderName],
+            declSite: nil, visibility: .private, flags: [.importedLibrary]
+        )
+        types.setNominalTypeParameterSymbols([binder], for: owner)
+        types.setNominalTypeParameterVariances([.out], for: owner)
+        let element = types.make(.typeParam(TypeParamType(symbol: binder, nullability: .nonNull)))
+        let declaredType = types.make(.classType(ClassType(
+            classSymbol: owner, args: [.invariant(element)], nullability: .nonNull
+        )))
+        symbols.setPropertyType(declaredType, for: owner)
+        let parents = [collection, list, other]
+        symbols.setDirectSupertypes(parents, for: owner)
+        types.setNominalDirectSupertypes(hasCompleteEdges ? parents : [collection, other], for: owner)
+        for parent in [collection, list] {
+            symbols.setSupertypeTypeArgs([.invariant(element)], for: owner, supertype: parent)
+            if hasCompleteEdges || parent == collection {
+                types.setNominalSupertypeTypeArgs([.invariant(element)], for: owner, supertype: parent)
+            }
+        }
+        let memberName = interner.intern("indexOf")
+        let memberPath = path + [memberName]
+        let member = symbols.define(
+            kind: .function, name: memberName, fqName: memberPath,
+            declSite: nil, visibility: .public, flags: [.importedLibrary]
+        )
+        symbols.setParentSymbol(owner, for: member)
+        let signature = FunctionSignature(
+            receiverType: declaredType, parameterTypes: [element], returnType: types.intType,
+            typeParameterSymbols: [binder], classTypeParameterCount: 1
+        )
+        symbols.setFunctionSignature(signature, for: member)
+        for _ in 0 ..< 2 {
+            #expect(phase.registerSyntheticAbstractListStub(
+                symbols: symbols, types: types, interner: interner, kotlinCollectionsPkg: pkg,
+                abstractCollectionSymbol: collection, listInterfaceSymbol: list
+            ) == owner)
+            #expect(types.nominalTypeParameterSymbols(for: owner) == [binder])
+            #expect(symbols.lookupAll(fqName: path + [interner.intern("E")]).isEmpty)
+            #expect(symbols.propertyType(for: owner) == declaredType)
+            #expect(symbols.directSupertypes(for: owner) == parents)
+            #expect(Set(types.directNominalSupertypes(for: owner)) == Set(parents))
+            #expect(symbols.directSubtypes(of: other).contains(owner))
+            for parent in [collection, list] {
+                #expect(symbols.supertypeTypeArgs(for: owner, supertype: parent) == [.invariant(element)])
+                #expect(types.nominalSupertypeTypeArgs(for: owner, supertype: parent) == [.invariant(element)])
+            }
+            #expect(symbols.lookupAll(fqName: memberPath) == [member])
+            #expect(symbols.functionSignature(for: member) == signature)
+            let fallback = try #require(symbols.lookup(fqName: path + [interner.intern("lastIndexOf")]))
+            #expect(symbols.functionSignature(for: fallback)?.typeParameterSymbols == [binder])
+            #expect(symbols.functionSignature(for: fallback)?.parameterTypes == [element])
+        }
+    }
+
     @Test(arguments: ["complete", "missing", "extensions", "overloads", "member-extensions", "hidden", "wrong-return"])
     func producerDefersOnlyExactAuthoredMembers(shape: String) throws {
         var index = "override fun indexOf(element: @UnsafeVariance E): Int = -1"

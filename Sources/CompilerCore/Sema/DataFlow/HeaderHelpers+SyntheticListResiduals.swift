@@ -220,7 +220,10 @@ extension DataFlowSemaPhase {
             name: abstractListName, fqName: abstractListFQName, symbols: symbols
         )
 
-        let typeParamSymbol = ensureSyntheticAbstractCollectionTypeParameter(
+        let isImported = symbols.symbol(abstractListSymbol)?.flags.contains(.importedLibrary) == true
+        let importedParameters = isImported ? types.nominalTypeParameterSymbols(for: abstractListSymbol) : []
+        let importedParameter = importedParameters.count == 1 ? importedParameters.first : nil
+        let typeParamSymbol = importedParameter ?? ensureSyntheticAbstractCollectionTypeParameter(
             owner: abstractListSymbol, fqName: abstractListFQName,
             symbols: symbols, types: types, interner: interner
         )
@@ -228,39 +231,55 @@ extension DataFlowSemaPhase {
             symbol: typeParamSymbol,
             nullability: .nonNull
         )))
-        types.setNominalTypeParameterSymbols([typeParamSymbol], for: abstractListSymbol)
-        types.setNominalTypeParameterVariances([.out], for: abstractListSymbol)
+        if importedParameter == nil {
+            types.setNominalTypeParameterSymbols([typeParamSymbol], for: abstractListSymbol)
+            types.setNominalTypeParameterVariances([.out], for: abstractListSymbol)
+        }
 
-        let abstractListType = types.make(.classType(ClassType(
+        let fallbackType = types.make(.classType(ClassType(
             classSymbol: abstractListSymbol,
             args: [.out(typeParamType)],
             nullability: .nonNull
         )))
-        symbols.setPropertyType(abstractListType, for: abstractListSymbol)
+        let declaredType = isImported ? symbols.propertyType(for: abstractListSymbol) : nil
+        let abstractListType = declaredType ?? fallbackType
+        if declaredType == nil {
+            symbols.setPropertyType(abstractListType, for: abstractListSymbol)
+        }
 
         let directSupertypes = [abstractCollectionSymbol, listInterfaceSymbol]
-        symbols.setDirectSupertypes(directSupertypes, for: abstractListSymbol)
-        types.setNominalDirectSupertypes(directSupertypes, for: abstractListSymbol)
-        symbols.setSupertypeTypeArgs(
-            [.out(typeParamType)],
-            for: abstractListSymbol,
-            supertype: abstractCollectionSymbol
-        )
-        types.setNominalSupertypeTypeArgs(
-            [.out(typeParamType)],
-            for: abstractListSymbol,
-            supertype: abstractCollectionSymbol
-        )
-        symbols.setSupertypeTypeArgs(
-            [.out(typeParamType)],
-            for: abstractListSymbol,
-            supertype: listInterfaceSymbol
-        )
-        types.setNominalSupertypeTypeArgs(
-            [.out(typeParamType)],
-            for: abstractListSymbol,
-            supertype: listInterfaceSymbol
-        )
+        if isImported {
+            // Retain decoded parents and complete only missing legacy edges.
+            // SymbolTable replaces its list, while TypeSystem may union it.
+            let symbolParents = symbols.directSupertypes(for: abstractListSymbol)
+            let missingSymbolParents = directSupertypes.filter { !symbolParents.contains($0) }
+            if !missingSymbolParents.isEmpty {
+                symbols.setDirectSupertypes(symbolParents + missingSymbolParents, for: abstractListSymbol)
+            }
+            let typeParents = types.directNominalSupertypes(for: abstractListSymbol)
+            let missingTypeParents = directSupertypes.filter { !typeParents.contains($0) }
+            if !missingTypeParents.isEmpty {
+                types.setNominalDirectSupertypes(typeParents + missingTypeParents, for: abstractListSymbol)
+            }
+            for parent in directSupertypes {
+                let symbolArgs = symbols.supertypeTypeArgs(for: abstractListSymbol, supertype: parent)
+                let typeArgs = types.nominalSupertypeTypeArgs(for: abstractListSymbol, supertype: parent)
+                let fallbackArgs: [TypeArg] = [.out(typeParamType)]
+                if symbolArgs.isEmpty {
+                    symbols.setSupertypeTypeArgs(typeArgs.isEmpty ? fallbackArgs : typeArgs, for: abstractListSymbol, supertype: parent)
+                }
+                if typeArgs.isEmpty {
+                    types.setNominalSupertypeTypeArgs(symbolArgs.isEmpty ? fallbackArgs : symbolArgs, for: abstractListSymbol, supertype: parent)
+                }
+            }
+        } else {
+            symbols.setDirectSupertypes(directSupertypes, for: abstractListSymbol)
+            types.setNominalDirectSupertypes(directSupertypes, for: abstractListSymbol)
+            for parent in directSupertypes {
+                symbols.setSupertypeTypeArgs([.out(typeParamType)], for: abstractListSymbol, supertype: parent)
+                types.setNominalSupertypeTypeArgs([.out(typeParamType)], for: abstractListSymbol, supertype: parent)
+            }
+        }
 
         if abstractListProducerFile(abstractListSymbol, symbols: symbols, index: producerIndex) == nil {
             registerAbstractListMembers(
