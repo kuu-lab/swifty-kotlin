@@ -543,11 +543,10 @@ extension BuildKIRRegressionTests {
         #expect(rangeToCalls.count == 1)
         let rangeTo = try #require(rangeToCalls.first)
         let range = try #require(rangeTo.result)
-        let boundReads = kirCalls(in: body).filter { call in
+        let rangeConsumers = kirCalls(in: body).filter { call in
             call.index > rangeTo.index && call.arguments == [range] && call.result != nil
         }
-        #expect(boundReads.count == 2)
-        #expect(Set(boundReads.compactMap(\.result)).count == 2)
+        #expect(rangeConsumers.map(\.callee) == [ctx.interner.intern("iterator")])
     }
 }
 

@@ -412,15 +412,11 @@ extension LoweringPassRegressionTests {
         let nameHelper = try #require(helpers.first {
             ctx.interner.resolve($0.name).hasPrefix("$enumOrdinalToName$")
         })
-        let entryHelpers = Set(helpers.filter { $0.symbol != nameHelper.symbol }.map(\.name))
-        let referencedNames = nameHelper.body.compactMap { instruction -> InternedString? in
-            guard case let .call(_, callee, _, _, _, _, _, _) = instruction,
-                  entryHelpers.contains(callee)
-            else { return nil }
-            return callee
-        }
-        #expect(referencedNames.count == 3)
-        #expect(Set(referencedNames) == entryHelpers)
+        let returnedNames = Set(nameHelper.body.compactMap { instruction -> String? in
+            guard case let .constValue(_, .stringLiteral(name)) = instruction else { return nil }
+            return ctx.interner.resolve(name)
+        })
+        #expect(returnedNames.isSuperset(of: ["A", "B", "C"]))
 
         let valuesName = ctx.interner.intern("values")
         let valuesFunctions = enumFunctions.filter { $0.name == valuesName }

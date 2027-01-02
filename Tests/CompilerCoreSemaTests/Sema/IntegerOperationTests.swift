@@ -388,7 +388,13 @@ struct IntegerLiteralRangeTests {
                 "Small unsigned ranges must allow UInt-valued loop elements: \(ctx.diagnostics.diagnostics)")
         #expect(rangeExprIDs.count == 2)
         for rangeExpr in rangeExprIDs {
-            #expect(sema.bindings.exprType(for: rangeExpr) == sema.types.uintType)
+            let rangeType = try #require(sema.bindings.exprType(for: rangeExpr))
+            guard case let .classType(rangeClass) = sema.types.kind(of: rangeType) else {
+                Issue.record("Expected a nominal range type")
+                continue
+            }
+            #expect(sema.symbols.symbol(rangeClass.classSymbol)?.fqName
+                == ["kotlin", "ranges", "UIntRange"].map(ctx.interner.intern))
             #expect(sema.bindings.isUIntRangeExpr(rangeExpr))
         }
         for loopVariable in ["byteValue", "shortValue"] {

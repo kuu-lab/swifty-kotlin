@@ -415,7 +415,7 @@ extension LibraryMetadataManifestValidationTests {
             "sourceVarargStorageABI": "array-v1",
             "moduleName": "KSwiftKStdlib",
             "libraryKind": "stdlib",
-            "stdlibManifestHash": BundledStdlib.manifestHash(),
+            "stdlibManifestHash": BundledStdlib.manifestHash(forWasmTarget: true),
             "kotlinLanguageVersion": "2.4.20",
             "target": "\(target.arch)-\(target.vendor)-\(target.os)",
             "compilerVersion": "0.1.0",

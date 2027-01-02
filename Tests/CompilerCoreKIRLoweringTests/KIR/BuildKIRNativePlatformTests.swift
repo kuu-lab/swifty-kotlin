@@ -348,8 +348,7 @@ extension BuildKIRRegressionTests {
         #expect(mainCallees.contains("valueOf"))
         #expect(!mainCallees.contains(where: { $0.hasPrefix(EnumPropertyHelperNames.getterPrefix) }))
 
-        let valueOfFunction = try findKIRFunction(named: "valueOf", in: module, interner: interner)
-        #expect(valueOfFunction.symbol == valueOf)
+        let valueOfFunction = try #require(findAllKIRFunctions(in: module).first { $0.symbol == valueOf })
         #expect(valueOfFunction.params.count == 1)
     }
 }
