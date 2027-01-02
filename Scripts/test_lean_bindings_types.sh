@@ -331,6 +331,38 @@ assert "maxHeader := (readWord ctx (2 + packedWords + 1).toUInt64)" in typed
 assert "arr.push" not in typed
 
 # Borrowed-token scanners do not go through the word/scalar materializing transports.
+window_op = {
+    "module": "ParserProofs.Runtime.FrontendLexerRuntime",
+    "signature": {
+        "abi": "borrowedQueryScan", "function": "ParserProofs.Runtime.SourcePositionsFFI.computeWindow",
+        "parameters": ["USize", "USize", "USize", "Int", "Int", "Bool"],
+        "result": "ParserProofs.SourcePositions.Window",
+        "callback": {"function": "ParserProofs.Runtime.SourcePositionsFFI.readLineStart",
+                     "parameters": ["USize", "USize"], "result": "USize"},
+    },
+}
+Generate.generate([window_op], out)
+dispatch = (out / "TypedDispatch.c").read_text()
+swift = (out / "Generated.swift").read_text()
+assert "input->starts[index]" in dispatch and "lean_int64_to_int(coordinate)" in dispatch
+assert "lean_int64_to_int(character)" in dispatch and "lean_dec(window)" in dispatch
+assert "malloc(" not in dispatch and "memcpy(" not in dispatch and "lean_alloc" not in dispatch
+assert "struct SourceWindowQuery: Sendable" in swift and "UnsafeBufferPointer<Int>" in swift
+assert "Array(" not in swift and "Range<Int>" in swift
+callback = window_op["signature"]["callback"]
+for key, value in (("result", "USize"), ("parameters", ["USize"] * 6),
+                   ("callback", dict(callback, result="UInt64")),
+                   ("callback", dict(callback, parameters=["USize"])),
+                   ("callback", dict(callback, function="Other.readLineStart"))):
+    bad = json.loads(json.dumps(window_op))
+    bad["signature"][key] = value
+    try:
+        Generate.generate([bad], out)
+    except ValueError as error:
+        assert "unsupported borrowedQueryScan source window" in str(error)
+    else:
+        raise AssertionError(f"accepted invalid line index query: {key}={value}")
+
 fingerprint_op = {
     "module": "ParserProofs.Runtime.HashingRuntime",
     "signature": {
