@@ -358,6 +358,84 @@ struct CoroutineStartPropertyOwnershipTests {
 
 @Suite
 struct ReceiveChannelAliasSourceOwnershipTests {
+    @Test(arguments: ["bare", "source", "imported", "legacyImported"])
+    func channelBootstrapDoesNotParentMetadataOnlyTypeParameters(mode: String) throws {
+        let phase = DataFlowSemaPhase()
+        let symbols = SymbolTable()
+        let types = TypeSystem()
+        let interner = StringInterner()
+        types.symbolTable = symbols
+        var context = SyntheticCoroutineRegistryContext(
+            symbols: symbols, types: types, interner: interner,
+            bundledIndex: .empty, projectsCoroutineContextIsActive: false
+        )
+        phase.registerCoroutinePackageTree(context: &context)
+        phase.registerChannelAndFlowPackages(context: &context)
+        phase.registerCoreCoroutineTypes(context: &context)
+        let channelName = interner.intern("Channel")
+        let path = context.channelsPkg + [channelName]
+        let location = SourceLocation(file: FileID(rawValue: 0), offset: 0)
+        let imported = mode == "imported" || mode == "legacyImported"
+        let channel = symbols.define(kind: .interface, name: channelName, fqName: path,
+            declSite: mode == "source" ? SourceRange(start: location, end: location) : nil,
+            visibility: .public, flags: imported ? [.importedLibrary] : [])
+        if imported { symbols.markImportedStdlibSymbol(channel) }
+        let other = phase.ensureInterfaceSymbol(named: "Other", in: context.channelsPkg, symbols: symbols, interner: interner)
+        // T0 from each imported nominal signature is the same producer-local
+        // token. The normal decoder uses this reserved negative ID, not a
+        // locally defined type-parameter declaration.
+        let token = SymbolID(rawValue: DataFlowSemaPhase.syntheticTypeParameterBase)
+        symbols.insertFlags(.importedLibrary, for: other)
+        symbols.markImportedStdlibSymbol(other)
+        types.setNominalTypeParameterSymbols([token], for: other)
+        types.setNominalTypeParameterUpperBounds([[types.stringType]], for: other)
+
+        var sourceBinder: SymbolID?
+        if mode == "source" {
+            let name = interner.intern("Payload")
+            let binder = symbols.define(kind: .typeParameter, name: name, fqName: path + [name],
+                                        declSite: SourceRange(start: location, end: location), visibility: .private)
+            symbols.setParentSymbol(channel, for: binder)
+            types.setNominalTypeParameterSymbols([binder], for: channel)
+            sourceBinder = binder
+        } else if mode == "imported" {
+            types.setNominalTypeParameterSymbols([token], for: channel)
+            types.setNominalTypeParameterUpperBounds([[types.nullableAnyType]], for: channel)
+        }
+        var previousBinder: SymbolID?
+        for _ in 0 ..< 2 {
+            phase.registerCoroutineNominalTypes(context: &context)
+            #expect(context.channelSymbol == channel)
+            let binder = try #require(types.nominalTypeParameterSymbols(for: channel).first)
+            #expect(types.nominalTypeParameterSymbols(for: channel) == [binder])
+            if let previousBinder { #expect(binder == previousBinder) }
+            previousBinder = binder
+            #expect(symbols.symbol(token) == nil)
+            #expect(symbols.parentSymbolIfKnown(for: token) == nil)
+            #expect(!symbols.children(of: channel).contains(token))
+            #expect(types.nominalTypeParameterSymbols(for: other) == [token])
+            #expect(types.nominalTypeParameterUpperBounds(for: other) == [[types.stringType]])
+            if mode == "imported" {
+                #expect(binder == token)
+                #expect(types.nominalTypeParameterUpperBounds(for: channel) == [[types.nullableAnyType]])
+                #expect(symbols.lookupAll(fqName: path + [interner.intern("E")]).isEmpty)
+            } else {
+                #expect(symbols.parentSymbol(for: binder) == channel)
+                if let sourceBinder {
+                    #expect(binder == sourceBinder)
+                    #expect(symbols.lookupAll(fqName: path + [interner.intern("E")]).isEmpty)
+                } else {
+                    #expect(symbols.lookupAll(fqName: path + [interner.intern("E")]) == [binder])
+                    #expect(types.nominalTypeParameterVariances(for: channel) == [.invariant])
+                }
+            }
+            let element = types.make(.typeParam(TypeParamType(symbol: binder, nullability: .nonNull)))
+            #expect(context.channelType == types.make(.classType(ClassType(
+                classSymbol: channel, args: [.invariant(element)], nullability: .nonNull
+            ))))
+        }
+    }
+
     @Test(arguments: [false, true])
     func compatibilityAliasPreservesChannelTypeAndOwnsSourceWhenPresent(authored: Bool) throws {
         let source = """
