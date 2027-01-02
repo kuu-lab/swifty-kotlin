@@ -125,10 +125,10 @@ def canFold (call : CallFacts) : Bool :=
     | .code => zero && receiver == .char && (!source || kotlinExtensionProperty call .char)
     | .toInt =>
       if isFloating receiver then floatingConversion call .int
-      else zero && !source && isNumeric receiver
+      else zero && isNumeric receiver && (!source || kotlinNumericConversion call .int)
     | .toLong =>
       if isFloating receiver then floatingConversion call .long
-      else zero && !source && isNumeric receiver
+      else zero && isNumeric receiver && (!source || kotlinNumericConversion call .long)
     | .toFloat => floatingConversion call .float
     | .toDouble => floatingConversion call .double
     | .toChar =>
@@ -153,7 +153,8 @@ def canFold (call : CallFacts) : Bool :=
         one && call.exactArgument && !call.spread && call.function &&
           call.extensionReceiver && kotlinExtension call
       else arithmetic
-    | .toByte | .toShort => zero && !source && isNumeric receiver
+    | .toByte => zero && isNumeric receiver && (!source || kotlinNumericConversion call .byte)
+    | .toShort => zero && isNumeric receiver && (!source || kotlinNumericConversion call .short)
 
 theorem unsignedReceiverRejected (call : CallFacts)
     (h : isUnsigned call.receiver = true) : canFold call = false := by

@@ -890,6 +890,13 @@ extension LeanParser {
         }
     }
 
+    private static func isConstNumericConversion(_ operation: ConstMemberOperation) -> Bool {
+        switch operation {
+        case .toByte, .toShort, .toInt, .toLong, .toFloat, .toDouble, .toChar: true
+        default: false
+        }
+    }
+
     private static let constMemberFoldBinding = ConstMemberFoldScalar(resolve: resolveFeatureSymbol)
 
     static func canFoldConstMemberCall(
@@ -935,21 +942,19 @@ extension LeanParser {
         }
 
         var calleePath = constMemberSymbolPath(symbol?.fqName, member: member, interner: interner)
-        if (operation == .floorDiv || operation == .mod), calleePath == .kotlin,
-           let callee,
-           !symbols.isImportedStdlibSymbol(callee),
-           symbol?.declSite.flatMap({ sourceManager?.origin(of: $0.start.file) })?.isBundledStdlib != true
-        {
+        let isBundled = callee.map(symbols.isImportedStdlibSymbol) == true
+            || symbol?.declSite.flatMap({ sourceManager?.origin(of: $0.start.file) })?.isBundledStdlib == true
+        if (operation == .floorDiv || operation == .mod), calleePath == .kotlin, callee != nil, !isBundled {
             // A source extension in package kotlin is not automatically a
             // compiler-owned flooring declaration.
             calleePath = .other
         }
-        if operation == .toDouble, calleePath == .kotlinText, receiverType == types.charType,
-           let callee,
-           symbols.isImportedStdlibSymbol(callee)
-               || symbol?.declSite.flatMap({ sourceManager?.origin(of: $0.start.file) })?.isBundledStdlib == true
-        {
-            calleePath = .kotlin
+        if isConstNumericConversion(operation), calleePath == .kotlin || calleePath == .kotlinText, callee != nil {
+            if isBundled {
+                calleePath = .kotlin
+            } else if symbol?.flags.contains(.synthetic) != true {
+                calleePath = .other
+            }
         }
         guard let decision = constMemberFoldBinding?.call(ConstMemberFoldInput(
             operation: operation,
