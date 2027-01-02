@@ -85,6 +85,7 @@ private def describeBorrowedMachineFunction (type : Expr) : MetaM (List String �
     | _ => break
   match result with
   | .const value [] =>
+    if value == ``ByteArray then return (parameters, "ByteArray")
     unless [``Bool, ``UInt8, ``UInt32, ``UInt64].contains value do
       throwError "borrowed scan requires a bounded scalar result"
     return (parameters, value.toString)
@@ -156,6 +157,10 @@ elab "#describe " "borrowedQueryScan" fn:ident callback:ident : command => liftT
       queryParameters == ["USize", "UInt8"] && queryResult == "IO UInt8") ||
       (parameters == ["USize", "UInt8", "UInt8", "UInt8", "UInt8"] && result == "IO Unit" &&
       queryParameters == ["USize", "UInt8", "USize", "USize"] && queryResult == "IO USize") ||
+      (parameters == ["USize"] && result == "IO UInt64" &&
+      queryParameters == ["USize", "UInt8"] && queryResult == "IO Bool") ||
+      (parameters == ["USize", "UInt64"] && result == "UInt64" &&
+      queryParameters == ["USize", "UInt8", "UInt64"] && queryResult == "UInt64") ||
       (parameters == ["USize", "UInt8", "UInt64", "UInt64", "USize"] && result == "IO UInt8" &&
       queryParameters == ["USize", "UInt8", "UInt64"] && queryResult == "IO UInt64") ||
       (parameters == ["USize", "USize", "USize", "UInt8"] && result == "IO UInt8" &&
@@ -163,6 +168,8 @@ elab "#describe " "borrowedQueryScan" fn:ident callback:ident : command => liftT
       ((parameters == ["USize", "UInt8", "USize", "USize"] || parameters == ["USize", "USize", "UInt8", "UInt8"]) &&
       result == "IO UInt64" &&
       queryParameters == ["USize", "UInt8", "USize"] && queryResult == "IO UInt8") ||
+      (parameters == ["UInt8", "USize", "USize"] && result == "UInt8" &&
+      queryParameters == ["USize", "USize"] && queryResult == "UInt8") ||
       isBorrowedTokenCallback parameters result queryParameters queryResult ||
       (parameters == ["USize", "USize", "USize", "USize", "Bool", "Bool"] && result == "IO UInt64" &&
       queryParameters == ["USize", "UInt8", "USize", "USize"] && queryResult == "IO UInt64") ||
@@ -296,14 +303,19 @@ elab "#describe " "borrowedMultiQueryScan" fn:ident first:ident second:ident thi
 elab "#describe " "borrowedMultiQueryScan" fn:ident first:ident second:ident third:ident fourth:ident fifth:ident : command => liftTermElabM do
   describeBorrowedMultiQueries fn #[first, second, third, fourth, fifth] none
 
-private def describeBorrowedByteEvents (fn : Syntax) (callbacks : Array Syntax) : TermElabM Unit := do
+private def describeBorrowedByteOperation (abi : String) (fn : Syntax) (callbacks : Array Syntax) : TermElabM Unit := do
   let name ← realizeGlobalConstNoOverloadWithInfo fn
   let env ← getEnv
   let some moduleIdx := env.getModuleIdxFor? name
     | throwError "expected an imported declaration: {name}"
   let moduleName := env.allImportedModuleNames[moduleIdx.toNat]!
   let (parameters, result) ← describeBorrowedMachineFunction (← getConstInfo name).type
-  let shapes := if callbacks.size == 3 && parameters == ["USize", "UInt64", "UInt64", "UInt64"] then
+  let shapes := if abi == "borrowedByteScan" then
+    if callbacks.size == 2 && parameters == ["USize", "USize"] && result == "ByteArray" then
+      #[ (["USize", "USize"], "UInt8"), (["USize", "USize"], "UInt32") ]
+    else #[]
+  else if result != "IO UInt64" then #[]
+  else if callbacks.size == 3 && parameters == ["USize", "UInt64", "UInt64", "UInt64"] then
     #[ (["USize", "UInt64"], "UInt8"),
        (["USize", "UInt64", "UInt64", "UInt64", "UInt64", "UInt16", "UInt32", "UInt32"], "IO Unit"),
        (["USize", "UInt64", "UInt64"], "IO Unit") ]
@@ -313,26 +325,29 @@ private def describeBorrowedByteEvents (fn : Syntax) (callbacks : Array Syntax) 
        (["USize", "USize", "USize"], "IO Unit"),
        (["USize", "USize", "USize", "USize", "USize"], "IO Unit") ]
   else #[]
-  unless !shapes.isEmpty && result == "IO UInt64" do
-    throwError "borrowedByteEventScan requires an audited operation shape"
+  if shapes.isEmpty then
+    throwError "{abi} requires an audited operation shape"
   let names ← callbacks.mapM fun callback => realizeGlobalConstNoOverloadWithInfo callback
   let schema ← names.zipIdx |>.mapM fun (callback, i) => do
     unless env.getModuleIdxFor? callback == some moduleIdx do
-      throwError "borrowedByteEventScan callbacks must belong to the operation's imported module"
+      throwError "{abi} callbacks must belong to the operation's imported module"
     let (inputs, output) ← describeBorrowedMachineFunction (← getConstInfo callback).type
     unless (inputs, output) == shapes[i]! do
-      throwError "borrowedByteEventScan requires an audited callback shape"
+      throwError "{abi} requires an audited callback shape"
     return Json.mkObj [("function", toJson callback.toString),
       ("parameters", toJson inputs), ("result", toJson output)]
-  let signature := Json.mkObj [("abi", toJson "borrowedByteEventScan"), ("function", toJson name.toString),
+  let signature := Json.mkObj [("abi", toJson abi), ("function", toJson name.toString),
     ("parameters", toJson parameters), ("result", toJson result), ("callbacks", Json.arr schema)]
   IO.println (Json.mkObj [("module", toJson moduleName.toString), ("signature", signature)]).compress
 
+elab "#describe " "borrowedByteScan" fn:ident read:ident word:ident : command =>
+  liftTermElabM (describeBorrowedByteOperation "borrowedByteScan" fn #[read, word])
+
 elab "#describe " "borrowedByteEventScan" fn:ident read:ident emit:ident write:ident : command =>
-  liftTermElabM (describeBorrowedByteEvents fn #[read, emit, write])
+  liftTermElabM (describeBorrowedByteOperation "borrowedByteEventScan" fn #[read, emit, write])
 
 elab "#describe " "borrowedByteEventScan" fn:ident read:ident matchesName:ident write:ident emit:ident : command =>
-  liftTermElabM (describeBorrowedByteEvents fn #[read, matchesName, write, emit])
+  liftTermElabM (describeBorrowedByteOperation "borrowedByteEventScan" fn #[read, matchesName, write, emit])
 
 elab "#describe " abi:ident fn:ident : command => liftTermElabM do
   let name ← realizeGlobalConstNoOverloadWithInfo fn

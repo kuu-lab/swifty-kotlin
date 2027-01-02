@@ -10,6 +10,8 @@ struct RuntimeEnumBoxCacheKey: Hashable {
     let ordinal: Int
 }
 
+private let runtimeEnumSerializableTypeID = runtimeStableNominalTypeID(fqName: "java.io.Serializable")
+
 /// Canonical Any-erased box for one enum entry. Kotlin/JVM enum entries are
 /// singletons, so every boxing path — a direct `E.A` crossing an Any
 /// boundary, a `values()`/`entries` element, a `valueOf` result — must hand
@@ -35,7 +37,16 @@ func runtimeEnumIdentityBox(ordinal: Int, name: String?, classID: Int64) -> Int 
         state.identityPrimitiveBoxHandles.insert(UInt(bitPattern: handle))
         return handle
     }
-    runtimeRegisterObjectType(rawValue: handle, classID: classID)
+    if classID != 0, let pointer = UnsafeMutableRawPointer(bitPattern: handle) {
+        // A genuine typed JVM enum entry is Serializable. Record the edge
+        // alongside its nominal identity, including cache hits and values()
+        // re-materialization after metadata reset. Do not infer this from an
+        // integer box or from an untyped (class ID zero) enum carrier.
+        runtimeStorage.withMetadataLock { state in
+            state.objectTypeByPointer[UInt(bitPattern: pointer)] = classID
+            state.typeParents[classID, default: []].insert(runtimeEnumSerializableTypeID)
+        }
+    }
     return handle
 }
 

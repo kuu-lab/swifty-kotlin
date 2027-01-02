@@ -136,23 +136,7 @@ package enum LeanWasmDispatcherPlanner {
 }
 
 package enum LeanWasmFunctionName {
-    private typealias WasmFunctionNameQuery = @convention(c) (
-        UnsafeRawPointer, UInt8, UInt64
-    ) -> UInt64
-    private typealias WasmFunctionNameEnd = @convention(c) (
-        UnsafeRawPointer, WasmFunctionNameQuery, UInt64
-    ) -> UInt64
-
-    private enum WasmFunctionNameQueryKind: UInt8 {
-        case namespaceSeparator = 0
-        case syntheticIDSuffix = 1
-        case numberSuffix = 2
-        case syntheticPrefix = 3
-    }
-
-    private static let wasmFunctionNameEndEntry = LeanParser.featureSymbol(
-        "kswiftk_lean_parser_wasm_function_name", as: WasmFunctionNameEnd.self
-    )
+    private static let wasmFunctionNameEndEntry = WasmFunctionNameScan(resolve: LeanParser.resolveFeatureSymbol)
 
     package static func demangle(_ name: String) -> String? {
         let prefix = "kk_fn_"
@@ -162,29 +146,29 @@ package enum LeanWasmFunctionName {
         }
         let inner = String(name.dropFirst(prefix.count))
         let end = UInt64(inner.utf8.count)
-        let result = withUnsafePointer(to: inner) { compute($0, queryWasmFunctionName, end) }
+        let result = compute.call(endOffset: end) { kind, endOffset in
+            queryWasmFunctionName(inner, kind: kind, endOffset: endOffset)
+        }
         precondition(result <= end, "Lean returned an invalid Wasm function name boundary")
         return wasmFunctionNamePrefix(inner, endOffset: result)
     }
 
-    private static let queryWasmFunctionName: WasmFunctionNameQuery = { pointer, tag, endOffset in
-        let inner = pointer.assumingMemoryBound(to: String.self).pointee
+    private static func queryWasmFunctionName(
+        _ inner: String, kind: WasmFunctionNameScan.Kind, endOffset: UInt64
+    ) -> UInt64? {
         let name = wasmFunctionNamePrefix(inner, endOffset: endOffset)
-        guard let kind = WasmFunctionNameQueryKind(rawValue: tag) else {
-            preconditionFailure("Lean requested an unknown Wasm function name query")
-        }
         let separator: String
         switch kind {
         case .namespaceSeparator: separator = "__"
         case .syntheticIDSuffix: separator = "_s"
         case .numberSuffix: separator = "_"
-        case .syntheticPrefix: return name.hasPrefix("__") ? 0 : .max
+        case .syntheticPrefix: return name.hasPrefix("__") ? 0 : nil
         }
         // Foundation matching and Swift numeric graphemes define the suffix boundaries.
-        guard let range = name.range(of: separator, options: .backwards) else { return .max }
+        guard let range = name.range(of: separator, options: .backwards) else { return nil }
         if kind != .namespaceSeparator {
             let suffix = name[range.upperBound...]
-            guard !suffix.isEmpty, suffix.allSatisfy(\.isNumber) else { return .max }
+            guard !suffix.isEmpty, suffix.allSatisfy(\.isNumber) else { return nil }
         }
         return UInt64(name[..<range.lowerBound].utf8.count)
     }

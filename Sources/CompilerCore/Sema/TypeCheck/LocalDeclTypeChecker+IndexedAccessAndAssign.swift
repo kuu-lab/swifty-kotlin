@@ -327,9 +327,12 @@ extension LocalDeclTypeChecker {
             // inferred-return placeholder. Select by receiver and indices
             // first, infer the chosen callee's return type, then resolve
             // against the updated signature (KUU-4479).
-            let resolved = resolveIndexedGet(
-                candidates: getCandidates, call: getCall, receiverType: receiverType,
-                expectedType: expectedType, ctx: ctx
+            let resolved = driver.resolveCallInferringSelectedReturn(
+                candidates: getCandidates,
+                call: getCall,
+                expectedType: expectedType,
+                implicitReceiverType: receiverType,
+                ctx: ctx
             )
             if let diagnostic = resolved.diagnostic {
                 ctx.sema.diagnostics.emit(diagnostic)
@@ -693,7 +696,11 @@ extension LocalDeclTypeChecker {
 
         let argumentExprs = indices + [valueExpr]
         var setCallArgs = indexCallArguments(indices, types: indexTypes, ast: ast)
-        setCallArgs.append(CallArg(type: valueType, bindsToLastParameter: true))
+        // The RHS is a source argument too. When overloads disagree on its
+        // expected width, let ordinary applicability test the literal's value.
+        let valueLiteral = driver.callChecker.integerLiteralValues(valueExpr, ast: ast)
+        setCallArgs.append(CallArg(type: valueType, signedIntegerLiteral: valueLiteral.signed,
+            unsignedIntegerLiteral: valueLiteral.unsigned, bindsToLastParameter: true))
         let setCall = CallExpr(
             range: range,
             calleeName: setName,

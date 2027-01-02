@@ -18,6 +18,135 @@ extension WasmRuntimeHelpers {
         code.op(WasmOpcode.i32And)
     }
 
+    // KIR uses the same unbox_int for these five kinds and for concrete
+    // Int results. A wasm32 address is itself a legal concrete integer.
+    // Tag the reference above bit 31, retaining a real allocation for ===.
+    // Loads use the low wasm32 address after the reference is validated.
+    private static let narrowBoxTag: Int64 = 0x4B4B_4E42_0000_0000
+
+    static let narrowBoxes: [(helper: String, name: String, base: Int64, tag: Int64, width: Int64)] = [
+        ("__kk_wasm_box_uint", "kotlin.UInt", 7, 9, 32),
+        ("__kk_wasm_box_ubyte", "kotlin.UByte", 9, 10, 8),
+        ("__kk_wasm_box_ushort", "kotlin.UShort", 10, 11, 16),
+        ("__kk_wasm_box_byte", "kotlin.Byte", 16, 12, 8),
+        ("__kk_wasm_box_short", "kotlin.Short", 17, 13, 16),
+    ]
+
+    static func emitNarrowKindBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
+        code.localGet(0)
+        code.i64Const(-0x1_0000_0000)
+        code.op(WasmOpcode.i64And)
+        code.i64Const(narrowBoxTag)
+        code.op(WasmOpcode.i64Ne)
+        code.returnIf(0)
+        code.localGet(0)
+        code.op(WasmOpcode.i32WrapI64)
+        code.op(WasmOpcode.i64ExtendI32U)
+        code.localSet(0)
+        emitIsHeapObject(&code, ctx: ctx, valueLocal: 0)
+        code.localGet(0)
+        code.globalGet(ctx.dataEndGlobal)
+        code.i64Const(16)
+        code.op(WasmOpcode.i64Add)
+        code.op(WasmOpcode.i64GeU)
+        code.op(WasmOpcode.i32And)
+        code.localGet(0)
+        code.i64Const(24)
+        code.op(WasmOpcode.i64Add)
+        code.globalGet(ctx.heapGlobal)
+        code.op(WasmOpcode.i64LeU)
+        code.op(WasmOpcode.i32And)
+        code.openIf()
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.typeIDOffset)
+        code.localSet(0)
+        for kind in narrowBoxes {
+            code.localGet(0)
+            code.i64Const(stableNominalTypeID(kind.name))
+            code.op(WasmOpcode.i64Eq)
+            code.returnIf(kind.base)
+        }
+        code.end()
+        code.i64Const(0)
+    }
+
+    static func emitNarrowBoxBody(
+        _ code: inout WasmCode, ctx: WasmModuleContext, helper: String
+    ) {
+        guard let kind = narrowBoxes.first(where: { $0.helper == helper }) else {
+            preconditionFailure("Missing Wasm integer box kind")
+        }
+        code.localGet(0)
+        code.i64Const(L.nullSentinel)
+        code.op(WasmOpcode.i64Eq)
+        code.localGet(0)
+        emitHelperCall(&code, ctx: ctx, "__kk_wasm_narrow_kind", 1)
+        code.i64Const(kind.base)
+        code.op(WasmOpcode.i64Eq)
+        code.op(WasmOpcode.i32Or)
+        code.openIf()
+        code.localGet(0)
+        code.op(WasmOpcode.return)
+        code.end()
+        // Byte.valueOf and Short.valueOf share signed values in
+        // -128...127. Keep a separate lazy table per concrete kind so
+        // repeated erasure preserves Kotlin/JVM reference identity.
+        if kind.base == 16 || kind.base == 17 {
+            let cache = ctx.module.addGlobal(initialValue: 0, name: "$" + helper + "_cache")
+            code.localGet(0)
+            code.i64Const(128)
+            code.op(WasmOpcode.i64Add)
+            code.localTee(2)
+            code.i64Const(256)
+            code.op(WasmOpcode.i64LtU)
+            code.openIf()
+            code.globalGet(cache)
+            code.op(WasmOpcode.i64Eqz)
+            code.openIf()
+            code.i64Const(256 * 8)
+            emitHelperCall(&code, ctx: ctx, "$__kk_wasm_alloc", 1)
+            code.globalSet(cache)
+            code.end()
+            code.globalGet(cache)
+            code.localGet(2)
+            code.i64Const(3)
+            code.op(WasmOpcode.i64Shl)
+            code.op(WasmOpcode.i64Add)
+            code.localTee(2)
+            code.op(WasmOpcode.i32WrapI64)
+            code.i64Load(offset: 0)
+            code.localTee(1)
+            code.i64Truthy()
+            code.openIf()
+            code.localGet(1)
+            code.op(WasmOpcode.return)
+            code.end()
+            code.localGet(2)
+            code.op(WasmOpcode.i32WrapI64)
+            emitNumericBoxAllocation(&code, ctx: ctx, typeID: stableNominalTypeID(kind.name))
+            code.i64Const(narrowBoxTag)
+            code.op(WasmOpcode.i64Or)
+            code.localTee(1)
+            code.i64Store(offset: 0)
+            code.localGet(1)
+            code.op(WasmOpcode.return)
+            code.end()
+        }
+        emitNumericBoxAllocation(&code, ctx: ctx, typeID: stableNominalTypeID(kind.name))
+        code.i64Const(narrowBoxTag)
+        code.op(WasmOpcode.i64Or)
+    }
+
+    static func emitNarrowUnboxBody(_ code: inout WasmCode, ctx: WasmModuleContext) {
+        code.localGet(0)
+        emitHelperCall(&code, ctx: ctx, "__kk_wasm_narrow_kind", 1)
+        code.i64Truthy()
+        code.openIf(result: .i64)
+        emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
+        code.elseBranch()
+        code.localGet(0)
+        code.end()
+    }
+
     static func emitNumericBoxBody(
         _ code: inout WasmCode,
         ctx: WasmModuleContext,
@@ -55,6 +184,12 @@ extension WasmRuntimeHelpers {
             code.op(WasmOpcode.return)
             code.end()
         }
+        emitNumericBoxAllocation(&code, ctx: ctx, typeID: typeID)
+    }
+
+    private static func emitNumericBoxAllocation(
+        _ code: inout WasmCode, ctx: WasmModuleContext, typeID: Int64
+    ) {
         code.i64Const(24)
         emitHelperCall(&code, ctx: ctx, "$__kk_wasm_alloc", 1)
         code.localSet(1)

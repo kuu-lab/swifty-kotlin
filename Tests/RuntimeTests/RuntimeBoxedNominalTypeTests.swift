@@ -127,6 +127,33 @@ struct RuntimeIsCheckPrimitiveNumberComparableTests {
     }
 
     @Test
+    func charAndBooleanBoxesInheritSerializableWithoutNumber() {
+        let serializableToken = nominalTypeToken(for: "java.io.Serializable")
+        let boxes = [kk_box_char(0), kk_box_char(0xFFFF), kk_box_bool(0), kk_box_bool(1)]
+        for box in boxes {
+            #expect(kk_op_is(box, serializableToken) == 1)
+            #expect(kk_op_is(box, comparableToken) == 1)
+            #expect(kk_op_is(box, numberToken) == 0)
+            var thrown = 0
+            #expect(kk_op_cast(box, serializableToken, &thrown) == box)
+            #expect(thrown == 0)
+        }
+
+        let unsigned = [kk_box_ubyte(3), kk_box_ushort(3), kk_box_uint(3), kk_box_ulong_nonnull(3)]
+        let wrappedChar = kk_tag_value_class_box(
+            registerRuntimeObject(RuntimeCharBox(65)),
+            Int(runtimeStableNominalTypeID(fqName: "test.WrappedSerializableChar"))
+        )
+        let wrappedBool = kk_tag_value_class_box(
+            registerRuntimeObject(RuntimeBoolBox(true)),
+            Int(runtimeStableNominalTypeID(fqName: "test.WrappedSerializableBool"))
+        )
+        for box in unsigned + [wrappedChar, wrappedBool, runtimeNullSentinelInt] {
+            #expect(kk_op_is(box, serializableToken) == 0)
+        }
+    }
+
+    @Test
     func signedNumericBoxesAreNumberAndComparable() {
         let boxedDouble = kk_box_double_nonnull(kk_double_to_bits(3.0))
         let boxedFloat = kk_box_float(kk_float_to_bits(3.0))

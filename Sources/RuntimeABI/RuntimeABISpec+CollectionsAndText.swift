@@ -619,6 +619,7 @@ public extension RuntimeABISpec {
         stringABI.th("__kk_any_to_string_throwing", "value tag outThrown", ret: .opaquePointer),
         stringABI.nt("kk_any_to_string", "value tag", ret: .opaquePointer),
         stringABI.nt("kk_any_hashCode", "value tag"),
+        stringABI.th("__kk_any_hashCode_throwing", "value tag outThrown"),
         stringABI.nt("kk_any_equals", "lhs lhsTag rhs rhsTag"),
         stringABI.th("__kk_any_equals_throwing", "lhs lhsTag rhs rhsTag outThrown"),
         stringABI.nt("kk_any_member_to_string", "raw", ret: .opaquePointer),
