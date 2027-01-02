@@ -327,9 +327,12 @@ extension LocalDeclTypeChecker {
             // inferred-return placeholder. Select by receiver and indices
             // first, infer the chosen callee's return type, then resolve
             // against the updated signature (KUU-4479).
-            let resolved = resolveIndexedGet(
-                candidates: getCandidates, call: getCall, receiverType: receiverType,
-                expectedType: expectedType, ctx: ctx
+            let resolved = driver.resolveCallInferringSelectedReturn(
+                candidates: getCandidates,
+                call: getCall,
+                expectedType: expectedType,
+                implicitReceiverType: receiverType,
+                ctx: ctx
             )
             if let diagnostic = resolved.diagnostic {
                 ctx.sema.diagnostics.emit(diagnostic)
