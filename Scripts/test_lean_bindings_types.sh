@@ -550,6 +550,33 @@ except ValueError as error:
 else:
     raise AssertionError("accepted a tagged event as an untagged span")
 
+wasm_name_op = {
+    "module": "ParserProofs.Runtime.WasmLoweringRuntime",
+    "signature": {"abi": "borrowedQueryScan",
+                  "function": "ParserProofs.Runtime.WasmFunctionNameFFI.compute",
+                  "parameters": ["USize", "UInt64"], "result": "UInt64",
+                  "callback": {"function": "ParserProofs.Runtime.WasmFunctionNameFFI.query",
+                               "parameters": ["USize", "UInt8", "UInt64"], "result": "UInt64"}},
+}
+Generate.generate([wasm_name_op], out)
+dispatch = (out / "TypedDispatch.c").read_text()
+swift = (out / "Generated.swift").read_text()
+assert "KSWIFTK_LEAN_INTERNAL uint64_t kswiftk_lean_wasm_function_name_query(" in dispatch
+assert "return kswiftk_lean_wasm_function_name_end((size_t)&callbacks, flag0);" in dispatch
+assert "struct WasmFunctionNameScan: Sendable" in swift
+assert "query: (Kind, UInt64) -> UInt64?" in swift
+assert "ask.pointee(kind, offset) ?? .max" in swift
+for key, value in [("parameters", ["USize", "USize"]), ("result", "IO UInt64"),
+                   ("callback", dict(wasm_name_op["signature"]["callback"], result="IO UInt64"))]:
+    bad = json.loads(json.dumps(wasm_name_op))
+    bad["signature"][key] = value
+    try:
+        Generate.generate([bad], out)
+    except ValueError as error:
+        assert "unsupported borrowedQueryScan" in str(error)
+    else:
+        raise AssertionError(f"accepted invalid Wasm name query {key}")
+
 borrowed_query_op = {
     "module": "ParserProofs.Runtime.BorrowedTokenTests",
     "signature": {"abi": "borrowedQueryScan",
