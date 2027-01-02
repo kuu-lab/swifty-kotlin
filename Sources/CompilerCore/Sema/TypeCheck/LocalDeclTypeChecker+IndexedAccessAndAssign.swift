@@ -696,7 +696,11 @@ extension LocalDeclTypeChecker {
 
         let argumentExprs = indices + [valueExpr]
         var setCallArgs = indexCallArguments(indices, types: indexTypes, ast: ast)
-        setCallArgs.append(CallArg(type: valueType, bindsToLastParameter: true))
+        // The RHS is a source argument too. When overloads disagree on its
+        // expected width, let ordinary applicability test the literal's value.
+        let valueLiteral = driver.callChecker.integerLiteralValues(valueExpr, ast: ast)
+        setCallArgs.append(CallArg(type: valueType, signedIntegerLiteral: valueLiteral.signed,
+            unsignedIntegerLiteral: valueLiteral.unsigned, bindsToLastParameter: true))
         let setCall = CallExpr(
             range: range,
             calleeName: setName,
