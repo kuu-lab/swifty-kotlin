@@ -361,6 +361,26 @@ for key, value in (("result", "UInt8"), ("parameters", ["USize"] * 2),
     else:
         raise AssertionError(f"accepted invalid backtick scan: {key}={value}")
 
+trivia_op = json.loads(json.dumps(backtick_op))
+trivia_op["signature"]["function"] = "ParserProofs.Runtime.LexerTriviaFFI.scanBytes"
+trivia_op["signature"]["callbacks"][0]["function"] = "ParserProofs.Runtime.LexerTriviaFFI.byteAt"
+Generate.generate([trivia_op, backtick_op], out)
+dispatch = (out / "TypedDispatch.c").read_text()
+swift = (out / "Generated.swift").read_text()
+assert "start > count || count > (UINT64_MAX >> 3)" in dispatch
+assert "kswiftk_lean_lexer_trivia_scan((size_t)bytes, count, start)" in dispatch
+assert dispatch.count("static inline uint8_t kswiftk_borrowed_byte_at(") == 1
+assert "malloc(" not in dispatch and "memcpy(" not in dispatch
+assert "struct LexerTriviaScan: Sendable" in swift and "UInt8(encoded & 7)" in swift
+bad = json.loads(json.dumps(trivia_op))
+bad["signature"]["callbacks"] = backtick_op["signature"]["callbacks"]
+try:
+    Generate.generate([bad], out)
+except ValueError as error:
+    assert "unsupported borrowedByteScan" in str(error)
+else:
+    raise AssertionError("trivia accepted the identifier reader")
+
 window_op = {
     "module": "ParserProofs.Runtime.FrontendLexerRuntime",
     "signature": {

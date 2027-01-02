@@ -317,9 +317,7 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private typealias TriviaScan = @convention(c) (UnsafePointer<UInt8>?, Int, Int) -> UInt64
-
-    private static let triviaScan = featureSymbol("kswiftk_lean_parser_lexer_trivia", as: TriviaScan.self)
+    private static let triviaScan = LexerTriviaScan(resolve: resolveFeatureSymbol)
 
     enum TriviaKind: UInt8 {
         case stop = 0
@@ -332,12 +330,9 @@ extension LeanParser {
     }
 
     static func scanTrivia(_ source: Data, at start: Int) -> (kind: TriviaKind, end: Int)? {
-        guard let triviaScan, start >= 0, start <= source.count else { return nil }
-        let encoded = source.withUnsafeBytes {
-            triviaScan($0.bindMemory(to: UInt8.self).baseAddress, $0.count, start)
-        }
-        guard let kind = TriviaKind(rawValue: UInt8(encoded & 7)) else { return nil }
-        let end = Int(encoded >> 3)
+        guard let result = source.withUnsafeBytes({ triviaScan?.call($0, at: start) }),
+              let kind = TriviaKind(rawValue: result.kind) else { return nil }
+        let end = result.end
         switch kind {
         case .stop, .blockComment:
             guard end == start else { return nil }
