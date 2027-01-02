@@ -66,6 +66,34 @@ struct ObjectLiteralOperatorInheritanceLeanTests {
         #expect(unaryMinus.flags.contains(.operatorFunction))
     }
 
+    @Test
+    func operatorLookupTerminatesOnCyclesAndReadsEachNewGraph() throws {
+        let ctx = try semaContext(from: """
+        interface Root { operator fun get(index: Int): Int }
+        interface Left
+        interface Right
+        """, includeStdlib: false)
+        let symbols = try #require(ctx.sema).symbols
+        let root = try #require(symbols.lookupNominal(fqName: [ctx.interner.intern("Root")]))
+        let left = try #require(symbols.lookupNominal(fqName: [ctx.interner.intern("Left")]))
+        let right = try #require(symbols.lookupNominal(fqName: [ctx.interner.intern("Right")]))
+        let name = ctx.interner.intern("get")
+        func inherits(_ arity: Int) -> Bool? {
+            LeanParser.objectLiteralInheritsOperator(
+                name: name, parameterCount: arity, owner: left, symbols: symbols
+            )
+        }
+
+        symbols.setDirectSupertypes([right], for: left)
+        symbols.setDirectSupertypes([left], for: right)
+        #expect(inherits(1) == false)
+        symbols.setDirectSupertypes([root, left], for: right)
+        #expect(inherits(1) == true)
+        #expect(inherits(2) == false)
+        symbols.setDirectSupertypes([], for: left)
+        #expect(inherits(1) == false)
+    }
+
     private func objectLiteralFunctions(_ ctx: CompilationContext) throws -> [SemanticSymbol] {
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
