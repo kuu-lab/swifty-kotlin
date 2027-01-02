@@ -370,12 +370,14 @@ extension JVMBackendTests {
 
                 fun main() {
                     val text = "Kotlin Compose"
-                    ComposeView().setContent { Screen(text) }
+                    val view = ComposeView()
+                    view.setContent { Screen(text) }
+                    view.setContent(7)
                     Bridge.checkClosed(3)
                 }
                 """
             let classpath = [dependencies.path, stdlib.path]
-            try assertJVMAppOutput(root: root, sources: [("Main.kt", source)], classpath: classpath, expected: "Kotlin Compose\n")
+            try assertJVMAppOutput(root: root, sources: [("Main.kt", source)], classpath: classpath, expected: "Kotlin Compose\nordinary:7\n")
         }
     }
 
@@ -560,6 +562,9 @@ extension JVMBackendTests {
                     public void setContent(Function2<? super Composer, ? super Integer, Unit> content) {
                         if (!(content instanceof ComposableLambda)) throw new AssertionError("missing Compose wrapper");
                         if (content.invoke(Bridge.COMPOSER, 0) != Unit.INSTANCE) throw new AssertionError("missing Unit");
+                    }
+                    public void setContent(int value) {
+                        System.out.println("ordinary:" + value);
                     }
                     public void setViewCompositionStrategy(ViewCompositionStrategy strategy) {}
                 }

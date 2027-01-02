@@ -1806,6 +1806,7 @@ final class JVMClasspathIndex {
             guard let short = parts.last else { throw JVMClassfileFormatError() }
             let package = parts.dropLast().map { "`\($0)`" }.joined(separator: ".")
             var source = package.isEmpty ? "" : "package \(package)\n"
+            var supplementalMethod: (projection: JVMClasspathSupplementalMethodProjection, offsets: Range<Int>)?
             let own = info.methods.filter(isExposed)
             let statics = own.filter {
                 $0.isStatic && !projectedMethods.contains($0.owner + "." + $0.name + $0.descriptor)
@@ -1906,7 +1907,9 @@ final class JVMClasspathIndex {
                     source += propertySource
                 }
                 if let projection = rendered.supplementalMethod {
+                    let start = source.utf8.count
                     source += projection.source
+                    supplementalMethod = (projection, start..<source.utf8.count)
                 }
                 source += nestedClassDeclarations(of: info.name)
                 source += "}\n"
@@ -1919,6 +1922,9 @@ final class JVMClasspathIndex {
             ) else { throw JVMClassfileFormatError() }
             sourceClasses[file] = info
             declarationFiles.insert(file)
+            if let supplementalMethod {
+                pluginBindings.registerSupplementalMethod(supplementalMethod.projection, for: file, offsets: supplementalMethod.offsets)
+            }
             if info.isKotlinFileFacade == true {
                 kotlinFacadeMethods[file] = facadeFunctions
                 if !topLevelProperties.isEmpty {
@@ -3607,9 +3613,7 @@ final class JVMClasspathIndex {
             extensionSymbols.insert(symbol.id)
             return
         }
-        if let sourceClass = sourceClasses[site.start.file],
-           let projection = JVMFrameworkClasspathExposureRules.supplementalMethodProjection(sourceClass, named: name, in: self),
-           projection.bind(name: name, symbol: symbol.id, in: self) {
+        if pluginBindings.bindSupplementalMethod(at: site, name: name, symbol: symbol.id, in: self) {
             return
         }
         let parent = sema.symbols.parentSymbol(for: symbol.id).flatMap(sema.symbols.symbol)
