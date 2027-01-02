@@ -95,11 +95,18 @@ extension DataFlowSemaPhase {
         let returnTypeParameterName = interner.intern("R")
         let returnTypeParameterFQ = (symbols.symbol(kCallableSymbol)?.fqName
             ?? kotlinReflectPkg + [interner.intern("KCallable")]) + [returnTypeParameterName]
-        let returnTypeParameterSymbol = ensureReflectTypeParameter(
+        // An imported callable already owns its decoded return binder.
+        // Only absent metadata needs the early bootstrap shell.
+        let importedParameters = symbols.symbol(kCallableSymbol)?.flags.contains(.importedLibrary) == true
+            ? types.nominalTypeParameterSymbols(for: kCallableSymbol) : []
+        let importedParameter = importedParameters.count == 1 ? importedParameters.first : nil
+        let returnTypeParameterSymbol = importedParameter ?? ensureReflectTypeParameter(
             name: returnTypeParameterName, fqName: returnTypeParameterFQ, owner: kCallableSymbol, symbols: symbols
         )
-        types.setNominalTypeParameterSymbols([returnTypeParameterSymbol], for: kCallableSymbol)
-        types.setNominalTypeParameterVariances([.out], for: kCallableSymbol)
+        if importedParameter == nil {
+            types.setNominalTypeParameterSymbols([returnTypeParameterSymbol], for: kCallableSymbol)
+            types.setNominalTypeParameterVariances([.out], for: kCallableSymbol)
+        }
         addSyntheticDirectSupertypes(
             [kCallableSymbol], to: kPropertySymbol,
             symbols: symbols, types: types
@@ -203,7 +210,15 @@ extension DataFlowSemaPhase {
             named: "KFunction", in: kotlinReflectPkg, symbols: symbols, interner: interner
         )
         types.kFunctionInterfaceSymbol = kFunctionSymbol
-        if !hasSourceBackedKCallable, let kFunctionInfo = symbols.symbol(kFunctionSymbol) {
+        let kFunctionFQName = kotlinReflectPkg + [interner.intern("KFunction")]
+        let hasSourceBackedKFunction = bundledIndex.containsNominal(fqName: kFunctionFQName)
+            || symbols.symbol(kFunctionSymbol)?.declSite != nil
+        let hasImportedKFunctionBinder = symbols.symbol(kFunctionSymbol)?.flags.contains(.importedLibrary) == true
+            && types.nominalTypeParameterSymbols(for: kFunctionSymbol).count == 1
+        // The sibling's presence cannot establish this nominal's ownership:
+        // retain complete imported metadata, while missing metadata still
+        // needs the historical generic shell.
+        if !hasSourceBackedKFunction, !hasImportedKFunctionBinder, let kFunctionInfo = symbols.symbol(kFunctionSymbol) {
             let parameter = symbols.define(
                 kind: .typeParameter, name: returnTypeParameterName,
                 fqName: kFunctionInfo.fqName + [returnTypeParameterName],
