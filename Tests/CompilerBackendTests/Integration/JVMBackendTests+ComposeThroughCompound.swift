@@ -27,34 +27,49 @@ extension JVMBackendTests {
         let own = try ownStdlibLibrary()
         try withWorkspace { root in
             let runtime = try composeJVMFixture(root, stdlib: own)
-            let source = """
-            package androidx.compose.ui.platform
-            import androidx.compose.runtime.Composable
-            import androidx.compose.runtime.Composer
-            import fixture.Bridge
+            for composable in [true, false] {
+                let annotation = composable ? "@Composable " : ""
+                let source = """
+                package androidx.compose.ui.platform
+                import androidx.compose.runtime.Composable
+                import androidx.compose.runtime.Composer
+                import fixture.Bridge
 
-            class ComposeView {
-                fun setContent(content: @Composable (Composer, Int) -> Unit) {
-                    content(Bridge.COMPOSER, 0)
+                class ComposeView {
+                    fun setContent(content: \(annotation)(Composer, Int) -> Unit) {
+                        content(Bridge.COMPOSER, 0)
+                    }
                 }
-            }
-            """
-            try source.write(to: root.appendingPathComponent("ComposeView.kt"), atomically: true, encoding: .utf8)
-            let classes = root.appendingPathComponent("view.jar").path
-            let producer = try jvmTool(
-                "kotlinc", ["ComposeView.kt", "-classpath", runtime.path, "-d", classes], root: root
-            )
-            try #require(producer.exitCode == 0, "\(producer.stderr)")
-            let classpath = [classes, runtime.path, own.path]
-            let consumer = """
-            import androidx.compose.ui.platform.ComposeView
+                """
+                try source.write(to: root.appendingPathComponent("ComposeView.kt"), atomically: true, encoding: .utf8)
+                let mode = composable ? "composable" : "ordinary"
+                let classes = root.appendingPathComponent("view-\(mode).jar").path
+                let producer = try jvmTool(
+                    "kotlinc", ["ComposeView.kt", "-classpath", runtime.path, "-d", classes], root: root
+                )
+                try #require(producer.exitCode == 0, "\(producer.stderr)")
+                let classpath = [classes, runtime.path, own.path]
+                let index = try JVMClasspathIndex.load(classpath)
+                let info = try #require(index.classes["androidx/compose/ui/platform/ComposeView"])
+                let method = try #require(info.methods.first {
+                    $0.name == "setContent" && $0.descriptor == "(Lkotlin/jvm/functions/Function2;)V"
+                })
+                let function = try #require(method.kotlinFunction)
+                #expect(function.composableParameters == (composable ? [0] : []))
+                #expect((index.composeContentMethod != nil) == composable)
+                #expect((JVMFrameworkClasspathExposureRules.supplementalMethodProjection(info, named: "setContent", in: index) != nil) == composable)
 
-            fun main() { ComposeView().setContent { println("content") } }
-            """
-            let (_, exit, diagnostics) = try m22Build(
-                root: root, sources: [("Main.kt", consumer)], name: "app.jar", classpath: classpath
-            )
-            #expect(exit == 0, "\(diagnostics.map(\.message))")
+                let callback = composable ? "{ println(\"content\") }" : "{ _, _ -> println(\"content\") }"
+                let consumer = """
+                import androidx.compose.ui.platform.ComposeView
+
+                fun main() { ComposeView().setContent \(callback) }
+                """
+                let (_, exit, diagnostics) = try m22Build(
+                    root: root, sources: [("Main.kt", consumer)], name: "app-\(mode).jar", classpath: classpath
+                )
+                #expect(exit == 0, "\(diagnostics.map(\.message))")
+            }
         }
     }
 }
