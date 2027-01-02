@@ -91,6 +91,25 @@ struct NativeObjectDependenciesTests {
     }
 
     @Test(.enabled(if: LLVMCAPIBindings.loadUsable().flatMap { Inventory.matchingTool(for: $0) } != nil))
+    func rejectedManifestCannotReuseTheIncrementalFingerprint() throws {
+        let fm = FileManager.default
+        let library = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".kklib")
+        try fm.createDirectory(at: library, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: library) }
+        let manifest = library.appendingPathComponent("manifest.json")
+        try Data("{}".utf8).write(to: manifest)
+        let options = CompilerOptions(moduleName: "Client", inputs: [], outputPath: "Client.kklib",
+            emit: .library, searchPaths: [library.path], target: .hostDefault())
+        #expect(NativeObjectDependencies.incrementalFingerprint(for: options).isEmpty)
+        let file = try FileHandle(forWritingTo: manifest)
+        try file.truncate(atOffset: UInt64(LinkLibraryManifest.maximumBytes) + 1)
+        try file.close()
+        let first = NativeObjectDependencies.incrementalFingerprint(for: options)
+        #expect(first.contains { $0.hasPrefix("native-stdlib-abi=unreadable:") })
+        #expect(first != NativeObjectDependencies.incrementalFingerprint(for: options))
+    }
+
+    @Test(.enabled(if: LLVMCAPIBindings.loadUsable().flatMap { Inventory.matchingTool(for: $0) } != nil))
     func verifiesOnlyTheSelectedManifestObjects() throws {
         let bindings = try #require(LLVMCAPIBindings.loadUsable())
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("selected: " + UUID().uuidString)
@@ -112,22 +131,22 @@ struct NativeObjectDependenciesTests {
         try providerManifest.write(to: provider.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
         let target = TargetTriple.hostDefault()
         let name = target.vendor == "apple" ? "_provided" : "provided"
-        func check(_ paths: [String], emitted: [String]) -> NativeObjectDependencies.Check {
-            let inputs = LinkPhase().discoverLibraryLinkInputs(searchPaths: paths, target: target)
+        func check(_ paths: [String], emitted: [String]) throws -> NativeObjectDependencies.Check {
+            let inputs = try LinkPhase().discoverLibraryLinkInputs(searchPaths: paths, target: target)
             return inputs.dependencies.check(emitted: emitted) { objects in
                 try Inventory.inspect(objects, target: target, bindings: bindings)
             }
         }
-        #expect(check([provider.path], emitted: [consumer.appendingPathComponent("objects/x.o").path]) == .verified([name]))
+        #expect(try check([provider.path], emitted: [consumer.appendingPathComponent("objects/x.o").path]) == .verified([name]))
         let consumerManifest = """
         {"formatVersion":2,"moduleName":"Client","sourceVarargStorageABI":"array-v1",
          "objects":["objects/x.o"],"requiredNativeStdlibSymbols":["\(name)"]}
         """
         try consumerManifest.write(to: consumer.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
         let paths = [provider.path, consumer.path]
-        #expect(check(paths, emitted: []) == .verified([]))
+        #expect(try check(paths, emitted: []) == .verified([]))
         try compile("int provided(void) { return 2; }", in: provider, to: "unselected.o")
         try compile("int unrelated(void) { return 3; }", in: provider)
-        #expect(check(paths, emitted: []) == .missing(library: "consumer.kklib", symbol: name))
+        #expect(try check(paths, emitted: []) == .missing(library: "consumer.kklib", symbol: name))
     }
 }

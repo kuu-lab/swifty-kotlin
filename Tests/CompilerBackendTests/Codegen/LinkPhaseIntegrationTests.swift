@@ -126,7 +126,7 @@ struct LinkPhaseIntegrationTests {
         let manifest = #"{"formatVersion":2,"moduleName":"ExternalObject","objects":["objects/external.o"]}"#
         try manifest.write(to: libraryDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
 
-        let linkedObjects = LinkPhase().discoverLibraryObjects(searchPaths: [libraryDir.path])
+        let linkedObjects = try LinkPhase().discoverLibraryObjects(searchPaths: [libraryDir.path])
         #expect(linkedObjects.isEmpty)
     }
 
@@ -186,58 +186,58 @@ struct LinkPhaseIntegrationTests {
             try data.write(to: directory.appendingPathComponent("manifest.json"), options: .atomic)
         }
 
-        func expectManifestFallback() {
-            let result = phase.discoverLibraryLinkInputs(searchPaths: [directory.path], target: target)
+        func expectManifestFallback() throws {
+            let result = try phase.discoverLibraryLinkInputs(searchPaths: [directory.path], target: target)
             #expect(result.objects == [stdlibObject.path])
             #expect(!result.includesRuntime)
         }
 
         try writeManifest()
-        let compatible = phase.discoverLibraryLinkInputs(searchPaths: [directory.path], target: target)
+        let compatible = try phase.discoverLibraryLinkInputs(searchPaths: [directory.path], target: target)
         #expect(compatible.objects == [prelinkedObject.path])
         #expect(compatible.includesRuntime)
 
         try writeManifest(manifestFormatVersion: 1)
-        expectManifestFallback()
+        try expectManifestFallback()
 
         try writeManifest(stdlibManifestHash: "stale-manifest-hash")
-        expectManifestFallback()
+        try expectManifestFallback()
 
         try writeManifest(compilerVersion: "stale-compiler")
-        expectManifestFallback()
+        try expectManifestFallback()
 
         try writeManifest(prelinkedCompilerVersion: "stale-prelinked-compiler")
-        expectManifestFallback()
+        try expectManifestFallback()
 
         try writeManifest(prelinkedFormatVersion: 2)
-        expectManifestFallback()
+        try expectManifestFallback()
 
         try writeManifest(prelinkedRuntimeFingerprint: "stale-runtime-fingerprint")
-        expectManifestFallback()
+        try expectManifestFallback()
 
         try writeManifest(prelinkedRuntimeFingerprint: nil)
-        expectManifestFallback()
+        try expectManifestFallback()
 
         try writeManifest(prelinkedLinkPlanKey: "stale-link-plan-key")
-        expectManifestFallback()
+        try expectManifestFallback()
 
         try writeManifest(prelinkedLinkPlanKey: nil)
-        expectManifestFallback()
+        try expectManifestFallback()
 
         try writeManifest(manifestTarget: "x86_64-apple-macosx")
-        expectManifestFallback()
+        try expectManifestFallback()
 
         try writeManifest(manifestTarget: nil)
-        expectManifestFallback()
+        try expectManifestFallback()
 
         try writeManifest()
-        let unspecifiedTarget = phase.discoverLibraryLinkInputs(searchPaths: [directory.path], target: nil)
+        let unspecifiedTarget = try phase.discoverLibraryLinkInputs(searchPaths: [directory.path], target: nil)
         #expect(unspecifiedTarget.objects == [stdlibObject.path])
         #expect(!unspecifiedTarget.includesRuntime)
 
         try writeManifest()
         try fm.removeItem(at: prelinkedObject)
-        expectManifestFallback()
+        try expectManifestFallback()
     }
 
     @Test
@@ -257,7 +257,7 @@ struct LinkPhaseIntegrationTests {
             encoding: .utf8
         )
 
-        let result = LinkPhase().discoverLibraryLinkInputs(searchPaths: [directory.path], target: nil)
+        let result = try LinkPhase().discoverLibraryLinkInputs(searchPaths: [directory.path], target: nil)
         #expect(result.objects == [directoryObject.path])
         #expect(!result.includesRuntime)
     }
@@ -268,7 +268,7 @@ struct LinkPhaseIntegrationTests {
         guard target.vendor == "apple", target.os == "macosx" else { return }
 
         let stdlibPath = try testStdlibArtifactPath()
-        let libraryInputs = LinkPhase().discoverLibraryLinkInputs(
+        let libraryInputs = try LinkPhase().discoverLibraryLinkInputs(
             searchPaths: [stdlibPath],
             target: target
         )

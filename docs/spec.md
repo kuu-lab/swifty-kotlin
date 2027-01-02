@@ -1186,6 +1186,18 @@ Foo.kklib/
 }
 ```
 
+Native のリンク時に読む `manifest.json` の上限は 1 ファイルにつき 32 MiB
+（33,554,432 バイト）とする。通常のライブラリでは、分割したオブジェクトごとに
+`objects/<moduleName>_<index>.o` を記録する。`CodegenPhase` の整形方法で
+ASCII 224 バイトのモジュール名と 100,000 個のパスを含む通常形式の例を
+シリアライズすると 24,889,475 バイトになり、この上限に収まる。
+制限の対象は JSON 入力の論理バイト数であり、デコード時のメモリ使用量や RSS は別に扱う。
+
+リンク時はライブラリ内で解決できる通常ファイルを一度だけ読み、プリリンク候補と
+オブジェクト選択に同じ内容を使う。上限超過や読み込み中の変更を検出した場合は
+リンクを中止する。マニフェストがない場合や JSON が不正な場合は従来どおり
+`objects/` のファイル名順で選択する。
+
 macOS stdlib artifacts may also carry a single relocatable object containing
 the stdlib and Runtime objects. Its optional fields identify the artifact,
 compiler, Runtime source fingerprint, and Swift link-plan fingerprint; consumers

@@ -76,8 +76,8 @@ final class LinkPhase: CompilerPhase {
     }
 
     private func performLink(objectPaths: [String], entrySymbol: String, takesArguments: Bool, ctx: CompilationContext) throws {
-        let libraryInputs = withSubPhaseTiming("libraryObjects", timer: ctx.phaseTimer) {
-            discoverLibraryLinkInputs(
+        let libraryInputs = try withSubPhaseTiming("libraryObjects", timer: ctx.phaseTimer) {
+            try discoverLibraryLinkInputs(
                 searchPaths: ctx.options.effectiveLibrarySearchPaths,
                 target: ctx.options.target
             )
@@ -321,14 +321,14 @@ final class LinkPhase: CompilerPhase {
         return CodegenRuntimeSupport.targetTripleString(target)
     }
 
-    func discoverLibraryObjects(searchPaths: [String]) -> [String] {
-        discoverLibraryLinkInputs(searchPaths: searchPaths, target: nil).objects
+    func discoverLibraryObjects(searchPaths: [String]) throws -> [String] {
+        try discoverLibraryLinkInputs(searchPaths: searchPaths, target: nil).objects
     }
 
     func discoverLibraryLinkInputs(
         searchPaths: [String],
         target: TargetTriple?
-    ) -> (objects: [String], includesRuntime: Bool, dependencies: NativeObjectDependencies) {
+    ) throws -> (objects: [String], includesRuntime: Bool, dependencies: NativeObjectDependencies) {
         let fileManager = FileManager.default
         var dependencies = NativeObjectDependencies()
         var libraryDirs: [String] = []
@@ -356,35 +356,31 @@ final class LinkPhase: CompilerPhase {
             }
         }
 
-        let hasPrelinkedStdlibCandidate = target.map { $0.vendor == "apple" && $0.os == "macosx" } == true
-            && libraryDirs.contains { hasPrelinkedRuntimeObject(in: $0) }
-        let runtimeFingerprint: String?
-        let linkPlanKey: String?
-        if hasPrelinkedStdlibCandidate, let target {
-            runtimeFingerprint = try? CodegenRuntimeSupport.runtimeBuildCacheKey(
-                target: target,
-                configuration: .release
-            )
-            let swiftcPath = CommandRunner.resolveExecutable("swiftc", fallback: "/usr/bin/swiftc")
-            linkPlanKey = MacOSLinkerPlan.cacheIdentity(
-                swiftcPath: swiftcPath,
-                driverArguments: linkerDriverArgs(for: target),
+        lazy var runtimeFingerprint = target.flatMap {
+            try? CodegenRuntimeSupport.runtimeBuildCacheKey(target: $0, configuration: .release)
+        }
+        lazy var linkPlanKey = target.map {
+            MacOSLinkerPlan.cacheIdentity(
+                swiftcPath: CommandRunner.resolveExecutable("swiftc", fallback: "/usr/bin/swiftc"),
+                driverArguments: linkerDriverArgs(for: $0),
                 environment: ProcessInfo.processInfo.environment
             )
-        } else {
-            runtimeFingerprint = nil
-            linkPlanKey = nil
         }
-
         var collected: [String] = []
         var seen: Set<String> = []
         var includesRuntime = false
         for libraryDir in libraryDirs {
+            let root = URL(fileURLWithPath: libraryDir).resolvingSymlinksInPath().standardizedFileURL
+            let manifest = try LinkLibraryManifest.load(in: root)
+            let probe = target?.vendor == "apple" && target?.os == "macosx"
+                && manifest?.libraryKind == "stdlib" && manifest?.prelinkedObjectIncludesRuntime == true
+                && manifest?.prelinkedObject != nil
             let libraryObjects = objectPaths(
-                from: libraryDir,
+                from: root,
+                manifest: manifest,
                 target: target,
-                runtimeFingerprint: runtimeFingerprint,
-                linkPlanKey: linkPlanKey,
+                runtimeFingerprint: probe ? runtimeFingerprint : nil,
+                linkPlanKey: probe ? linkPlanKey : nil,
                 dependencies: &dependencies
             )
             includesRuntime = includesRuntime || libraryObjects.includesRuntime
@@ -397,32 +393,15 @@ final class LinkPhase: CompilerPhase {
         return (collected, includesRuntime, dependencies)
     }
 
-    private func libraryManifest(in root: URL, fileManager: FileManager) -> LibraryManifest? {
-        let manifestURL = root.appendingPathComponent("manifest.json")
-        guard let safeManifest = containedRegularFileURL(manifestURL, under: root, fileManager: fileManager),
-              let data = try? Data(contentsOf: safeManifest)
-        else { return nil }
-        return try? JSONDecoder().decode(LibraryManifest.self, from: data)
-    }
-
-    private func hasPrelinkedRuntimeObject(in libraryDir: String) -> Bool {
-        let root = URL(fileURLWithPath: libraryDir).resolvingSymlinksInPath().standardizedFileURL
-        guard let manifest = libraryManifest(in: root, fileManager: .default) else { return false }
-        return manifest.libraryKind == "stdlib"
-            && manifest.prelinkedObjectIncludesRuntime == true
-            && manifest.prelinkedObject != nil
-    }
-
     private func objectPaths(
-        from libraryDir: String,
+        from libraryRoot: URL,
+        manifest: LibraryManifest?,
         target: TargetTriple?,
         runtimeFingerprint: String?,
         linkPlanKey: String?,
         dependencies: inout NativeObjectDependencies
     ) -> (objects: [String], includesRuntime: Bool) {
         let fileManager = FileManager.default
-        let libraryRoot = URL(fileURLWithPath: libraryDir).resolvingSymlinksInPath().standardizedFileURL
-        let manifest = libraryManifest(in: libraryRoot, fileManager: fileManager)
 
         let manifestObjects = manifest?.objects
         let mappedManifestObjects = (manifestObjects ?? [])
@@ -448,7 +427,7 @@ final class LinkPhase: CompilerPhase {
             prelinkedObjectPath = nil
         }
 
-        let objectsDir = URL(fileURLWithPath: libraryDir).appendingPathComponent("objects").path
+        let objectsDir = libraryRoot.appendingPathComponent("objects").path
         let directoryObjects: [String]
         if let entries = try? fileManager.contentsOfDirectory(atPath: objectsDir) {
             directoryObjects = entries
