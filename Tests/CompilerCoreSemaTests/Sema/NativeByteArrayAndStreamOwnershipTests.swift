@@ -132,7 +132,7 @@ struct ByteArrayInputStreamDeclarationTests {
 struct NativeByteArrayOutputStreamSourceOwnershipTests {
     @Test(arguments: StdlibProfile.allCases)
     func nativeBufferMembersKeepRuntimeABIAndInheritedDispatch(profile: StdlibProfile) throws {
-        let sourcePath = "__bundled_native/ByteArrayOutputStream.kt"
+        let sourcePath = "__bundled_java/io/ByteArrayOutputStream.kt"
         let source = try #require(BundledStdlib.collectBundledStdlibSources(profile: profile).first {
             $0.path == sourcePath
         })
@@ -140,7 +140,10 @@ struct NativeByteArrayOutputStreamSourceOwnershipTests {
             $0.path == "__bundled_native/OutputStream.kt"
         })
         let wasmSources = try BundledStdlib.collectBundledStdlibSources(profile: profile, forWasmTarget: true)
-        #expect(!wasmSources.contains { $0.path == sourcePath || $0.path == rootSource.path })
+        let wasmSource = try #require(wasmSources.first { $0.path == sourcePath })
+        #expect(wasmSource.contents == source.contents)
+        #expect(!wasmSources.contains { $0.path == rootSource.path })
+        #expect(!wasmSources.contains { $0.path == "__bundled_native/ByteArrayOutputStream.kt" })
         let linkage = [
             "__kk_bytearray_output_stream_new_default": 0,
             "__kk_bytearray_output_stream_new": 1,
@@ -150,11 +153,12 @@ struct NativeByteArrayOutputStreamSourceOwnershipTests {
             "__kk_bytearray_output_stream_to_string": 1,
         ]
         var baselineThrowability: [String: Bool] = [:]
-        for (target, bundled) in [(TargetTriple.hostDefault(), false), (.hostDefault(), true), (.wasmWASI, false)] {
+        for (target, bundled) in [(TargetTriple.hostDefault(), false), (.hostDefault(), true), (.wasmWASI, false), (.wasmWASI, true)] {
             let path = "output-stream-consumer.kt"
             let manager = SourceManager()
             if bundled {
-                for file in [source, rootSource].sorted(by: { $0.path < $1.path }) {
+                let files = target.isWasm ? [wasmSource] : [source, rootSource]
+                for file in files.sorted(by: { $0.path < $1.path }) {
                     _ = manager.addFile(path: file.path, contents: file.contents, origin: .bundledStdlib)
                 }
             }
