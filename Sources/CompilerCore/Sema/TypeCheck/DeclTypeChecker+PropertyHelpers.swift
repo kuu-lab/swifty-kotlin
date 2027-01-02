@@ -1,5 +1,21 @@
 
 extension DeclTypeChecker {
+    @discardableResult
+    func bindReceiver(
+        _ receiverType: TypeID,
+        ownedBy symbol: SymbolID,
+        sema: SemaModule,
+        interner: StringInterner,
+        locals: inout LocalBindings
+    ) -> SymbolID {
+        let receiverSymbol = SyntheticSymbolScheme.receiverParameterSymbol(for: symbol)
+        locals[interner.intern("this")] = (receiverType, receiverSymbol, false, true)
+        if driver.helpers.isOpenEndRangeType(receiverType, sema: sema, interner: interner) {
+            sema.bindings.markRangeSymbol(receiverSymbol)
+        }
+        return receiverSymbol
+    }
+
     private func bindPropertyContextParameters(
         _ property: PropertyDecl,
         accessorSymbol: SymbolID,
@@ -67,10 +83,8 @@ extension DeclTypeChecker {
         let sema = accessorCtx.sema
         let interner = accessorCtx.interner
         var getterLocals: LocalBindings = baseLocals
-        if let receiverType = sema.symbols.extensionPropertyReceiverType(for: symbol) {
-            getterLocals[interner.intern("this")] = (
-                receiverType, SyntheticSymbolScheme.receiverParameterSymbol(for: symbol), false, true
-            )
+        if let receiverType = sema.symbols.extensionPropertyReceiverType(for: symbol) ?? accessorCtx.implicitReceiverType {
+            bindReceiver(receiverType, ownedBy: symbol, sema: sema, interner: interner, locals: &getterLocals)
         }
         let accessorSymbol = sema.symbols.extensionPropertyGetterAccessor(for: symbol)
             ?? SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: symbol)
@@ -1073,10 +1087,8 @@ extension DeclTypeChecker {
             )
         }
         var setterLocals: LocalBindings = baseLocals
-        if let receiverType = sema.symbols.extensionPropertyReceiverType(for: symbol) {
-            setterLocals[interner.intern("this")] = (
-                receiverType, SyntheticSymbolScheme.receiverParameterSymbol(for: symbol), false, true
-            )
+        if let receiverType = sema.symbols.extensionPropertyReceiverType(for: symbol) ?? accessorCtx.implicitReceiverType {
+            bindReceiver(receiverType, ownedBy: symbol, sema: sema, interner: interner, locals: &setterLocals)
         }
         let accessorSymbol = sema.symbols.extensionPropertySetterAccessor(for: symbol)
             ?? SyntheticSymbolScheme.propertySetterAccessorSymbol(for: symbol)
