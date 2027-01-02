@@ -17,19 +17,20 @@ extension DataFlowSemaPhase {
         let importedMapParameters = importedMapNominalTypeParameters(
             owner: mapSymbol, symbols: symbols, types: types
         )
-        let mapKeySymbol = ensureSyntheticTypeParameterSymbol(
-            named: "K",
-            in: mapFQName,
-            symbols: symbols,
-            interner: interner
-        )
-        let mapValueSymbol = ensureSyntheticTypeParameterSymbol(
-            named: "V",
-            in: mapFQName,
-            symbols: symbols,
-            interner: interner
-        )
+        // Materialize the legacy K/V pair only for a missing nominal
+        // declaration. Complete imported Map and Entry owners already have
+        // separate binders; the compatibility names are unused in that case.
+        func legacyMapParameters() -> (SymbolID, SymbolID) {
+            let key = ensureSyntheticTypeParameterSymbol(
+                named: "K", in: mapFQName, symbols: symbols, interner: interner
+            )
+            let value = ensureSyntheticTypeParameterSymbol(
+                named: "V", in: mapFQName, symbols: symbols, interner: interner
+            )
+            return (key, value)
+        }
         if importedMapParameters == nil {
+            let (mapKeySymbol, mapValueSymbol) = legacyMapParameters()
             types.setNominalTypeParameterSymbols([mapKeySymbol, mapValueSymbol], for: mapSymbol)
             types.setNominalTypeParameterVariances([.invariant, .out], for: mapSymbol)
         }
@@ -81,7 +82,7 @@ extension DataFlowSemaPhase {
         let importedEntryParameters = importedMapNominalTypeParameters(
             owner: entrySymbol, symbols: symbols, types: types
         )
-        let (entryKeySymbol, entryValueSymbol) = importedEntryParameters ?? (mapKeySymbol, mapValueSymbol)
+        let (entryKeySymbol, entryValueSymbol) = importedEntryParameters ?? legacyMapParameters()
         if importedEntryParameters == nil {
             types.setNominalTypeParameterSymbols([entryKeySymbol, entryValueSymbol], for: entrySymbol)
             types.setNominalTypeParameterVariances([.out, .out], for: entrySymbol)
