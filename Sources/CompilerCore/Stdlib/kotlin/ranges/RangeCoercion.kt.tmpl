@@ -16,16 +16,19 @@ public fun <T : Comparable<T>> T.coerceIn(minimumValue: T?, maximumValue: T?): T
     return this
 }
 
-public fun <T : Comparable<T>> T.coerceIn(range: ClosedFloatingPointRange<T>): T {
+public fun <T : Comparable<T>> T.coerceIn(range: ClosedFloatingPointRange<T>): T =
+    coerceInFloatingPointRange(this, range)
+
+internal fun <T : Comparable<T>> coerceInFloatingPointRange(value: T, range: ClosedFloatingPointRange<T>): T {
     if (range.isEmpty()) {
         throw IllegalArgumentException("Cannot coerce value to an empty range: $range.")
     }
-    return if (range.lessThanOrEquals(this, range.start) && !range.lessThanOrEquals(range.start, this)) {
+    return if (range.lessThanOrEquals(value, range.start) && !range.lessThanOrEquals(range.start, value)) {
         range.start
-    } else if (range.lessThanOrEquals(range.endInclusive, this) && !range.lessThanOrEquals(this, range.endInclusive)) {
+    } else if (range.lessThanOrEquals(range.endInclusive, value) && !range.lessThanOrEquals(value, range.endInclusive)) {
         range.endInclusive
     } else {
-        this
+        value
     }
 }
 
