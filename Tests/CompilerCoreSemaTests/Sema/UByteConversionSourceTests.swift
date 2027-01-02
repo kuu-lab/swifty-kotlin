@@ -4,6 +4,85 @@ import Testing
 
 @Suite
 struct UByteConversionSourceTests {
+    @Test(arguments: NativeStdlibOwnershipMode.allCases)
+    func narrowUnsignedConversionsKeepOneOrdinaryOwnerInFullRoutes(mode: NativeStdlibOwnershipMode) throws {
+        let receiverTargets = [
+            ("UByte", ["Byte", "Short", "Int", "Long", "Float", "Double", "UInt", "ULong", "UShort"]),
+            ("UShort", ["Byte", "Short", "Int", "Long", "Float", "Double", "UByte", "UInt", "ULong"]),
+        ]
+        let source = receiverTargets.flatMap { receiver, targets in
+            targets.flatMap { target in
+                let name = "to" + target
+                return [
+                    "fun direct\(receiver)\(target)(value: \(receiver)): \(target) = value.\(name)()",
+                    """
+                    fun \(receiver).nested\(receiver)\(target)(): \(target) {
+                        fun local(): \(target) = \(name)()
+                        return local()
+                    }
+                    """,
+                ]
+            }
+        }.joined(separator: "\n") + "\n" + """
+        fun UByte.toByte(offset: Int): String = "ubyte"
+        fun UShort.toByte(offset: Int): String = "ushort"
+        fun lexicalByte(value: UByte): String = value.toByte(1)
+        fun lexicalShort(value: UShort): String = value.toByte(2)
+        """
+        let context = try mode.context(for: source)
+        let sema = try #require(context.sema)
+        let interner = context.interner
+        #expect(!context.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0102" })
+        let calls = sema.bindings.callBindings.filter { isUserSourceExpr($0.key, in: context) }
+        let primitiveTypes: [String: TypeID] = [
+            "Byte": sema.types.byteType, "Short": sema.types.shortType, "Int": sema.types.intType,
+            "Long": sema.types.longType, "Float": sema.types.floatType, "Double": sema.types.doubleType,
+            "UByte": sema.types.ubyteType, "UShort": sema.types.ushortType,
+            "UInt": sema.types.uintType, "ULong": sema.types.ulongType,
+        ]
+        let nominal = mode == .none
+        var selected: Set<SymbolID> = []
+        for (receiver, targets) in receiverTargets {
+            let receiverType = try #require(primitiveTypes[receiver])
+            for target in targets {
+                let name = "to" + target
+                let expectedType = try #require(primitiveTypes[target])
+                let fqName = (nominal ? ["kotlin", receiver, name] : ["kotlin", name]).map(interner.intern)
+                let opposingOwner = (nominal ? ["kotlin", name] : ["kotlin", receiver, name]).map(interner.intern)
+                func matches(_ id: SymbolID) -> Bool {
+                    guard let signature = sema.symbols.functionSignature(for: id) else { return false }
+                    return signature.receiverType == receiverType && signature.parameterTypes.isEmpty
+                }
+                let candidates = sema.symbols.lookupAll(fqName: fqName).filter(matches)
+                try #require(candidates.count == 1, "\(receiver).\(name)")
+                let owner = try #require(candidates.first)
+                #expect(selected.insert(owner).inserted)
+                #expect(mode.matchesOrigin(of: owner, in: context))
+                #expect(sema.symbols.symbol(owner)?.flags.contains(.compilerDefinedMember) == nominal)
+                #expect(sema.symbols.externalLinkName(for: owner)
+                    == "kk_\(receiver.lowercased())_to_\(target.lowercased())")
+                let signature = try #require(sema.symbols.functionSignature(for: owner))
+                #expect(signature.returnType == expectedType)
+                #expect(!signature.canThrow)
+                #expect(sema.symbols.lookupAll(fqName: opposingOwner).filter(matches).isEmpty)
+                // Explicit receiver and a nested function's lexical outer
+                // receiver must both bind the actual same declaration.
+                #expect(calls.values.filter { $0.chosenCallee == owner }.count == 2,
+                        "\(receiver).\(name)")
+            }
+            let user = try #require(sema.symbols.lookupByShortName(interner.intern("toByte")).first { candidate in
+                guard let symbol = sema.symbols.symbol(candidate),
+                      symbol.declSite.map({ context.sourceManager.origin(of: $0.start.file) == .user }) == true,
+                      let signature = sema.symbols.functionSignature(for: candidate)
+                else { return false }
+                return signature.receiverType == receiverType && signature.parameterTypes == [sema.types.intType]
+            })
+            #expect(sema.symbols.functionSignature(for: user)?.returnType == sema.types.stringType)
+            #expect(calls.values.filter { $0.chosenCallee == user }.count == 1)
+        }
+        #expect(selected.count == 18)
+    }
+
     @Test(arguments: [false, true])
     func ubyteConversionsUseNativeSourceOnlyWhenPresent(bundled: Bool) throws {
         let usage = """
