@@ -1,4 +1,5 @@
 @testable import CompilerCore
+import Foundation
 import TestStdlibCache
 import Testing
 @testable import CompilerTestSupport
@@ -759,6 +760,122 @@ struct CoroutineContextElementKeySourceTests {
 }
 
 extension CoroutineAPIShapeTests {
+    @Test
+    func declaredFlowBuilderOwnsSourceAndImportedSignature() throws {
+        let source = makeContextFromSource("fun noop() {}", includeStdlib: false)
+        _ = source.sourceManager.addFile(
+            path: "__bundled_flow_owner.kt",
+            contents: Data("""
+            package kotlinx.coroutines.flow
+            public interface Flow<out T>
+            public interface FlowCollector<in T>
+            public external fun <T> flow(block: suspend FlowCollector<T>.() -> Unit): Flow<T>
+            """.utf8),
+            origin: .bundledStdlib
+        )
+        try runFrontend(source)
+        let interner = source.interner
+        let pkg = ["kotlinx", "coroutines", "flow"].map(interner.intern)
+        let name = interner.intern("flow")
+        let path = pkg + [name]
+        let key = BundledMemberKey(ownerFQName: pkg, name: name, arity: 1)
+        let sourceIndex = BundledDeclarationIndex.build(
+            ast: try #require(source.ast), sourceManager: source.sourceManager, interner: interner
+        )
+        #expect(sourceIndex.contains(key))
+        let encoded = PrecomputedBundledMemberIndex.encode(keys: [key], interner: interner)
+        let imported = try #require(PrecomputedBundledMemberIndex(data: encoded, interner: interner))
+        let otherOwner = ["example"].map(interner.intern)
+        let cases: [(mode: String, index: BundledDeclarationIndex)] = [
+            ("source", sourceIndex),
+            ("imported", BundledDeclarationIndex(importedMemberIndex: imported)),
+            ("imported raw", BundledDeclarationIndex(importedMemberIndex: imported)),
+            ("other arity", BundledDeclarationIndex(keys: [
+                BundledMemberKey(ownerFQName: pkg, name: name, arity: 2),
+            ])),
+            ("other owner", BundledDeclarationIndex(keys: [
+                BundledMemberKey(ownerFQName: otherOwner, name: name, arity: 1),
+            ])),
+            ("bare", .empty),
+        ]
+        for row in cases {
+            let phase = DataFlowSemaPhase()
+            let symbols = SymbolTable()
+            let types = TypeSystem()
+            types.symbolTable = symbols
+            _ = phase.ensureSyntheticCoroutinePackage(pkg, symbols: symbols, interner: interner)
+            let flow = phase.ensureInterfaceSymbol(named: "Flow", in: pkg, symbols: symbols, interner: interner)
+            let collector = phase.ensureInterfaceSymbol(named: "FlowCollector", in: pkg, symbols: symbols, interner: interner)
+            let raw = nominalType(flow, types: types)
+            let rawBlock = types.make(.functionType(FunctionType(
+                params: [], returnType: types.unitType, isSuspend: true
+            )))
+            var context = SyntheticCoroutineRegistryContext(
+                symbols: symbols, types: types, interner: interner,
+                bundledIndex: row.index, projectsCoroutineContextIsActive: false
+            )
+            context.flowPkg = pkg
+            context.flowRawType = raw
+            context.flowBuilderLambdaType = rawBlock
+            var declared: SymbolID?
+            var declaredSignature: FunctionSignature?
+            if row.mode == "imported" {
+                let id = symbols.define(
+                    kind: .function, name: name, fqName: path, declSite: nil,
+                    visibility: .public, flags: [.importedLibrary]
+                )
+                let binder = symbols.define(
+                    kind: .typeParameter, name: interner.intern("T"), fqName: path + [interner.intern("T")],
+                    declSite: nil, visibility: .private, flags: [.importedLibrary]
+                )
+                symbols.setParentSymbol(id, for: binder)
+                let element = types.make(.typeParam(TypeParamType(symbol: binder)))
+                let typedCollector = types.make(.classType(ClassType(classSymbol: collector, args: [.invariant(element)])))
+                let typedFlow = types.make(.classType(ClassType(classSymbol: flow, args: [.invariant(element)])))
+                let block = types.make(.functionType(FunctionType(
+                    receiver: typedCollector, params: [], returnType: types.unitType, isSuspend: true
+                )))
+                let signature = FunctionSignature(parameterTypes: [block], returnType: typedFlow, typeParameterSymbols: [binder])
+                symbols.setFunctionSignature(signature, for: id)
+                declared = id
+                declaredSignature = signature
+            } else if row.mode == "imported raw" {
+                let id = symbols.define(
+                    kind: .function, name: name, fqName: path, declSite: nil,
+                    visibility: .public, flags: [.synthetic, .importedLibrary]
+                )
+                let signature = FunctionSignature(parameterTypes: [rawBlock], returnType: raw)
+                symbols.setFunctionSignature(signature, for: id)
+                symbols.setExternalLinkName("kk_flow_create", for: id)
+                declared = id
+                declaredSignature = signature
+            }
+            for _ in 0 ..< 2 {
+                phase.registerCoroutineBuilderStubs(context: &context)
+                let candidates = symbols.lookupAll(fqName: path)
+                if row.mode == "source" {
+                    #expect(candidates.isEmpty)
+                } else if let declared {
+                    #expect(candidates == [declared])
+                    #expect(symbols.functionSignature(for: declared) == declaredSignature)
+                    if row.mode == "imported raw" {
+                        #expect(symbols.externalLinkName(for: declared) == "kk_flow_create")
+                        #expect(symbols.symbol(declared)?.flags.contains(.synthetic) == true)
+                    } else {
+                        #expect(!symbols.isSyntheticStubSymbol(declared))
+                    }
+                } else {
+                    try #require(candidates.count == 1)
+                    let candidate = try #require(candidates.first)
+                    #expect(symbols.isSyntheticStubSymbol(candidate))
+                    #expect(symbols.externalLinkName(for: candidate) == "kk_flow_create")
+                    #expect(symbols.functionSignature(for: candidate)?.parameterTypes == [rawBlock])
+                    #expect(symbols.functionSignature(for: candidate)?.returnType == raw)
+                }
+            }
+        }
+    }
+
     @Test(arguments: [false, true])
     func bootstrapLauncherScopeBlocksKeepExactSignatures(hasSourceWithContext: Bool) throws {
         let phase = DataFlowSemaPhase()
