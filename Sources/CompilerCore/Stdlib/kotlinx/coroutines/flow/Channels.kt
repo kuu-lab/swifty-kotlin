@@ -32,7 +32,7 @@ public fun <T> ReceiveChannel<T>.consumeAsFlow(): Flow<T> {
             val iterator = channel.iterator()
             while (iterator.hasNext()) emit(iterator.next() as T)
         } finally {
-            channel.close()
+            channel.cancel()
         }
     }
 }
